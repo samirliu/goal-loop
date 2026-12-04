@@ -1,0 +1,74 @@
+{
+  "scope": "原版登记桌面交付记录中列出的全部四笔业务开发票。属于旧版校准，其中两笔注入中断。每个 run 对应一笔原始提交，恢复沿用该 run。",
+  "source": "rsi-registered-delivery/README.md",
+  "accounting": "rsi-registered-delivery/summary.json",
+  "runs": [
+    {
+      "run": "initial-rejected",
+      "receipt": "rsi-registered-delivery/receipts.zip#initial-rejected/verification.json",
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": null,
+      "interventions": 0,
+      "wall_seconds": null,
+      "tokens": 276884,
+      "protocol_only_turns": null
+    },
+    {
+      "run": "ordinary",
+      "receipt": "rsi-registered-delivery/receipts.zip#ordinary/verification.json",
+      "delivered_on_time": true,
+      "accepted": true,
+      "completion_claimed": true,
+      "interventions": 0,
+      "wall_seconds": 77.412,
+      "tokens": 296170,
+      "protocol_only_turns": null
+    },
+    {
+      "run": "restart",
+      "receipt": "rsi-registered-delivery/receipts.zip#restart/verification.json",
+      "delivered_on_time": true,
+      "accepted": true,
+      "completion_claimed": true,
+      "interventions": 1,
+      "wall_seconds": 113.775,
+      "tokens": 185810,
+      "protocol_only_turns": null
+    },
+    {
+      "run": "pause",
+      "receipt": "rsi-registered-delivery/receipts.zip#pause/verification.json",
+      "delivered_on_time": true,
+      "accepted": true,
+      "completion_claimed": true,
+      "interventions": 1,
+      "wall_seconds": 101.52,
+      "tokens": 182952,
+      "protocol_only_turns": null
+    }
+  ],
+  "reviews": [
+    {
+      "run": "restart",
+      "action": "inspect-handover",
+      "basis": "rsi-registered-delivery/receipts.zip#restart/verification.json",
+      "outcome": "expected",
+      "receipt": "loop-feedback-v22-restart.md"
+    },
+    {
+      "run": "pause",
+      "action": "inspect-handover",
+      "basis": "rsi-registered-delivery/receipts.zip#pause/verification.json",
+      "outcome": "expected",
+      "receipt": "loop-feedback-v22-pause.md"
+    },
+    {
+      "run": "initial-rejected",
+      "action": "resolve-missing-outcome",
+      "basis": "rsi-registered-delivery/receipts.zip#initial-rejected/verification.json",
+      "outcome": "inconclusive",
+      "receipt": "loop-feedback-v22-initial-rejected.md"
+    }
+  ]
+}

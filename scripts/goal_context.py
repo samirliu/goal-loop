@@ -14,14 +14,23 @@ import time
 
 sys.dont_write_bytecode = True
 import importlib.util
+HERE = Path(__file__).resolve().parent
+if __name__ == '__main__':
+    runtime_spec = importlib.util.spec_from_file_location('goal_python', HERE/'goal_python.py')
+    runtime = importlib.util.module_from_spec(runtime_spec)
+    runtime_spec.loader.exec_module(runtime)
+    runtime.prepare()
+
 SPEC = importlib.util.spec_from_file_location('context_crew', Path(__file__).with_name('goal_crew.py'))
 crew = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(crew)
 store, budget = crew.store, crew.budget
-HERE = Path(__file__).resolve().parent
 QUALITY_SPEC = importlib.util.spec_from_file_location('context_quality', HERE/'goal_quality.py')
 quality = importlib.util.module_from_spec(QUALITY_SPEC)
 QUALITY_SPEC.loader.exec_module(quality)
+FEEDBACK_SPEC = importlib.util.spec_from_file_location('context_feedback', HERE/'goal_feedback.py')
+feedback = importlib.util.module_from_spec(FEEDBACK_SPEC)
+FEEDBACK_SPEC.loader.exec_module(feedback)
 FROM_DISK = object()
 
 
@@ -113,9 +122,7 @@ def close_input(root, state, head, counters, contract, plan, data=FROM_DISK):
         template['dry'] = None
     # Opt-in template: the original close measures these counts itself. Keep
     # the existing template and manual protocol unchanged for all callers.
-    criteria = re.findall(r'^- AC-[0-9]+ \|.*?expected: *([^|\n]*)$', contract, re.M)
-    measurable = bool(criteria) and not objective and 'dry' not in template and not re.search(r'\bexternal:', contract)
-    measurable = measurable and all(re.fullmatch(r'exit=[0-9]+', re.sub(r'\s', '', value)) for value in criteria)
+    measurable = bool(feedback.exit_checks(contract))
     measured_template = {key: value for key, value in template.items() if not key.startswith('checks_')}
     measured_template.update(checks_source='verify', receipt='yes')
     request = json.loads(data) if data is not None else template
@@ -459,6 +466,9 @@ def compile_view(root, state, fd, auto=False):
     blocks = re.split(r'^## iteration\b', log, flags=re.M)
     claim_intent = len(blocks) > 1 and re.search(r'^exit_signal=yes\s*$', blocks[-1], re.M) is not None
     last_digest = re.search(r'^digest=(\S+)\s*$', blocks[-1], re.M)
+    loop_feedback = feedback.ledger(state, contract, log) if stamped else None
+    if loop_feedback is not None:
+        loop_feedback['artifact_current'] = bool(last_digest and last_digest[1] == artifact)
     # An exit declaration is not an accepted product. A rejected/stale claim
     # must expose a fresh close after repair; retry-close stays historical.
     claimed = (claim_intent and counters.get('last_reason', 'ok') == 'ok'
@@ -497,6 +507,11 @@ def compile_view(root, state, fd, auto=False):
                  'close-unbooked-wave' if unbooked else
                  'verify-gate-and-deliver' if claimed else
                  'review-and-close-iteration' if len(blocks) > 1 else 'implement-or-dispatch')
+    if (next_step == 'review-and-close-iteration' and not claim_intent and loop_feedback
+            and loop_feedback['artifact_current'] and counters.get('last_reason') in (None, 'ok', 'not-claimed')
+            and not any(w['finished'] is None for w in waves)):
+        next_step = {'repair': 'repair-open-check', 'change-approach': 'change-approach-on-open-check',
+                     'diagnose': 'diagnose-one-open-check', 'report-gap': 'report-stalled-checks'}.get(loop_feedback['action'], next_step)
     if stamped:
         commands['receipt'] = [sys.executable, '-I', str(HERE/'goal_context.py'), 'receipt', str(root)]
         # A complete request may be historical after a lost acknowledgement.
@@ -567,6 +582,8 @@ def compile_view(root, state, fd, auto=False):
                                log=str(state/'loop-log.md'), host=str(state/'evidence/host')))
     if instruments:
         value['instruments'] = instruments
+    if loop_feedback is not None:
+        value['loop_feedback'] = loop_feedback
     if improvement is not None:
         value['improvement'] = improvement
     if end_command:

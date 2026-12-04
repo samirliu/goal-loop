@@ -123,6 +123,23 @@ class ContextSubmit(unittest.TestCase):
         self.assertEqual(result.returncode, 4, result.stdout+result.stderr)
         self.assertFalse((self.f.state/'proposals/close-iteration.json').exists())
 
+    def test_committed_checks_change_the_next_action_even_if_controller_claims_progress(self):
+        for index, next_step in enumerate(('repair-open-check', 'change-approach-on-open-check')):
+            (self.f.project/'answer').write_text(f'wrong version {index}')
+            result = self.submit(self.f.view(), dict(progress='yes', exit_signal='no'))
+            self.assertEqual(result.returncode, 2, result.stdout+result.stderr)
+            view = self.f.view()
+            self.assertEqual(view['next'], next_step)
+            self.assertEqual(view['loop_feedback']['open_checks'], ['AC-1'])
+            self.assertEqual(view['loop_feedback']['no_gain_streak'], index)
+        (self.f.project/'answer').write_text('correct')
+        changed = self.f.view()
+        self.assertFalse(changed['loop_feedback']['artifact_current'])
+        self.assertNotEqual(changed['next'], 'change-approach-on-open-check')
+        result = self.submit(changed)
+        self.assertTrue(self.receipt(result)['completion_verified'])
+        self.assertEqual(self.f.view()['loop_feedback']['advances'], 1)
+
     def test_precommit_crash_retains_exact_request_for_original_recovery(self):
         env=fixtures.faults.CloseCommit.fault_env(self.f, 'generation-published')
         view=self.f.view(); result=self.submit(view, env=env)

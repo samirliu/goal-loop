@@ -1,9 +1,9 @@
 # Pack: bounded recursive policy improvement
 
-Use when the user asks for recursive self-improvement, or actual repeated
-failures/costs expose a reusable execution-method defect worth fixing within
-the current goal. Keep the original deliverable first. Ordinary small tasks
-need no experiment or improvement declaration.
+Use when the user chooses bounded recursive policy research or resumes an
+authorized experiment. For repeated failures during ordinary delivery, use
+the execution map and the latest evidence for the open requirement. Keep
+the original deliverable and deadline first.
 
 ## What recurses
 

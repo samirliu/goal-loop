@@ -37,7 +37,7 @@
 
 原生 PreToolUse 对控制器保留 Read/Grep/Glob、询问和精确的 context/status、收账、恢复、取消与 end 命令；新工作与 worker 仍受原截止限制。shell 必须复制地图的规范命令，不能附加其他命令、重定向或 wrapper。close 的 stdin 可用单个有引号的 JSON heredoc；程序仍核对原 revision、实际证据及有限结算窗口。
 
-停止目标用地图 `actions.end.command`，或 `python3 -I "${GOAL_SKILL}/scripts/goal_host.py" end PROJECT --session SESSION --backend BACKEND`。它保留全部回执及原预算，向所属未终态 worker 请求取消，释放控制器以继续普通对话；不能代替宿主 interrupt/真实终态，也不授予 GO。重复 end 幂等；已 end 的会话不能用 begin 续期。普通 Stop 只记录回合，SessionEnd 才自动 end。禁止删除 host/prompt/runner 文件来解除拦截。
+停止目标用地图 `actions.end.command`，或 `python3 -I "${GOAL_SKILL}/scripts/goal_host.py" end PROJECT --session SESSION --backend BACKEND`。它保留全部回执及原预算，向所属未终态 worker 请求取消，释放控制器以继续普通对话；不能代替宿主 interrupt/真实终态，也不授予 GO。重复 end 幂等；已 end 的会话不能用 begin 续期。普通 Stop 记录回合，SessionEnd 释放会话。已登记的桌面目标还会在 Stop 核对检查，等待原生结束回执后结算。[登记与恢复](commands.md#登记可自动验收的桌面目标)
 
 地图 `instruments` 在盖戳后提前检查原冻结校验脚本：发现变化则列出路径并停止建议新派工。还原原字节或走已授权的契约修订，不能改冻结记录。这个检查不代替最终 Gate。
 

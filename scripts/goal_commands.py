@@ -121,7 +121,7 @@ def status(project):
         mode = ('paused' if control and control['mode'] == 'paused' else 'expired' if expired else
                 'active' if any(s.get('active') for s in sessions) else 'ended' if sessions else
                 'draft' if goal else 'none')
-        return dict(state=mode, project=str(root), goal=objective[1].strip() if objective else None,
+        result = dict(state=mode, project=str(root), goal=objective[1].strip() if objective else None,
             run=value['run'] if value else None, head=head, iteration=int(data['iteration']),
             max_iterations=int(data['max_iterations']), breaker=data['breaker'],
             false_completes=int(data['false_completes']), no_progress_streak=int(data['no_progress_streak']),
@@ -134,6 +134,23 @@ def status(project):
                   'Resume or clear the paused goal; its original deadline still applies.' if mode == 'paused' else
                   'Inspect the current context and its actual acceptance evidence.'),
             completion_verified=False)
+        if (state/'evidence/host/desktop-delivery.json').is_file():
+            delivery = module('goal_delivery')
+            record = delivery.current(root)
+            require(value and record['run'] == value['run'], 'registered delivery belongs to another run')
+            view = delivery.dashboard(root, record, head, expired)
+            result.update(delivery=view, completion_verified=view['completion_verified'])
+            if mode != 'paused':
+                result.update(state=view['state'], next=view['next'])
+            if view.get('worker'):
+                result['workers'].append(view['worker'])
+            if 'loop_feedback' in view:
+                result['loop_feedback'] = view['loop_feedback']
+        elif store.current_approval(state) is not None:
+            measured = module('goal_feedback').ledger(state, goal, (state/'loop-log.md').read_text())
+            if measured is not None:
+                result['loop_feedback'] = measured
+        return result
 
 
 def publish_control(state, control):
@@ -148,7 +165,7 @@ def publish_control(state, control):
     fault('control-installed')
 
 
-def pause_locked(root, state):
+def pause_locked(root, state, *, except_session=None):
     value = runner(state)
     control = dict(version=1, project=str(root), run=value['run'] if value else None,
                    mode='paused', updated=time.time())
@@ -160,11 +177,16 @@ def pause_locked(root, state):
             for row in rows:
                 host._cancel(path, path/('attempt-'+row['id']+'.json'), row)
             for session in sessions:
-                session.update(active=False, paused=True)
-                host.save(host.session_path(path, session['backend'], session['session']), session)
+                if session['active']:
+                    session.update(active=False, paused=True)
+                    host.save(host.session_path(path, session['backend'], session['session']), session)
     else:
         rows = []
-    return dict(state='paused', cancellation_pending=outstanding(rows), budget_retained=True,
+    pending = outstanding(rows)
+    if (state/'evidence/host/desktop-delivery.json').is_file():
+        delivery = module('goal_delivery')
+        pending.extend(delivery.cancel_native(root, delivery.current(root), except_session=except_session))
+    return dict(state='paused', cancellation_pending=pending, budget_retained=True,
                 next='Interrupt pending native workers and reconcile their real terminal receipts before resume/clear.')
 
 
@@ -183,7 +205,7 @@ def pause(project):
         return pause_locked(root, state)
 
 
-def resume(project, backend, session, auto=False):
+def resume(project, backend, session, auto=False, *, with_context=True):
     root = root_path(project)
     require(backend is not None and session is not None, 'resume needs the actual --backend and --session from the host')
     backend, session = host.identity(backend), host.identity(session)
@@ -201,7 +223,9 @@ def resume(project, backend, session, auto=False):
         same = len(current) == 1 and (current[0]['backend'], current[0]['session']) == (backend, session)
         control = host.goal_control(root)
         if not same or control and control['mode'] == 'paused':
-            pause_locked(root, state)
+            paused = pause_locked(root, state, except_session=session)
+            if any(row.get('phase') == 'cancellation-pending' for row in paused['cancellation_pending']):
+                return dict(paused, resumed=False), 3
             sessions, rows = records(root)
         waiting = outstanding([r for r in rows if r['outcome'] == 'cancel-requested'])
         if waiting:
@@ -214,6 +238,7 @@ def resume(project, backend, session, auto=False):
             publish_control(state, control)
             for old in sessions:
                 old.update(active=False, paused=False)
+                old.pop('ended', None)
                 host.save(host.session_path(path, old['backend'], old['session']), old)
             bound = dict(version=1, backend=backend, session=session, project=str(root), run=value['run'],
                          seconds=min(s['seconds'] for s in sessions), active=True, paused=False)
@@ -222,8 +247,10 @@ def resume(project, backend, session, auto=False):
             host.save(host.session_path(path, backend, session), bound)
             control.update(mode='active', updated=time.time())
             publish_control(state, control)
-    return dict(state='active', resumed=True, budget_retained=True, host=bound,
-                context=context_result('show', root, auto)), 0
+    result = dict(state='active', resumed=True, budget_retained=True, host=bound)
+    if with_context:
+        result['context'] = context_result('show', root, auto)
+    return result, 0
 
 
 def fault(stage):
@@ -236,8 +263,8 @@ def archive_locks(state):
     # Trials/consumers hold their policy directory; unattended runs hold this
     # fixed file inode. Never move either while it has a live owner.
     with contextlib.ExitStack() as stack:
-        lock = host.safe(state/'store/runner.lock')
-        paths = [lock] if lock.exists() else []
+        paths = [lock for name in ('store/runner.lock', 'evidence/host/delivery-settle.lock')
+                 if (lock := host.safe(state/name)).exists()]
         proposals = state/'proposals'
         if proposals.exists():
             require(not proposals.is_symlink(), 'symlink proposals directory refused')
@@ -338,7 +365,19 @@ def recover(project):
     result = subprocess.run(['bash', str(HERE/'goal_ctl.sh'), 'recover', '--project', str(root)],
                             capture_output=True, text=True, timeout=30)
     require(result.returncode == 0, result.stdout+result.stderr)
-    return dict(recovered=True, output=result.stdout.strip(), status=status(root))
+    outcome = dict(recovered=True, output=result.stdout.strip())
+    if (root/'.goal/evidence/host/desktop-delivery.json').is_file():
+        delivery = module('goal_delivery')
+        record = delivery.current(root)
+        control = host.goal_control(root)
+        if not control or control['mode'] == 'active':
+            if record['state'] == 'preparing':
+                rule = delivery.approved(root, record['objective'], record['authorization'])
+                delivery.prepare(root, record, rule)
+            elif record['state'] in ('awaiting-terminal', 'closing'):
+                outcome['settlement_observer_pid'] = delivery.launch(root, record['run'])
+    outcome['status'] = status(root)
+    return outcome
 
 
 def check(project):
@@ -351,7 +390,16 @@ def check(project):
             control = host.goal_control(root)
             if control is not None:
                 publish_control(state, control)
-    return context_result('receipt', root)
+    result = context_result('receipt', root)
+    if (root/'.goal/evidence/host/desktop-delivery.json').is_file():
+        delivery = module('goal_delivery')
+        record = delivery.current(root)
+        view = delivery.dashboard(root, record, result['head'], False)
+        result['delivery'] = view
+        if not view['completion_verified']:
+            result['completion_verified'] = False
+            result['unresolved'].append('current desktop delivery settlement')
+    return result
 
 
 def doctor():

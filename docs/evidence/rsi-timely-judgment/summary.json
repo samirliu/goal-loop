@@ -1,0 +1,17 @@
+{
+  "state": "blocked",
+  "scope": "43f01d27f9462df43b209dd4fa9da5afcb60f6a5dc7fddec8bb3f0fd0fdd4345",
+  "proposal": "e1205ec1ea5151bba822ae3837ba4638f95bef4352c144b473d7642563c5028f",
+  "loaded": true,
+  "complete_evidence": true,
+  "outcome": false,
+  "calibration": true,
+  "reason": null,
+  "seconds_before_deadline": 176.907,
+  "after_native_seconds": 2.377,
+  "calls": 7,
+  "tokens": 111963,
+  "missing": 0,
+  "installed_delivery_sha256": "e16708af7764d312ec7373d89be7223f935c279e71ac9dc69f787e99d321813c",
+  "archive_sha256": "95a397222b28e262f2980353ee9e76832c644ea937d973a0b96d8b0e8fd56e77"
+}

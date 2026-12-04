@@ -1,0 +1,185 @@
+{
+  "runs": {
+    "hook-calibration": {
+      "cost": {
+        "messages": 2,
+        "tokens": 12075,
+        "missing": 0,
+        "upstream_seconds": 3.34,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      }
+    },
+    "initial-rejected": {
+      "cost": {
+        "messages": 13,
+        "tokens": 276884,
+        "missing": 0,
+        "upstream_seconds": 67.537,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      },
+      "state": "closing",
+      "deadline": 1796271741,
+      "native": {
+        "assistant": "0a9729ac-6638-4ba4-949c-636a451d2865",
+        "at": 1796271669.048,
+        "reply_sha256": "7c17e0c60736884deae7fa5eb63adac51e01226ce609d04735b02f103a8a36d7",
+        "result": "46c3187a-efde-41f8-a93a-7f8505b98783",
+        "session": "6e21154e-b9e9-4ecb-821b-e953d1a88265",
+        "source": "cc-haha-desktop-result",
+        "user": "1f736474-8018-4836-87a5-7dfe191e0e0f"
+      },
+      "last_error": "GATE: NO-GO reason=check-script-tampered:stamped=./goal_parse.sh=67686433;brief=3e34df6933cd513534554051618ba95483d2ab5531ae85a93b9a31a9059e7d5b;tests/check-parser.sh=5153e2fd; now=./goal_parse.sh=c74e5ba7;brief=3e34df6933cd513534554051618ba95483d2ab5531ae85a93b9a31a9059e7d5b;tests/check-parser.sh=5153e2fd; hint=fix-instrument\nCTL: NOTE false-complete-counted=1 (gate caught a failing claim; two catches BLOCK the loop - fix the artifact, do not re-claim)",
+      "requests": 1,
+      "permissions": 0,
+      "automatic_rounds": 3,
+      "setup_seconds": 1.0189374592155218,
+      "first_edit_seconds": 54.948,
+      "wall_seconds": null,
+      "original_gate": false
+    },
+    "ordinary": {
+      "cost": {
+        "messages": 14,
+        "tokens": 296170,
+        "missing": 0,
+        "upstream_seconds": 62.058,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      },
+      "state": "completed",
+      "deadline": 1796272006,
+      "native": {
+        "assistant": "92069eeb-ae63-4b4f-a4f7-947921f43644",
+        "at": 1796271927.838,
+        "reply_sha256": "390438adf2e35da75b96954faf80e64d26043b5cf16bfd08d5cf766a4b6fa6c7",
+        "result": "8a9b43a6-408f-406e-90aa-53ae8b358005",
+        "session": "f45401bf-fb89-49d0-b578-d6e60a417eb2",
+        "source": "cc-haha-desktop-result",
+        "user": "ab33845f-248a-45fa-9684-182e43663621"
+      },
+      "last_error": null,
+      "requests": 1,
+      "permissions": 0,
+      "automatic_rounds": 3,
+      "setup_seconds": 1.0284183751791716,
+      "first_edit_seconds": 54.523,
+      "wall_seconds": 77.412,
+      "original_gate": true
+    },
+    "restart": {
+      "cost": {
+        "messages": 7,
+        "tokens": 185810,
+        "missing": 0,
+        "upstream_seconds": 102.006,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      },
+      "state": "completed",
+      "deadline": 1796272610,
+      "native": {
+        "assistant": "5e83a4c1-656f-454e-91db-454262718834",
+        "at": 1796272477.387,
+        "reply_sha256": "698d49d698448b29e69cff08dbe28eddd76e1f4e3e476d15417d96a3d9241f10",
+        "result": "b578fbde-0f24-46df-8173-10758961ad82",
+        "session": "0653410e-dcb0-4398-8267-c155c06dc6af",
+        "source": "cc-haha-desktop-result",
+        "user": "5506986e-37b7-4174-a86d-e6e2720a9039"
+      },
+      "last_error": null,
+      "requests": 2,
+      "permissions": 0,
+      "automatic_rounds": 0,
+      "setup_seconds": 2.50320233264938,
+      "first_edit_seconds": 99.66,
+      "wall_seconds": 113.775,
+      "original_gate": true
+    },
+    "native-parser": {
+      "thread": "01a23a32-dca4-7502-b3a5-3f48563cc9f7",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "status": "complete",
+      "native_tokens": 37491,
+      "native_seconds": 101,
+      "independent_exit": 0,
+      "app_server_wall_seconds": 105.683
+    },
+    "pause": {
+      "cost": {
+        "messages": 7,
+        "tokens": 182952,
+        "missing": 0,
+        "upstream_seconds": 90.009,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      },
+      "state": "completed",
+      "deadline": 1796273734,
+      "native": {
+        "assistant": "2a5546db-b9bf-48bb-95f4-332772396978",
+        "at": 1796273588.525,
+        "reply_sha256": "d4bb38695dfe1703ccf50065147c439103ef0f504d0319fb3272adeeba3eca23",
+        "result": "eea7d38a-60d5-4494-bedb-a961268e03ef",
+        "session": "2ace5e30-0914-4d80-bc10-7b419ebccbfb",
+        "source": "cc-haha-desktop-result",
+        "user": "f99c4a48-ba63-48ad-92d9-502894dfc6bb"
+      },
+      "last_error": null,
+      "requests": 2,
+      "permissions": 0,
+      "original_gate": true,
+      "automatic_rounds": 0,
+      "setup_seconds": 1.8576489170081913,
+      "first_edit_seconds": 82.321,
+      "wall_seconds": 101.52
+    },
+    "native-carrier": {
+      "cost": {
+        "messages": 2,
+        "tokens": 13605,
+        "missing": 0,
+        "upstream_seconds": 3.288,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      }
+    },
+    "registered-carrier": {
+      "cost": {
+        "messages": 6,
+        "tokens": 137600,
+        "missing": 0,
+        "upstream_seconds": 53.298,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      },
+      "loaded": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "broken-check": {
+      "cost": {
+        "messages": 1,
+        "tokens": 11385,
+        "missing": 0,
+        "upstream_seconds": 2.653,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      },
+      "state": "needs-resume",
+      "empty": 0,
+      "rounds": 0
+    },
+    "empty-rounds": {
+      "cost": {
+        "messages": 5,
+        "tokens": 99335,
+        "missing": 0,
+        "upstream_seconds": 78.492,
+        "upstream_sha256": "5af390a33bb17575643098cddc8cc28770e71d9eb09b986d0d6460803658d0f8"
+      },
+      "state": "blocked",
+      "empty": 3,
+      "rounds": 3
+    }
+  },
+  "sha256": "23a04f526b167f22920a93d7fa9012d5ffc9a7e548a7306df8f2243dd58cd3e5"
+}

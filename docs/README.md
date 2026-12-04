@@ -1,6 +1,6 @@
 # 文档索引
 
-当前版本 **4.4.0**。安装和日常使用以[仓库 README](../README.md)、[根 SKILL](../SKILL.md)及下列能力说明为准；插件入口由根 SKILL 生成。历史计划、暂停说明和冻结评估只对各自记录的版本有效。
+当前版本 **4.6.0**。安装和日常使用以仓库说明、根 SKILL 及下列能力说明为准。插件入口由根 SKILL 生成。历史计划、暂停说明和冻结评估只对各自记录的版本有效。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
 
 ## 当前实现
 
@@ -12,15 +12,17 @@
 | 验收语义与不变量 | [Gate](../references/gate.md) |
 | 按原始需求选择能力 | [Packs](../references/packs/README.md) |
 | 执行策略的递归改进、实际消费、反例回退 | [Improvement](../references/packs/improvement.md) / [可运行例子](../examples/recursive-improvement/README.md) |
+| 跨目标学习与宿主迁移 | [注册、使用与回滚](../references/rsi.md) |
 | crew、角色、宿主预算与事件 | [Crew](../references/crew.md) / [Host](../references/host.md) |
 | 主账本、锁、提交身份与恢复边界 | [事务状态](transaction-state.md) |
 | 可执行示例和历史压力案例 | [Examples](../examples/README.md) |
 | 冻结实验、原始反例与复验范围 | [历史证据与分发](history.md) |
 
-4.4.0 默认分发约 1 MiB 的运行包；历史报告、压缩归档和开发评测资料单独导出，完整离线包
+当前智能体循环、单插件量化指标与自主优化流程见源码及历史包中的 `docs/rsi-harness-design.md`。下一轮研发提示词在同目录的 `rsi-goal-prompt.txt`。v20、v21 的研究协议保存在各自带版本号的历史文档。
+
+默认分发约 1 MiB 的运行包；历史报告、压缩归档和开发评测资料单独导出，完整离线包
 通过 `--with-history` 显式选择。固定状态字段由统一登记表派生保护、提交与恢复规则，预算和
-暂停控制共用发布器。源码中的 `devtools/README.md` 提供固定模型/预算、多任务多种子配对
-评测及回执计量；离线校准与真实模型结果分别标记，缺失成本保持 unknown。
+暂停控制共用发布器。4.6.0 的 `loop_feedback` 从已有验收记录判断确定性任务是否该继续修复、换做法、诊断或交接。[查看循环反馈](../references/commands.md#查看循环反馈)
 
 4.3.1 将控制状态纳入原不可变账本、门控写入检查和恢复；验收脚本不能改动暂停状态后仍获得 GO，提交点两侧中断不会续期或丢失围栏。旧控制回执在下一次管理写入或 check 时保留原内容纳入账本。
 

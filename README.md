@@ -1,10 +1,10 @@
 # goal-loop
 
-**v4.4.0** — 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
+**v4.6.0** — 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
 
 默认先串行完成业务；只有测量支持净收益时才使用 crew。视觉逼真度、内容正确性和外部结果需要相应判读或结算，不能用文件存在、像素统计或生产者自评替代。
 
-执行中可使用[受约束的递归策略改进](references/packs/improvement.md)：真实失败/瓶颈 → 提出候选 → 与当前父代独立比较 → 真实任务消费 → 反馈、下一代或撤回。每个目标固定尝试次数、时间储备、验收及评估内核，保留原有留出曝光和统计预算。已验证方法可接入工具、原生 planner 或提案生成器；合格生成器可读取自身归档及反馈，提出自己的下一版本，再由宿主审查和独立评估。当前实现不修改模型权重，也不自动重写已安装插件。
+默认循环从原验收判断进展。相同要求持续失败时，插件会引导换一种修法、诊断具体实例或报告缺口。运行中的状态可查看对应要求、证据覆盖和退化记录。递归策略研究仍可按已有授权显式启用。[查看循环反馈](references/commands.md#查看循环反馈) · [递归策略研究](references/packs/improvement.md)
 
 ## Install / 安装
 
@@ -101,6 +101,8 @@ python3 -I "/ABS/goal-loop-package/scripts/goal_host.py" enter /ABS/project 600 
 
 `enter` 只使用唯一真实宿主回执；无 hook 时通过显式 bridge 传实际 backend/session 和原始请求，不猜身份。具体见 [宿主适配](references/host.md)。
 
+启用跨目标策略的项目可以查看所用版本、验算谱系并停用策略。具体命令与见证要求见[跨目标策略](references/rsi.md)。
+
 | 返回码 | 结果 | 后续动作 |
 | --- | --- | --- |
 | 0 | GO | 当前终验通过后交付 |
@@ -156,9 +158,7 @@ python3 devtools/check_claude_install.py --harness-root /ABS/claude-code-haha --
 
 该检查使用隔离配置、管理 CLI、实际加载器、安装示例与合成 hook 回放，不调用模型 API。回放不能证明真实推理会话中的自动事件投递。
 
-固定模型与预算的多任务配对评测见源码中的 `devtools/README.md`。新的 cohort 入口支持四类
-任务、多种子轮换顺序、独立截止采集、原验收与整次尝试计量。报告保留失败和取消，并汇总
-成功率、所有尝试耗时、单位合格交付成本及 token/费用覆盖率；合成校准不作为模型收益。
+源码中的 `devtools/evaluate_delivery.py loop-score` 汇总插件自身的完整提交窗口，给出按时合格、零接手交付、虚报、成本与缺测。当前设计和下一轮提示词位于 `docs/rsi-harness-design.md` 与 `docs/rsi-goal-prompt.txt`。历史评测工具的输入和适用版本见 `devtools/README.md`。
 
 正常 skill/plugin 不启动另一个宿主。需要显式外部开发评测时使用源码中的 `devtools/goal_loop.sh`；旧 `scripts/goal_loop.sh` 仅返回迁移提示和 rc=4。`--dry-run` 可无 API 演练，实际模型调用需要相应任务授权。
 

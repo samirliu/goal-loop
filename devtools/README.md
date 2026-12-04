@@ -1,4 +1,18 @@
-# 固定预算的交付收益评测
+# 插件执行循环与交付评测
+
+## 单插件运行评分
+
+```bash
+python3 -B devtools/evaluate_delivery.py loop-score docs/evidence/loop-feedback-v22.json
+```
+
+输入是一个带 `runs` 数组的 JSON 文件。每笔首次提交占一行对象，按原始提交时间排序，同一目标的恢复仍归入原 run。每行要有唯一的 `run`、可定位原件的 `receipt`、`delivered_on_time`、`accepted`、`completion_claimed`。后三项分别取宿主限时交付回执、独立业务验收、插件对用户的完成声明，允许 true、false、null。墙钟秒 `wall_seconds` 含从提交到交付、停止或截止的全程，`tokens` 是整笔用量，`interventions` 计首次请求后的额外接手，`protocol_only_turns` 计整轮只有手续的模型轮。缺测填 null。数据制作方负责核对引用的原件，评分器负责计算。
+
+有独立复核的运行可附 `decisions` 数组，逐项含唯一 `id`、证据 `receipt`、后续实际采取的 `changed_course`、按当时可见事实判定的 `needed_change`。两个判断为布尔值或 null。改变执行路径、转入定向诊断或停止无效重试计换路。未观察这类决策时省略数组，观察后确认没有决策记为空数组。评分器同时输出误纠偏率、漏纠偏率、四种判定次数和观测覆盖。
+
+输出还包括合格数、失败数、缺测、合格率及零接手合格率上下界、虚报及其未知记录、成本覆盖与下一条要查的 run。每件合格交付的成本只在该成本及合格分母完整时给出。复核后将返回的 `next_review` 中的 `run`、`action`、`basis` 与 `outcome`、结论回执 `receipt` 作为一个对象存入输入的 `reviews` 数组。结论取 `expected`、`fixed-in-replay` 或 `inconclusive`。同一决定和原票只处理一次，指标仍包括原损失。新证据使用新的原票引用。下列配对工具供既有研究协议复算。[现行循环设计](../docs/rsi-harness-design.md)
+
+## 历史配对评测
 
 `evaluate_delivery.py cohort` 冻结新的 v3 配对批次；旧 v2 回执仍由 `verify_delivery.py`
 读取。工具负责准备、独立观察、验收和汇总，真实模型会话由宿主显式启动。
@@ -95,3 +109,17 @@ python3 -I /ABS/new-cohort/frozen/verify_delivery.py /ABS/new-cohort \
 `--calibration` 标记合成校准批次，永远不触发真实模型收益判定。CI 中的
 `test_delivery_cohort.py` 会实际运行独立采集器、业务 grader 和原 Gate，覆盖好产物、
 事后变更、缺失位置、评分器替换、原失败、配对交付损失及计量缺口；这些是机制证据。
+
+## RSI 产品对照
+
+由独立裁判在揭题前签 `rsi-product-plan`。`commitments` 绑定题源池、裁判、资源、运行构建、成本窗口、关键退化与随机化记录的全 SHA-256。`groups` 每项记录独立 `source`、`family`、`primary` 和 `order`。`family` 为 `one-off`、`interrupted` 或 `recurring`，各六组。裁判结算后用同一签名身份发布 `rsi-product-result`，以 `registration` 指向计划正文的标准化摘要。
+
+```bash
+python3 -B devtools/evaluate_delivery.py rsi-score PLAN.json RESULT.json --judge-key JUDGE.pem
+```
+
+结果的每组按 `plugin` 和 `native` 存放 `setup_seconds`、`learning_worker_seconds` 和全部 `attempts`。每次业务尝试有 `id`、裁判核对的 `receipt`、`qualified` 和 `worker_seconds`。主目标另有 `submitted_epoch`、`wall_seconds` 及 `interventions`。缺测用 `null`，观察到的失败用 `qualified=false`。产品侧搜索、资格与试用的实际 worker 秒数都进 `learning_worker_seconds`。`critical` 可记录有证据的退化、虚报或越权。评分保留不足 18 对时的原始已知支出，正式结论维持未决。采集方保留原生请求、用量、发布门槛和实际运行配置供复核。[计分与发布条件](../docs/rsi-harness-design-v21.md#4-怎么实测比原生-goal-好用)
+
+v21 新登记的产品比较还要逐组统计两边主任务同时满足 `qualified=true`、`interventions=0` 的件数。单独报告这项对照，并与 `rsi-score` 的原有 `decision` 一起用于发布判断。
+
+登记同等正确率的 H 成本资格时，在签名 `gate-plan` 中加入 `cost.primary`，从 `wall_seconds`、`interventions` 和 `worker_seconds` 选一个主指标。两臂绑定相同的运行设置，并在 `business` 签名回执中保存 `delivery_cost`，包含观察到的 `worker_seconds`、`interventions` 及其原票摘要 `receipt`。挂钟由原资格票的提交、宿主终态和独立验收时间计算。次要指标以 §4 的最小差异为退化阈值。旧登记继续按原正确性规则结算。[原 H 资格与试用协议](../docs/rsi-harness-design-v20.md#6-策略如何从一张失败票进入正常业务)

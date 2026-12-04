@@ -10,7 +10,7 @@ description: |-
   Not for trivial one-pass tasks or pure Q&A.
 ---
 
-# Goal Loop (v4.4.0)
+# Goal Loop (v4.6.0)
 
 契约定义成功，原收账与门控验证完成。持久状态在 `.goal/`；机械参数由执行地图派生，模型负责需求、实现和实际复审。
 
@@ -48,12 +48,17 @@ description: |-
 
 ## 小任务快车道：默认串行路径
 
+宿主提示已绑定登记检查时，按提示直接处理业务文件，完成后报告实际改动。插件会等待原生终态并运行原 Gate。任务还有未覆盖要求时，沿下列契约流程继续。[项目登记与恢复](references/commands.md#登记可自动验收的桌面目标)
+
 默认串行完成实际业务；多个文件不等于需要 crew。普通确定性任务只走下面四步，不额外填策略表、抄检查数或自行拼 CLI 参数。
 
 1. **进入并取图**：`python3 -I "<skill>/scripts/goal_host.py" enter "<project>" <seconds> --context` 一次绑定最早宿主预算并返回 `context`。`<skill>` 是实施目录的绝对路径，shell 路径加引号以支持含空格的安装目录。首次进入加 `--request-stdin`，stdin 传用户原始任务文本；已有 prompt 回执时以宿主捕获原文为准。无唯一真实回执时，用实际 backend/session 调用 `begin … --request-stdin --context`，不猜身份。续跑沿用原请求与截止，不用新的改写覆盖。已有自动执行授权才加 `--auto`；授权沿用，不重复索要。
+   若入口返回 `_rsi.bundle.items`，在本目标中按适用项检查交付。原用户意图、权限、截止和 Gate 优先。
 2. **作者契约并盖戳**：Objective 保留用户目标原文，再逐项写业务 AC 与 work-plan；不得把“逼真/美观/可信”等目标改写成只剩实现自检。文件存在、格式正确、内部一致只证明这些事实，不能替代内容正确、完整或业务结果。先按原始请求加载下面的能力说明，每条 AC 都有能失败的指名检查。写好后取一次新地图，执行 `submissions.stamp.command`，程序运行原冒烟、检查冻结与盖戳。初始业务 FAIL 可以成为修复起点；BROKEN、变更树/账本或不完整检查不能盖戳。预算参数在盖戳时绑定，不能延长既有截止。
 3. **实现并实际复审**：实现业务、执行适当项目检查、检查反例与兼容性，真实更新 work-plan。复审结束时取新地图，直接按 `submissions.close.template` 提交实际判断；执行其 `command`，JSON 作为 stdin。通常完成意图只填 progress、exit_signal、adversarial、adversarial_note；计数、身份、request 文件、版本消费与终验由程序处理。只有模板要求实际计数时才运行 `actions.verify` 取观测。缺字段按原错误补实际证据；禁止把勾选或 worker 自述补成 PASS/clear。
 4. **按原终验交付**：claim 提交会执行原收账及 `goal_audit.sh`/Gate，最后的原终验回执必须 `completion_verified=true` 且退出码为 0 才交付。只报业务结果、实际验收、未解决项和必要产物路径；原始账本按需提供。普通继续迭代不要求编造 clear；`progress=no` 须给真实 `strategy_delta`。
+
+确定性任务出现 `loop_feedback` 时，按地图的 `next` 和失败项行动。一轮无验收推进就换做法，连续两轮只诊断一个失败实例，连续三轮交代缺口。若当前有已验证的阶段产物或工作仍在途，指出证据或原句柄。用户控制、原截止和当前终验优先。[查看循环反馈](references/commands.md#查看循环反馈)
 
 验收依赖默认忽略的交付物时，在 AC 的 expected 前声明 `watch:`。业务、契约、计划、证据、输入或工具版本变更后，旧地图失效；重新取图并复核实际判断，不盲目自动刷新旧复审。地图只派生动作，不是完成权威。
 
@@ -73,7 +78,7 @@ description: |-
 | 原始请求的内容准确、完整或忠实等关键结果需要判断，尚无能直接验证它的业务检查（即使 AC 全为文件/格式自检） | `references/packs/instrument.md` |
 | `judged` / `calib:` / `probe:` / `metric:` / `sd:` / `var:` | `references/packs/instrument.md` |
 | 原始请求“尽可能好/逼真”等持续优化，或 `objective: maximize` / `minimize` / `exit: forge` / horizon / `--strategy` / 策略晋升或复用 | `references/packs/gradient.md` |
-| 用户要求递归式自我改进/RSI，或执行中出现值得复用修复的实际重复失败、已测瓶颈 | `references/packs/improvement.md`，复用 gradient 的校准与比较协议 |
+| 用户选择递归策略研究（RSI），或正在接续已授权的这类实验 | `references/packs/improvement.md`，复用 gradient 的校准与比较协议 |
 | 原始请求依赖树外事实，如当前版本的外部审批、实际部署或生产结果；或 `external:` / `window:` | `references/packs/external.md` |
 | 实际需要原生 worker 协作 | `references/crew.md` 与 `references/host.md` |
 

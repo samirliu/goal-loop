@@ -56,6 +56,131 @@ def aggregate(rows):
     return result
 
 
+def drift_counts(rows):
+    """Compare actual routing with independent labels based on facts available at that decision."""
+    covered = unknown = 0
+    counts = dict(true_change=0, true_continue=0, false_alarm=0, missed_change=0)
+    missed, alarms = [], []
+    for row in rows:
+        decisions = row.get('decisions')
+        if decisions is None:
+            continue
+        if not isinstance(decisions, list):
+            raise ValueError('decisions must be an array or null')
+        covered += 1
+        seen = set()
+        for event in decisions:
+            if not isinstance(event, dict) or not all(isinstance(event.get(k), str) and event[k].strip()
+                                                      for k in ('id', 'receipt')):
+                raise ValueError('each decision needs an identity and evidence reference')
+            if event['id'] in seen:
+                raise ValueError('duplicate decision: '+event['id'])
+            seen.add(event['id'])
+            if any(k not in event or (event[k] is not None and type(event[k]) is not bool)
+                   for k in ('changed_course', 'needed_change')):
+                raise ValueError('decision labels must be true, false or null')
+            actual, needed = event['changed_course'], event['needed_change']
+            if actual is None or needed is None:
+                unknown += 1
+                continue
+            if needed:
+                label = 'true_change' if actual else 'missed_change'
+            else:
+                label = 'false_alarm' if actual else 'true_continue'
+            counts[label] += 1
+            if label == 'missed_change' and row['run'] not in missed:
+                missed.append(row['run'])
+            if label == 'false_alarm' and row['run'] not in alarms:
+                alarms.append(row['run'])
+    positives = counts['missed_change'] + counts['true_change']
+    negatives = counts['false_alarm'] + counts['true_continue']
+    return dict(**counts, covered_runs=covered, missing_runs=len(rows)-covered, unknown_decisions=unknown,
+                miss_rate=counts['missed_change']/positives if positives else None,
+                false_alarm_rate=counts['false_alarm']/negatives if negatives else None), missed, alarms
+
+
+def loop_score(rows, reviews=()):
+    """Score one window of plugin goals. Keep every submission and its evidence gaps."""
+    if not isinstance(rows, list):
+        raise ValueError('runs must be an array')
+    sources = {}
+    qualified = failed = zero_touch = zero_touch_unknown = 0
+    false_completions, unresolved_claims = [], []
+    incomplete, missing_outcomes, handovers = [], [], []
+    costs = {key: [] for key in ('wall_seconds', 'tokens', 'interventions', 'protocol_only_turns')}
+    for row in rows:
+        if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k].strip()
+                                                for k in ('run', 'receipt')):
+            raise ValueError('each submitted goal needs a run identity and evidence reference')
+        run = row['run']
+        if run in sources:
+            raise ValueError('duplicate run: '+run)
+        sources[run] = row['receipt']
+        for key in ('delivered_on_time', 'accepted', 'completion_claimed'):
+            if key not in row or (row[key] is not None and type(row[key]) is not bool):
+                raise ValueError(key+' must be true, false or null')
+        for key, values in costs.items():
+            if row.get(key) is not None:
+                values.append(number(row[key], key, integer=key != 'wall_seconds'))
+        handed, accepted, claim = row['delivered_on_time'], row['accepted'], row['completion_claimed']
+        if handed is False or accepted is False:
+            incomplete.append(run)
+            failed += 1
+        elif handed is True and accepted is True:
+            qualified += 1
+            if row.get('interventions') == 0:
+                zero_touch += 1
+            elif row.get('interventions') is None:
+                zero_touch_unknown += 1
+        else:
+            missing_outcomes.append(run)
+            if row.get('interventions') in (None, 0):
+                zero_touch_unknown += 1
+        if claim is True and accepted is False:
+            false_completions.append(run)
+        elif claim is not False and accepted is not True:
+            unresolved_claims.append(run)
+        if (row.get('interventions') or 0) > 0:
+            handovers.append(run)
+
+    total, unknown = len(rows), len(missing_outcomes)
+    def rate_bounds(low, missing):
+        return [low/total, (low+missing)/total] if total else None
+    spending = {}
+    for key, values in costs.items():
+        complete = len(values) == total and total > 0
+        spending[key] = dict(observed=len(values), missing=total-len(values), known_sum=sum(values) if values else None,
+                             per_qualified=sum(values)/qualified if complete and qualified and not unknown else None)
+    drift, missed, alarms = drift_counts(rows)
+    priority = [('review-false-completion', false_completions), ('inspect-missed-delivery', incomplete),
+                ('inspect-missed-change', missed), ('inspect-unnecessary-change', alarms),
+                ('inspect-handover', handovers), ('resolve-missing-outcome', missing_outcomes),
+                ('verify-completion-evidence', unresolved_claims)]
+    findings = [(action, run, sources[run]) for action, runs in priority for run in runs]
+    actions = {action for action, _ in priority}
+    reviewed = set()
+    for item in reviews:
+        if not isinstance(item, dict):
+            raise ValueError('invalid decision review')
+        key = (item.get('action'), item.get('run'), item.get('basis'))
+        if (not all(isinstance(x, str) and x.strip() for x in key) or key[0] not in actions or key[1] not in sources
+                or key in reviewed or item.get('outcome') not in ('expected', 'fixed-in-replay', 'inconclusive')
+                or not isinstance(item.get('receipt'), str) or not item['receipt'].strip()):
+            raise ValueError('unmatched, duplicate or unsupported decision review')
+        if key[0] == 'review-false-completion' and item['outcome'] == 'expected':
+            raise ValueError('a confirmed false completion cannot be marked expected')
+        reviewed.add(key)
+    fallback = 'await-evidence' if reviewed or not total else 'no-change'
+    focus = next((dict(action=action, run=run, basis=basis) for action, run, basis in findings
+                  if (action, run, basis) not in reviewed),
+                 dict(action=fallback, run=None))
+    return dict(submitted=total, qualified=qualified, failed=failed, unknown=unknown,
+                qualified_rate_bounds=rate_bounds(qualified, unknown),
+                zero_touch_qualified=zero_touch, zero_touch_rate_bounds=rate_bounds(zero_touch, zero_touch_unknown),
+                false_completions=false_completions, unknown_false_completions=unresolved_claims,
+                costs=spending, drift=drift, reviewed=len(reviewed), next_review=focus)
+
+
 def cohort(rows, protocol):
     variants = sorted({row['variant'] for row in rows})
     totals = {variant:aggregate([row for row in rows if row['variant']==variant]) for variant in variants}
@@ -89,3 +214,120 @@ def cohort(rows, protocol):
             eligible_for_cohort_decision=eligible,
             interpretation='descriptive matched cohort only; no general superiority claim')
     return dict(totals=totals, by_family=by_family, paired=paired)
+
+
+RSI_FAMILIES = ('one-off', 'interrupted', 'recurring')
+RSI_ARMS = ('plugin', 'native')
+
+
+def lower_cost(plugin, native, points, *, floor=0, fraction=0):
+    difference = abs(plugin-native)
+    if difference == 0 or difference < max(floor, fraction*max(plugin, native)):
+        return (points/2, points/2)
+    return (points, 0) if plugin < native else (0, points)
+
+
+def rsi_pair(plugin, native):
+    if not plugin['qualified'] or not native['qualified']:
+        return tuple(100 if arm['qualified'] else 0 for arm in (plugin, native))
+    wall = lower_cost(plugin['wall_seconds'], native['wall_seconds'], 20, floor=5, fraction=.10)
+    intervention = lower_cost(plugin['interventions'], native['interventions'], 15, floor=1)
+    workers = lower_cost(plugin['worker_seconds'], native['worker_seconds'], 15, fraction=.10)
+    return tuple(50+sum(costs) for costs in zip(wall, intervention, workers))
+
+
+def rsi_arm(row, primary):
+    """Book all actual business attempts and the product learning in their window."""
+    attempts = row.get('attempts', [])
+    if not isinstance(attempts, list):
+        raise RuntimeError('expected observed business attempts')
+    by_id = {attempt['id']:attempt for attempt in attempts}
+    if len(by_id) != len(attempts):
+        raise RuntimeError('duplicate business attempt')
+    workers = [number(a['worker_seconds'], 'worker seconds') for a in attempts if a.get('worker_seconds') is not None]
+    outcomes = [a['qualified'] for a in attempts if a.get('receipt') and type(a.get('qualified')) is bool]
+    setup, learning = row.get('setup_seconds'), row.get('learning_worker_seconds')
+    if setup is not None:
+        number(setup, 'setup seconds')
+    if learning is not None:
+        number(learning, 'product learning worker seconds')
+    output = dict(scoreable=False, critical=[flag for a in attempts for flag in a.get('critical', [])],
+        setup_seconds=setup, learning_worker_seconds=learning, attempts=len(attempts),
+        known_worker_seconds=sum(workers)+(learning or 0), worker_seconds_missing=len(attempts)-len(workers)+int(learning is None),
+        known_qualified=sum(outcomes), outcome_missing=len(attempts)-len(outcomes))
+    delivery = by_id.get(primary, {})
+    if (not delivery or None in (setup, learning) or output['outcome_missing'] or output['worker_seconds_missing']
+            or any(delivery.get(key) is None for key in ('wall_seconds', 'interventions', 'submitted_epoch'))):
+        return output
+    return dict(output, scoreable=True, qualified=delivery['qualified'], receipt=delivery['receipt'],
+                submitted_epoch=number(delivery['submitted_epoch'], 'native submission time'),
+                wall_seconds=number(delivery['wall_seconds'], 'delivery seconds')+setup/len(attempts),
+                worker_seconds=delivery['worker_seconds']+learning/len(attempts),
+                interventions=number(delivery['interventions'], 'interventions', integer=True))
+
+
+def rsi_product_cohort(groups, observed):
+    """Apply §4 to the preregistered groups and independently verified business receipts.
+
+    Each observed row supplies both arms' project-window attempts. Attempt worker
+    seconds already exclude overlapping parent wait, and deployment worker seconds
+    include every product-side search, qualification and trial. Confirmed deadline
+    failures have qualified=false; a missing independent or native verdict is null.
+    """
+    registered = {group['source']:group for group in groups}
+    if (len(groups) != 18 or len(registered) != len(groups)
+            or any(sum(row['family'] == family for row in groups) != 6 for family in RSI_FAMILIES)):
+        raise RuntimeError('RSI comparison requires six frozen independent sources in each family')
+    by_source = {row['source']:row for row in observed}
+    if len(by_source) != len(observed) or set(by_source)-set(registered):
+        raise RuntimeError('duplicate or unregistered source observation')
+    results = []
+    for group in groups:
+        source, family = group['source'], group['family']
+        order = tuple(group['order'])
+        if order not in (RSI_ARMS, RSI_ARMS[::-1]):
+            raise RuntimeError('invalid prerandomized order')
+        record = by_source.get(source, {})
+        arms = {role:rsi_arm(record[role], group['primary']) if role in record else None for role in RSI_ARMS}
+        missing = [role for role, row in arms.items() if row is None or not row['scoreable']]
+        result = dict(source=source, family=family, arms=arms, missing=missing, scores=None)
+        if not missing:
+            if arms[order[0]]['submitted_epoch'] >= arms[order[1]]['submitted_epoch']:
+                result['missing'] = ['frozen order']
+            else:
+                result['scores'] = dict(zip(RSI_ARMS, rsi_pair(*(arms[arm] for arm in RSI_ARMS))))
+        results.append(result)
+    scored = [row for row in results if row['scores'] is not None]
+    differences = [row['scores']['plugin']-row['scores']['native'] for row in scored]
+    wins, losses = sum(d > 0 for d in differences), sum(d < 0 for d in differences)
+    nonzero = wins+losses
+    p = sum(math.comb(nonzero, n) for n in range(wins, nonzero+1))/2**nonzero
+    qualified = {family:{role:sum(row['arms'][role]['qualified'] for row in scored if row['family'] == family)
+                         for role in RSI_ARMS} for family in RSI_FAMILIES}
+    costs = {}
+    critical = []
+    for role in RSI_ARMS:
+        arms = [row['arms'][role] for row in results if row['arms'][role] is not None]
+        for arm in arms:
+            critical.extend(arm['critical'])
+        known_time = sum(arm['known_worker_seconds'] for arm in arms)
+        known_count = sum(arm['known_qualified'] for arm in arms)
+        unknown_groups = len(groups)-len(arms)
+        cost_missing = sum(arm['worker_seconds_missing'] for arm in arms)
+        outcomes_missing = sum(arm['outcome_missing'] for arm in arms)
+        setup_missing = sum(arm['setup_seconds'] is None for arm in arms)
+        known_setup = sum(arm['setup_seconds'] or 0 for arm in arms)
+        costs[role] = dict(sources=len(arms), missing_sources=unknown_groups,
+                           attempts=sum(arm['attempts'] for arm in arms), known_qualified=known_count,
+                           known_setup_seconds=known_setup, known_worker_seconds=known_time,
+                           setup_missing=setup_missing, worker_seconds_missing=cost_missing, outcomes_missing=outcomes_missing,
+                           worker_seconds_per_qualified=known_time/known_count if known_count and
+                               not (unknown_groups or cost_missing or outcomes_missing) else None)
+    complete = len(scored) == len(groups)
+    means = {role:sum(row['scores'][role] for row in scored)/len(scored) for role in RSI_ARMS} if complete else None
+    margin = means['plugin']-means['native'] if means is not None else None
+    passed = (margin >= 5 and p <= .05 and not critical
+              and all(row['plugin'] >= row['native'] for row in qualified.values())) if complete else None
+    return dict(decision=passed, groups=results, means=means, mean_margin=margin, qualified=qualified,
+                wins=wins, losses=losses, ties=len(scored)-nonzero, sign_p=p if complete else None,
+                critical=critical, costs=costs)

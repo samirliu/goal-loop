@@ -1,0 +1,116 @@
+// Drive one isolated standard session through the installed desktop server.
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const [baseUrl, session, directory, secondsArg] = process.argv.slice(2)
+const url = new URL(baseUrl)
+const seconds = Number(secondsArg)
+if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1' || url.username || url.password || url.search ||
+    !/^[a-zA-Z0-9_-]{1,64}$/.test(session) || !Number.isFinite(seconds) || seconds <= 0) {
+  throw new Error('expected a scoped loopback desktop session and a positive deadline')
+}
+const request = JSON.parse(readFileSync(join(directory, 'turn-request.json'), 'utf8'))
+const reproduceLimit = request.reproduceLimit ?? 1
+if (!Number.isInteger(reproduceLimit) || reproduceLimit < 1 || reproduceLimit > 2) {
+  throw new Error('unsupported public check limit')
+}
+const socket = new WebSocket(new URL(`/ws/${session}`, url))
+const journal = join(directory, 'native-ws.jsonl')
+let configured = false
+let sentTask = false
+let sawError = false
+let sawRunning = false
+let complete = false
+let entryTool: string | undefined
+let interruptTool: string | undefined
+let entered = false
+const reproductions = new Map<string, boolean>()
+
+function reproduction(message: { toolName?: string; toolUseId?: string; input?: { command?: string } }) {
+  const id = message.toolUseId
+  if (!entered || message.toolName !== 'Bash' || typeof id !== 'string' ||
+      typeof request.reproduce !== 'string' || message.input?.command !== request.reproduce) return false
+  if (!reproductions.has(id)) reproductions.set(id, reproductions.size < reproduceLimit)
+  return reproductions.get(id) === true
+}
+
+function save(direction: string, event: object) {
+  appendFileSync(journal, JSON.stringify({ at: Date.now()/1000, direction, event }) + '\n')
+}
+
+function send(event: object) {
+  save('sent', event)
+  socket.send(JSON.stringify(event))
+}
+
+const reason = await new Promise<string>(settle => {
+  const timer = setTimeout(() => finish('deadline'), seconds*1000)
+  function finish(reason: string) {
+    clearTimeout(timer)
+    settle(reason)
+  }
+  socket.addEventListener('message', event => {
+    const message = JSON.parse(String(event.data))
+    save('received', message)
+    if (message.type === 'connected' && message.sessionId === session && !configured) {
+      configured = true
+      send({ type: 'set_runtime_config', providerId: request.provider, modelId: request.model })
+    } else if (message.type === 'runtime_config_applied' && !sentTask) {
+      if (message.providerId !== request.provider || message.modelId !== request.model) {
+        finish('runtime-config-mismatch')
+        return
+      }
+      sentTask = true
+      send({ type: 'user_message', content: request.prompt })
+    } else if (message.type === 'tool_use_complete') {
+      // The native permission mode can run the preregistered entry without asking again.
+      if (!entryTool && message.toolName === 'Bash' && message.input?.command === request.command &&
+          typeof message.toolUseId === 'string') entryTool = message.toolUseId
+      if (typeof request.disconnectAfterRead === 'string' && message.toolName === 'Read' &&
+          typeof message.input?.file_path === 'string' &&
+          resolve(request.cwd, message.input.file_path) === request.disconnectAfterRead) {
+        interruptTool = message.toolUseId
+      }
+      reproduction(message)
+    } else if (message.type === 'permission_request') {
+      // Registered delivery uses the host's frozen permission rules. Leave
+      // unexpected prompts pending so this driver cannot conceal interventions.
+      if (request.permissions === 'native') return
+      const bash = message.toolName === 'Bash' && typeof message.input?.command === 'string'
+      const entry = bash && message.input.command === request.command && typeof message.toolUseId === 'string' &&
+        !entered && (!entryTool || entryTool === message.toolUseId)
+      const reproduce = reproduction(message)
+      const localFile = entered && request.editFile && typeof message.input?.file_path === 'string' &&
+        ['Read', 'Edit', 'Write'].includes(message.toolName) &&
+        resolve(request.cwd, message.input.file_path) === request.editFile
+      if (entry) entryTool = message.toolUseId
+      const allowed = !!(entry || reproduce || localFile)
+      send({ type: 'permission_response', requestId: message.requestId, allowed,
+        ...(allowed ? {} : { denyMessage: 'Only the preregistered commands are authorized.' }) })
+    } else if (message.type === 'tool_result') {
+      if (entryTool && message.toolUseId === entryTool) entered = message.isError === false
+      if (interruptTool && message.toolUseId === interruptTool && message.isError === false) {
+        finish('injected-disconnect-after-first-read')
+      }
+    } else if (message.type === 'computer_use_permission_request') {
+      if (request.permissions === 'native') return
+      send({ type: 'computer_use_permission_response', requestId: message.requestId, response: 'deny' })
+    } else if (message.type === 'error') {
+      sawError = true
+    } else if (message.type === 'message_complete') {
+      complete = true
+      finish(sawError ? 'native-error-complete' : 'native-message-complete')
+    } else if (message.type === 'status' && message.state === 'thinking') {
+      sawRunning = true
+    } else if (sawRunning && message.type === 'status' && message.state === 'idle') {
+      finish('idle-without-completion')
+    }
+  })
+  socket.addEventListener('close', () => finish('websocket-closed'))
+  socket.addEventListener('error', () => finish('websocket-error'))
+})
+
+socket.close()
+writeFileSync(join(directory, 'native-turn.json'), JSON.stringify({
+  session, reason, taskSent: sentTask, sawTerminal: complete, observed: Date.now()/1000,
+}) + '\n')

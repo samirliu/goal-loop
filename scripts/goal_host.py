@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import select
 import shlex
+import sqlite3
 import subprocess
 import sys
 import time
@@ -28,6 +29,10 @@ def module(name):
     result = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(result)
     return result
+
+
+if __name__ == '__main__':
+    module('goal_python').prepare()
 
 
 crew, trace = module('goal_crew'), module('goal_trace')
@@ -138,7 +143,7 @@ def request_stdin(seconds):
         require(len(data) <= 2*1024*1024, 'original request exceeds 2 MiB')
 
 
-def begin(project, backend, session, seconds, origin=None, request=None):
+def begin(project, backend, session, seconds, origin=None, request=None, *, exclusive=False):
     """Bind an explicit goal session; manual entry observes tool entry only."""
     backend, session = identity(backend), identity(session)
     require(type(seconds) in (int, float) and math.isfinite(seconds) and seconds > 0, 'invalid host budget')
@@ -156,6 +161,13 @@ def begin(project, backend, session, seconds, origin=None, request=None):
                                 capture_output=True, timeout=30)
         require(result.returncode == 0, 'goal initialization failed')
     with locked(root, create=True) as (_, path):
+        if exclusive:
+            require(not (state/'runner.json').exists() and not (state/'goal.md').exists(),
+                    'an existing goal owns this project; use status or resume')
+        registered = path/'desktop-delivery.json'
+        if registered.exists():
+            require(load(registered)['turn']['session'] == session,
+                    'registered desktop goal is bound to another session; use resume')
         cached = session_path(path, backend, session, 'prompt')
         captured_request = None
         if cached.exists():
@@ -564,15 +576,21 @@ def cancel(project, ticket):
         return _cancel(path, target, row)
 
 
-def end(project, session=None, backend=None):
+def end(project, session=None, backend=None, *, goal_end=True):
     """Release the controller, retain the ledger, and fence outstanding workers."""
     with locked(project) as (root, path):
         current = active(path, root, session, backend, include_ended=True, recovery=True)
+        target = session_path(path, current['backend'], current['session'])
         for row in attempts(path):
             if row['session'] == current['session'] and row['backend'] == current['backend']:
                 _cancel(path, path / ('attempt-' + row['id'] + '.json'), row)
+        if goal_end:
+            other_sessions = (load(record) for record in path.glob('session-*.json') if record != target)
+            if not any(other['run'] == current['run'] and (other['active'] or other.get('paused'))
+                       for other in other_sessions):
+                current.setdefault('ended', time.time())
         current.update(active=False, paused=False)
-        save(session_path(path, current['backend'], current['session']), current)
+        save(target, current)
         return dict(current, cancellation='requested; observe actual native worker terminals separately',
                     completion_verified=False)
 
@@ -728,7 +746,19 @@ def control_command(root, path, current, payload):
     if shlex.join(argv) != line:
         return False
     here = Path(__file__).resolve().parent
-    python = [sys.executable, '-I']
+    if len(argv) < 2 or argv[1] != '-I':
+        return False
+    launcher = Path(argv[0])
+    configured = Path(sys.executable)
+    if launcher != configured:
+        # Python may render a versioned path to the same installed runtime.
+        try:
+            resolved = configured.resolve(strict=True)
+            if launcher.parent not in (configured.parent, resolved.parent) or launcher.resolve(strict=True) != resolved:
+                return False
+        except (OSError, RuntimeError):
+            return False
+    python = argv[:2]
     context = python + [str(here/'goal_context.py')]
     host = python + [str(here/'goal_host.py')]
     management = python + [str(here/'goal_commands.py')]
@@ -779,9 +809,21 @@ def hook(payload, backend, project=None):
         return {}
     root = Path(target).resolve(strict=True)
     prompt = payload.get('prompt', '')
+    delivery = None
+    desktop = None
+    if backend == 'claude' and (root/'.goal/evidence/host/desktop-delivery.json').is_file():
+        delivery = module('goal_delivery')
+        desktop = delivery.current(root)
     if event == 'UserPromptSubmit' and isinstance(prompt, str):
         commands = module('goal_commands') if re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)(?:\s|$)', prompt) else None
         action = commands.prompt_action(prompt) if commands else None
+        if desktop:
+            try:
+                routed = delivery.on_prompt(root, desktop, backend, session, action, prompt, payload)
+                if routed is not None:
+                    return routed
+            except delivery.ERRORS as exc:
+                return delivery.context_message('Inspect the existing goal with status or recover before dispatch: '+str(exc))
         if action is not None:
             tail = prompt.strip().split(maxsplit=1)
             invalid = len(tail) > 1 and len(tail[1].split()) > 1
@@ -822,7 +864,35 @@ def hook(payload, backend, project=None):
                 if requested and not bound.exists():
                     value['request'] = prompt
                 save(cached, value)
+        if backend == 'claude' and requested and isinstance(payload.get('transcript_path'), str) and not desktop:
+            delivery = module('goal_delivery')
+            try:
+                result = delivery.start(root, backend, session, origin, prompt, payload)
+                if result is not None:
+                    return result
+            except delivery.ERRORS as exc:
+                return delivery.context_message('The registered entry could not bind the project checks. Inspect its actual '
+                                                'status before executing; reason: '+str(exc))
         return {}
+    if desktop and event == 'PreToolUse':
+        routed = delivery.pretool(root, path, desktop, session, payload)
+        if routed is not None:
+            return routed
+    if desktop and event == 'PostToolUse':
+        try:
+            routed = delivery.policy_after_read(root, desktop, payload)
+            if routed is not None:
+                return routed
+        except (*delivery.ERRORS, sqlite3.Error):
+            pass  # Optional policy delivery never prevents business settlement.
+    if desktop and event == 'Stop':
+        try:
+            result = delivery.stop(root, desktop, payload)
+            if result:
+                return result
+        except delivery.ERRORS as exc:
+            if session == desktop['turn']['session']:
+                delivery.update(root, desktop, last_error=str(exc))
     try:
         current = active(path, root, session, backend, include_ended=True, recovery=True)
     except ValueError as exc:
@@ -872,7 +942,7 @@ def hook(payload, backend, project=None):
         with locked(root):
             lifecycle(root, path, current, payload)
         if event == 'SessionEnd':
-            end(root, session, backend)
+            end(root, session, backend, goal_end=False)
         return {}
     if event == 'Interrupt':
         with locked(root):
@@ -904,6 +974,34 @@ def hook(payload, backend, project=None):
             reconcile(root, receipt, session, backend)
         return {}
     return {}
+
+
+def rsi_frame(host, view):
+    """The optional pin cannot require recovery of the business ledger."""
+    if 'binding' not in view:
+        return None
+    root = Path(host['project'])
+    registration = Path.home()/'.goal-loop/rsi/bindings'/(store._hash(str(root).encode()) + '.json')
+    if not registration.is_file():
+        return None
+    deadline = min(time.monotonic()+.05, host['deadline_monotonic'])
+    try:
+        _, path = folder(root)
+        prompt = session_path(path, host['backend'], host['session'], 'prompt')
+        if not prompt.exists():
+            return None
+        # Prompt receipts are published atomically. A concurrent clear or
+        # missing receipt leaves this optional policy unbound.
+        origin = load(prompt)['origin']
+        adapter = module('goal_policy_host')
+        # Keep the spelling actually passed to Python. macOS commonly
+        # gives the same plugin root through /tmp and /private/tmp.
+        argv = [sys.executable, '-I', *sys.argv]
+        return adapter.bind_entry(host, view, origin, argv, local_deadline=deadline)
+    except (ValueError, OSError, KeyError, TypeError, store.StoreError, sqlite3.Error):
+        # Some hosts merge stderr into the same tool result as stdout.
+        # Falling back leaves the original result parseable and unqualified.
+        return None
 
 
 def main():
@@ -969,6 +1067,9 @@ def main():
         except context.store.StoreError as exc:
             raise ValueError(str(exc)) from exc
         result = dict(host=result, context=view)
+        frame = rsi_frame(result['host'], view)
+        if frame is not None:
+            result['_rsi'] = frame
     print(json.dumps(result, sort_keys=True, allow_nan=False))
 
 

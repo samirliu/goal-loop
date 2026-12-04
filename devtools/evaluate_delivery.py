@@ -358,6 +358,26 @@ def attach_accounting(root, position, receipt, human_interventions=None):
     return dict(position=position,attached=True)
 
 
+def score_rsi_product(plan_path, results_path, judge_key):
+    registry = load(ROOT/'scripts/goal_policy.py')
+    metrics = load(Path(__file__).with_name('delivery_metrics.py'))
+    public = judge_key.read_text()
+    plan = registry.verify_signature(registry.decode(plan_path.read_bytes()), public)
+    observed = registry.verify_signature(registry.decode(results_path.read_bytes()), public)
+    registry.fields(plan, 'v kind commitments groups', 'product comparison plan')
+    registry.fields(observed, 'v kind registration groups', 'product comparison result')
+    registry.need(plan['v'] == observed['v'] == 1 and plan['kind'] == 'rsi-product-plan'
+                  and observed['kind'] == 'rsi-product-result', 'wrong product comparison protocol')
+    commitments = registry.fields(plan['commitments'], 'sources judge resources runtime costs critical randomization',
+                                  'product comparison commitments')
+    for label, digest in commitments.items():
+        registry.identity(digest, registry.SHA, label+' commitment')
+    identity = registry.digest(plan)
+    registry.need(observed['registration'] == identity, 'observations did not bind the frozen product comparison')
+    return dict(registration=identity, observer_result=registry.digest(observed),
+                **metrics.rsi_product_cohort(plan['groups'], observed['groups']))
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__); sub=p.add_subparsers(dest='action',required=True)
     f=sub.add_parser('freeze'); f.add_argument('output',type=Path); f.add_argument('--current',type=Path,required=True); f.add_argument('--candidate',type=Path,required=True)
@@ -372,6 +392,10 @@ def main():
     capture.add_argument('--sessions-root',type=Path)
     accounting=sub.add_parser('accounting');accounting.add_argument('root',type=Path);accounting.add_argument('position',type=int)
     accounting.add_argument('receipt',type=Path);accounting.add_argument('--human-interventions',type=int)
+    loop=sub.add_parser('loop-score',help='score one window of plugin goals and select one decision to inspect')
+    loop.add_argument('records',type=Path)
+    rsi=sub.add_parser('rsi-score',help='score an archived v21 cc-haha/Codex product comparison')
+    rsi.add_argument('plan',type=Path);rsi.add_argument('result',type=Path);rsi.add_argument('--judge-key',type=Path,required=True)
     for action in ('begin','finish'):
         s=sub.add_parser(action); s.add_argument('root',type=Path); s.add_argument('position',type=int)
         if action=='begin':s.add_argument('--agent-path')
@@ -379,8 +403,12 @@ def main():
             s.add_argument('--session',required=True);s.add_argument('--accounting',type=Path)
             s.add_argument('--human-interventions',type=int)
     a=p.parse_args()
-    if a.action=='capture':result=native_capture(a.root,a.position,a.agent_path,a.parent_thread,a.sessions_root)
+    if a.action=='loop-score':
+        window=read(a.records)
+        result=load(Path(__file__).with_name('delivery_metrics.py')).loop_score(window['runs'], window.get('reviews', []))
+    elif a.action=='capture':result=native_capture(a.root,a.position,a.agent_path,a.parent_thread,a.sessions_root)
     elif a.action=='accounting':result=attach_accounting(a.root,a.position,a.receipt,a.human_interventions)
+    elif a.action=='rsi-score':result=score_rsi_product(a.plan,a.result,a.judge_key)
     elif a.action=='cohort':
         config={k:getattr(a,k) for k in ('model','effort','families','instances','seed_base','seconds','execution_seconds','calibration')}
         result=freeze(a.output,a.current,a.candidate,config)

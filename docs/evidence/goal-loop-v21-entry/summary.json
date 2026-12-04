@@ -1,0 +1,73 @@
+{
+  "decision": "undetermined",
+  "design": "v21 §6",
+  "input_sha256": "ba38be346cef1e884572d8f3f41096d82d966f9ac804e64025fe4e832e57da37",
+  "order": [
+    "plugin",
+    "native"
+  ],
+  "scheduled_pairs": 1,
+  "dispatches": {
+    "plugin": 1,
+    "native": 1
+  },
+  "budget_start_epoch": 1796302573,
+  "overall_deadline_epoch": 1796304373,
+  "arm_limit_seconds": 600,
+  "plugin": {
+    "files": {
+      "records.json": "ba38be346cef1e884572d8f3f41096d82d966f9ac804e64025fe4e832e57da37"
+    },
+    "handoff_present": false,
+    "independent_delivered": false,
+    "native_session": "c59fed6c-8705-44ce-8dce-be23920863b7",
+    "terminal": "Unknown skill: goal-loop-host:goal-loop",
+    "host_state": "completed",
+    "submitted_at": 1796302808.694,
+    "terminal_at": 1796302810.128,
+    "setup_observed_seconds": 2.778,
+    "submission_to_terminal_seconds": 1.434,
+    "first_successful_business_action_at": null,
+    "model_requests": 0,
+    "observed_model_protocol_responses": 0,
+    "product_protocol_turns": null,
+    "human_interventions_observed": 0,
+    "extra_interventions_product_metric": null,
+    "provider": "Inkling-2-Mini via configured Tailnet relay",
+    "cause": "test setup replaced cc-haha settings.json and removed plugin enablement"
+  },
+  "native": {
+    "files": {
+      "records.json": "ba38be346cef1e884572d8f3f41096d82d966f9ac804e64025fe4e832e57da37"
+    },
+    "handoff_present": false,
+    "independent_delivered": false,
+    "thread": "01a23bff-2c88-71a1-912a-9de14ad76d8d",
+    "terminal": "blocked",
+    "submitted_at": 1796302909.683605,
+    "terminal_at": 1796302961.051739,
+    "setup_observed_seconds": 1.449,
+    "submission_to_terminal_seconds": 51.368,
+    "first_successful_business_action_at": null,
+    "first_attempted_records_read_after_seconds": 23.606,
+    "automatic_turns": 3,
+    "completed_model_responses": 12,
+    "product_protocol_turns": null,
+    "human_interventions_observed": 0,
+    "extra_interventions_product_metric": null,
+    "native_turn_seconds": 50.933,
+    "native_goal_token_total": 40843,
+    "native_goal_accounted_seconds": 46,
+    "native_response_usage": {
+      "totalTokens": 384431,
+      "inputTokens": 383751,
+      "cachedInputTokens": 343168,
+      "cacheWriteInputTokens": 0,
+      "outputTokens": 680,
+      "reasoningOutputTokens": 78
+    },
+    "money": null,
+    "cause": "test runner wrapped the app server in a second macOS sandbox before the native workspace sandbox"
+  },
+  "receipts_sha256": "ea9ed2840a79b60e22cbbd3d88a0ebd6a9eb25f8ffb51e318872c0f37098e530"
+}
