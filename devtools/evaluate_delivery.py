@@ -394,6 +394,8 @@ def main():
     accounting.add_argument('receipt',type=Path);accounting.add_argument('--human-interventions',type=int)
     loop=sub.add_parser('loop-score',help='score one window of plugin goals and select one decision to inspect')
     loop.add_argument('records',type=Path)
+    decisions=sub.add_parser('loop-decisions',help='extract decision evidence for independent review')
+    decisions.add_argument('receipt',type=Path)
     rsi=sub.add_parser('rsi-score',help='score an archived v21 cc-haha/Codex product comparison')
     rsi.add_argument('plan',type=Path);rsi.add_argument('result',type=Path);rsi.add_argument('--judge-key',type=Path,required=True)
     for action in ('begin','finish'):
@@ -406,6 +408,19 @@ def main():
     if a.action=='loop-score':
         window=read(a.records)
         result=load(Path(__file__).with_name('delivery_metrics.py')).loop_score(window['runs'], window.get('reviews', []))
+    elif a.action=='loop-decisions':
+        raw=read(a.receipt)
+        legacy = isinstance(raw, dict) and raw.keys() == {'contract', 'observations'}
+        if legacy or isinstance(raw, dict) and raw.get('source') == 'ordinary-verify':
+            record=load(ROOT/'scripts/goal_context.py').verification_receipt(a.receipt.read_bytes(), strict=True)
+        else:
+            record=load(ROOT/'scripts/goal_host.py').load(a.receipt)
+        if legacy:
+            runner = a.receipt.parent.parent/'runner.json'
+            run = load(ROOT/'scripts/goal_runner.py').runner_data(runner.read_bytes())['run'] if runner.is_file() else None
+            result = dict(run=run, decisions=None, legacy_observations=len(record['observations']))
+        else:
+            result=load(Path(__file__).with_name('delivery_metrics.py')).decision_evidence(record, a.receipt.absolute())
     elif a.action=='capture':result=native_capture(a.root,a.position,a.agent_path,a.parent_thread,a.sessions_root)
     elif a.action=='accounting':result=attach_accounting(a.root,a.position,a.receipt,a.human_interventions)
     elif a.action=='rsi-score':result=score_rsi_product(a.plan,a.result,a.judge_key)

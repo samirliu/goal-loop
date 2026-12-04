@@ -74,22 +74,27 @@ def single_line(value):
 
 
 def authorize(root, manifest):
-    require(isinstance(manifest, dict) and set(manifest) == {'objective', 'seconds', 'files', 'checks'},
-            'expected objective, seconds, files and checks')
-    objective, seconds, files, checks = (manifest[k] for k in ('objective', 'seconds', 'files', 'checks'))
+    fields = {'objective', 'files', 'checks'}
+    require(isinstance(manifest, dict) and fields <= manifest.keys() <= fields | {'seconds'},
+            'expected objective, files, checks and optional seconds')
+    objective, files, checks = (manifest[k] for k in ('objective', 'files', 'checks'))
+    seconds = manifest.get('seconds')
     require(single_line(objective) and not objective.startswith(('-', '#', '/')) and len(objective) <= 2000
             and not module('goal_quality').VISUAL.search(objective)
             and not re.search(r'\b(?:wallclock|max_iterations|no_progress_limit|max_replans|per_check_fail_cap|'
                               r'panel_max|dry_limit|check_timeout)=', objective), 'requires a deterministic one-line objective')
-    require(type(seconds) is int and seconds > 0, 'invalid delivery deadline')
+    require(seconds is None or type(seconds) is int and seconds > 0, 'invalid delivery deadline')
     require(isinstance(files, list) and files and all(scope_name(name) for name in files)
             and len(files) == len(set(files)), 'expected unique project-relative artifact paths')
     host.crew.scope_digest(root, files)
     require(isinstance(checks, list) and checks, 'expected at least one authorized check')
     pinned, approved = {}, []
+    required = {'name', 'argv', 'inputs'}
     for item in checks:
-        require(isinstance(item, dict) and set(item) == {'name', 'argv', 'inputs'}, 'invalid check definition')
+        require(isinstance(item, dict) and required <= item.keys() <= required | {'reuse'}, 'invalid check definition')
         name, argv, inputs = item['name'], item['argv'], item['inputs']
+        reuse = item.get('reuse', False)
+        require(type(reuse) is bool, 'check reuse must be true or false')
         require(single_line(name) and not re.search(r'\b(?:expected|check|probe|external|watch|calib):', name),
                 'invalid check name')
         require(isinstance(argv, list) and argv and all(single_line(arg) for arg in argv) and Path(argv[0]).is_absolute(),
@@ -102,7 +107,10 @@ def authorize(root, manifest):
         require(executable.is_file() and os.access(executable, os.X_OK), 'authorized check executable required')
         pinned[str(executable)] = file_hash(executable)
         pinned.update({str(root/name): digest[1] for name, digest in instruments.items()})
-        approved.append(dict(name=name, argv=[str(executable), *argv[1:]]))
+        entry = dict(name=name, argv=[str(executable), *argv[1:]])
+        if reuse:
+            entry['reuse'] = True
+        approved.append(entry)
     receipt = dict(version=1, project=str(root), objective=objective, seconds=seconds, files=files, checks=approved,
                    inputs=pinned, implementation=implementation(), authorized_at=time.time())
     path = approval_path(root, objective)
@@ -154,13 +162,19 @@ def context_message(message):
     return dict(hookSpecificOutput=dict(hookEventName='UserPromptSubmit', additionalContext=message))
 
 
+def observe_argv(root, selection='all'):
+    return [sys.executable, '-I', str(HERE/'goal_delivery.py'), 'observe', str(root), str(selection)]
+
+
 def instructions(rule, *, resumed=False):
     commands = '\n'.join(shlex.join(row['argv']) for row in rule['checks'])
+    verify = shlex.join(observe_argv(rule['project']))
     verb = 'Continue the saved goal using the existing files' if resumed else 'Begin the requested work with the project files'
-    return context_message(f'{verb}. The installed goal-loop hook has bound the original request, deadline, and '
+    return context_message(f'{verb}. The installed goal-loop hook has bound the original request and '
         f'approved checks. Objective: {rule["objective"]}\n'
         f'Project directory: {rule["project"]}\nEditable paths: {", ".join(rule["files"])}\n'
         f'Approved check commands, if needed during work:\n{commands}\n'
+        f'To check all registered acceptance criteria together, use Bash: {verify}\n'
         'For work on an existing artifact, start with Read on its absolute path with offset 1 and limit 80, '
         'before editing or running a check. Read further excerpts as needed. Use Bash for the listed commands only. '
         'Work directly on the artifact, '
@@ -204,7 +218,7 @@ def start(root, backend, session, origin, prompt, payload):
     active = host.begin(root, backend, session, rule['seconds'], origin, request=prompt, exclusive=True)
     record = dict(version=1, project=str(root), run=active['run'], objective=rule['objective'],
                   authorization=binding, state='preparing', turn=turn(session, transcript, prompt, member),
-                  entered=origin['epoch'], deadline=active['deadline_epoch'], empty=0, rounds=0, check_history=[],
+                  entered=origin['epoch'], deadline=active['deadline_epoch'], empty=0, rounds=0,
                   initial_plan=file_hash(state/'work-plan.md'), last_files=host.crew.scope_digest(root, rule['files']))
     with host.locked(root):
         require(not current(root) and not (state/'goal.md').exists(), 'a goal already owns the project ledger')
@@ -300,8 +314,17 @@ def pretool(root, path, record, session, payload):
             target = Path(tool['file_path'])
             require((root/target).resolve().relative_to(root).as_posix() in rule['files'], 'write outside approved files')
             return {}
-        if name == 'Bash' and any(tool.get('command') == shlex.join(item['argv']) for item in rule['checks']):
-            return {}
+        if name == 'Bash':
+            command = tool.get('command')
+            selection = 'all' if command == shlex.join(observe_argv(root)) else next((
+                index for index, item in enumerate(rule['checks'], 1)
+                if command == shlex.join(item['argv'])), None)
+            if selection is not None:
+                require(payload.get('transcript_path') == record['turn']['transcript'], 'unbound check transcript')
+                call = host.identity(payload.get('tool_use_id'))
+                argv = observe_argv(root, selection) + ['--tool', record['turn']['generation'], call]
+                updated = dict(tool, command=shlex.join(argv))
+                return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': updated}}
         return host.deny('registered goal tools are Read, Glob, Grep, scoped Edit/Write and the exact approved checks')
     except ERRORS as exc:
         return host.deny(str(exc))
@@ -331,6 +354,8 @@ def policy_after_read(root, record, payload):
             original = host.load(host.session_path(receipts, 'claude', session, 'prompt'))['origin']
             bound = host.active(receipts, root, session=session, backend='claude')
             deadline, cap = host.limits(root)
+            if cap is None or deadline is None:
+                return None
             with host.crew.read_ledger(root) as (state, _):
                 ledger = store.verify_views(state)
             live = dict(bound, deadline_epoch=deadline, deadline_monotonic=cap, scope='host-prompt-entry')
@@ -406,7 +431,7 @@ def terminal(root, record):
     if not isinstance(result, str) or not ID.fullmatch(result) or result == attempt['prior_result']:
         return None
     when = timestamp(member['completedAt'])
-    if not record['stop']['at']-.002 <= when <= record['deadline']:
+    if when < record['stop']['at']-.002 or record['deadline'] is not None and when > record['deadline']:
         return None
     identity = final_text(member['result'])
     if identity != record['stop']['reply']:
@@ -453,6 +478,293 @@ def check_observation(ids, report):
     return None
 
 
+def check_ids(rule):
+    return [f'AC-{i}' for i in range(1, len(rule['checks'])+1)]
+
+
+def next_action(record, event):
+    for decision in reversed(record.get('decisions', [])):
+        if decision['generation'] != event['generation']:
+            break
+        if decision.get('action') and decision['at'] <= event['at']:
+            if 'next' not in decision:
+                decision['next'] = event
+                return True
+            break
+    return False
+
+
+def tool_return(root, record, payload):
+    name = payload.get('tool_name')
+    inputs = payload.get('tool_input') or {}
+    target = inputs.get('file_path') if isinstance(inputs, dict) else None
+    call = payload.get('tool_use_id')
+    if (name not in ('Read', 'Edit', 'Write') or not isinstance(target, str) or not isinstance(call, str)
+            or not call or payload.get('agent_id') or payload['session_id'] != record['turn']['session']
+            or payload.get('transcript_path') != record['turn']['transcript']):
+        return
+    with host.locked(root):
+        live = current(root)
+        if (not live or live['turn'] != record['turn'] or live['state'] not in ('active', 'continuing')
+                or (host.goal_control(root) or {}).get('mode') == 'paused'):
+            return
+        decisions = live.get('decisions', [])
+        if not decisions or any(d.get('next', {}).get('tool_use_id') == call for d in decisions):
+            return
+        path = (root/target).resolve()
+        if not path.is_relative_to(root):
+            return
+        event = dict(generation=live['turn']['generation'], at=time.time(), kind=name, tool_use_id=call,
+                     path=path.relative_to(root).as_posix())
+        if next_action(live, event):
+            host.save(root/RECEIPT, live)
+
+
+REPAIR_GUIDANCE = {
+    'repair': 'Inspect the permitted check and repair the saved artifact.',
+    'change-approach': 'Change approach. Inspect one failing example and test a different explanation.',
+    'diagnose': 'Isolate one failing example. Inspect its expected and actual result before making another edit.',
+    'report-gap': 'Report the remaining gap and its evidence.',
+}
+STALLED_ACTIONS = {'change-approach', 'diagnose', 'report-gap'}
+
+
+def repair_guidance(feedback, details):
+    text = 'The registered checks still fail: '+', '.join(feedback['open_checks'])+'.'
+    for key, cases in feedback['failing_cases'].items():
+        text += ' '+key+' failing cases: '+', '.join(cases[:8])+'.'
+    if feedback['regressed_checks']:
+        text += ' Restore the previously passing evidence for '+', '.join(feedback['regressed_checks'])+'.'
+    if feedback['trend'] == 'advanced':
+        text += ' Verified progress. Continue from the remaining failures.'
+    action = feedback['action']
+    if action in ('change-approach', 'diagnose') and feedback['failing_cases']:
+        for key, cases in feedback['failing_cases'].items():
+            example = details.get(key, {}).get('example')
+            if example and example['case'] in cases:
+                expected, actual = json.dumps(example['expected']), json.dumps(example['actual'])
+                return (text+f' {REPAIR_GUIDANCE[action]} Trace {key} case {example["case"]}.'
+                        f' The check expected {expected} and got {actual}.')
+        key, cases = next(iter(feedback['failing_cases'].items()))
+        return text+f' {REPAIR_GUIDANCE[action]} Start with {key} case {cases[0]}.'
+    return text+' '+REPAIR_GUIDANCE[action]
+
+
+def check_details(report, observed, ids, selection, code):
+    """Capture exit status and one short, structured example from the verifier."""
+    if observed is None:
+        return {}
+    raw = {}
+    if selection == 'all':
+        for line in report['stdout'].splitlines():
+            match = re.match(r'^GATE: VERIFY (AC-[0-9]+)\|(?:PASS|FAIL)\|exit=([0-9]+)(?:[ |]|$)', line)
+            if match and match[1] in ids:
+                prefix = line.rpartition('|GOAL_CASES ')[0]
+                raw[match[1]] = (int(match[2]), prefix.partition('|GOAL_DIAG ')[2])
+    else:
+        lines = report['stdout'].splitlines()
+        marker = lines[-2].removeprefix('GOAL_DIAG ') if len(lines) > 1 and lines[-2].startswith('GOAL_DIAG ') else ''
+        raw[ids[0]] = (code, marker)
+    cases = context.feedback.case_results(observed)
+    details = {}
+    for key, (exit_code, marker) in raw.items():
+        detail = details[key] = dict(exit=exit_code)
+        if not marker or len(marker) > 1024 or key not in cases or not cases[key]['failed']:
+            continue
+        try:
+            example = json.loads(marker)
+        except ValueError:
+            continue
+        if (isinstance(example, dict) and example.keys() == {'case', 'expected', 'actual'}
+                and example['case'] in cases[key]['failed']
+                and all(isinstance(example[field], str) and len(example[field]) <= 160 for field in ('expected', 'actual'))):
+            detail['example'] = example
+    return details
+
+
+def run_observation(root, rule, selection, ids, seconds, deadline):
+    if selection == 'all':
+        report = gate(root, '--verify', seconds)
+        observed = check_observation(ids, report)
+        # This tool reports a measurement. The FAIL verdict remains in its output.
+        return report, observed, 0 if observed is not None else report['result']
+    argv = rule['checks'][int(selection)-1]['argv']
+    state = dict(line.split('=', 1) for line in (root/'.goal/state.rec').read_text().splitlines() if '=' in line)
+    timeout = budget.earliest(int(state['check_timeout']), seconds)
+    limit = ['--deadline-epoch', str(deadline)] if deadline is not None else []
+    command = [sys.executable, '-I', str(HERE/'goal_bounded.py'), '--owner', str(os.getpid()),
+               '--seconds', str(timeout), *limit, '--', *argv]
+    result = subprocess.run(command, cwd=root, capture_output=True, text=True, errors='replace')
+    observed = None
+    if 0 <= result.returncode <= 128 and result.returncode not in (124, 127) and not result.stderr.startswith('BOUNDED: ERROR'):
+        lines = result.stdout.splitlines()
+        observed = context.feedback.check_result(ids[0], result.returncode == 0, lines[-1] if lines else '')
+    return dict(stdout=result.stdout, stderr=result.stderr), observed, result.returncode
+
+
+def observe(root, selection, generation, call):
+    identity = checksum([generation, host.identity(call)])
+    deadline, cap = host.limits(root)
+    with host.locked(root):
+        record = current(root)
+        require(record and record['turn']['generation'] == generation and record['state'] in ('active', 'continuing')
+                and (host.goal_control(root) or {}).get('mode') != 'paused',
+                'the original tool turn is no longer active')
+        rule = approved(root, record['objective'], record['authorization'])
+        require(file_hash(root/'.goal/goal.md') == record['contract'], 'registered acceptance contract changed')
+        ids = check_ids(rule)
+        if selection != 'all':
+            require(selection.isdigit() and 1 <= int(selection) <= len(ids), 'unknown registered check')
+            ids = [ids[int(selection)-1]]
+        decisions = record.setdefault('decisions', [])
+        require(all(d['id'] != identity for d in decisions), 'this tool call already has an observation')
+        event = dict(id=identity, generation=generation, source='tool', checks=ids, action=None,
+                     tool_use_id=call, started=time.time(), files=host.crew.scope_digest(root, rule['files']))
+        reused = reuse_check(record, rule, ids, event['files'], selection)
+        decisions.append(event)
+        host.save(root/RECEIPT, record)
+    if reused is not None:
+        report, observed, code, evidence, details = reused
+    else:
+        evidence = {}
+        try:
+            seconds = None if cap is None else max(0, cap-time.monotonic())
+            report, observed, code = run_observation(root, rule, selection, ids, seconds, deadline)
+        except subprocess.TimeoutExpired:
+            report = dict(stdout='', stderr='Registered verification reached the original deadline.\n')
+            observed, code = None, 124
+        details = check_details(report, observed, ids, selection, code)
+    with host.locked(root):
+        live = current(root)
+        require(live and live['turn'] == record['turn'] and live['state'] in ('active', 'continuing')
+                and (host.goal_control(root) or {}).get('mode') != 'paused', 'registered tool turn ended during verification')
+        approved(root, live['objective'], live['authorization'])
+        require(file_hash(root/'.goal/goal.md') == live['contract']
+                and event['files'] == host.crew.scope_digest(root, rule['files']),
+                'registered artifact or contract changed during verification')
+        decisions = live['decisions']
+        event = next(row for row in decisions if row['id'] == identity)
+        finished = time.time()
+        if record['deadline'] is not None and finished > record['deadline']:
+            observed, code = None, 124
+            evidence, details = {}, {}
+        next_action(live, dict(generation=generation, at=event['started'], kind='check', decision=identity,
+                               tool_use_id=call))
+        event.update(at=finished, observation=observed)
+        if evidence:
+            event['evidence'] = evidence
+        if details:
+            event['details'] = details
+        feedback = desktop_feedback(live, ids)
+        event.update(action=feedback['action'], trend=feedback['trend'])
+        host.save(root/RECEIPT, live)
+    sys.stdout.write(report['stdout'])
+    sys.stderr.write(report['stderr'])
+    if feedback['action'] in REPAIR_GUIDANCE:
+        print('Goal Loop '+identity[:12]+'. '+repair_guidance(feedback, details))
+    return code
+
+
+def completed_observations(record):
+    generation = record['turn']['generation']
+    return sorted((event for event in record.get('decisions', [])
+                   if event['generation'] == generation and 'observation' in event), key=lambda event: event['at'])
+
+
+def combine_observations(ids, latest):
+    if any(latest.get(key) is None for key in ids):
+        return None
+    passed = [key for key in ids if key in context.feedback.passed_checks(latest[key])]
+    cases = {key: context.feedback.case_results(latest[key])[key] for key in ids
+             if key in context.feedback.case_results(latest[key])}
+    return dict(passed=passed, cases=cases) if cases else passed
+
+
+def observation_history(record, ids, *, since=None):
+    """Compare distinct receipts that cover the selected criteria, in completion order."""
+    checks = set(ids)
+    seen, history = set(), []
+    for event in completed_observations(record):
+        if since is not None and event['at'] < since:
+            continue
+        if not checks.issubset(event['checks']):
+            continue
+        evidence = event.get('evidence', {})
+        basis = tuple(evidence.get(key, event['id']) for key in ids)
+        if basis not in seen:
+            seen.add(basis)
+            history.append(combine_observations(ids, dict.fromkeys(ids, event['observation'])))
+    if not history and since is None:
+        # Earlier receipts only recorded full Stop checks.
+        history = [combine_observations(ids, dict.fromkeys(ids, row)) for row in record.get('check_history', [])]
+    return history
+
+
+def desktop_feedback(record, ids):
+    feedback = context.feedback.evaluate(ids, observation_history(record, ids))
+    open_checks = feedback['open_checks']
+    if not open_checks or open_checks == ids or feedback['trend'] == 'advanced':
+        return feedback
+    # A group of partial checks can prove stagnation on all remaining criteria.
+    advanced_at = next((event['at'] for event in reversed(completed_observations(record))
+                        if event['checks'] == ids and event.get('trend') == 'advanced'), None)
+    partial = context.feedback.evaluate(open_checks, observation_history(record, open_checks, since=advanced_at))
+    if partial['no_gain_streak'] > feedback['no_gain_streak']:
+        feedback.update(action=partial['action'], no_gain_streak=partial['no_gain_streak'], stall_checks=open_checks)
+    return feedback
+
+
+def current_observation(record, ids, files):
+    """Read the latest tool evidence for each criterion on the current saved files."""
+    latest, evidence = {}, {}
+    for event in reversed(completed_observations(record)):
+        reusable = event['files'] == files and (event['source'] == 'tool' or 'evidence' in event)
+        for key in ids:
+            if key not in event['checks']:
+                continue
+            latest.setdefault(key, event['observation'] if reusable else None)
+            evidence.setdefault(key, event.get('evidence', {}).get(key, event['id']))
+        if len(latest) == len(ids):
+            break
+    observed = combine_observations(ids, latest)
+    return (observed, evidence) if observed is not None else (None, {})
+
+
+def referenced_details(record, evidence):
+    by_id = {event['id']: event.get('details', {}) for event in record.get('decisions', [])}
+    details = {}
+    for key, identity in evidence.items():
+        source = by_id.get(identity, {})
+        if key in source:
+            details[key] = source[key]
+    return details
+
+
+def reuse_check(record, rule, ids, files, selection):
+    if not all(rule['checks'][int(key[3:])-1].get('reuse') for key in ids):
+        return None
+    observed, evidence = current_observation(record, ids, files)
+    if observed is None:
+        return None
+    feedback = desktop_feedback(record, ids)
+    if feedback['action'] not in STALLED_ACTIONS:
+        return None
+    failed = set(ids).difference(context.feedback.passed_checks(observed))
+    cases = context.feedback.case_results(observed)
+    if not failed or not failed.issubset(cases):
+        return None
+    details = referenced_details(record, evidence)
+    if details.keys() != set(ids):
+        return None
+    output = []
+    for key in ids:
+        exit_code = details[key]['exit']
+        status = 'FAIL' if exit_code else 'PASS'
+        output.append(f'Reused registered check {key} from {evidence[key][:12]}. {status} (exit {exit_code}).\n')
+    code = 0 if selection == 'all' else details[ids[0]]['exit']
+    return dict(stdout=''.join(output), stderr=''), observed, code, evidence, details
+
+
 def launch(root, run):
     return subprocess.Popen([sys.executable, '-I', str(HERE/'goal_delivery.py'), 'settle', str(root), run],
                             cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -487,36 +799,62 @@ def stop(root, record, payload):
             if not seen:
                 return dict(decision='block', reason=previous['reason'])
         started = time.time()
-        remaining = record['deadline']-started
-        report = {}
-        if remaining > 2:
-            try:
-                report = gate(root, '--verify', min(1.6, remaining-1))
-            except subprocess.TimeoutExpired:
-                pass  # Finish slower authorized checks after the durable native result.
-        ids = [f'AC-{i}' for i in range(1, len(rule['checks'])+1)]
-        history = record.setdefault('check_history', [])
-        if preceding and not history:
-            history.append(check_observation(ids, previous.get('preflight', {})))
-        history.append(check_observation(ids, report))
-        feedback = context.feedback.evaluate(ids, history)
+        remaining = None if record['deadline'] is None else record['deadline']-started
+        require(file_hash(root/'.goal/goal.md') == record['contract'], 'registered acceptance contract changed')
         files = host.crew.scope_digest(root, rule['files'])
+        ids = check_ids(rule)
+        observed, evidence = current_observation(record, ids, files)
+        report = {}
+        timed_out = False
+        already_requested = previous.get('verification_requested') and previous.get('files') == files
+        if observed is None and (remaining is None or remaining > 2) and not already_requested:
+            try:
+                report = gate(root, '--verify', 1.6 if remaining is None else min(1.6, remaining-1))
+                observed = check_observation(ids, report)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+        if files != host.crew.scope_digest(root, rule['files']):
+            observed, evidence = None, {}
+        token = uuid.uuid4().hex
+        decision = dict(id=token, generation=attempt['generation'], at=time.time(), source='stop',
+                        files=files, checks=ids, observation=observed)
+        if evidence:
+            decision['evidence'] = evidence
+            details = referenced_details(record, evidence)
+        else:
+            details = check_details(report, observed, ids, 'all', report.get('result'))
+        if details:
+            decision['details'] = details
+        record.setdefault('decisions', []).append(decision)
+        feedback = desktop_feedback(record, ids)
         record['empty'] = feedback['no_gain_streak']
         record['last_files'] = files
-        if feedback['action'] in ('repair', 'change-approach', 'diagnose') and record['deadline']-time.time() > 3 and record['rounds'] < 12:
-            token = uuid.uuid4().hex
-            detail = {'repair': 'Inspect the permitted check and repair the saved artifact.',
-                      'change-approach': 'Change approach. Use a failing example to test a different explanation.',
-                      'diagnose': 'Isolate one failing example. Inspect its expected and actual result before making another edit.'}[feedback['action']]
-            if feedback['regressed_checks']:
-                detail = 'Restore the previously passing '+', '.join(feedback['regressed_checks'])+'. '+detail
-            reason = MARKER+token+'\nThe registered checks still fail: '+', '.join(feedback['open_checks'])+'. '+detail
-            record.update(state='continuing', stop=dict(at=started, reply=reply, reason=reason, preflight=report),
+        action = 'verify' if timed_out else feedback['action']
+        decision['trend'] = feedback['trend']
+        stop_result = dict(at=started, reply=reply, preflight=report, files=files, observation=observed)
+        if evidence:
+            stop_result['evidence'] = evidence
+        can_continue = ((record['deadline'] is None or record['deadline']-time.time() > 3) and record['rounds'] < 12
+                        and not (evidence and previous.get('evidence') == evidence))
+        if action in ('verify', 'repair', 'change-approach', 'diagnose') and can_continue:
+            if action == 'verify':
+                detail = ('Run the registered checks in the current turn with this Bash command:\n'
+                          +shlex.join(observe_argv(root))+'\nUse its result to repair any confirmed failures before reporting.')
+                stop_result['verification_requested'] = True
+            else:
+                detail = repair_guidance(feedback, details)
+            reason = MARKER+token+'\n'+detail
+            next_action(record, dict(generation=attempt['generation'], at=started, kind='stop', decision=token,
+                                     route='continue'))
+            decision.update(action=action, route='continue')
+            record.update(state='continuing', stop=dict(stop_result, reason=reason),
                           continue_token=token, rounds=record['rounds']+1)
             host.save(root/RECEIPT, record)
             return dict(decision='block', reason=reason)
-        record.update(state='awaiting-terminal', stop=dict(at=started, reply=reply, preflight=report, files=files),
-                      continue_token=None)
+        next_action(record, dict(generation=attempt['generation'], at=started, kind='stop', decision=token,
+                                 route='settle'))
+        decision.update(action=action, route='settle')
+        record.update(state='awaiting-terminal', stop=stop_result, continue_token=None)
         host.save(root/RECEIPT, record)
         launch(root, record['run'])
     return {}
@@ -536,10 +874,10 @@ def dashboard(root, record, head, expired):
     view = dict(state=state, run=record['run'], objective=record['objective'], deadline_epoch=record['deadline'],
                 native=record.get('native'), automatic_rounds=record['rounds'], empty_rounds=record['empty'],
                 artifact=record.get('artifact'), completion_verified=False, next=RESUME)
-    if 'check_history' in record and record.get('contract') and record['contract'] == file_hash(root/'.goal/goal.md'):
+    if record.get('contract') and record['contract'] == file_hash(root/'.goal/goal.md'):
         ids = context.feedback.exit_checks((root/'.goal/goal.md').read_text())
         if ids:
-            view['loop_feedback'] = context.feedback.evaluate(ids, record['check_history'])
+            view['loop_feedback'] = desktop_feedback(record, ids)
     attempt = record['turn']
     session = attempt['session']
     with suppress(*ERRORS):
@@ -672,7 +1010,9 @@ def settle_owned(root, run):
         rule = approved(root, record['objective'], record['authorization'])
         if record['state'] == 'awaiting-terminal':
             native = None
-            until = min(record['deadline']+2, time.time()+12)
+            until = time.time()+12
+            if record['deadline'] is not None:
+                until = min(until, record['deadline']+2)
             while time.time() < until and current(root) == record:
                 with suppress(FileNotFoundError):
                     native = terminal(root, record)
@@ -686,33 +1026,34 @@ def settle_owned(root, run):
             before = host.crew.scope_digest(root, rule['files'])
             require(all(before.values()) and before == record['stop'].get('files', record['last_files']),
                     'the saved artifact is missing or differs from the native Stop observation')
-            remaining = record['deadline']-time.time()
-            if remaining <= 0:
+            remaining = None if record['deadline'] is None else record['deadline']-time.time()
+            if remaining is not None and remaining <= 0:
                 update(root, record, state='expired', native=native)
                 return
             verified = gate(root, '--verify', remaining)
             require(before == host.crew.scope_digest(root, rule['files']), 'artifact changed during independent check')
-            ids = [f'AC-{i}' for i in range(1, len(rule['checks'])+1)]
-            passed = check_observation(ids, verified)
-            if passed != ids:
+            ids = check_ids(rule)
+            observed = check_observation(ids, verified)
+            if context.feedback.passed_checks(observed) != ids:
                 # Only the same confirmed gap can exhaust the automatic repair budget.
-                prior = check_observation(ids, record['stop'].get('preflight', {}))
-                exhausted = record['empty'] >= context.feedback.STALL_LIMIT and passed is not None and passed == prior
+                stop_result = record['stop']
+                prior = stop_result.get('observation', check_observation(ids, stop_result.get('preflight', {})))
+                exhausted = record['empty'] >= context.feedback.STALL_LIMIT and observed is not None and observed == prior
                 mode = 'blocked' if exhausted else 'needs-resume'
                 update(root, record, state=mode, native=native, verified=verified)
                 return
             record = update(root, record, state='closing', native=native, verified=verified, verified_files=before)
             if record is None:
                 return
-        remaining = record['deadline']-time.time()
-        if remaining <= 0 and not (root/'.goal/store/pending').exists():
+        remaining = None if record['deadline'] is None else record['deadline']-time.time()
+        if remaining is not None and remaining <= 0 and not (root/'.goal/store/pending').exists():
             # An original close may already have committed and only its acknowledgement was lost.
             op, intent = store._close_request(close_args(root, run, rule))
             if store._close_committed(root/'.goal', op, intent) is None:
                 update(root, record, state='expired')
                 return
         child = subprocess.run([sys.executable, '-I', str(HERE/'goal_delivery.py'), 'commit', str(root), run],
-                               cwd=root, capture_output=True, text=True, timeout=max(1, remaining)+4)
+                               cwd=root, capture_output=True, text=True, timeout=None if remaining is None else max(1, remaining)+4)
         receipt = json.loads(child.stdout.splitlines()[-1]) if child.stdout.strip() else None
         if child.returncode != 0 or not receipt or receipt.get('completion_verified') is not True:
             update(root, record, last_error=child.stderr.strip()[-700:] or 'original Gate has not verified completion')
@@ -724,7 +1065,7 @@ def settle_owned(root, run):
         require(re.search(r'^digest='+re.escape(artifact)+r'$', (root/'.goal/loop-log.md').read_text(), re.M),
                 'the saved artifact changed after close')
         observed_at = time.time()
-        update(root, record, state='completed' if observed_at <= record['deadline'] else 'expired',
+        update(root, record, state='completed' if record['deadline'] is None or observed_at <= record['deadline'] else 'expired',
                gate=receipt, artifact=artifact, completed_at=observed_at)
     except ERRORS as exc:
         update(root, record, last_error=str(exc)[-700:])
@@ -732,14 +1073,18 @@ def settle_owned(root, run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('authorize', 'settle', 'commit', 'check'))
+    parser.add_argument('action', choices=('authorize', 'settle', 'commit', 'check', 'observe'))
     parser.add_argument('project', type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument('input')
+    parser.add_argument('--tool', nargs=2, metavar=('GENERATION', 'CALL'))
     args = parser.parse_args()
     if args.action == 'authorize':
         print(json.dumps(authorize(args.project, json.loads(Path(args.input).read_bytes())), ensure_ascii=False))
     elif args.action == 'check':
         check(args.project, int(args.input))
+    elif args.action == 'observe':
+        require(args.tool, 'run this check through the registered desktop Bash tool')
+        sys.exit(observe(args.project, args.input, *args.tool))
     else:
         require(re.fullmatch(r'[0-9a-f]{32}', args.input), 'invalid run identity')
         globals()[args.action](args.project, args.input)

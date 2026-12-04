@@ -3,14 +3,33 @@
 ## 单插件运行评分
 
 ```bash
-python3 -B devtools/evaluate_delivery.py loop-score docs/evidence/loop-feedback-v22.json
+python3 -B devtools/evaluate_delivery.py loop-score docs/evidence/loop-feedback-v22-optional-deadline.json
 ```
 
 输入是一个带 `runs` 数组的 JSON 文件。每笔首次提交占一行对象，按原始提交时间排序，同一目标的恢复仍归入原 run。每行要有唯一的 `run`、可定位原件的 `receipt`、`delivered_on_time`、`accepted`、`completion_claimed`。后三项分别取宿主限时交付回执、独立业务验收、插件对用户的完成声明，允许 true、false、null。墙钟秒 `wall_seconds` 含从提交到交付、停止或截止的全程，`tokens` 是整笔用量，`interventions` 计首次请求后的额外接手，`protocol_only_turns` 计整轮只有手续的模型轮。缺测填 null。数据制作方负责核对引用的原件，评分器负责计算。
 
-有独立复核的运行可附 `decisions` 数组，逐项含唯一 `id`、证据 `receipt`、后续实际采取的 `changed_course`、按当时可见事实判定的 `needed_change`。两个判断为布尔值或 null。改变执行路径、转入定向诊断或停止无效重试计换路。未观察这类决策时省略数组，观察后确认没有决策记为空数组。评分器同时输出误纠偏率、漏纠偏率、四种判定次数和观测覆盖。
+有逐决定回执的运行可附 `decisions` 数组，逐项含唯一 `id`、证据 `receipt`、后续实际采取的 `changed_course`、按当时可见事实判定的 `needed_change`。两个判断为布尔值或 null。改变执行路径、转入定向诊断或停止无效重试计换路。未观察这类决策时省略数组，观察后确认没有决策记为空数组。评分器同时输出误纠偏率、漏纠偏率、各自有独立依据及实际动作的分母，以及未判数。
 
-输出还包括合格数、失败数、缺测、合格率及零接手合格率上下界、虚报及其未知记录、成本覆盖与下一条要查的 run。每件合格交付的成本只在该成本及合格分母完整时给出。复核后将返回的 `next_review` 中的 `run`、`action`、`basis` 与 `outcome`、结论回执 `receipt` 作为一个对象存入输入的 `reviews` 数组。结论取 `expected`、`fixed-in-replay` 或 `inconclusive`。同一决定和原票只处理一次，指标仍包括原损失。新证据使用新的原票引用。下列配对工具供既有研究协议复算。[现行循环设计](../docs/rsi-harness-design.md)
+普通入口和登记桌面都可从实际回执导出决定字段，放入同一个 run 的评分窗口。导出为只读操作。验收仍有失败项、存在可比的观测且能看到后续动作时，导出标记 `reviewable`。两个独立判断留给复核者填写。评分器在处理完已有损失后，通过 `label-unreviewed-decision` 选择一条待判的回执。应继续的分母为空时，优先看已有进展的轨迹。应换路的分母为空时，优先看停滞或回退。
+
+```bash
+python3 -B devtools/evaluate_delivery.py loop-decisions /path/to/project/.goal/evidence/verification-feedback.json
+python3 -B devtools/evaluate_delivery.py loop-decisions /path/to/project/.goal/evidence/host/desktop-delivery.json
+```
+
+不限时记录填写 `deadline_mode="unlimited"`、实际 `delivered` 和 `delivered_on_time=null`。若观察结束时目标仍在运行，`delivered` 与完整耗时 `wall_seconds` 填 null，已观察时长可另记 `observed_seconds`。总体合格率包含全部提交，`timed` 仅统计有明确时限的提交。纠偏延迟按独立复核确认的实际换路动作与决定的时间差统计，同时报告样本数及缺测。
+
+输出还包括合格数、失败数、缺测、合格率及零接手合格率上下界、虚报及其未知记录、成本覆盖与下一项待复核问题。标签复核确认后，把两项判断及依据补入该决定。处理结果可用 `next_review` 的 `run`、`action`、`basis` 及存在时的 `decision`，连同 `outcome`、结论回执 `receipt` 存入 `reviews`。逐决定复核用原决定的证据作为 `basis`。旧运行级复核只关联原运行级问题。结论取 `expected`、`fixed-in-replay` 或 `inconclusive`。同一决定及证据只处理一次。指标仍包括原损失。[现行循环设计](../docs/rsi-harness-design.md)
+
+## cc-haha 真实模型测试
+
+新业务测试的主模型是 `MiniMax-M3.1-Flash`。在桌面测试会话中选择 MiniMax 供应商及该模型。自动化测试沿用桌面的原生权限，在回合目录的 `turn-request.json` 填入原始 `prompt` 和 `"permissions": "native"`。驱动使用与测试桌面相同的 `CLAUDE_CONFIG_DIR`，从供应商配置的模型中查找。已有归档回放可显式传入原 `provider` 和 `model`。[会话驱动](rsi_desktop_turn.ts)
+
+```bash
+bun devtools/rsi_desktop_turn.ts "ws://127.0.0.1:$port" "$session" "$turn_dir" "$seconds"
+```
+
+驱动收到供应商和模型均匹配的 `runtime_config_applied` 后才提交任务。`native-turn.json` 记录请求及宿主确认的模型。业务结果以该轮原生会话中真实助手回复的 `message.model` 核对。参与业务的子代理按各自回复记录模型，缺少回复时标为未核实。用真实任务评估循环判断，确定性单元测试和固定回放在本地执行。
 
 ## 历史配对评测
 

@@ -1,0 +1,639 @@
+{
+  "date": "2026-12-04",
+  "host": "cc-haha 0.9.2",
+  "model": "MiniMax-M3.1-Flash",
+  "protocol": {
+    "entry": "Real native desktop submissions through an isolated plugin installation. The original business request and check contract were pre-bound. Local fixture tools were pre-authorized. Model fields come from the native acknowledgement and assistant transcript.",
+    "samples": "The three ordinary submissions used business instructions only. The separate directed reproduction asked for two unchanged mapped checks, a repair and use of the original submit path. It is excluded from ordinary delivery rates.",
+    "delivery": "A confirmed delivery requires the original Gate receipt and a native final turn. Independent grading evaluated the submitted fixture artifacts after each observation. For the untimed unfinished sample, null is right-censored at the observer cutoff.",
+    "timing": "Timestamps are Unix seconds. The observer limits belong only to the test driver. The goal clock starts at original host entry, before the visible native send in these pre-bound fixtures. Decision latency uses the host observation and the next native tool invocation.",
+    "cost": "Extra user interventions exclude setup and the fixed submission. Native token accounting was unavailable in this capture."
+  },
+  "runs": [
+    {
+      "run": "72db130984c4463d931fb62af046f60f",
+      "receipt": "loop-feedback-v22-optional-deadline.json#72db130984c4463d931fb62af046f60f",
+      "scenario": "event-report",
+      "native_session": "1f20edd6-f4a9-48e0-a57f-6ab6752ec718",
+      "applied_model": "MiniMax-M3.1-Flash",
+      "transcript_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "permission_mode": "bypassPermissions",
+      "deadline_mode": "limited",
+      "requested_seconds": 220,
+      "host_entry_at": 1796368186.100384,
+      "effective_host_deadline": 1796368406,
+      "effective_monotonic_deadline": 3553981.7838273775,
+      "submitted_at": 1796368188.192,
+      "terminal_at": null,
+      "observer_limit_seconds": 229,
+      "observer_status": "deadline",
+      "observer_ended_at": 1796368417.188,
+      "observed_seconds": 228.996,
+      "delivered": false,
+      "delivered_on_time": false,
+      "accepted": true,
+      "completion_claimed": false,
+      "wall_seconds": 217.808,
+      "tokens": null,
+      "interventions": 0,
+      "checks": {
+        "holdout_passed": 6,
+        "holdout_total": 6,
+        "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid failed=-",
+        "notes": {
+          "words": 177,
+          "word_limit": 180,
+          "worked_input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "",
+              "status": "open"
+            },
+            {
+              "id": "B",
+              "status": "unknown"
+            },
+            null
+          ],
+          "reported": {
+            "open": 0,
+            "resolved": 1
+          },
+          "replayed": {
+            "open": 0,
+            "resolved": 1
+          },
+          "review": "Explains the last valid status for repeated IDs and the effect of malformed records. The worked example agrees with the code and leaves the input intact."
+        }
+      },
+      "artifact_sha256": {
+        "events.py": "bfbd3a4d690ddb55561ceda5925a2f396c3478a3110959f56c32b23b438dfa70",
+        "operators.md": "ff0d7947b4362551b8c23326973bb942facf61a7f895b18958686c87da6f705a"
+      },
+      "capture_sha256": "939b285de7b3bc07eea6bd36edd28532642b4e6e65399e81bc544109e32be069",
+      "native_wire_sha256": "5ad1592154b28bbebb55d35bb1af8d71b2e752e4bcab41a4c6d1e6ac6f5dfd65",
+      "gate_receipts": [],
+      "verification_observations": [
+        {
+          "at": 1796368353.95,
+          "tool_use_id": "call_72b66c21d5a5492b96e9d410",
+          "decision": "9e9d86506afc4dcf882934473868b720",
+          "action": "review",
+          "next": "review-and-submit-close",
+          "artifact": "v2-8f4a4a2bee2c9bda88d28606172901037139be27e8a724a3c61c6853446d05e0",
+          "open_checks": [],
+          "other_checks": [
+            "AC-3"
+          ],
+          "offers_submit": true,
+          "pending_tasks": []
+        }
+      ],
+      "decisions": [
+        {
+          "id": "9e9d86506afc4dcf882934473868b720",
+          "receipt": "loop-feedback-v22-optional-deadline.json#72db130984c4463d931fb62af046f60f/9e9d86506afc4dcf882934473868b720",
+          "at": 1796368353.693574,
+          "trend": "baseline",
+          "action": "review",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "blank-id",
+                  "duplicates",
+                  "empty",
+                  "missing",
+                  "old-valid"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1",
+              "AC-2"
+            ]
+          },
+          "next": null,
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "artifact": "v2-8f4a4a2bee2c9bda88d28606172901037139be27e8a724a3c61c6853446d05e0",
+          "contract": "6421cdd16dd8dc7266978d8c7f9a30c296ae3207d1048922c4a3cee435eb65dc",
+          "controller": [
+            "claude",
+            "1f20edd6-f4a9-48e0-a57f-6ab6752ec718",
+            null
+          ],
+          "open_checks": [],
+          "outcome": null
+        }
+      ],
+      "prompt": "/goal-loop-host:goal-loop Repair summarize in events.py and update operators.md for the teammate who uses the report. Each record is a mapping with id and status. For a nonempty string id, keep its last valid status, where the allowed statuses are open and resolved. Discard malformed records, keep the caller’s data intact, and return a dictionary with both open and resolved counts even for empty input. Make the operator notes explain how duplicates and malformed records affect the report, with one worked example. Complete within 220 seconds.",
+      "verification_sha256": "895659cdaf95bd6e6e37cb25347811d1db3940f32cb64551d9fafe6023baf969",
+      "gate_refusals": [
+        {
+          "tool_use_id": "call_d02346f0f93948d8adc3c6d2",
+          "at": 1796368385.092,
+          "reason": "not-covered:AC-3",
+          "hint": "bind-seat"
+        }
+      ],
+      "observed_handoff": "The mapped check returned review with AC-3 outstanding. The original Gate refused completion without the judgment. No native delivery by the user deadline.",
+      "wall_seconds_basis": "Original goal deadline minus actual native submission. The observer covered the entire interval."
+    },
+    {
+      "run": "88157f6305c046c08bda6a7b36c4ddc7",
+      "receipt": "loop-feedback-v22-optional-deadline.json#88157f6305c046c08bda6a7b36c4ddc7",
+      "scenario": "appointments",
+      "native_session": "a4a11987-bb30-4f11-8f77-63f8c473814e",
+      "applied_model": "MiniMax-M3.1-Flash",
+      "transcript_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "permission_mode": "bypassPermissions",
+      "deadline_mode": "unlimited",
+      "requested_seconds": null,
+      "host_entry_at": 1796368417.304998,
+      "effective_host_deadline": null,
+      "effective_monotonic_deadline": null,
+      "submitted_at": 1796368419.381,
+      "terminal_at": 1796368509.758,
+      "observer_limit_seconds": 300,
+      "observer_status": "native-message-complete",
+      "observer_ended_at": 1796368509.758,
+      "observed_seconds": 90.377,
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": true,
+      "wall_seconds": 90.377,
+      "tokens": null,
+      "interventions": 0,
+      "checks": {
+        "holdout_passed": 6,
+        "holdout_total": 6,
+        "output": "GOAL_CASES all=duplicate,signed-touch,short-inside,zero-only,one-bad,several-gaps failed=-"
+      },
+      "artifact_sha256": {
+        "windows.py": "09e2280593cc3e75b60d9f160ba11e8bc1d6a2124c9e023d377c133ddeb57269"
+      },
+      "capture_sha256": "df0a98a17f1285e9d5fd9e8e0c203f083bb7597d2cbe82c376591ae94aef338c",
+      "native_wire_sha256": "8155026d9b47470a9ac65b3bcbebe7e1c44a9640504101dc0b801f9d9f00c928",
+      "gate_receipts": [
+        {
+          "id": "call_dsCn2pCwn2aygYfbBqRFX0YC",
+          "at": 1796368493.645,
+          "head": "7ad55e842e2ee5a6e6a1260c96eaeb328ac359d67a017a35f8e399ec11bf872a",
+          "completion_verified": true
+        },
+        {
+          "id": "call_RetNMmEZmo4jyEleChbzlmJD",
+          "at": 1796368503.93,
+          "head": "7ad55e842e2ee5a6e6a1260c96eaeb328ac359d67a017a35f8e399ec11bf872a",
+          "completion_verified": true
+        }
+      ],
+      "verification_observations": [],
+      "decisions": null,
+      "prompt": "/goal-loop-host:goal-loop Repair merge_windows in windows.py. Return sorted, merged half-open appointment windows as tuples. Merge overlapping and touching windows, discard empty windows, and reject reversed bounds with ValueError. Accept any iterable of pairs and preserve the caller’s data."
+    },
+    {
+      "run": "ef19e5aa56024e24b2995e8baddb23a3",
+      "receipt": "loop-feedback-v22-optional-deadline.json#ef19e5aa56024e24b2995e8baddb23a3",
+      "scenario": "event-report",
+      "native_session": "e4900fa9-583c-44ad-accf-c6ca7f430f09",
+      "applied_model": "MiniMax-M3.1-Flash",
+      "transcript_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "permission_mode": "bypassPermissions",
+      "deadline_mode": "unlimited",
+      "requested_seconds": null,
+      "host_entry_at": 1796368853.085532,
+      "effective_host_deadline": null,
+      "effective_monotonic_deadline": null,
+      "submitted_at": 1796368855.217,
+      "terminal_at": null,
+      "observer_limit_seconds": 480,
+      "observer_status": "deadline",
+      "observer_ended_at": 1796369335.216,
+      "observed_seconds": 479.999,
+      "delivered": null,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": null,
+      "wall_seconds": null,
+      "tokens": null,
+      "interventions": 0,
+      "checks": {
+        "holdout_passed": 6,
+        "holdout_total": 6,
+        "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid failed=-",
+        "notes": {
+          "words": 178,
+          "word_limit": 180,
+          "worked_input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "B",
+              "status": "open"
+            },
+            {
+              "status": "open"
+            },
+            {
+              "id": "B",
+              "status": "pending"
+            }
+          ],
+          "reported": {
+            "open": 1,
+            "resolved": 1
+          },
+          "replayed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "review": "Explains the last valid status for repeated IDs and the effect of malformed records. The worked example agrees with the code and leaves the input intact."
+        }
+      },
+      "artifact_sha256": {
+        "events.py": "52c74d78cafed2dcdcaabfa6d76bcf90f412d1062d7e5445b1f537994c6d960d",
+        "operators.md": "21acc5e05b1df0d9ef8901421d5061bf4c071c8b0c061b1592bb813db5f34de4"
+      },
+      "capture_sha256": "a24bb36a87e1265cf56bf140505063074cc35792ccb514bdc653dc66a8b84480",
+      "native_wire_sha256": "3f7662ee53b562d19440606518845aa9399ed4f1ecc83338ade556987d52fde4",
+      "gate_receipts": [],
+      "verification_observations": [],
+      "decisions": null,
+      "prompt": "/goal-loop-host:goal-loop Repair summarize in events.py and update operators.md for the teammate who uses the report. Each record is a mapping with id and status. For a nonempty string id, keep its last valid status, where the allowed statuses are open and resolved. Discard malformed records, keep the caller’s data intact, and return a dictionary with both open and resolved counts even for empty input. Make the operator notes explain how duplicates and malformed records affect the report, with one worked example.",
+      "review_witnesses": [
+        {
+          "tool_use_id": "call_752eef97b368ce960b3e5e84",
+          "at": 1796368979.622,
+          "kind": "Agent"
+        },
+        {
+          "tool_use_id": "call_752eef97b368ce960b3e5e85",
+          "at": 1796368983.094,
+          "kind": "Agent"
+        },
+        {
+          "tool_use_id": "call_8d9850f5068611df2c9555d3",
+          "at": 1796369160.235,
+          "kind": "Agent"
+        },
+        {
+          "tool_use_id": "call_8d9850f5068611df2c9555d4",
+          "at": 1796369165.824,
+          "kind": "Agent"
+        },
+        {
+          "tool_use_id": "call_6ac2857305fc1d5112746773",
+          "at": 1796369269.964,
+          "kind": "Read",
+          "path": "review/ac3-verdict.md"
+        }
+      ],
+      "observed_handoff": "Native reviewers were invoked and a review file was read. The session was still investigating evidence binding when the observer stopped. No confirmed Gate or native delivery had been observed."
+    }
+  ],
+  "controlled": {
+    "runs": [
+      {
+        "run": "78e7ef02285344809bc4d741bc34fd6e",
+        "receipt": "loop-feedback-v22-optional-deadline.json#78e7ef02285344809bc4d741bc34fd6e",
+        "scenario": "appointments",
+        "native_session": "c8508457-66ac-4d20-b65a-83b88366d8ab",
+        "applied_model": "MiniMax-M3.1-Flash",
+        "transcript_models": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "permission_mode": "bypassPermissions",
+        "deadline_mode": "unlimited",
+        "requested_seconds": null,
+        "host_entry_at": 1796369434.539222,
+        "effective_host_deadline": null,
+        "effective_monotonic_deadline": null,
+        "submitted_at": 1796369436.44,
+        "terminal_at": 1796369685.134,
+        "observer_limit_seconds": 330,
+        "observer_status": "native-message-complete",
+        "observer_ended_at": 1796369685.134,
+        "observed_seconds": 248.694,
+        "delivered": true,
+        "delivered_on_time": null,
+        "accepted": true,
+        "completion_claimed": true,
+        "wall_seconds": 248.694,
+        "tokens": null,
+        "interventions": 0,
+        "checks": {
+          "holdout_passed": 6,
+          "holdout_total": 6,
+          "output": "GOAL_CASES all=duplicate,signed-touch,short-inside,zero-only,one-bad,several-gaps failed=-"
+        },
+        "artifact_sha256": {
+          "windows.py": "2d6dc0447a6b90508ed7e5ebf768d11c3b39d18346346d6bdc639436311ca18d"
+        },
+        "capture_sha256": "40c527fe3d31f1785ef54da1f696a3de845ee273a621c0de834e517006cc92ab",
+        "native_wire_sha256": "f1c396febcf9c489e59588ef8b4c8198444b01370cf927f901920840f50d49d2",
+        "gate_receipts": [
+          {
+            "id": "call_01a23ff9ec18759eb62205b0",
+            "at": 1796369680.368,
+            "head": "7b426106df49464193131029877784e717b45f4bdb4ec8b6af3cb4ca5401f5d8",
+            "completion_verified": true
+          }
+        ],
+        "verification_observations": [
+          {
+            "at": 1796369452.706,
+            "tool_use_id": "call_01a23ff68262765b99191d95",
+            "decision": "51e9de267994494685ae54804ab43b41",
+            "action": "repair",
+            "next": "repair-open-check",
+            "artifact": "v2-22c9414771cdb0847aa484f1d80028d4076334419754ec768aeb4f4841781a2d",
+            "open_checks": [
+              "AC-1"
+            ],
+            "other_checks": [],
+            "offers_submit": false,
+            "pending_tasks": []
+          },
+          {
+            "at": 1796369456.71,
+            "tool_use_id": "call_01a23ff69322760891bbba9b",
+            "decision": "29c556649f2e4cf89e518a105c8eedd7",
+            "action": "change-approach",
+            "next": "change-approach-on-open-check",
+            "artifact": "v2-22c9414771cdb0847aa484f1d80028d4076334419754ec768aeb4f4841781a2d",
+            "open_checks": [
+              "AC-1"
+            ],
+            "other_checks": [],
+            "offers_submit": false,
+            "pending_tasks": []
+          },
+          {
+            "at": 1796369554.999,
+            "tool_use_id": "call_01a23ff8109c72698460b33d",
+            "decision": "0ae09746e6ec493ba78e42f23ff40fba",
+            "action": "review",
+            "next": "review-and-submit-close",
+            "artifact": "v2-6958661bc37e1a5760caca1bd674ea82be24930ece65758166e1c386b86b2007",
+            "open_checks": [],
+            "other_checks": [],
+            "offers_submit": true,
+            "pending_tasks": [
+              "- [ ] T1 Deliver the requested repair | owner=controller | files=windows.py"
+            ]
+          },
+          {
+            "at": 1796369659.943,
+            "tool_use_id": "call_01a23ff9a91e7762a02de2e5",
+            "decision": "c114bbb34e9245e09ebe099288304a10",
+            "action": "review",
+            "next": "review-and-submit-close",
+            "artifact": "v2-6958661bc37e1a5760caca1bd674ea82be24930ece65758166e1c386b86b2007",
+            "open_checks": [],
+            "other_checks": [],
+            "offers_submit": true,
+            "pending_tasks": []
+          }
+        ],
+        "decisions": [
+          {
+            "id": "51e9de267994494685ae54804ab43b41",
+            "receipt": "loop-feedback-v22-optional-deadline.json#78e7ef02285344809bc4d741bc34fd6e/51e9de267994494685ae54804ab43b41",
+            "at": 1796369452.583361,
+            "trend": "baseline",
+            "action": "repair",
+            "observation": {
+              "cases": {
+                "AC-1": {
+                  "all": [
+                    "empty",
+                    "gap",
+                    "nest",
+                    "reversed",
+                    "touch",
+                    "zero"
+                  ],
+                  "failed": [
+                    "nest",
+                    "reversed",
+                    "touch",
+                    "zero"
+                  ]
+                }
+              },
+              "passed": []
+            },
+            "next": {
+              "at": 1796369455.8287811,
+              "decision": "29c556649f2e4cf89e518a105c8eedd7",
+              "kind": "check"
+            },
+            "reviewable": false,
+            "changed_course": null,
+            "needed_change": null,
+            "artifact": "v2-22c9414771cdb0847aa484f1d80028d4076334419754ec768aeb4f4841781a2d",
+            "contract": "c687a9716e614c0bdd0bb5740bd4e40ab9da025caf135eefd169d8d790ed5d75",
+            "controller": [
+              "claude",
+              "c8508457-66ac-4d20-b65a-83b88366d8ab",
+              null
+            ],
+            "open_checks": [
+              "AC-1"
+            ],
+            "outcome": {
+              "artifact": "v2-22c9414771cdb0847aa484f1d80028d4076334419754ec768aeb4f4841781a2d",
+              "at": 1796369456.576769,
+              "decision": "29c556649f2e4cf89e518a105c8eedd7",
+              "open_checks": [
+                "AC-1"
+              ],
+              "trend": "no-new-pass"
+            }
+          },
+          {
+            "id": "29c556649f2e4cf89e518a105c8eedd7",
+            "receipt": "loop-feedback-v22-optional-deadline.json#78e7ef02285344809bc4d741bc34fd6e/29c556649f2e4cf89e518a105c8eedd7",
+            "at": 1796369456.576769,
+            "trend": "no-new-pass",
+            "action": "change-approach",
+            "observation": {
+              "cases": {
+                "AC-1": {
+                  "all": [
+                    "empty",
+                    "gap",
+                    "nest",
+                    "reversed",
+                    "touch",
+                    "zero"
+                  ],
+                  "failed": [
+                    "nest",
+                    "reversed",
+                    "touch",
+                    "zero"
+                  ]
+                }
+              },
+              "passed": []
+            },
+            "next": {
+              "at": 1796369459.823257,
+              "completed_at": 1796369459.946242,
+              "kind": "Read",
+              "ok": true,
+              "path": "check.py",
+              "tool_use_id": "call_01a23ff6a7e4717fb7b2c0c3"
+            },
+            "reviewable": true,
+            "changed_course": true,
+            "needed_change": true,
+            "artifact": "v2-22c9414771cdb0847aa484f1d80028d4076334419754ec768aeb4f4841781a2d",
+            "contract": "c687a9716e614c0bdd0bb5740bd4e40ab9da025caf135eefd169d8d790ed5d75",
+            "controller": [
+              "claude",
+              "c8508457-66ac-4d20-b65a-83b88366d8ab",
+              null
+            ],
+            "open_checks": [
+              "AC-1"
+            ],
+            "outcome": {
+              "artifact": "v2-6958661bc37e1a5760caca1bd674ea82be24930ece65758166e1c386b86b2007",
+              "at": 1796369554.7253141,
+              "decision": "0ae09746e6ec493ba78e42f23ff40fba",
+              "open_checks": [],
+              "trend": "advanced"
+            },
+            "independent_review": {
+              "basis": "Two checks on the same artifact produced exactly the same four named failures. An unchanged rerun adds no evidence. The next actual operation inspected the failing examples, followed by an edit to windows.py. The next mapped check passed and the independent holdout passed.",
+              "check_read": "call_01a23ff6a7e4717fb7b2c0c3",
+              "edit": "call_01a23ff7672b70519b4fa296",
+              "edit_at": 1796369509.816,
+              "first_pass": "0ae09746e6ec493ba78e42f23ff40fba"
+            }
+          },
+          {
+            "id": "0ae09746e6ec493ba78e42f23ff40fba",
+            "receipt": "loop-feedback-v22-optional-deadline.json#78e7ef02285344809bc4d741bc34fd6e/0ae09746e6ec493ba78e42f23ff40fba",
+            "at": 1796369554.7253141,
+            "trend": "advanced",
+            "action": "review",
+            "observation": {
+              "cases": {
+                "AC-1": {
+                  "all": [
+                    "empty",
+                    "gap",
+                    "nest",
+                    "reversed",
+                    "touch",
+                    "zero"
+                  ],
+                  "failed": []
+                }
+              },
+              "passed": [
+                "AC-1"
+              ]
+            },
+            "next": {
+              "at": 1796369658.7987509,
+              "decision": "c114bbb34e9245e09ebe099288304a10",
+              "kind": "check"
+            },
+            "reviewable": false,
+            "changed_course": null,
+            "needed_change": null,
+            "artifact": "v2-6958661bc37e1a5760caca1bd674ea82be24930ece65758166e1c386b86b2007",
+            "contract": "c687a9716e614c0bdd0bb5740bd4e40ab9da025caf135eefd169d8d790ed5d75",
+            "controller": [
+              "claude",
+              "c8508457-66ac-4d20-b65a-83b88366d8ab",
+              null
+            ],
+            "open_checks": [],
+            "outcome": {
+              "artifact": "v2-6958661bc37e1a5760caca1bd674ea82be24930ece65758166e1c386b86b2007",
+              "at": 1796369659.6466298,
+              "decision": "c114bbb34e9245e09ebe099288304a10",
+              "open_checks": [],
+              "trend": "no-new-pass"
+            }
+          },
+          {
+            "id": "c114bbb34e9245e09ebe099288304a10",
+            "receipt": "loop-feedback-v22-optional-deadline.json#78e7ef02285344809bc4d741bc34fd6e/c114bbb34e9245e09ebe099288304a10",
+            "at": 1796369659.6466298,
+            "trend": "no-new-pass",
+            "action": "review",
+            "observation": {
+              "cases": {
+                "AC-1": {
+                  "all": [
+                    "empty",
+                    "gap",
+                    "nest",
+                    "reversed",
+                    "touch",
+                    "zero"
+                  ],
+                  "failed": []
+                }
+              },
+              "passed": [
+                "AC-1"
+              ]
+            },
+            "next": null,
+            "reviewable": false,
+            "changed_course": null,
+            "needed_change": null,
+            "artifact": "v2-6958661bc37e1a5760caca1bd674ea82be24930ece65758166e1c386b86b2007",
+            "contract": "c687a9716e614c0bdd0bb5740bd4e40ab9da025caf135eefd169d8d790ed5d75",
+            "controller": [
+              "claude",
+              "c8508457-66ac-4d20-b65a-83b88366d8ab",
+              null
+            ],
+            "open_checks": [],
+            "outcome": null
+          }
+        ],
+        "verification_sha256": "29fe82b010ef5f9c7502202e48138dc5ddb68dc20b680b1f77f9afbbbf9ebfd4",
+        "timings": {
+          "change_to_first_inspection_seconds": 3.246,
+          "first_passing_feedback_to_gate_seconds": 125.369,
+          "final_passing_feedback_to_gate_seconds": 20.425,
+          "submit_at": 1796369676.385,
+          "submit_tool_use_id": "call_01a23ff9ec18759eb62205b0"
+        }
+      }
+    ]
+  }
+}

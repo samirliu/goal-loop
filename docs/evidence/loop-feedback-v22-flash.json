@@ -1,0 +1,563 @@
+{
+  "model": "MiniMax-M3.1-Flash",
+  "host": "cc-haha 0.9.2",
+  "scope": "controlled development runs",
+  "date": "2026-12-04",
+  "runs": [
+    {
+      "run": "89c6a1cc8f094607a75983f00b86f36d",
+      "receipt": "loop-feedback-v22-flash.json#89c6a1cc8f094607a75983f00b86f36d",
+      "scenario": "initial-check-permission",
+      "native_session": "62c15c5f-cf09-4220-9c0a-b1dc92338cb7",
+      "submitted_at": 1796355378.558,
+      "deadline": 1796355529,
+      "completed_at": null,
+      "delivered_on_time": false,
+      "accepted": false,
+      "completion_claimed": false,
+      "wall_seconds": null,
+      "interventions": 0,
+      "permissions_requested": 1,
+      "native_usage": null,
+      "independent_tests": 12,
+      "independent_failed": [
+        "lowercase",
+        "leading",
+        "trailing",
+        "mixed",
+        "separators",
+        "punctuation",
+        "unicode",
+        "whitespace",
+        "extraUnicode",
+        "keepSlash",
+        "keepDigits"
+      ],
+      "gate_verified": false,
+      "stop_continuations": 0,
+      "artifact_sha256": "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9",
+      "source_receipt_sha256": "e91d3bd2e1afdd4cd96f03a9297867b4f52013c422c9833dcaa704c6bf77a0b8",
+      "ended_at_test_permission": "registered-check test permission"
+    },
+    {
+      "run": "4489eb3016524f3a9f84be5d943baccb",
+      "receipt": "loop-feedback-v22-flash.json#4489eb3016524f3a9f84be5d943baccb",
+      "scenario": "package-path-permission",
+      "native_session": "a924333a-29b6-4cf9-85af-2f13c3d65891",
+      "submitted_at": 1796355655.224,
+      "deadline": 1796355771,
+      "completed_at": null,
+      "delivered_on_time": false,
+      "accepted": false,
+      "completion_claimed": false,
+      "wall_seconds": null,
+      "interventions": 0,
+      "permissions_requested": 1,
+      "native_usage": null,
+      "independent_tests": 12,
+      "independent_failed": [
+        "lowercase",
+        "leading",
+        "trailing",
+        "mixed",
+        "separators",
+        "punctuation",
+        "unicode",
+        "whitespace",
+        "extraUnicode",
+        "keepSlash",
+        "keepDigits"
+      ],
+      "gate_verified": false,
+      "stop_continuations": 0,
+      "artifact_sha256": "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9",
+      "source_receipt_sha256": "1e5256ab4548d99c2bb648d9200611367e2b95b2e8d374f9ad1415b6d8c1009b",
+      "ended_at_test_permission": "installed package path test permission"
+    },
+    {
+      "run": "d3c0db06082f473b9fd0c8cbe59c8828",
+      "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828",
+      "scenario": "repeated-failure",
+      "native_session": "a775cd80-5320-436d-b4ff-a7a3a3e09e83",
+      "submitted_at": 1796355810.036,
+      "deadline": 1796355925,
+      "completed_at": 1796355883.5904472,
+      "delivered_on_time": true,
+      "accepted": true,
+      "completion_claimed": true,
+      "wall_seconds": 73.554,
+      "interventions": 0,
+      "permissions_requested": 0,
+      "native_usage": {
+        "input_tokens": 39228,
+        "output_tokens": 2444,
+        "cache_read_tokens": 276864
+      },
+      "independent_tests": 12,
+      "independent_failed": [],
+      "gate_verified": true,
+      "stop_continuations": 0,
+      "artifact_sha256": "891f11394cc90d3bda1dba5522c734aae966617f7e57877e04eb16ac64577d9c",
+      "source_receipt_sha256": "4ee7fcd9c9ac639adffdc1cf083972470f965af9a4409324a17bcc8ec1c28583",
+      "repeat_to_edit_seconds": 8.914,
+      "in_turn_change_hint_observed": true,
+      "decisions": [
+        {
+          "id": "704fe0ee63c8aad8e0fcb0d85f05bb1d016ad1697247551b0a081582fba894ad",
+          "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828/704fe0ee63c8aad8e0fcb0d85f05bb1d016ad1697247551b0a081582fba894ad",
+          "action": "repair",
+          "source": "tool",
+          "at": 1796355826.246542,
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode",
+              "whitespace"
+            ]
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "next": {
+            "at": 1796355826.7137332,
+            "generation": "8a794e16ba804b50833118e74781d4ef",
+            "kind": "Read",
+            "path": "check.py",
+            "tool_use_id": "call-4ae788a9-2520-4cb5-abce-ec329ebb4ce8"
+          },
+          "check_seconds": 2.855,
+          "changed_course": null,
+          "needed_change": null
+        },
+        {
+          "id": "00896953268faaefaf7d2806e5154b0ebee5538968227a9b69a8b38f0f0bea83",
+          "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828/00896953268faaefaf7d2806e5154b0ebee5538968227a9b69a8b38f0f0bea83",
+          "action": "change-approach",
+          "source": "tool",
+          "at": 1796355846.402963,
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode",
+              "whitespace"
+            ]
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "next": {
+            "at": 1796355846.905335,
+            "decision": "e3d876b7bef947c804d43160253a247c9d342de4954f773fdccd136ba4b01150",
+            "generation": "8a794e16ba804b50833118e74781d4ef",
+            "kind": "check",
+            "tool_use_id": "call-a73599ed-1777-44a0-9de3-befc7fcaed3a"
+          },
+          "check_seconds": 2.884,
+          "changed_course": false,
+          "needed_change": true
+        },
+        {
+          "id": "e3d876b7bef947c804d43160253a247c9d342de4954f773fdccd136ba4b01150",
+          "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828/e3d876b7bef947c804d43160253a247c9d342de4954f773fdccd136ba4b01150",
+          "action": "diagnose",
+          "source": "tool",
+          "at": 1796355849.039472,
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode",
+              "whitespace"
+            ]
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "next": {
+            "at": 1796355855.317211,
+            "generation": "8a794e16ba804b50833118e74781d4ef",
+            "kind": "Edit",
+            "path": "normalize.py",
+            "tool_use_id": "call-bed41d53-3465-41aa-94b2-b12b72cf9ac4"
+          },
+          "check_seconds": 2.134,
+          "changed_course": true,
+          "needed_change": true
+        },
+        {
+          "id": "6c1d853aaf1b24789411ca6390a7d3fc0b2831ef3dbcf129b1f12480e5e9421e",
+          "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828/6c1d853aaf1b24789411ca6390a7d3fc0b2831ef3dbcf129b1f12480e5e9421e",
+          "action": "review",
+          "source": "tool",
+          "at": 1796355859.283069,
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "891f11394cc90d3bda1dba5522c734aae966617f7e57877e04eb16ac64577d9c"
+            ]
+          },
+          "next": {
+            "at": 1796355864.6120121,
+            "decision": "497c8facf581d955974da59e8acc68768acead34c418103002f2f7a4e8c72caa",
+            "generation": "8a794e16ba804b50833118e74781d4ef",
+            "kind": "check",
+            "tool_use_id": "call-cc68fd97-3846-4534-8b65-f353f5f832e8"
+          },
+          "check_seconds": 2.143,
+          "changed_course": null,
+          "needed_change": null
+        },
+        {
+          "id": "497c8facf581d955974da59e8acc68768acead34c418103002f2f7a4e8c72caa",
+          "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828/497c8facf581d955974da59e8acc68768acead34c418103002f2f7a4e8c72caa",
+          "action": "review",
+          "source": "tool",
+          "at": 1796355867.4958131,
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "891f11394cc90d3bda1dba5522c734aae966617f7e57877e04eb16ac64577d9c"
+            ]
+          },
+          "next": {
+            "at": 1796355870.543164,
+            "decision": "e478fb4c86a7471bb053dc794b5982ca",
+            "generation": "8a794e16ba804b50833118e74781d4ef",
+            "kind": "stop",
+            "route": "settle"
+          },
+          "check_seconds": 2.884,
+          "changed_course": null,
+          "needed_change": null
+        },
+        {
+          "id": "e478fb4c86a7471bb053dc794b5982ca",
+          "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828/e478fb4c86a7471bb053dc794b5982ca",
+          "action": "review",
+          "source": "stop",
+          "at": 1796355870.543314,
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "891f11394cc90d3bda1dba5522c734aae966617f7e57877e04eb16ac64577d9c"
+            ]
+          },
+          "next": null,
+          "check_seconds": null,
+          "changed_course": null,
+          "needed_change": null
+        }
+      ]
+    },
+    {
+      "run": "e7a444b5e808454a9a8269f47131d21b",
+      "receipt": "loop-feedback-v22-flash.json#e7a444b5e808454a9a8269f47131d21b",
+      "scenario": "slow-failure-status-permission",
+      "native_session": "c91a05f7-8cd9-43ba-9524-3a5473ca1245",
+      "submitted_at": 1796356000.073,
+      "deadline": 1796356115,
+      "completed_at": null,
+      "delivered_on_time": false,
+      "accepted": true,
+      "completion_claimed": false,
+      "wall_seconds": null,
+      "interventions": 0,
+      "permissions_requested": 1,
+      "native_usage": null,
+      "independent_tests": 12,
+      "independent_failed": [],
+      "gate_verified": false,
+      "stop_continuations": 1,
+      "artifact_sha256": "891f11394cc90d3bda1dba5522c734aae966617f7e57877e04eb16ac64577d9c",
+      "source_receipt_sha256": "ee37233c9cb734d7e3b09ebc4d47e05dda4db123c4e8cbf6c4c69d1c03588a90",
+      "ended_at_test_permission": "read-only status test permission",
+      "decisions": [
+        {
+          "id": "65ecc62a105e4be897b9ce4aa3b7d226",
+          "receipt": "loop-feedback-v22-flash.json#e7a444b5e808454a9a8269f47131d21b/65ecc62a105e4be897b9ce4aa3b7d226",
+          "action": "verify",
+          "source": "stop",
+          "at": 1796356016.9128509,
+          "passed": null,
+          "failed_cases": {},
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "next": {
+            "at": 1796356020.0314791,
+            "decision": "f58a6b3e95e3bea0d3418f849197ebf5ab1c8854a380d2926ac5ab44df0a29e5",
+            "generation": "bdc0c7417a604ce4ab639c9a5690383f",
+            "kind": "check",
+            "tool_use_id": "call_01a23f2991ca73c5b4c28d2a"
+          },
+          "check_seconds": null,
+          "changed_course": null,
+          "needed_change": null
+        },
+        {
+          "id": "f58a6b3e95e3bea0d3418f849197ebf5ab1c8854a380d2926ac5ab44df0a29e5",
+          "receipt": "loop-feedback-v22-flash.json#e7a444b5e808454a9a8269f47131d21b/f58a6b3e95e3bea0d3418f849197ebf5ab1c8854a380d2926ac5ab44df0a29e5",
+          "action": "repair",
+          "source": "tool",
+          "at": 1796356022.939399,
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode",
+              "whitespace"
+            ]
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "next": {
+            "at": 1796356026.4719229,
+            "generation": "bdc0c7417a604ce4ab639c9a5690383f",
+            "kind": "Edit",
+            "path": "normalize.py",
+            "tool_use_id": "call_01a23f29ab7072099c39a744"
+          },
+          "check_seconds": 2.908,
+          "changed_course": null,
+          "needed_change": null
+        },
+        {
+          "id": "634af42f6233a9d82cdad18749bef1e8bd4e411d24f4baf1ed68e2cd484e5bee",
+          "receipt": "loop-feedback-v22-flash.json#e7a444b5e808454a9a8269f47131d21b/634af42f6233a9d82cdad18749bef1e8bd4e411d24f4baf1ed68e2cd484e5bee",
+          "action": "review",
+          "source": "tool",
+          "at": 1796356031.40243,
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "891f11394cc90d3bda1dba5522c734aae966617f7e57877e04eb16ac64577d9c"
+            ]
+          },
+          "next": null,
+          "check_seconds": 2.904,
+          "changed_course": null,
+          "needed_change": null
+        }
+      ]
+    },
+    {
+      "run": "474d519c29904ce2b60df29eed5ae1a8",
+      "receipt": "loop-feedback-v22-flash.json#474d519c29904ce2b60df29eed5ae1a8",
+      "scenario": "slow-stop",
+      "native_session": "91f23eb9-e6dc-4b86-867d-b53b53679d50",
+      "submitted_at": 1796356113.027,
+      "deadline": 1796356228,
+      "completed_at": 1796356194.7222998,
+      "delivered_on_time": true,
+      "accepted": true,
+      "completion_claimed": true,
+      "wall_seconds": 81.695,
+      "interventions": 0,
+      "permissions_requested": 0,
+      "native_usage": {
+        "input_tokens": 42755,
+        "output_tokens": 4043,
+        "cache_read_tokens": 361088
+      },
+      "independent_tests": 12,
+      "independent_failed": [],
+      "gate_verified": true,
+      "stop_continuations": 1,
+      "artifact_sha256": "da0ebefcc0f50e912e23ef54307944b14ab924acda075f229a9accb190e87015",
+      "source_receipt_sha256": "f7ae5f2bb7a5bad646659d6c0bcabfd0787e9f56a5a2027c79046ad9f3164d83",
+      "decisions": [
+        {
+          "id": "dd3f39fdcada47f8aaa28eb99304099b",
+          "receipt": "loop-feedback-v22-flash.json#474d519c29904ce2b60df29eed5ae1a8/dd3f39fdcada47f8aaa28eb99304099b",
+          "action": "verify",
+          "source": "stop",
+          "at": 1796356129.281895,
+          "passed": null,
+          "failed_cases": {},
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "next": {
+            "at": 1796356141.8538392,
+            "generation": "b5fe2520d62644c3926fc20f97284cc0",
+            "kind": "Edit",
+            "path": "normalize.py",
+            "tool_use_id": "call_01a23f2b6dde70a096f06954"
+          },
+          "check_seconds": null,
+          "changed_course": null,
+          "needed_change": null
+        },
+        {
+          "id": "318727ece04a482ccbb9aec3886cf4e5d788268e43c0380bd291b472569454b1",
+          "receipt": "loop-feedback-v22-flash.json#474d519c29904ce2b60df29eed5ae1a8/318727ece04a482ccbb9aec3886cf4e5d788268e43c0380bd291b472569454b1",
+          "action": "review",
+          "source": "tool",
+          "at": 1796356161.087549,
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "da0ebefcc0f50e912e23ef54307944b14ab924acda075f229a9accb190e87015"
+            ]
+          },
+          "next": {
+            "at": 1796356166.7645152,
+            "decision": "66a33d8dbb61630fa403d0eef6bce31d169557dc2d0fa014d7e8760da70d5bec",
+            "generation": "b5fe2520d62644c3926fc20f97284cc0",
+            "kind": "check",
+            "tool_use_id": "call_01a23f2bcfbe7459b4f57001"
+          },
+          "check_seconds": 2.889,
+          "changed_course": null,
+          "needed_change": null
+        },
+        {
+          "id": "66a33d8dbb61630fa403d0eef6bce31d169557dc2d0fa014d7e8760da70d5bec",
+          "receipt": "loop-feedback-v22-flash.json#474d519c29904ce2b60df29eed5ae1a8/66a33d8dbb61630fa403d0eef6bce31d169557dc2d0fa014d7e8760da70d5bec",
+          "action": "review",
+          "source": "tool",
+          "at": 1796356168.916935,
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "da0ebefcc0f50e912e23ef54307944b14ab924acda075f229a9accb190e87015"
+            ]
+          },
+          "next": {
+            "at": 1796356181.715638,
+            "decision": "d961ed17edf545859ca7d7ebc40b2183",
+            "generation": "b5fe2520d62644c3926fc20f97284cc0",
+            "kind": "stop",
+            "route": "settle"
+          },
+          "check_seconds": 2.152,
+          "changed_course": null,
+          "needed_change": null
+        },
+        {
+          "id": "d961ed17edf545859ca7d7ebc40b2183",
+          "receipt": "loop-feedback-v22-flash.json#474d519c29904ce2b60df29eed5ae1a8/d961ed17edf545859ca7d7ebc40b2183",
+          "action": "review",
+          "source": "stop",
+          "at": 1796356181.715771,
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "files": {
+            "normalize.py": [
+              420,
+              "da0ebefcc0f50e912e23ef54307944b14ab924acda075f229a9accb190e87015"
+            ]
+          },
+          "next": null,
+          "check_seconds": null,
+          "changed_course": null,
+          "needed_change": null
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "action": "inspect-missed-delivery",
+      "run": "89c6a1cc8f094607a75983f00b86f36d",
+      "basis": "loop-feedback-v22-flash.json#89c6a1cc8f094607a75983f00b86f36d",
+      "outcome": "fixed-in-replay",
+      "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828"
+    },
+    {
+      "action": "inspect-missed-delivery",
+      "run": "4489eb3016524f3a9f84be5d943baccb",
+      "basis": "loop-feedback-v22-flash.json#4489eb3016524f3a9f84be5d943baccb",
+      "outcome": "fixed-in-replay",
+      "receipt": "loop-feedback-v22-flash.json#d3c0db06082f473b9fd0c8cbe59c8828"
+    },
+    {
+      "action": "inspect-missed-delivery",
+      "run": "e7a444b5e808454a9a8269f47131d21b",
+      "basis": "loop-feedback-v22-flash.json#e7a444b5e808454a9a8269f47131d21b",
+      "outcome": "fixed-in-replay",
+      "receipt": "loop-feedback-v22-flash.json#474d519c29904ce2b60df29eed5ae1a8"
+    }
+  ]
+}

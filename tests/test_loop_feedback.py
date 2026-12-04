@@ -43,9 +43,43 @@ class LoopFeedback(unittest.TestCase):
         resumed = feedback.evaluate(self.ids, rows+[[]])
         self.assertEqual((resumed['action'], resumed['comparisons']), ('repair', 1))
 
+    def test_failures_shrinking_in_a_fixed_suite_are_progress_while_still_red(self):
+        ids = ['AC-1']
+        cases = 'a,b,c,d,e,f,g,h'
+
+        def observe(failing, inventory=cases):
+            detail = f'GATE: VERIFY AC-1|FAIL|exit=1|GOAL_CASES all={inventory} failed={failing}\n'
+            return feedback.observation(ids, detail + 'GATE: NO-GO reason=verify-failures:fail=1 broken=0', 2)
+
+        initial = observe(cases)
+        shrunk = [initial, observe('a,b,c,d'), observe('a,b'), observe('a')]
+        progress = feedback.evaluate(ids, shrunk)
+        self.assertEqual((progress['advances'], progress['action'], progress['open_checks']), (3, 'repair', ids))
+        self.assertEqual(feedback.evaluate(ids, [initial]*4)['action'], 'report-gap')
+        regressed = feedback.evaluate(ids, shrunk + [observe('b')])
+        self.assertEqual((regressed['trend'], regressed['regressed_checks']), ('regressed', ids))
+        rebound = feedback.evaluate(ids, shrunk + [observe('a,b'), observe('a')])
+        self.assertEqual((rebound['advances'], rebound['action']), (3, 'diagnose'))
+        changed_suite = feedback.evaluate(ids, [initial, observe('a', 'a,b')])
+        self.assertEqual(changed_suite['advances'], 0)
+
     def test_mixed_and_optimization_contracts_keep_their_domain_judgment(self):
         line = '- AC-1 | complete | check: `check` | expected: exit=0'
         self.assertEqual(feedback.exit_checks(line), ['AC-1'])
         for extra in ('\n- AC-2 | useful | expected: judged', '\nexit: forge', '\nobjective: maximize AC-1',
                       '\n'+line, '\n- AC-2 | result | external: `remote` | expected: exit=0'):
             self.assertEqual(feedback.exit_checks(line+extra), [])
+
+    def test_mixed_observation_projects_only_after_the_full_batch_is_validated(self):
+        body = ('GATE: VERIFY AC-1|PASS|exit=0\n'
+                'GATE: VERIFY AC-2|SKIP|judged\n'
+                'GATE: EXTERNAL AC-2|DEFERRED|external: waiting\n'
+                'GATE: VERIFY AC-3|PASS|observed=1 expect=<=2\n')
+        terminal = 'GATE: VERIFY-OK checked=3 pending=1 (external sources not settled - claim is NOT ready)'
+        def measure(output):
+            return feedback.observation(['AC-1', 'AC-3'], output, 0, contract_ids=self.ids)
+
+        self.assertEqual(measure(body+terminal), ['AC-1', 'AC-3'])
+        self.assertIsNone(measure(body+terminal.replace('checked=3', 'checked=2')))
+        self.assertIsNone(measure(body+'GATE: NO-GO reason=check-mutated-tree'))
+        self.assertIsNone(measure(body.replace('GATE: VERIFY AC-2|SKIP|judged\n', '')+terminal))

@@ -7,11 +7,11 @@
 
 ## 最早入口
 
-正常入口先用 `python3 -I "${GOAL_SKILL}/scripts/goal_host.py" enter PROJECT SECONDS`。
+正常入口先用 `python3 -I "${GOAL_SKILL}/scripts/goal_host.py" enter PROJECT [SECONDS]`。
 它只从本项目唯一真实 prompt 回执（或唯一活跃会话）取 backend/session，调用原 begin；
 有歧义时拒绝并要求传真实身份，绝不猜 session。无 hook 的显式 bridge 仍用下面的 begin。
 随后 `bash "${GOAL_SKILL}/scripts/goal_ctl.sh" context --project PROJECT` 输出当前状态和准确命令。
-入口加 `--context` 会在同一调用中返回 `host` 与 `context`，省去单独取图。显式 `begin` 也支持；只有原来已授权自动批准时再加 `--auto`，默认保持手动批准标记。重复入口仍收紧原预算，不能续期。
+入口加 `--context` 会在同一调用中返回 `host` 与 `context`，省去单独取图。显式 `begin` 也支持；只有原来已授权自动批准时再加 `--auto`，默认保持手动批准标记。普通目标省略秒数，状态中的截止与剩余时间为 null。首次明确限时时传总秒数。已绑定会话重复取图使用原截止，显式缩短已有预算使用不带 `--context` 的 `begin PROJECT BACKEND SESSION SECONDS`。
 可选 `--brief` 只隐藏内部绑定哈希和重复的收账字段；完整绑定仍在原锁内重新计算，动作与 revision 相同。它只作诊断选项；真实小样本未建立完整交付提速，默认保留完整地图。
 只有会话已授权自动批准时才加 `--auto`；默认不添加自动批准标记。授权选项也是版本绑定的一部分。
 首次 hook 只建立账本、尚无 goal.md 时，context 返回最小契约模板和写入路径；不替用户写入或批准，也不要求重新 init 或阅读实现源码。填好并冒烟后重新取 context，才提供带当前版本的 stamp 命令。
@@ -48,13 +48,13 @@
 下文 `${GOAL_SKILL}` 代表已安装 skill 的绝对目录；PROJECT 使用实际项目路径。
 
 ```sh
-python3 -I "${GOAL_SKILL}/scripts/goal_host.py" begin PROJECT BACKEND SESSION SECONDS
+python3 -I "${GOAL_SKILL}/scripts/goal_host.py" begin PROJECT BACKEND SESSION
 ```
 
 无 prompt hook 的首次手动入口（例如通过 Skill 工具加载后执行）可写为：
 
 ```sh
-python3 -I "${GOAL_SKILL}/scripts/goal_host.py" begin PROJECT BACKEND SESSION SECONDS --request-stdin --context <<'GOAL_REQUEST'
+python3 -I "${GOAL_SKILL}/scripts/goal_host.py" begin PROJECT BACKEND SESSION --request-stdin --context <<'GOAL_REQUEST'
 <用户原始任务文本>
 GOAL_REQUEST
 ```

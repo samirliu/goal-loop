@@ -125,8 +125,8 @@ def capture(backend, session, kind):
 
 def request_stdin(seconds):
     """Read explicit task text without hanging entry on an open caller pipe."""
-    require(math.isfinite(seconds) and seconds > 0, 'invalid host budget')
-    end = time.monotonic() + min(10, seconds)
+    require(seconds is None or math.isfinite(seconds) and seconds > 0, 'invalid host budget')
+    end = time.monotonic() + budget.earliest(10, seconds)
     outer = os.environ.get('GOAL_RUNNER_MONOTONIC_END')
     if outer:
         require(math.isfinite(float(outer)), 'invalid inherited request deadline')
@@ -143,10 +143,10 @@ def request_stdin(seconds):
         require(len(data) <= 2*1024*1024, 'original request exceeds 2 MiB')
 
 
-def begin(project, backend, session, seconds, origin=None, request=None, *, exclusive=False):
+def begin(project, backend, session, seconds=None, origin=None, request=None, *, exclusive=False, reuse=False):
     """Bind an explicit goal session; manual entry observes tool entry only."""
     backend, session = identity(backend), identity(session)
-    require(type(seconds) in (int, float) and math.isfinite(seconds) and seconds > 0, 'invalid host budget')
+    require(seconds is None or type(seconds) in (int, float) and math.isfinite(seconds) and seconds > 0, 'invalid host budget')
     require(request is None or isinstance(request, str) and request.strip(), 'invalid original request')
     observed = capture(backend, session, 'tool') if origin is None else budget.host_origin(origin)
     require(observed['backend'] == backend and observed['session'] == session, 'origin/session mismatch')
@@ -174,8 +174,8 @@ def begin(project, backend, session, seconds, origin=None, request=None, *, excl
             receipt = load(cached)
             require(receipt.get('project') == str(root), 'prompt target mismatch')
             prompt_origin = budget.host_origin(receipt['origin'])
-            if origin is None or (observed['kind'] == 'tool' and observed['boot'] == prompt_origin['boot']
-                                  and prompt_origin['monotonic'] <= observed['monotonic']):
+            if (observed['boot'] == prompt_origin['boot'] and
+                    (origin is None or observed['kind'] == 'tool' and prompt_origin['monotonic'] <= observed['monotonic'])):
                 observed = prompt_origin
             captured_request = receipt.get('request')
         target = session_path(path, backend, session)
@@ -184,22 +184,34 @@ def begin(project, backend, session, seconds, origin=None, request=None, *, excl
                 'host session ended; its receipts and original budget are retained')
         original_request = captured_request or request
         if previous and previous.get('request') is not None:
-            require(original_request is None or original_request == previous['request'],
+            require(reuse or original_request is None or original_request == previous['request'],
                     'original request changed; review the contract amendment instead of replacing the request')
             original_request = previous['request']
-        adopted = budget.adopt_host(state, observed, seconds)
+        if previous and reuse:
+            seconds = previous['seconds']
+            with crew.read_ledger(root):
+                adopted = budget.runner_data((state/'runner.json').read_bytes())
+                budget.gate_limit(state, settlement=False)
+            # A host-supplied cap still applies to a later, newly launched process.
+            if os.environ.get('GOAL_RUNNER_MONOTONIC_END') or adopted['monotonic']['boot'] != observed['boot']:
+                adopted = budget.adopt_host(state, observed, None)
+        else:
+            if reuse and (state/'runner.json').is_file():
+                seconds = None  # A new session's map inherits the existing run too.
+            adopted = budget.adopt_host(state, observed, seconds)
         if previous:
             require(previous['run'] == adopted['run'], 'session belongs to another run')
-        value = dict(version=1, backend=backend, session=session, project=str(root), run=adopted['run'],
-                     seconds=min(seconds, previous['seconds']) if previous else seconds, active=True)
+        value = dict(previous or {}, version=1, backend=backend, session=session, project=str(root), run=adopted['run'],
+                     seconds=budget.earliest(seconds, previous['seconds']) if previous else seconds, active=True)
         if original_request is not None:
             value['request'] = original_request
-        save(target, value)
+        if value != previous:
+            save(target, value)
         return dict(value, scope=adopted['scope'], deadline_epoch=adopted['deadline'],
                     deadline_monotonic=adopted['monotonic']['deadline'])
 
 
-def enter(project, seconds, backend=None, session=None, request=None):
+def enter(project, seconds=None, backend=None, session=None, request=None):
     """Discover only a unique recorded host identity; never invent a session."""
     root, path = folder(project)
     with locked(root):
@@ -226,7 +238,7 @@ def enter(project, seconds, backend=None, session=None, request=None):
                           and (session is None or r['session'] == session)}
         require(len(identities) == 1, 'missing/ambiguous recorded host identity; use begin with actual backend/session')
         chosen_backend, chosen_session = next(iter(identities))
-    return begin(root, chosen_backend, chosen_session, seconds, request=request)
+    return begin(root, chosen_backend, chosen_session, seconds, request=request, reuse=True)
 
 
 def active(path, root, session=None, backend=None, include_ended=False, recovery=False):
@@ -268,7 +280,7 @@ def limits(root, with_identity=False):
         counters = dict(line.split('=', 1) for line in (state/'state.rec').read_text().splitlines() if '=' in line)
         binding = store._hash(store._encode([value['deadline'], value['monotonic'], counters.get('deadline'),
                                            os.environ.get('GOAL_RUNNER_MONOTONIC_END')]))
-    require(not expired and cap is not None and cap > time.monotonic(), 'time-budget-exhausted; no dispatch')
+    require(not expired and (cap is None or cap > time.monotonic()), 'time-budget-exhausted; no dispatch')
     return (value['deadline'], cap, binding) if with_identity else (value['deadline'], cap)
 
 
@@ -416,8 +428,8 @@ def prepare(project, wave, task, session=None, call_id=None):
                 row['ready_launcher_sha256'] = store._hash(body)
             row['phase'] = 'prepared'
             if row.get('budget_identity') != budget_identity:
-                row['deadline_epoch'] = min(end, row['deadline_epoch'])
-                row['deadline_monotonic'] = min(cap, row['deadline_monotonic'])
+                row['deadline_epoch'] = budget.earliest(end, row['deadline_epoch'])
+                row['deadline_monotonic'] = budget.earliest(cap, row['deadline_monotonic'])
                 row['budget_identity'] = budget_identity
             save(target, row)
             runtime(row, 'prepared')
@@ -880,6 +892,7 @@ def hook(payload, backend, project=None):
             return routed
     if desktop and event == 'PostToolUse':
         try:
+            delivery.tool_return(root, desktop, payload)
             routed = delivery.policy_after_read(root, desktop, payload)
             if routed is not None:
                 return routed
@@ -899,6 +912,13 @@ def hook(payload, backend, project=None):
         if 'missing/ambiguous' in str(exc):
             return {}
         raise
+    if (not desktop and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure') and current.get('active')
+            and not payload.get('agent_id') and (root/'.goal/evidence/verification-feedback.json').is_file()
+            and (goal_control(root) or {}).get('mode') != 'paused'):
+        try:
+            module('goal_context').ordinary_tool_event(root, current, payload)
+        except ERRORS:
+            pass  # Optional decision evidence cannot deny a business tool or manufacture a missing return.
     if event == 'PreToolUse':
         try:
             worker = payload.get('agent_id') is not None
@@ -978,7 +998,7 @@ def hook(payload, backend, project=None):
 
 def rsi_frame(host, view):
     """The optional pin cannot require recovery of the business ledger."""
-    if 'binding' not in view:
+    if 'binding' not in view or host['deadline_monotonic'] is None:
         return None
     root = Path(host['project'])
     registration = Path.home()/'.goal-loop/rsi/bindings'/(store._hash(str(root).encode()) + '.json')
@@ -1008,13 +1028,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     p = commands.add_parser('begin')
-    p.add_argument('project'); p.add_argument('backend'); p.add_argument('session'); p.add_argument('seconds', type=float)
+    p.add_argument('project'); p.add_argument('backend'); p.add_argument('session')
+    p.add_argument('seconds', nargs='?', type=float, help='optional explicit goal time limit')
     p.add_argument('--origin', type=Path)
     p.add_argument('--request-stdin', action='store_true', help='capture the verbatim original user request from stdin')
     p.add_argument('--context', action='store_true', help='return the current action map with the bound host entry')
     p.add_argument('--auto', action='store_true', help='context: only with existing automatic approval authorization')
     p = commands.add_parser('enter')
-    p.add_argument('project'); p.add_argument('seconds', type=float)
+    p.add_argument('project'); p.add_argument('seconds', nargs='?', type=float, help='optional time limit for first entry')
     p.add_argument('--backend'); p.add_argument('--session')
     p.add_argument('--request-stdin', action='store_true', help='capture the verbatim original user request from stdin')
     p.add_argument('--context', action='store_true', help='return the current action map with the bound host entry')
@@ -1049,7 +1070,7 @@ def main():
         observed = (json.loads(args.origin.read_bytes()) if args.origin else
                     capture(args.backend, args.session, 'tool') if args.request_stdin else None)
         result = begin(args.project, args.backend, args.session, args.seconds,
-                       observed, request_stdin(args.seconds) if args.request_stdin else None)
+                       observed, request_stdin(args.seconds) if args.request_stdin else None, reuse=args.context)
     elif args.command == 'prepare':
         result = prepare(args.project, args.wave, args.task, args.session, args.call_id)
     elif args.command == 'end':

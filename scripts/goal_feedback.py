@@ -3,11 +3,17 @@ import re
 
 
 STALL_LIMIT = 3
+REPAIR_STEPS = {'repair': 'repair-open-check', 'change-approach': 'change-approach-on-open-check',
+                'diagnose': 'diagnose-one-open-check', 'report-gap': 'report-stalled-checks'}
+CASE_REPORT = re.compile(r'GOAL_CASES all=([^ ]+) failed=([^ ]+)')
+CASE_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}')
+SPECIALIZED = re.compile(r'^exit: *forge|^objective: *(?:minimize|maximize) ', re.M)
+VERIFY_ROW = re.compile(r'GATE: (VERIFY|EXTERNAL) (AC-[0-9]+)\|(PASS|FAIL|BROKEN|DEFERRED|SKIP)\|(.*)')
 
 
 def exit_checks(contract):
     """Only decide mechanically when the entire contract has deterministic exit checks."""
-    if re.search(r'^exit: *forge|^objective: *(?:minimize|maximize) |\bexternal:', contract, re.M):
+    if SPECIALIZED.search(contract) or re.search(r'\bexternal:', contract):
         return []
     ids = []
     for line in contract.splitlines():
@@ -20,37 +26,104 @@ def exit_checks(contract):
     return ids
 
 
-def observation(ids, output, returncode=None):
-    """None means unmeasured. An empty list means every named check actually failed."""
-    verdicts = {}
+def feedback_scope(contract):
+    """Return all criteria and the local threshold checks eligible for repair advice."""
+    ids, tracked = [], []
+    if SPECIALIZED.search(contract):
+        return ids, tracked
+    for line in contract.splitlines():
+        criterion = re.match(r'^- (AC-[0-9]+)\b', line)
+        if not criterion:
+            continue
+        key = criterion[1]
+        if key in ids:
+            return [], []
+        ids.append(key)
+        metadata = re.sub(r'`[^`]*`', '', line)
+        expected = re.search(r'\|\s*expected:\s*([^|]+)$', metadata)
+        if expected is None or re.search(r'\bexternal:', metadata):
+            continue
+        token = re.sub(r'\s', '', expected[1])
+        if re.fullmatch(r'exit=[0-9]+|(?:<=|>=|==|!=|<|>)-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)', token):
+            tracked.append(key)
+    return ids, tracked
+
+
+def case_report(line, failed):
+    if len(line) > 8192:
+        return None
+    match = CASE_REPORT.fullmatch(line)
+    if not match:
+        return None
+    cases = match[1].split(',')
+    failures = [] if match[2] == '-' else match[2].split(',')
+    if (len(set(cases)) != len(cases) or len(set(failures)) != len(failures)
+            or any(not CASE_ID.fullmatch(case) for case in cases)
+            or not set(failures).issubset(cases) or bool(failures) != failed):
+        return None
+    return dict(all=sorted(cases), failed=sorted(failures))
+
+
+def check_result(key, passed, detail=''):
+    cases = case_report(detail, not passed)
+    result = [key] if passed else []
+    return dict(passed=result, cases={key: cases}) if cases else result
+
+
+def passed_checks(row):
+    return row['passed'] if isinstance(row, dict) else row
+
+
+def case_results(row):
+    return row.get('cases', {}) if isinstance(row, dict) else {}
+
+
+def observation(ids, output, returncode=None, *, contract_ids=None):
+    """Validate the complete Gate batch, then read the locally measurable subset."""
+    complete = set(ids if contract_ids is None else contract_ids)
+    verdicts, external, cases = {}, {}, {}
     terminal = None
     for line in output.splitlines():
         if not line.startswith('GATE:'):
             continue
-        match = re.fullmatch(r'GATE: VERIFY (AC-[0-9]+)\|(PASS|FAIL)\|.*', line)
+        match = VERIFY_ROW.fullmatch(line)
         if terminal is not None:
             return None
         if match:
-            if match[1] in verdicts:
+            channel, key, verdict, text = match.groups()
+            table = verdicts if channel == 'VERIFY' else external
+            if key not in complete or key in table:
                 return None
-            verdicts[match[1]] = match[2]
+            if channel == 'EXTERNAL' and (verdicts.get(key) != 'SKIP' or verdict == 'SKIP'):
+                return None
+            table[key] = verdict
+            if channel == 'VERIFY' and key in ids and verdict in ('PASS', 'FAIL'):
+                _, marker, detail = text.rpartition('|GOAL_CASES ')
+                if marker and (result := case_report('GOAL_CASES '+detail, verdict == 'FAIL')):
+                    cases[key] = result
         else:
             terminal = line
-    if not ids or verdicts.keys() != set(ids):
+    if not ids or verdicts.keys() != complete or any(verdicts.get(key) not in ('PASS', 'FAIL') for key in ids):
         return None
     passed = [key for key in ids if verdicts[key] == 'PASS']
-    failures = len(ids) - len(passed)
-    expected = (f'GATE: NO-GO reason=verify-failures:fail={failures} broken=0' if failures
-                else f'GATE: VERIFY-OK checked={len(ids)}')
-    if terminal != expected or (returncode is not None and returncode != (2 if failures else 0)):
+    checked = [verdict for verdict in verdicts.values() if verdict != 'SKIP'] + list(external.values())
+    failures, broken, pending = (checked.count(verdict) for verdict in ('FAIL', 'BROKEN', 'DEFERRED'))
+    if failures or broken:
+        expected = f'GATE: NO-GO reason=verify-failures:fail={failures} broken={broken}'
+    else:
+        expected = f'GATE: VERIFY-OK checked={len(checked)}'
+        if pending:
+            expected += f' pending={pending} (external sources not settled - claim is NOT ready)'
+    if terminal != expected or (returncode is not None and returncode != (2 if failures or broken else 0)):
         return None
-    return passed
+    return dict(passed=passed, cases=cases) if cases else passed
 
 
 def evaluate(ids, observations):
-    """Compare adjacent observations, keeping the best simultaneous pass count for this run."""
+    """Track new passing criteria and new progress within a fixed suite."""
     previous = None
     best = None
+    prior_cases, best_failures = {}, {}
     streak = measured = comparisons = advances = regressions = 0
     after_change = dict(measured=0, advanced=0, unknown=0)
     action, trend, open_ids, lost = 'observe', 'unmeasured', None, []
@@ -60,9 +133,11 @@ def evaluate(ids, observations):
             if follows_change:
                 after_change['unknown'] += 1
             previous, streak = None, 0
+            prior_cases = {}
             action, trend, open_ids, lost = 'observe', 'unmeasured', None, []
             continue
-        passed = set(row)
+        passed = set(passed_checks(row))
+        cases = case_results(row)
         measured += 1
         open_ids = [key for key in ids if key not in passed]
         lost = [key for key in ids if previous is not None and key in previous and key not in passed]
@@ -70,10 +145,20 @@ def evaluate(ids, observations):
             trend = 'baseline'
         else:
             comparisons += 1
+            case_advance = False
+            for key, result in cases.items():
+                prior = prior_cases.get(key)
+                if not prior or prior['all'] != result['all']:
+                    continue
+                failures = set(result['failed'])
+                if failures.difference(prior['failed']) and key not in lost:
+                    lost.append(key)
+                elif len(failures) < best_failures[key, tuple(result['all'])]:
+                    case_advance = True
             if lost:
                 trend = 'regressed'
                 regressions += 1
-            elif len(passed) > best:
+            elif len(passed) > best or case_advance:
                 trend = 'advanced'
                 advances += 1
             else:
@@ -92,20 +177,43 @@ def evaluate(ids, observations):
             action = 'change-approach'
         else:
             action = 'repair'
-        previous = passed
+        for key, result in cases.items():
+            suite = key, tuple(result['all'])
+            count = len(result['failed'])
+            best_failures[suite] = min(best_failures.get(suite, count), count)
+        previous, prior_cases = passed, cases
         best = len(passed) if best is None else max(best, len(passed))
     return dict(action=action, trend=trend, open_checks=open_ids, regressed_checks=lost,
                 no_gain_streak=streak, best_pass_count=best, total_checks=len(ids),
                 observations=len(observations), measured=measured, comparisons=comparisons,
-                advances=advances, regressions=regressions, after_change=after_change)
+                advances=advances, regressions=regressions, after_change=after_change,
+                failing_cases={key: result['failed'] for key, result in prior_cases.items() if result['failed']})
 
 
-def ledger(state, contract, log):
-    ids = exit_checks(contract)
+def ledger(state, contract, log, *, verifications=(), artifact=None):
+    contract_ids, ids = feedback_scope(contract)
     if not ids:
         return None
-    rows = []
-    for iteration in re.findall(r'^## iteration ([1-9][0-9]*)\s*$', log, re.M):
-        raw = state/'evidence/raw'/(iteration+'.txt')
-        rows.append(observation(ids, raw.read_text(errors='replace')) if raw.is_file() else None)
-    return evaluate(ids, rows)
+    by_iteration = {}
+    for receipt in verifications:
+        by_iteration.setdefault(receipt['iteration'], []).append((receipt['artifact'], receipt['observation']))
+    blocks = re.split(r'^## iteration ([1-9][0-9]*)[ \t]*$', log, flags=re.M)
+    rows, last_iteration = [], 0
+    for number, block in zip(blocks[1::2], blocks[2::2]):
+        last_iteration = int(number)
+        rows.extend(by_iteration.get(last_iteration, ()))
+        raw = state/'evidence/raw'/(number+'.txt')
+        digest = re.search(r'^digest=(\S+)\s*$', block, re.M)
+        measured = observation(ids, raw.read_text(errors='replace'), contract_ids=contract_ids) if raw.is_file() else None
+        closed = (digest[1] if digest else None, measured)
+        # A close that confirms the last verification adds no repair evidence.
+        if not by_iteration.get(last_iteration) or rows[-1] != closed:
+            rows.append(closed)
+    live = by_iteration.get(last_iteration + 1, ())
+    rows.extend(live)
+    result = evaluate(ids, [observed for _, observed in rows])
+    result['other_checks'] = [key for key in contract_ids if key not in ids]
+    result['source'] = 'verify' if live else 'close' if rows else None
+    if artifact is not None:
+        result['artifact_current'] = bool(rows and rows[-1][0] == artifact)
+    return result

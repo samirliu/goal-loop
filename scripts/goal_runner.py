@@ -31,6 +31,11 @@ def natural(value, label):
     return int(value)
 
 
+def earliest(*limits):
+    """Absent limits impose no deadline."""
+    return min((limit for limit in limits if limit is not None), default=None)
+
+
 def boot_identity():
     if sys.platform.startswith('linux'):
         data = Path('/proc/sys/kernel/random/boot_id').read_bytes().strip()
@@ -115,21 +120,27 @@ def runner_data(data):
     value = json.loads(data)
     fields = {'version', 'run', 'scope', 'started', 'deadline', 'clock', 'monotonic', 'result'}
     if (not isinstance(value, dict) or type(value.get('version')) is not int
-            or value['version'] not in (1, 2)
-            or set(value) != fields | ({'origin'} if value['version'] == 2 else set())
+            or value['version'] not in (1, 2, 3)
+            or set(value) != fields | ({'origin'} if value['version'] >= 2 else set())
             or not isinstance(value['run'], str) or not store._OPERATION.fullmatch(value['run'])
             or value['scope'] not in (('script-entry',) if value['version'] == 1 else
                                       ('script-entry', 'host-prompt-entry', 'host-tool-entry'))
-            or any(type(value[n]) is not int or value[n] < 0 for n in ('started', 'deadline', 'clock'))):
+            or any(type(value[n]) is not int or value[n] < 0 for n in ('started', 'clock'))):
         raise store.StoreError('invalid-runner-state')
-    if value['version'] == 2:
+    unlimited = value['version'] == 3 and value['deadline'] is None
+    if not unlimited and (type(value['deadline']) is not int or value['deadline'] < 0):
+        raise store.StoreError('invalid-runner-state')
+    if value['version'] >= 2:
         host_origin(value['origin'])
         if value['scope'] != 'script-entry' and value['scope'] != 'host-' + value['origin']['kind'] + '-entry':
             raise store.StoreError('invalid-runner-scope')
     mono = value['monotonic']
     if (not isinstance(mono, dict) or set(mono) != {'boot', 'deadline'}
-            or not isinstance(mono['boot'], str) or not store._SHA256.fullmatch(mono['boot'])
-            or type(mono['deadline']) not in (int, float) or not math.isfinite(mono['deadline']) or mono['deadline'] < 0):
+            or not isinstance(mono['boot'], str) or not store._SHA256.fullmatch(mono['boot'])):
+        raise store.StoreError('invalid-persisted-monotonic-budget')
+    end = mono['deadline']
+    if (unlimited and end is not None) or (not unlimited and
+            (type(end) not in (int, float) or not math.isfinite(end) or end < 0)):
         raise store.StoreError('invalid-persisted-monotonic-budget')
     result = value['result']
     if result is not None and (not isinstance(result, dict) or set(result) != {'outcome', 'gate_completed', 'elapsed', 'timely'}
@@ -159,7 +170,7 @@ def host_origin(origin):
 
 def _persisted_limits(state, snapshot, previous, now):
     high = previous['clock'] if previous else 0
-    deadlines = [previous['deadline']] if previous else []
+    deadlines = [previous['deadline']] if previous and previous['deadline'] is not None else []
     # Import legacy sidecars once, without forgiving corruption or rollback.
     for name in ('runner.clock', 'runner.deadline'):
         path = store._close_path(state, name)
@@ -183,7 +194,7 @@ def _persisted_limits(state, snapshot, previous, now):
 def _monotonic_limit(previous, boot, now, candidate):
     if previous:
         if previous['monotonic']['boot'] == boot:
-            candidate = min(candidate, previous['monotonic']['deadline'])
+            candidate = earliest(candidate, previous['monotonic']['deadline'])
         elif now <= previous['clock']:
             raise store.StoreError('clock-regressed-across-reboot')
     inherited = os.environ.get('GOAL_RUNNER_MONOTONIC_END')
@@ -191,8 +202,8 @@ def _monotonic_limit(previous, boot, now, candidate):
         inherited = float(inherited)
         if not math.isfinite(inherited) or inherited < 0:
             raise store.StoreError('invalid-monotonic-deadline')
-        candidate = min(candidate, inherited)
-    if not math.isfinite(candidate) or candidate < 0:
+        candidate = earliest(candidate, inherited)
+    if candidate is not None and (not math.isfinite(candidate) or candidate < 0):
         raise store.StoreError('invalid-monotonic-deadline')
     return candidate
 
@@ -200,7 +211,7 @@ def _monotonic_limit(previous, boot, now, candidate):
 def _publish_budget(state, head, snapshot, value, action):
     """One commit point and recovery path for script and host observations."""
     files = {'runner.json': store._encode(value), 'runner.clock': ('%s\n' % value['clock']).encode('ascii'),
-             'runner.deadline': ('%s\n' % value['deadline']).encode('ascii')}
+             'runner.deadline': None if value['deadline'] is None else ('%s\n' % value['deadline']).encode('ascii')}
     if any(snapshot.get(name) != data for name, data in files.items()):
         def fault(stage):
             if os.environ.get('GOAL_RUNNER_FAULT') == stage:
@@ -210,7 +221,7 @@ def _publish_budget(state, head, snapshot, value, action):
                             expected_head=head, fault=fault)
 
 
-def adopt_host(state, origin, seconds):
+def adopt_host(state, origin, seconds=None):
     """Charge an actual host-entry receipt to this run's existing budget.
 
     Re-entry can only tighten either clock, never replacing an existing run
@@ -218,9 +229,9 @@ def adopt_host(state, origin, seconds):
     """
     state = Path(state)
     origin = host_origin(origin)
-    if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds <= 0:
+    if seconds is not None and (type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds <= 0):
         raise store.StoreError('invalid-host-budget')
-    if not math.isfinite(origin['epoch'] + seconds) or not math.isfinite(origin['monotonic'] + seconds):
+    if seconds is not None and (not math.isfinite(origin['epoch'] + seconds) or not math.isfinite(origin['monotonic'] + seconds)):
         raise store.StoreError('invalid-host-budget')
     with ledger(state):
         epoch, mono = time.time(), time.monotonic()
@@ -235,19 +246,24 @@ def adopt_host(state, origin, seconds):
         deadlines = _persisted_limits(state, snapshot, previous, now)
         # Sidecars and shell callers use integral epoch seconds. Round down so
         # the projection cannot grant a fraction of a second beyond the host.
-        deadline = min([math.floor(origin['epoch'] + seconds), *deadlines])
-        mono_end = _monotonic_limit(previous, boot, now,
-                                   min(origin['monotonic'] + seconds, mono + max(0, deadline - epoch)))
+        deadline = earliest(math.floor(origin['epoch'] + seconds) if seconds is not None else None, *deadlines)
+        mono_end = _monotonic_limit(previous, boot, now, earliest(
+            origin['monotonic'] + seconds if seconds is not None else None,
+            mono + max(0, deadline - epoch) if deadline is not None else None))
+        inherited = os.environ.get('GOAL_RUNNER_MONOTONIC_END')
+        if inherited:
+            # The outer deadline must survive a new process and a later boot.
+            deadline = earliest(deadline, max(0, math.floor(epoch + (float(inherited) - mono))))
         value = previous or dict(version=2, run=uuid.uuid4().hex,
                                  scope='host-' + origin['kind'] + '-entry',
                                  started=int(origin['epoch']), result=None)
-        earliest = value.get('origin')
-        if earliest is None or (earliest['boot'] == boot and
-                               (origin['monotonic'], origin['epoch']) < (earliest['monotonic'], earliest['epoch'])):
-            earliest = origin
+        first_origin = value.get('origin')
+        if first_origin is None or (first_origin['boot'] == boot and
+                (origin['monotonic'], origin['epoch']) < (first_origin['monotonic'], first_origin['epoch'])):
+            first_origin = origin
         if value['scope'] != 'script-entry':
-            value['scope'] = 'host-' + earliest['kind'] + '-entry'
-        value.update(version=2, origin=earliest, deadline=deadline, clock=now,
+            value['scope'] = 'host-' + first_origin['kind'] + '-entry'
+        value.update(version=3 if deadline is None else 2, origin=first_origin, deadline=deadline, clock=now,
                      monotonic=dict(boot=boot, deadline=mono_end))
         _publish_budget(state, head, snapshot, value, 'adopt-host')
         return value
@@ -300,9 +316,11 @@ def gate_limit(state, settlement=True):
         value = runner_data(current.read_bytes())
         if epoch < value['clock']:
             raise store.StoreError('clock-regressed')
-        remaining.append(value['deadline'] - epoch)
+        if value['deadline'] is not None:
+            remaining.append(value['deadline'] - epoch)
         if value['monotonic']['boot'] == boot_identity():
-            remaining.append(value['monotonic']['deadline'] - mono)
+            if value['monotonic']['deadline'] is not None:
+                remaining.append(value['monotonic']['deadline'] - mono)
         elif epoch <= value['clock']:
             raise store.StoreError('clock-regressed-across-reboot')
     inherited = os.environ.get('GOAL_RUNNER_MONOTONIC_END')
@@ -328,6 +346,7 @@ def gate_limit(state, settlement=True):
         cap = min(cap, mono + max(0, observed + 3 - epoch))
     if inherited is not None:
         cap = inherited if cap is None else min(cap, inherited)
+        expired |= inherited <= mono
     return cap, expired
 
 

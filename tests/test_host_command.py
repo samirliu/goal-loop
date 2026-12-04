@@ -16,7 +16,7 @@ spec.loader.exec_module(host)
 
 
 class HostCommand(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, seconds=90):
         self.temp = tempfile.TemporaryDirectory(prefix='goal-host-command-')
         self.addCleanup(self.temp.cleanup)
         self.project = Path(self.temp.name)
@@ -30,7 +30,7 @@ class HostCommand(unittest.TestCase):
         result = subprocess.run(['bash', str(ROOT / 'scripts/goal_ctl.sh'), 'stamp', '--auto', '--project', str(self.project)],
                                 capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        host.begin(self.project, 'work', 'owned-command', 90)
+        host.begin(self.project, 'work', 'owned-command', seconds)
         graph = self.project / 'graph.json'
         graph.write_text(json.dumps(dict(version=1, context={}, capacity=2,
             jobs=[dict(id='T'+str(n), files=[str(n)+'.ticks'], deps=[],
@@ -121,6 +121,19 @@ class HostCommand(unittest.TestCase):
         spans = [s for s in host.trace.records(self.project) if s['label']=='host-worker-check']
         self.assertEqual({s['result'] for s in spans}, {0, 1})
         self.assertEqual({s['kind'] for s in spans}, {'measurement'})
+
+
+class UntimedHostCommand(unittest.TestCase):
+    def test_unlimited_worker_runs_and_still_observes_cancellation(self):
+        fixture = HostCommand()
+        fixture.setUp(seconds=None)
+        self.addCleanup(fixture.doCleanups)
+        self.assertIsNone(fixture.items[0]['deadline_monotonic'])
+        worker, marker = fixture.launch(0)
+        fixture.wait_ready(worker, marker)
+        host.cancel(fixture.project, fixture.items[0]['ticket'])
+        out, err = worker.communicate(timeout=5)
+        self.assertEqual(worker.returncode, 130, out+err)
 
 
 if __name__ == '__main__':

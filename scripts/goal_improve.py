@@ -57,14 +57,14 @@ def config(root, inputs=True):
     value = json.loads(source.read_bytes())
     fields = {'version', 'scope', 'consumer', 'state', 'protocol', 'max_attempts', 'reserve_fraction',
               'intent', 'trigger', 'hypothesis'}
-    require(isinstance(value, dict) and set(value) == fields and type(value['version']) is int
+    require(isinstance(value, dict) and fields - {'reserve_fraction'} <= value.keys() <= fields and type(value['version']) is int
             and value['version'] == 1, 'invalid improvement declaration')
     require(value['consumer'] in ('tool', 'routing', 'proposer') and (not inputs or value['intent'] in ('improve', 'monitor')),
             'invalid improvement consumer/intent')
     require(type(value['max_attempts']) is int and 1 <= value['max_attempts'] <= 100,
             'max_attempts must be between 1 and 100')
-    require(type(value['reserve_fraction']) in (int, float) and math.isfinite(value['reserve_fraction'])
-            and 0 < value['reserve_fraction'] < 1, 'reserve_fraction must be between zero and one')
+    fraction = value.setdefault('reserve_fraction', None)
+    require(fraction is None or type(fraction) in (int, float) and math.isfinite(fraction) and 0 < fraction < 1, 'reserve_fraction must be between zero and one')
     require(all(isinstance(value[k], str) and value[k].strip() for k in (('scope', 'hypothesis') if inputs else ('scope',))),
             'scope and hypothesis require actual observations')
     state = path(root, value['state'], proposals=True, exists=False)
@@ -83,13 +83,12 @@ def config(root, inputs=True):
 
 def binding(root, ledger_fd=None):
     with crew.read_ledger(root, ledger_fd=ledger_fd) as (state, _):
-        require((state/'runner.json').is_file(), 'improvement requires an existing bounded host run')
+        require((state/'runner.json').is_file(), 'improvement requires an existing host run')
         runner = budget.runner_data((state/'runner.json').read_bytes())
         sessions = [host.load(p) for p in sorted((state/'evidence/host').glob('session-*.json'))]
         require(any(r.get('active') and r.get('run') == runner['run'] and r.get('project') == str(root) for r in sessions),
                 'goal host session ended or missing; no recursive work')
         cap, expired = budget.gate_limit(state, settlement=False)
-        require(cap is not None, 'improvement requires an existing deadline')
         value = dict(project=str(root), run=runner['run'], boot=budget.boot_identity(),
             contract=engine.digest((state/'goal.md').read_bytes()),
             checks=engine.digest((state/'check_freeze').read_bytes()),
@@ -179,11 +178,15 @@ def depths(record, history):
     return result
 
 
+def has_time(end):
+    return end is None or time.monotonic() < end
+
+
 def initialize(project):
     root = Path(project).resolve(strict=True)
     value, state, protocol_path = config(root)
     bound, cap, expired = binding(root)
-    require(not expired and cap > time.monotonic(), 'time-budget-exhausted; no improvement')
+    require(not expired and has_time(cap), 'time-budget-exhausted; no improvement')
     protocol, programs, phases, _, _ = engine.load_protocol(protocol_path, root)
     state.mkdir(parents=True, exist_ok=True)
     # One allocation receipt fixes this goal's experiment state. It does not
@@ -209,8 +212,11 @@ def initialize(project):
             require(selected is None or selected['policy'] in (None, baseline),
                     'start improvement from the actual currently enabled archive')
             now = time.monotonic()
+            cutoff = cap
+            if cap is not None and value['reserve_fraction'] is not None:
+                cutoff = now+(cap-now)*(1-value['reserve_fraction'])
             record = dict(version=1, binding=bound, declaration=declaration(value), baseline=baseline,
-                oracle=oracle(protocol, programs, phases), cutoff=now+(cap-now)*(1-value['reserve_fraction']),
+                oracle=oracle(protocol, programs, phases), cutoff=cutoff,
                 ancestors={p.parent.name:engine.digest(p.read_bytes()) for p in state.glob('*/report.json')})
             engine.atomic(state/CAMPAIGN, dict(payload=record, sha256=engine.digest(engine.encode(record))))
         identity = engine.digest(engine.encode(record))
@@ -233,12 +239,15 @@ def inspect(project, ignore=None, inputs=True, ledger_fd=None):
             'goal, kernel or immutable improvement declaration changed')
     history = reports(state, record, identity, ignore)
     selected = engine.qualified_policy(state)
-    cutoff = min(cap, record['cutoff'], engine.run_deadline(cap))
+    cutoff = budget.earliest(cap, record['cutoff'])
     return root, value, state, protocol_path, record, identity, history, selected, cutoff, expired
 
 
 @contextlib.contextmanager
 def deadline(end):
+    if end is None:
+        yield
+        return
     previous = os.environ.get('GOAL_RUNNER_MONOTONIC_END')
     os.environ['GOAL_RUNNER_MONOTONIC_END'] = str(engine.run_deadline(end))
     try:
@@ -261,7 +270,7 @@ def evaluate(project):
                 and fingerprint == identity and frozen == record and current == selected,
                 'improvement proposal/parent changed; regenerate context')
         if run is None:
-            require(not expired and time.monotonic() < cutoff, 'improvement reserve reached; finish the original goal')
+            require(not expired and has_time(cutoff), 'improvement reserve reached; finish the original goal')
         require(len(history) < record['declaration']['max_attempts'], 'improvement attempt limit reached')
         _, _, phases, _, _ = engine.load_protocol(protocol_path, root)
         require(oracle(protocol, programs, phases) == record['oracle'],
@@ -282,7 +291,7 @@ def evaluate(project):
             trigger=actual['trigger'], hypothesis=actual['hypothesis'], consumer=actual['consumer'])
 
     _, _, _, _, _, _, _, _, cutoff, expired = inspect(root)
-    require(not expired and time.monotonic() < cutoff, 'improvement reserve reached; finish the original goal')
+    require(not expired and has_time(cutoff), 'improvement reserve reached; finish the original goal')
     with deadline(cutoff):
         return engine.experiment(protocol_path, state, root, proposal_guard=guard)
 
@@ -297,7 +306,7 @@ def consume(project, seconds, data, validator=None, expected=None):
         _, _, _, _, _, _, _, selected, _, _ = inspect(root, inputs=False)
         require(expected is None or selected == expected, 'selected policy changed; regenerate the parent input')
         _, cap, expired = binding(root)
-        require(not expired and time.monotonic() < cap and selected and selected['policy'],
+        require(not expired and has_time(cap) and selected and selected['policy'],
                 'no remaining goal allowance or qualified policy')
         command = ['improvement-consume', str(state.relative_to(root)), selected['policy'],
                    selected['qualification'], engine.digest(data)]
@@ -326,7 +335,7 @@ def suggest(project):
     root = Path(project).resolve(strict=True)
     _, value, state, _, record, _, history, selected, cutoff, expired = inspect(root, inputs=False)
     require(value['consumer'] == 'proposer' and selected and selected['policy'], 'no qualified proposer selected')
-    require(not expired and time.monotonic() < cutoff and len(history) < record['declaration']['max_attempts'],
+    require(not expired and has_time(cutoff) and len(history) < record['declaration']['max_attempts'],
             'improvement reserve or attempt limit reached; finish the original goal')
     request = dict(version=1, scope=value['scope'], goal=(root/'.goal/goal.md').read_text(), parent=selected,
         parent_program=engine.material_path(state, selected['program']).read_text(),
@@ -378,12 +387,12 @@ def view(project, ledger_fd=None):
             lineage=[dict(run=r['run'], status=r['status'], enabled=r['enabled'], **r['improvement']) for r in history])
         if history:
             result['feedback'] = engine.feedback(state, history[-1]['run'])
-        stopped = expired or time.monotonic() >= cutoff or len(history) >= record['declaration']['max_attempts']
+        stopped = expired or not has_time(cutoff) or len(history) >= record['declaration']['max_attempts']
         needs_use = value['intent'] == 'improve' and selected and selected['policy'] and selected['policy'] != record['baseline'] and not result['actual_uses']
         result['next'] = 'finish-original-goal' if stopped else 'consume-or-stop' if needs_use else 'propose-and-evaluate'
         commands = {} if stopped or needs_use else {'evaluate-improvement':command+['evaluate', str(root)]}
         _, cap, _ = binding(root, ledger_fd)
-        result['consume_command'] = shlex.join(command+['consume', str(root), '--seconds', '2']) if selected and selected['policy'] and not expired and cap > time.monotonic() else None
+        result['consume_command'] = shlex.join(command+['consume', str(root), '--seconds', '2']) if selected and selected['policy'] and not expired and has_time(cap) else None
         result['parent_archive'] = str(state/selected['program']) if selected and selected['policy'] else None
         result['routing_state'] = str(state) if value['consumer'] == 'routing' and selected and selected['policy'] else None
         if value['consumer'] == 'proposer' and selected and selected['policy'] and not stopped:

@@ -65,19 +65,22 @@ def main():
         with host.crew.read_ledger(root) as (state, _):
             cap, expired = host.budget.gate_limit(state, settlement=False)
             runner = host.budget.runner_data((state / 'runner.json').read_bytes())
-        host.require(cap is not None, 'missing host deadline')
-        end = min(cap, row['deadline_monotonic'])
-        epoch = min(runner['deadline'], row['deadline_epoch'])
-        seconds = 0 if expired else max(0, end - time.monotonic())
+        end = host.budget.earliest(cap, row['deadline_monotonic'])
+        epoch = host.budget.earliest(runner['deadline'], row['deadline_epoch'])
     # No ledger/host writer lock crosses the exec boundary. Nested commands
     # inherit the same cutoff and remain children of the worker span.
-    os.environ.update(GOAL_TRACE_PROJECT=str(root), GOAL_TRACE_PARENT=row['trace'],
-                      GOAL_RUNNER_MONOTONIC_END=str(end))
+    os.environ.update(GOAL_TRACE_PROJECT=str(root), GOAL_TRACE_PARENT=row['trace'])
+    limits = []
+    if end is not None:
+        os.environ['GOAL_RUNNER_MONOTONIC_END'] = str(end)
+        limits.extend(['--seconds', str(0 if expired else max(0, end - time.monotonic()))])
+    if epoch is not None:
+        limits.extend(['--deadline-epoch', str(epoch)])
     bounded = str(Path(__file__).with_name('goal_bounded.py'))
     if args.check:
         os.chdir(root)
     os.execv(sys.executable, [sys.executable, '-I', bounded, '--owner', str(os.getppid()),
-             '--seconds', str(seconds), '--deadline-epoch', str(epoch),
+             *limits,
              '--cancel-file', str(token), '--kind', 'measurement' if args.check else 'command',
              '--label', 'host-worker-check' if args.check else 'host-owned-tool',
              '--', *command])

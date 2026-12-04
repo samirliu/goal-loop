@@ -43,30 +43,37 @@ recover 只接受每个条目恰好位于原处或归档处，且仍是原 inode
 
 ## 查看循环反馈
 
-在目标项目执行 `/goal-loop-host:goal-loop status`，或从插件目录运行下面的只读命令，将项目路径换成实际目录。确定性验收任务会返回 `loop_feedback`。需要知道现在该做什么时，读取同项目的执行地图。
+在目标项目执行 `/goal-loop-host:goal-loop status`，或从插件目录运行下面的只读命令，将项目路径换成实际目录。有本地可测验收项的任务会返回 `loop_feedback`。排查失败时，执行当前地图的 `actions.verify.command`。工具在原检查输出之后返回 `CONTEXT: FEEDBACK`，并将该次观测写入 `.goal/evidence/verification-feedback.json`。回执绑定检查所用的产物版本，状态和新地图可以在收账前读取它。
 
 ```bash
 python3 -I scripts/goal_commands.py status --project /path/to/project
 bash scripts/goal_ctl.sh context --project /path/to/project
 ```
 
-`open_checks` 是最近一次完整观测中尚未通过的要求，`regressed_checks` 是上次通过而本次失败的要求。`no_gain_streak` 表示仍有缺口且连续几次可比观察没有突破此前的最高通过数。`observations`、`measured`、`comparisons` 分别计观测总数、完整观测数和相邻可比次数。`after_change` 记录建议换路后紧接的观测中有几次可测、几次推进、几次缺测。普通入口的地图另给出 `artifact_current`。旧观测只能解释当时的产物。
+`open_checks` 是最近一批本地退出码或数值阈值检查中未通过的要求。`other_checks` 列出仍按契约独立验收的要求，包括人工判词和外部结果。`failing_cases` 列出检查器给出的失败用例，`regressed_checks` 标出新增失败所在的要求。`no_gain_streak` 统计连续未取得新进展的可比观测。`observations`、`measured`、`comparisons` 分别计观测总数、完整观测数和相邻可比次数。普通入口的地图给出 `artifact_current`，表明观测是否绑定当前产物。`after_change` 记录建议换路后紧接的观测中有几次可测、几次推进、几次缺测。
 
-`action` 从首次 `repair` 到 `change-approach`、`diagnose`、`report-gap`，有已验证推进时重新允许定向修复。`observe` 表示还缺完整观测，`review` 表示进入原复审与验收流程。普通目标读取本次账本，登记桌面目标读取本次进入或显式恢复后的 Stop 观测。人工判读、外部依赖、数值优化和旧桌面回执仍按原有证据解释。
+`action` 从首次 `repair` 到 `change-approach`、`diagnose`、`report-gap`，有已验证推进时继续修复。`observe` 表示还缺完整观测，`review` 表示进入原复审与验收流程。普通入口返回当前提交命令和待填字段，`other_checks` 列出还要独立验收的要求。定稿后可以直接提交给原 Gate。登记桌面的检查工具、Stop 和 `status` 读取同一组回执。复用的回执按原编号计一次。在一组检查中，剩余要求的单项回执足以确认停滞时，`stall_checks` 标出决定依据。
+
+确定性检查可在 stdout 的最后一行输出 `GOAL_CASES all=empty,unicode,spaces failed=spaces`。完整用例编号须唯一，失败项须来自同一套用例。全通过时用 `failed=-`。Gate 依照原退出码判定通过或失败。反馈用同一套用例的失败集合识别阶段进展和新增回退。
+
+检查器可在 `GOAL_CASES` 前一行附上 `GOAL_DIAG {"case":"spaces","expected":"a b","actual":"a  b"}`。`case` 取本次一个失败编号，`expected` 和 `actual` 分别是最长 160 字符的字符串，整行上限是 1024 字符。换路时向模型展示这个用例及检查器观测到的值。只有用例编号时，提示模型从具体编号开始核对。
 
 ## 登记可自动验收的桌面目标
 
-项目维护者从已安装的插件目录调用 `python3 -I scripts/goal_delivery.py authorize PROJECT MANIFEST.json`。登记覆盖该目标全部验收项的项目检查，检查须可重复运行并只读业务产物。通过返回 `0`，可复验的业务不符返回 `1`，执行器或检查失效保留真实错误。`files` 列出允许编辑的项目相对路径，`inputs` 列出每条检查依赖的独立文件。`argv` 首项使用可执行文件的绝对路径。登记时冻结检查输入、可执行文件与插件构建。`seconds` 从首次提交计时。
+项目维护者从已安装的插件目录调用 `python3 -I scripts/goal_delivery.py authorize PROJECT MANIFEST.json`。登记覆盖该目标全部验收项的项目检查，检查须可重复运行并只读业务产物。通过返回 `0`，可复验的业务不符返回 `1`，执行器或检查失效保留真实错误。`files` 列出允许编辑的项目相对路径，`inputs` 列出每条检查依赖的独立文件。`argv` 首项使用可执行文件的绝对路径。登记时冻结检查输入、可执行文件与插件构建。`seconds` 可选。提供时从首次提交计时，省略时任务不限总时长。
 
 ```json
 {
   "objective": "修复命令行工具对空值的处理，达到项目回归要求。",
-  "seconds": 180,
   "files": ["cli.py"],
   "checks": [
-    {"name": "空值与默认值回归", "argv": ["/usr/local/bin/python3", "-I", "check_cli.py"], "inputs": ["check_cli.py"]}
+    {"name": "空值与默认值回归", "argv": ["/usr/local/bin/python3", "-I", "check_cli.py"], "inputs": ["check_cli.py"], "reuse": true}
   ]
 }
 ```
 
-在原版 cc-haha 输入一次 `/goal-loop-host:goal-loop` 加登记的目标原文。宿主在模型开始工作前绑定验收。自然结束后，插件凭原生结果运行独立检查及原 Gate。`status` 返回原会话、剩余时间和结算状态。中断后用 `/goal-loop-host:goal-loop resume` 核对原会话及产物，再按原截止接续。`recover` 从已有原生回执续接中断的结算。修改目标、追加人工验收或涉及外部副作用时，走常规契约流程。
+在原版 cc-haha 输入一次 `/goal-loop-host:goal-loop` 加登记的目标原文。宿主在模型开始工作前绑定验收。模型使用入口提示里的 Bash 命令检查当前产物。若 Stop 的快速预检超时，插件会请模型在本会话内运行完整检查。失败后继续有据可循的修复，通过后凭原生结果运行独立检查及原 Gate。
+
+检查的 `reuse` 默认关闭。只有可重复、无副作用、结果完全取决于已声明输入和产物的检查才设为 `true`。识别到停滞后，若所请求的检查都有当前版本的回执且失败项可定位，可在总检查和单项检查之间引用原结果。独立终验重新执行检查。
+
+`status` 返回原会话、剩余时间和结算状态。`.goal/evidence/host/desktop-delivery.json` 的 `payload.decisions` 保存决定编号、产物版本、检查证据、建议和观察到的下一步。`evidence` 按验收项引用复用的原回执。中断后用 `/goal-loop-host:goal-loop resume` 核对原会话及产物，再按原截止接续。`recover` 从已有原生回执续接中断的结算。修改目标、追加人工验收或涉及外部副作用时，走常规契约流程。

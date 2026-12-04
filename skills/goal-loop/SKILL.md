@@ -1,7 +1,7 @@
 ---
 name: goal-loop
 description: |-
-  Drive a bounded goal to externally checked completion using a frozen
+  Drive a goal to externally checked completion using a frozen
   acceptance contract, scoped subagent waves, and measured strategy feedback.
   Use for /goal-loop, multi-step delivery, or iterative optimization with
   objective checks. Supports resumable disk state and verifier calibration.
@@ -56,13 +56,13 @@ description: |-
 
 默认串行完成实际业务；多个文件不等于需要 crew。普通确定性任务只走下面四步，不额外填策略表、抄检查数或自行拼 CLI 参数。
 
-1. **进入并取图**：`python3 -I "<skill>/scripts/goal_host.py" enter "<project>" <seconds> --context` 一次绑定最早宿主预算并返回 `context`。`<skill>` 是实施目录的绝对路径，shell 路径加引号以支持含空格的安装目录。首次进入加 `--request-stdin`，stdin 传用户原始任务文本；已有 prompt 回执时以宿主捕获原文为准。无唯一真实回执时，用实际 backend/session 调用 `begin … --request-stdin --context`，不猜身份。续跑沿用原请求与截止，不用新的改写覆盖。已有自动执行授权才加 `--auto`；授权沿用，不重复索要。
+1. **进入并取图**：`python3 -I "<skill>/scripts/goal_host.py" enter "<project>" --context` 绑定宿主会话并返回 `context`。普通目标默认不限总时长。只有用户明确给了时限，才在首次进入时传总秒数。重复取图沿用首次设定，宿主已有硬截止继续生效。`<skill>` 是实施目录的绝对路径，shell 路径加引号以支持含空格的安装目录。已由宿主捕获请求时直接用该命令。首次手动绑定才加 `--request-stdin` 传用户原文。无唯一真实回执时，用实际 backend/session 调用 `begin … --request-stdin --context`，不猜身份。续跑沿用原请求与截止，不用新的改写覆盖。已有自动执行授权才加 `--auto`；授权沿用，不重复索要。
    若入口返回 `_rsi.bundle.items`，在本目标中按适用项检查交付。原用户意图、权限、截止和 Gate 优先。
-2. **作者契约并盖戳**：Objective 保留用户目标原文，再逐项写业务 AC 与 work-plan；不得把“逼真/美观/可信”等目标改写成只剩实现自检。文件存在、格式正确、内部一致只证明这些事实，不能替代内容正确、完整或业务结果。先按原始请求加载下面的能力说明，每条 AC 都有能失败的指名检查。写好后取一次新地图，执行 `submissions.stamp.command`，程序运行原冒烟、检查冻结与盖戳。初始业务 FAIL 可以成为修复起点；BROKEN、变更树/账本或不完整检查不能盖戳。预算参数在盖戳时绑定，不能延长既有截止。
-3. **实现并实际复审**：实现业务、执行适当项目检查、检查反例与兼容性，真实更新 work-plan。复审结束时取新地图，直接按 `submissions.close.template` 提交实际判断；执行其 `command`，JSON 作为 stdin。通常完成意图只填 progress、exit_signal、adversarial、adversarial_note；计数、身份、request 文件、版本消费与终验由程序处理。只有模板要求实际计数时才运行 `actions.verify` 取观测。缺字段按原错误补实际证据；禁止把勾选或 worker 自述补成 PASS/clear。
+2. **作者契约并盖戳**：Objective 保留用户目标原文，再逐项写业务 AC 与 work-plan；不得把“逼真/美观/可信”等目标改写成只剩实现自检。文件存在、格式正确、内部一致只证明这些事实，不能替代内容正确、完整或业务结果。先按原始请求加载下面的能力说明，每条 AC 都有能失败的指名检查。写好后取一次新地图，执行 `submissions.stamp.command`，程序运行原冒烟、检查冻结与盖戳。初始业务 FAIL 可以成为修复起点；BROKEN、变更树/账本或不完整检查不能盖戳。用户明确限时才填写契约的 `wallclock`，该参数在盖戳时绑定。
+3. **实现并实际复审**。实现业务，检查反例与兼容性，实际更新 work-plan。排查验收失败时，执行新地图的 `actions.verify.command`，依据本次 `CONTEXT: FEEDBACK` 里的失败项选择下一步。本地检查全过时，工具返回 `submit.command` 和 `submit.template`。有 `submit.review` 时先按原要求取得独立证据。完成列出的独立复审后，把模板中的实际判断作为 JSON 送入该命令的 stdin。已取到当前提交命令时直接使用。若产物或计划随后改变，再取当前地图的 `submissions.close`。模板要求计数时，从 `actions.verify` 取实际结果。模板要求复审时，提交当前产物的复审证据。
 4. **按原终验交付**：claim 提交会执行原收账及 `goal_audit.sh`/Gate，最后的原终验回执必须 `completion_verified=true` 且退出码为 0 才交付。只报业务结果、实际验收、未解决项和必要产物路径；原始账本按需提供。普通继续迭代不要求编造 clear；`progress=no` 须给真实 `strategy_delta`。
 
-确定性任务出现 `loop_feedback` 时，按地图的 `next` 和失败项行动。一轮无验收推进就换做法，连续两轮只诊断一个失败实例，连续三轮交代缺口。若当前有已验证的阶段产物或工作仍在途，指出证据或原句柄。用户控制、原截止和当前终验优先。[查看循环反馈](references/commands.md#查看循环反馈)
+出现 `loop_feedback` 时，按当前产物的 `next` 和失败项行动。已验证推进时继续，一次可比检查无推进时换做法，连续两次时诊断一个失败实例，连续三次时交代停滞的要求。对 `other_checks` 继续按契约完成原验收。若已有阶段产物或工作仍在途，指出证据或原句柄。用户控制、原截止和当前终验优先。[查看循环反馈](references/commands.md#查看循环反馈)
 
 验收依赖默认忽略的交付物时，在 AC 的 expected 前声明 `watch:`。业务、契约、计划、证据、输入或工具版本变更后，旧地图失效；重新取图并复核实际判断，不盲目自动刷新旧复审。地图只派生动作，不是完成权威。
 
@@ -71,7 +71,7 @@ description: |-
 - 出现 pending/recovery-required：只执行地图的原 `recover`。提交前恢复后用 `actions.close` 沿用保存的请求；提交后用 `retry-close` 精确重放原 ID/argv。REPLAY 只确认历史，仍须当前原终验。
 - `command:null` 或提交缺字段表示必要事实未知；补真实输入，不猜。旧请求文件、直接 CLI 与完整 status 均兼容，正常路径无需手工维护它们；细节见 `references/host.md`。
 - NO-GO：按 `hint=` 修复实际问题；`bind-seat` 需要判读席，不能用 coder 自述替代。一次失败不意味着重写契约或重置预算；假完成两次会 BLOCKED，deferred-pending 由程序区分。
-- 最早预算包括协议阅读、工具、全部 worker 与验收；不从 stamp/resume 重新起表。过半仍 iteration=0 时停止加派，取消未落盘 worker，收账或降级。到期不没收已通过的交付，按原有限结算验证，不授予新工作预算。
+- 有明确时限时，最早预算包括协议阅读、工具、全部 worker 与验收；不从 stamp/resume 重新起表。过半仍 iteration=0 时停止加派，取消未落盘 worker，收账或降级。到期不没收已通过的交付，按原有限结算验证，不授予新工作预算。
 - 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。Stop 只是回合结束；SessionEnd 才释放会话。
 
 ## 只在对应能力出现时加载
@@ -94,7 +94,7 @@ description: |-
 
 可复用策略先绑定真实触发与适用范围，再用好/坏产物校准冻结 grader、执行原配对比较；`run-enabled` 与派工只消费绑定资格报告哈希的归档。路由策略测整波净交付成本，打印建议更快不算收益；并行建议仍受图、容量、截止与显式串行约束。根据 `feedback` 修复并使用新的留出输入，不重置统计预算；旧记录可恢复，重新启用需重新取得资格。具体协议在 gradient pack。
 
-递归改进时，宿主模型负责提案和审查；合格提案器也可根据自身源码及反馈生成候选。用 `.goal/proposals/improvement.json` 接入地图。下一代继承实际启用归档，先独立比较、再消费于真实任务，依据反馈继续改进或撤回。固定同一目标内的尝试上限、时间储备、原验收与评估内核；不靠换 state 清零历史。到限后收束原目标，合格方法仍可用于交付；反思文本、候选生成或推荐打印不计作改进收益。
+递归改进时，宿主模型负责提案和审查；合格提案器也可根据自身源码及反馈生成候选。用 `.goal/proposals/improvement.json` 接入地图。下一代继承实际启用归档，先独立比较、再消费于真实任务，依据反馈继续改进或撤回。固定同一目标内的尝试上限、原验收与评估内核。有明确截止时可预留交付时间；不靠换 state 清零历史。到限后收束原目标，合格方法仍可用于交付；反思文本、候选生成或推荐打印不计作改进收益。
 
 ## 使用 crew 时
 

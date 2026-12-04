@@ -36,7 +36,7 @@ class ContextActions(unittest.TestCase):
             self.assertEqual(result.returncode, expected, result.stdout+result.stderr)
         return result
 
-    def initialize(self):
+    def initialize(self, *, checker=None, answer=b'correct', extra_checks=''):
         first = self.view()
         self.assertEqual(first['next'], 'initialize-ledger')
         self.execute(first, 'init')
@@ -45,9 +45,10 @@ class ContextActions(unittest.TestCase):
         self.assertFalse((self.state/'goal.md').exists())
         contract = initial['author_contract']['template'].replace('<outcome>', 'deliver the answer').replace(
             '<yes/no statement>', 'answer matches the independent expectation').replace('<command>', 'python3 check.py')
-        (self.state/'goal.md').write_text(contract)
-        (self.project/'check.py').write_text('from pathlib import Path\nraise SystemExit(0 if Path("answer").read_bytes()==b"correct" else 1)\n')
-        (self.project/'answer').write_bytes(b'correct')
+        (self.state/'goal.md').write_text(contract.replace('\n## Approval', extra_checks+'\n## Approval'))
+        default_checker = 'from pathlib import Path\nraise SystemExit(0 if Path("answer").read_bytes()==b"correct" else 1)\n'
+        (self.project/'check.py').write_text(default_checker if checker is None else checker)
+        (self.project/'answer').write_bytes(answer)
         (self.state/'work-plan.md').write_text('- [ ] T1 answer | owner=controller | files=answer\n')
         authored = self.view()
         self.execute(authored, 'verify')
@@ -62,6 +63,53 @@ class ContextActions(unittest.TestCase):
             view = json.loads(result.stdout)
             self.assertEqual(view['next'], 'initialize-ledger')
             self.assertNotIn('--auto', view['actions']['init']['command'])
+
+    def test_verify_routes_repeated_failure_before_the_first_close(self):
+        self.initialize()
+        (self.project/'answer').write_bytes(b'wrong')
+        view = self.view()
+        first = self.execute(view, 'verify', expected=2)
+        self.assertIn('GATE: VERIFY AC-1|FAIL|', first.stdout)
+        self.assertEqual(self.view()['loop_feedback']['observations'], 1)
+        second = self.execute(self.view(), 'verify', expected=2)
+        self.assertIn('change-approach-on-open-check', second.stdout)
+        current = self.view()
+        self.assertEqual(current['next'], 'change-approach-on-open-check')
+        self.assertEqual(current['loop_feedback']['observations'], 2)
+        self.assertEqual(current['iteration'], '0')
+
+    def test_verify_tracks_local_progress_and_keeps_judged_criteria_in_a_mixed_contract(self):
+        checker = ('from pathlib import Path\n'
+                   'cases = list("abcdefgh")\n'
+                   'failed = cases[:int(Path("answer").read_text())]\n'
+                   'print("GOAL_CASES all=" + ",".join(cases) + " failed=" + (",".join(failed) or "-"))\n'
+                   'raise SystemExit(bool(failed))\n')
+        extra = ('- AC-2 | metric floor | check: `printf "1\\n"` | expected: <=2\n'
+                 '- AC-3 | review the wording | check: `cat answer` | expected: judged\n')
+        self.initialize(checker=checker, answer=b'0', extra_checks=extra)
+        for count in (8, 8, 4):
+            (self.project/'answer').write_text(str(count))
+            reply = self.execute(self.view(), 'verify', expected=2)
+            self.assertIn('GATE: VERIFY AC-2|PASS|', reply.stdout)
+            self.assertIn('GATE: VERIFY AC-3|SKIP|judged', reply.stdout)
+        current = self.view()
+        view = current['loop_feedback']
+        self.assertEqual((view['trend'], view['open_checks'], view['other_checks']), ('advanced', ['AC-1'], ['AC-3']))
+        self.assertEqual(view['failing_cases'], {'AC-1': list('abcd')})
+        self.assertEqual(current['next'], 'repair-open-check')
+        self.assertIn('checks_unverifiable', current['submissions']['close']['template'])
+        (self.project/'answer').write_bytes(b'0')
+        self.assertFalse(self.view()['loop_feedback']['artifact_current'])
+        result = self.execute(self.view(), 'verify')
+        final = self.view()
+        self.assertEqual(final['loop_feedback']['other_checks'], ['AC-3'])
+        self.assertEqual(final['next'], 'review-remaining-criteria-and-close')
+        handoff = json.loads(result.stdout.split('CONTEXT: FEEDBACK ')[1])
+        review = handoff['submit']['review']
+        self.assertEqual(review['iteration'], 1)
+        self.assertTrue(review['requirements'][0]['criterion'].startswith('- AC-3 '))
+        self.assertIn('independent verdict', review['requirements'][0]['action'])
+        self.assertFalse(final['claim_current'])
 
     def request(self, *, claim='yes', correct=True):
         (self.project/'answer').write_bytes(b'correct' if correct else b'wrong')

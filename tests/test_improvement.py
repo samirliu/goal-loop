@@ -33,7 +33,7 @@ checkpoints = module(ROOT/'tests/test_incumbent.py', 'improvement_checkpoint_fix
 
 
 class Improvement(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, seconds=120):
         self.f = contexts.ContextActions()
         self.f.setUp()
         self.addCleanup(self.f.doCleanups)
@@ -41,7 +41,7 @@ class Improvement(unittest.TestCase):
         self.f.state = self.f.project/'.goal'
         self.f.initialize()
         self.root = self.f.project
-        host.begin(self.root, 'claude', 'improvement-test-session', 120)
+        host.begin(self.root, 'claude', 'improvement-test-session', seconds)
         self.p = policies.Evolution()
         self.p.setUp()
         self.addCleanup(self.p.doCleanups)
@@ -422,6 +422,23 @@ print(json.dumps(dict(hypothesis='Refine the bounded proposal operator from actu
         with context.access(root, write=True) as (_, _, fd):
             self.assertEqual(improve.engine.load_protocol(protocol, root, ledger_fd=fd)[0]['version'], 2)
             self.assertIsNotNone(improve.view(root, ledger_fd=fd)[0]['selected'])
+
+
+class UntimedImprovement(unittest.TestCase):
+    def test_experiment_attempt_limit_does_not_create_a_goal_deadline(self):
+        fixture = Improvement()
+        fixture.setUp(seconds=None)
+        self.addCleanup(fixture.doCleanups)
+        fixture.value.pop('reserve_fraction')
+        fixture.value['max_attempts'] = 1
+        fixture.source.write_text(json.dumps(fixture.value))
+        self.assertIsNone(fixture.start()['cutoff'])
+        self.assertEqual(fixture.evaluate()['status'], 'enabled')
+        view, commands = improve.view(fixture.root)
+        self.assertIsNone(view['cutoff_monotonic'])
+        self.assertNotIn('evaluate-improvement', commands)
+        self.assertEqual(improve.consume(fixture.root, 2, b'later work')[1], 0)
+        self.assertIsNone(host.budget.gate_limit(fixture.f.state)[0])
 
 
 if __name__ == '__main__':

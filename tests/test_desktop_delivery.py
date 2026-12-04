@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -91,7 +92,20 @@ class DesktopDelivery(unittest.TestCase):
         self.assertFalse(status['completion_verified'])
 
     def test_wait_for_native_result_then_recover_once_and_invalidate_modified_delivery(self):
+        self.check_native_settlement()
+
+    def test_registered_goal_without_seconds_runs_checks_and_settles(self):
+        delivery.authorize(self.root, dict(objective=self.objective, files=['cli.py'], checks=[
+            dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        self.check_native_settlement(unlimited=True)
+
+    def check_native_settlement(self, unlimited=False):
         self.hook('UserPromptSubmit', prompt=self.prompt)
+        if unlimited:
+            self.assertIsNone(delivery.current(self.root)['deadline'])
+            rule = delivery.approved(self.root, self.objective)
+            observed = self.run_check_tool(shlex.join(rule['checks'][0]['argv']))
+            self.assertEqual(observed.returncode, 1, observed.stdout+observed.stderr)
         user = self.append(self.session, 'user', dict(content=self.prompt))
         self.artifact.write_text('print("fixed")\n')
         payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),
@@ -144,7 +158,7 @@ class DesktopDelivery(unittest.TestCase):
                     self.assertIn('Isolate one failing example', reply['reason'])
                 duplicate = delivery.stop(self.root, delivery.current(self.root), payload)
                 self.assertEqual(duplicate, reply)
-                self.assertEqual(len(delivery.current(self.root)['check_history']), index + 1)
+                self.assertEqual(len(delivery.observation_history(delivery.current(self.root), ['AC-1'])), index + 1)
                 self.artifact.write_text(f'print("bad")\n# edit {index}\n')
                 self.append(self.session, 'user', dict(content='Stop hook feedback:\n'+reply['reason']), isMeta=True)
                 reply = delivery.stop(self.root, delivery.current(self.root), dict(payload, stop_hook_active=True))
@@ -164,7 +178,7 @@ class DesktopDelivery(unittest.TestCase):
         self.assertEqual((before['run'], before['deadline']), (after['run'], after['deadline']))
         self.assertEqual(after['turn']['session'], resumed_session)
         self.assertEqual(after['objective'], before['objective'])
-        self.assertEqual(after['check_history'], [])
+        self.assertEqual(delivery.observation_history(after, ['AC-1']), [])
 
     def test_unmeasurable_final_check_cannot_confirm_an_exhausted_business_repair(self):
         self.hook('UserPromptSubmit', prompt=self.prompt)
@@ -180,6 +194,176 @@ class DesktopDelivery(unittest.TestCase):
         final = delivery.current(self.root)
         self.assertEqual(final['state'], 'needs-resume')
         self.assertEqual(final['verified'], broken)
+
+    def run_check_tool(self, command, call=None):
+        payload = dict(tool_name='Bash', tool_input=dict(command=command), tool_use_id=call or uuid.uuid4().hex)
+        hook = self.hook('PreToolUse', **payload).get('hookSpecificOutput', {})
+        self.assertNotEqual(hook.get('permissionDecision'), 'deny', hook)
+        argv = shlex.split(hook.get('updatedInput', payload['tool_input'])['command'])
+        return subprocess.run(argv, cwd=self.root, env=self.env, capture_output=True, text=True, timeout=20)
+
+    def test_repeated_check_returns_guidance_before_stop_and_records_the_next_edit(self):
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        rule = delivery.approved(self.root, self.objective)
+        command = shlex.join(rule['checks'][0]['argv'])
+        first = self.run_check_tool(command)
+        second = self.run_check_tool(command, 'native-check-2')
+        self.assertEqual((first.returncode, second.returncode), (1, 1))
+        self.assertIn('Change approach', second.stdout + second.stderr)
+        self.assertEqual(delivery.current(self.root)['rounds'], 0)
+        duplicate = self.run_check_tool(command, 'native-check-2')
+        self.assertIn('already has an observation', duplicate.stderr)
+        self.artifact.write_text('print("fixed")\n')
+        self.hook('PostToolUse', tool_name='Edit', tool_input=dict(file_path=str(self.artifact)),
+                  tool_use_id='native-edit-1', tool_response=dict(filePath=str(self.artifact)))
+        decisions = delivery.current(self.root)['decisions']
+        self.assertEqual(len(decisions), 2)
+        self.assertNotEqual(decisions[0]['id'], decisions[1]['id'])
+        self.assertEqual(decisions[1]['next']['tool_use_id'], 'native-edit-1')
+        evaluator = SCRIPTS.parent/'devtools/evaluate_delivery.py'
+        exported = self.command(evaluator, 'loop-decisions', self.root/delivery.RECEIPT)
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        first, second = json.loads(exported.stdout)['decisions']
+        self.assertFalse(first['reviewable'])
+        self.assertTrue(second['reviewable'])
+        self.assertEqual((second['id'], second['next']['kind']), (decisions[-1]['id'], 'Edit'))
+        self.assertEqual((second['changed_course'], second['needed_change']), (None, None))
+
+    def test_stop_keeps_the_in_turn_stall_decision_without_recounting_the_check(self):
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        command = shlex.join(delivery.approved(self.root, self.objective)['checks'][0]['argv'])
+        for index in range(4):
+            result = self.run_check_tool(command) if index % 2 else self.run_check_tool(
+                shlex.join(delivery.observe_argv(self.root)))
+            self.assertIn(result.returncode, (0, 1), result.stderr)
+        before = delivery.current(self.root)
+        self.assertEqual(before['decisions'][-1]['action'], 'report-gap')
+        payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),
+                       last_assistant_message='The same check failed.', stop_hook_active=False)
+        with patch.object(delivery, 'launch') as launch:
+            self.assertEqual(delivery.stop(self.root, before, payload), {})
+        after = delivery.current(self.root)
+        self.assertEqual((after['decisions'][-1]['action'], after['rounds']), ('report-gap', 0))
+        launch.assert_called_once()
+        status = json.loads(self.command('goal_commands.py', 'status', '--project', self.root).stdout)
+        self.assertEqual(status['loop_feedback']['comparisons'], 3)
+
+    def test_stop_keeps_the_stall_on_the_only_open_criterion_of_a_larger_contract(self):
+        (self.root/'guard.py').write_text('import sys\nsys.exit(0)\n')
+        approved = delivery.approved(self.root, self.objective)
+        main = dict(name='Explicit value', argv=approved['checks'][0]['argv'], inputs=['check.py'])
+        guard = dict(name='Guard', argv=[sys.executable, '-I', 'guard.py'], inputs=['guard.py'])
+        delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[main, guard]))
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        main, guard = delivery.approved(self.root, self.objective)['checks']
+        self.assertEqual(self.run_check_tool(shlex.join(guard['argv'])).returncode, 0)
+        for _ in range(4):
+            self.assertEqual(self.run_check_tool(shlex.join(main['argv'])).returncode, 1)
+        before = delivery.current(self.root)
+        self.assertEqual(before['decisions'][-1]['action'], 'report-gap')
+        payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),
+                       last_assistant_message='The only open criterion still fails.', stop_hook_active=False)
+        with patch.object(delivery, 'launch'), patch.object(delivery, 'gate') as verify:
+            self.assertEqual(delivery.stop(self.root, before, payload), {})
+        verify.assert_not_called()
+        after = delivery.current(self.root)
+        self.assertEqual((after['decisions'][-1]['action'], after['rounds']), ('report-gap', 0))
+
+    def test_stop_allows_repair_when_a_new_artifact_reduces_the_fixed_failure_set(self):
+        checker = self.root/'check.py'
+        checker.write_text('from pathlib import Path\nimport sys\n'
+                           'cases = list("abcdefgh")\n'
+                           'fails = cases[:int(Path(sys.argv[1]).read_text())]\n'
+                           'print("GOAL_CASES all=" + ",".join(cases) + " failed=" + ",".join(fails))\n'
+                           'sys.exit(bool(fails))\n')
+        self.artifact.write_text('8')
+        delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[
+            dict(name='Fixed suite', argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        command = shlex.join(delivery.observe_argv(self.root))
+        for _ in range(4):
+            self.assertIn('AC-1|FAIL|', self.run_check_tool(command).stdout)
+        self.artifact.write_text('4')
+        payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),
+                       last_assistant_message='Four previously failing cases are fixed.', stop_hook_active=False)
+        reply = delivery.stop(self.root, delivery.current(self.root), payload)
+        self.assertEqual(reply.get('decision'), 'block')
+        self.assertIn('Verified progress', reply['reason'])
+        after = delivery.current(self.root)
+        self.assertEqual((after['decisions'][-1]['action'], after['empty']), ('repair', 0))
+        self.append(self.session, 'user', dict(content='Stop hook feedback:\n'+reply['reason']), isMeta=True)
+        self.artifact.write_text('8')
+        with patch.object(delivery, 'gate', wraps=delivery.gate) as verify:
+            reply = delivery.stop(self.root, after, dict(payload, stop_hook_active=True))
+        verify.assert_called_once()
+        self.assertIn('Restore the previously passing evidence', reply['reason'])
+
+    def test_stalled_check_reuses_case_evidence_across_tool_entries_only_on_current_inputs(self):
+        (self.root/'check.py').write_text('import json, pathlib, sys\n'
+            'actual = pathlib.Path(sys.argv[1]).read_text().strip()\n'
+            'print("Checker executed")\n'
+            'print("GOAL_DIAG " + json.dumps(dict(case="bad-value", expected="fixed", actual=actual)))\n'
+            'print("GOAL_CASES all=bad-value failed=bad-value")\n'
+            'sys.exit(7)\n')
+        self.artifact.write_text('old value\n')
+        delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[
+            dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py', 'cli.py'],
+                 inputs=['check.py'], reuse=True)]))
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        aggregate = shlex.join(delivery.observe_argv(self.root))
+        single = shlex.join(delivery.approved(self.root, self.objective)['checks'][0]['argv'])
+        self.assertIn('AC-1|FAIL|', self.run_check_tool(aggregate).stdout)
+        repeated = self.run_check_tool(aggregate)
+        self.assertIn('Change approach', repeated.stdout)
+        self.assertIn('expected "fixed"', repeated.stdout)
+        self.assertIn('got "old value"', repeated.stdout)
+        cached = self.run_check_tool(single)
+        self.assertEqual(cached.returncode, 7, cached.stderr)
+        self.assertIn('Reused registered check', cached.stdout)
+        self.assertNotIn('Checker executed', cached.stdout)
+        record = delivery.current(self.root)
+        self.assertEqual(record['decisions'][-1]['evidence'], {'AC-1': record['decisions'][-2]['id']})
+        self.assertEqual(len(delivery.observation_history(record, ['AC-1'])), 2)
+        self.artifact.write_text('new value\n')
+        fresh = self.run_check_tool(single)
+        self.assertEqual(fresh.returncode, 7, fresh.stderr)
+        self.assertIn('Checker executed', fresh.stdout)
+        self.assertIn('got "new value"', fresh.stdout)
+
+    def test_slow_preflight_requests_original_check_and_reuses_it_only_on_current_files(self):
+        checker = self.root/'check.py'
+        checker.write_text('import time\nfrom pathlib import Path\nimport sys\n'
+                           'if "# slow" in Path(sys.argv[1]).read_text(): time.sleep(2)\n'
+                           'sys.exit(0 if "fixed" in Path(sys.argv[1]).read_text() else 1)\n')
+        delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[
+            dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        self.artifact.write_text('print("bad")\n# slow\n')
+        payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),
+                       last_assistant_message='Saved.', stop_hook_active=False)
+        with patch.object(delivery, 'launch') as launch:
+            reply = delivery.stop(self.root, delivery.current(self.root), payload)
+            self.assertEqual(reply.get('decision'), 'block')
+            self.assertIn('Run the registered checks', reply['reason'])
+            self.append(self.session, 'user', dict(content='Stop hook feedback:\n' + reply['reason']), isMeta=True)
+            observed = self.run_check_tool(shlex.join([sys.executable, '-I', str(SCRIPTS/'goal_delivery.py'),
+                                                      'observe', str(self.root), 'all']))
+            self.assertIn('AC-1|FAIL|', observed.stdout, observed.stderr)
+            payload.update(last_assistant_message='Still failing.', stop_hook_active=True)
+            with patch.object(delivery, 'gate', side_effect=AssertionError('reran the current check at Stop')):
+                reply = delivery.stop(self.root, delivery.current(self.root), payload)
+            self.assertEqual(reply.get('decision'), 'block')
+            self.assertIn('repair the saved artifact', reply['reason'])
+            self.assertNotEqual(delivery.current(self.root)['state'], 'needs-resume')
+            launch.assert_not_called()
+            self.append(self.session, 'user', dict(content='Stop hook feedback:\n' + reply['reason']), isMeta=True)
+            self.artifact.write_text('print("fixed")\n')
+            payload['last_assistant_message'] = 'Fixed.'
+            with patch.object(delivery, 'gate', wraps=delivery.gate) as verify:
+                self.assertEqual(delivery.stop(self.root, delivery.current(self.root), payload), {})
+            verify.assert_called_once()
+            self.assertEqual(delivery.current(self.root)['state'], 'awaiting-terminal')
+            launch.assert_called_once()
 
 
 if __name__ == '__main__':

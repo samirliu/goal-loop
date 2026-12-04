@@ -147,7 +147,7 @@ def status(project):
             if 'loop_feedback' in view:
                 result['loop_feedback'] = view['loop_feedback']
         elif store.current_approval(state) is not None:
-            measured = module('goal_feedback').ledger(state, goal, (state/'loop-log.md').read_text())
+            measured = context_result('ordinary_feedback', state, goal, (state/'loop-log.md').read_text())
             if measured is not None:
                 result['loop_feedback'] = measured
         return result
@@ -201,7 +201,7 @@ def pause(project):
         require(not (state/'store/pending').exists(), 'recovery-required: run recover before pause')
         store.verify_views(state)
         if runner(state) is None:
-            return dict(state='draft', paused=False, next='No bounded host execution exists to pause; enter with the actual initial budget before execution.')
+            return dict(state='draft', paused=False, next='Bind the goal to its host session before pausing execution.')
         return pause_locked(root, state)
 
 
@@ -213,7 +213,7 @@ def resume(project, backend, session, auto=False, *, with_context=True):
         require(not (state/CLEAR_PENDING).exists() and not (state/'store/pending').exists(), 'recovery-required: run recover first')
         store.verify_views(state)
         value = runner(state)
-        require(value is not None, 'resume needs an existing bounded host run; use enter with the actual initial budget')
+        require(value is not None, 'resume needs an existing host run; use enter to bind a new goal')
         cap, expired = budget.gate_limit(state, settlement=False)
         if expired or cap is not None and cap <= time.monotonic():
             return dict(state='expired', resumed=False, budget_retained=True, next='Use check/close to settle or clear to archive.'), 3
@@ -241,7 +241,7 @@ def resume(project, backend, session, auto=False, *, with_context=True):
                 old.pop('ended', None)
                 host.save(host.session_path(path, old['backend'], old['session']), old)
             bound = dict(version=1, backend=backend, session=session, project=str(root), run=value['run'],
-                         seconds=min(s['seconds'] for s in sessions), active=True, paused=False)
+                         seconds=budget.earliest(*(s['seconds'] for s in sessions)), active=True, paused=False)
             if requests:
                 bound['request'] = next(iter(requests))
             host.save(host.session_path(path, backend, session), bound)

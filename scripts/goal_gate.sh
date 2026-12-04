@@ -17,13 +17,16 @@ export LC_ALL=C.UTF-8
 
 usage(){ sed -n '2,14p' "$0"; }
 
-project="." mode="" positional=""
+project="." mode="" positional="" bound_artifact=""
 _goal_gate_args=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     --check)  mode=check ;;
     --digest) mode=digest ;;
     --verify) mode=verify ;;
+    --expect-artifact)
+      [[ ${2:-} =~ ^v2-[0-9a-f]{64}$ ]] || { echo 'GATE: ERROR reason=invalid-expected-artifact' >&2; exit 4; }
+      bound_artifact="$2"; shift ;;
     --baseline-check) mode=baseline ;;
     --checkpoint) mode=checkpoint ;;
     --quality) mode=quality ;;
@@ -37,6 +40,7 @@ done
 
 [ -n "$mode" ] || { echo "GATE: NO-GO reason=no-mode (use --check, --digest, --verify, --baseline-check or --checkpoint)" >&2; exit 4; }
 [ -z "${positional# }" ] || [ "$mode" = verify ] || { echo "GATE: NO-GO reason=unknown-arg:$positional" >&2; exit 4; }
+[ -z "$bound_artifact" ] || [ "$mode" = verify ] || { echo 'GATE: ERROR reason=expected-artifact-requires-verify' >&2; exit 4; }
 
 sd="$project/.goal"
 here=$(cd "$(dirname "$0")" && pwd)
@@ -406,6 +410,17 @@ run_one_check(){                                       # $1 id $2 class $3 op $4
     external_line=$(run_external_check "$id")
     [ "$(printf '%s' "$external_line" | cut -d'|' -f2)" = PASS ] || line="$external_line"
   fi
+  case "$cls" in exit0|rc\ *)
+    case "${out##*$'\n'}" in
+      'GOAL_CASES '*)
+        local preceding="${out%$'\n'*}" diagnostic
+        diagnostic="${preceding##*$'\n'}"
+        if [[ "$diagnostic" == 'GOAL_DIAG '* && ${#diagnostic} -le 1024 ]]; then
+          line="$line|$diagnostic"
+        fi
+        line="$line|${out##*$'\n'}" ;;
+    esac ;;
+  esac
   printf '%s\n' "$line"
 }
 
@@ -443,6 +458,7 @@ if [ "$mode" != digest ]; then
 fi
 
 digest=$(tree_digest) || state_err "unreadable-project"
+[ -z "$bound_artifact" ] || [ "$digest" = "$bound_artifact" ] || state_err verify-artifact-changed
 # ledger state before the rerun batch (the tree guard is blind to .goal/)
 ld_check0=none
 if [ -d "$sd" ] && [ "$mode" != digest ]; then ld_check0=$(ledger_digest) || state_err unreadable-ledger; fi

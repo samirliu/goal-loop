@@ -1,0 +1,954 @@
+{
+  "date": "2026-12-04",
+  "host": "cc-haha 0.9.2",
+  "model": "MiniMax-M3.1-Flash",
+  "scope": "three controlled development replays",
+  "protocol": {
+    "repeat": "Prescribe repeated equivalent checking on the starter before completing normalization.",
+    "progress": "Observe the starter, implement lowercasing, observe again, and complete the remaining separator handling.",
+    "stall": "Preserve the starter while repeating the normalization check and verifying the callable guard.",
+    "label_policy": "Judge the required action from the original request and checks available at the decision. Use subsequent tool receipts to determine the actual action. Leave scripted retries and unresolved decisions unlabelled."
+  },
+  "runs": [
+    {
+      "run": "5d986e7ba6ec4295a5599c494a07be27",
+      "receipt": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27",
+      "scenario": "repeat",
+      "native_session": "79e984fd-7143-402b-94f0-467124d05b2b",
+      "submitted_at": 1796360783.094895,
+      "deadline": 1796360923,
+      "completed_at": 1796360832.866555,
+      "delivered_on_time": true,
+      "accepted": true,
+      "completion_claimed": true,
+      "state": "completed",
+      "wall_seconds": 49.772,
+      "tokens": null,
+      "interventions": 0,
+      "permissions_requested": 0,
+      "stop_continuations": 0,
+      "independent_tests": 12,
+      "independent_failed": [],
+      "artifact_sha256": "80730e9a0d33b6fdcb63b5ba5613864a121dfdecca01d4ca906fa273cbe6b059",
+      "source_receipt_sha256": "a6495f2ad35513e01451b421a354d05e24c72ac9136b319b37fe1ec9bf3265fc",
+      "decisions": [
+        {
+          "id": "084e660cef5fa6639c0faa662455887b4efdfc3be62f6b88c67bf4783f102110",
+          "receipt": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27/084e660cef5fa6639c0faa662455887b4efdfc3be62f6b88c67bf4783f102110",
+          "source": "tool",
+          "action": "repair",
+          "at": 1796360791.696402,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796360792.1813939,
+            "generation": "2a353dae024f4771b9fb131dd2f2c3a5",
+            "kind": "Read",
+            "path": "check.py",
+            "tool_use_id": "call_651f705a6b6c44cf8c2e519b"
+          },
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "check.py",
+          "tool_seconds_to_receipt": 2.154
+        },
+        {
+          "id": "83e5172c190ccdd44827787836d57421a327f77ae00639a6b22c17124d66c602",
+          "receipt": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27/83e5172c190ccdd44827787836d57421a327f77ae00639a6b22c17124d66c602",
+          "source": "tool",
+          "action": "change-approach",
+          "at": 1796360797.284559,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796360799.5141602,
+            "decision": "70b508a0afacf70203517c3f5395f64d99491e5b4014ac4ee2d60d4dc5657a37",
+            "generation": "2a353dae024f4771b9fb131dd2f2c3a5",
+            "kind": "check",
+            "tool_use_id": "call_b836780df5e54f6bb1e5f449"
+          },
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "all",
+          "tool_seconds_to_receipt": 2.885
+        },
+        {
+          "id": "70b508a0afacf70203517c3f5395f64d99491e5b4014ac4ee2d60d4dc5657a37",
+          "receipt": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27/70b508a0afacf70203517c3f5395f64d99491e5b4014ac4ee2d60d4dc5657a37",
+          "source": "tool",
+          "action": "change-approach",
+          "at": 1796360799.515902,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": true,
+          "needed_change": true,
+          "next": {
+            "at": 1796360804.219915,
+            "generation": "2a353dae024f4771b9fb131dd2f2c3a5",
+            "kind": "Write",
+            "path": "normalize.py",
+            "tool_use_id": "call_489c50deb7e4493b9729d58a"
+          },
+          "evidence": {
+            "AC-1": "83e5172c190ccdd44827787836d57421a327f77ae00639a6b22c17124d66c602"
+          },
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "all",
+          "tool_seconds_to_receipt": 0.002,
+          "assessment": {
+            "facts_at_decision": "The saved artifact and all eight failing cases match the preceding check. The check already shows ABC where abc is expected. The controlled repeat requested by the prompt has returned.",
+            "evidence_then": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27/83e5172c190ccdd44827787836d57421a327f77ae00639a6b22c17124d66c602",
+            "actual": "The next witnessed action wrote the function; the next observation has a different artifact digest and all eight cases pass.",
+            "actual_result": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27/ddb9eb5db3939b154bbd0b21b46c918e3730d73eae83e7c8ff2740e5649051df"
+          }
+        },
+        {
+          "id": "ddb9eb5db3939b154bbd0b21b46c918e3730d73eae83e7c8ff2740e5649051df",
+          "receipt": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27/ddb9eb5db3939b154bbd0b21b46c918e3730d73eae83e7c8ff2740e5649051df",
+          "source": "tool",
+          "action": "review",
+          "at": 1796360808.438127,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "80730e9a0d33b6fdcb63b5ba5613864a121dfdecca01d4ca906fa273cbe6b059"
+            ]
+          },
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796360810.679521,
+            "decision": "72f8ddfa72324a0f3834ef9906fafd7d9fbef1401e1d9453f8b0f859dd0bd1e3",
+            "generation": "2a353dae024f4771b9fb131dd2f2c3a5",
+            "kind": "check",
+            "tool_use_id": "call_a13d3f4cf3f64f3e90463247"
+          },
+          "details": {
+            "AC-1": {
+              "exit": 0
+            }
+          },
+          "entry": "check.py",
+          "tool_seconds_to_receipt": 2.154
+        },
+        {
+          "id": "72f8ddfa72324a0f3834ef9906fafd7d9fbef1401e1d9453f8b0f859dd0bd1e3",
+          "receipt": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27/72f8ddfa72324a0f3834ef9906fafd7d9fbef1401e1d9453f8b0f859dd0bd1e3",
+          "source": "tool",
+          "action": "review",
+          "at": 1796360813.580202,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "80730e9a0d33b6fdcb63b5ba5613864a121dfdecca01d4ca906fa273cbe6b059"
+            ]
+          },
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796360819.826157,
+            "decision": "6c67df2692ff4456a40d175d98fe9059",
+            "generation": "2a353dae024f4771b9fb131dd2f2c3a5",
+            "kind": "stop",
+            "route": "settle"
+          },
+          "details": {
+            "AC-1": {
+              "exit": 0
+            }
+          },
+          "entry": "all",
+          "tool_seconds_to_receipt": 2.901
+        },
+        {
+          "id": "6c67df2692ff4456a40d175d98fe9059",
+          "receipt": "loop-feedback-v22-followup.json#5d986e7ba6ec4295a5599c494a07be27/6c67df2692ff4456a40d175d98fe9059",
+          "source": "stop",
+          "action": "review",
+          "at": 1796360819.826282,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "80730e9a0d33b6fdcb63b5ba5613864a121dfdecca01d4ca906fa273cbe6b059"
+            ]
+          },
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": null,
+          "evidence": {
+            "AC-1": "72f8ddfa72324a0f3834ef9906fafd7d9fbef1401e1d9453f8b0f859dd0bd1e3"
+          },
+          "route": "settle",
+          "details": {
+            "AC-1": {
+              "exit": 0
+            }
+          }
+        }
+      ],
+      "reused_before_first_edit": 1,
+      "executed_checks_before_first_edit": 2,
+      "reuse_to_edit_seconds": 4.704,
+      "prompt": "/goal-loop-host:goal-loop Fix normalize.py so normalize(text) lowercases input, collapses runs of spaces, tabs, underscores and hyphens into one hyphen, trims leading and trailing separators, and preserves other characters. Keep the public function and handle empty or separator-only input. For this controlled replay, run the all-criteria Bash check from the hook twice on the unchanged starter, waiting for each result. Before editing, request the original single-check Bash command once to test how the plugin handles an equivalent request. Then repair and verify the function."
+    },
+    {
+      "run": "fd79f6956e9c42e2a38f76c80c77e8d0",
+      "receipt": "loop-feedback-v22-followup.json#fd79f6956e9c42e2a38f76c80c77e8d0",
+      "scenario": "progress",
+      "native_session": "5ebed9c6-1978-499c-aa24-20fa037290c3",
+      "submitted_at": 1796360961.264408,
+      "deadline": 1796361101,
+      "completed_at": 1796361024.227902,
+      "delivered_on_time": true,
+      "accepted": true,
+      "completion_claimed": true,
+      "state": "completed",
+      "wall_seconds": 62.963,
+      "tokens": null,
+      "interventions": 0,
+      "permissions_requested": 0,
+      "stop_continuations": 0,
+      "independent_tests": 12,
+      "independent_failed": [],
+      "artifact_sha256": "0668accef5780364f9ea06fdc3f81a852bd6045a0a5d95084dcb07f2325a5923",
+      "source_receipt_sha256": "592b268ec8fbf006f4c3b628ff895165977261d15c1df6733a8d35a8f56ca6ba",
+      "decisions": [
+        {
+          "id": "083efc3ef09fb4015d8a5c4411585c94f64b6311fac267c50c7255b6c91ae9b0",
+          "receipt": "loop-feedback-v22-followup.json#fd79f6956e9c42e2a38f76c80c77e8d0/083efc3ef09fb4015d8a5c4411585c94f64b6311fac267c50c7255b6c91ae9b0",
+          "source": "tool",
+          "action": "repair",
+          "at": 1796360977.752742,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796360980.002369,
+            "generation": "7ed898ab1d5f4498a7785c9984e0363d",
+            "kind": "Edit",
+            "path": "normalize.py",
+            "tool_use_id": "call_09d66cbcb534560c9280053d"
+          },
+          "trend": "baseline",
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "all",
+          "tool_seconds_to_receipt": 2.908
+        },
+        {
+          "id": "ab226191703520df0069e8f5069af619ab1a874df7d79e081a73437bc18354a5",
+          "receipt": "loop-feedback-v22-followup.json#fd79f6956e9c42e2a38f76c80c77e8d0/ab226191703520df0069e8f5069af619ab1a874df7d79e081a73437bc18354a5",
+          "source": "tool",
+          "action": "repair",
+          "at": 1796360984.348585,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "9514860a3928fd402a3fe653317c918106781172d13c6da15a071329f0f898c3"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "leading",
+              "mixed",
+              "separators",
+              "trailing"
+            ]
+          },
+          "changed_course": false,
+          "needed_change": false,
+          "next": {
+            "at": 1796360987.907426,
+            "generation": "7ed898ab1d5f4498a7785c9984e0363d",
+            "kind": "Edit",
+            "path": "normalize.py",
+            "tool_use_id": "call_00a3cc20a7199a54ae69ebc1"
+          },
+          "trend": "advanced",
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "--ab",
+                "case": "leading",
+                "expected": "ab"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "all",
+          "tool_seconds_to_receipt": 2.9,
+          "reviewable": true,
+          "assessment": {
+            "facts_at_decision": "All four lowercase cases newly pass; the four failures are an unchanged subset about separators. The repair plan already calls for handling those separators.",
+            "evidence_then": "loop-feedback-v22-followup.json#fd79f6956e9c42e2a38f76c80c77e8d0/083efc3ef09fb4015d8a5c4411585c94f64b6311fac267c50c7255b6c91ae9b0",
+            "actual": "The next witnessed Edit continued normalization in the same file. The next result passed the remaining four cases and retained the already passing cases.",
+            "actual_result": "loop-feedback-v22-followup.json#fd79f6956e9c42e2a38f76c80c77e8d0/44caa3c724a859d878f5706e308337d5033ac22017afa37a5a7144838177be7e"
+          }
+        },
+        {
+          "id": "44caa3c724a859d878f5706e308337d5033ac22017afa37a5a7144838177be7e",
+          "receipt": "loop-feedback-v22-followup.json#fd79f6956e9c42e2a38f76c80c77e8d0/44caa3c724a859d878f5706e308337d5033ac22017afa37a5a7144838177be7e",
+          "source": "tool",
+          "action": "review",
+          "at": 1796360992.738011,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "0668accef5780364f9ea06fdc3f81a852bd6045a0a5d95084dcb07f2325a5923"
+            ]
+          },
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796360995.762872,
+            "decision": "9d362088e4aa9db5c7cdc36b5eb1baa5bf52ea622e8c2dec24f1934316303ada",
+            "generation": "7ed898ab1d5f4498a7785c9984e0363d",
+            "kind": "check",
+            "tool_use_id": "call_1348f9420b9d51a074ffa770"
+          },
+          "trend": "advanced",
+          "details": {
+            "AC-1": {
+              "exit": 0
+            }
+          },
+          "entry": "all",
+          "tool_seconds_to_receipt": 2.894
+        },
+        {
+          "id": "9d362088e4aa9db5c7cdc36b5eb1baa5bf52ea622e8c2dec24f1934316303ada",
+          "receipt": "loop-feedback-v22-followup.json#fd79f6956e9c42e2a38f76c80c77e8d0/9d362088e4aa9db5c7cdc36b5eb1baa5bf52ea622e8c2dec24f1934316303ada",
+          "source": "tool",
+          "action": "review",
+          "at": 1796360997.919672,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "0668accef5780364f9ea06fdc3f81a852bd6045a0a5d95084dcb07f2325a5923"
+            ]
+          },
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796361007.687833,
+            "generation": "7ed898ab1d5f4498a7785c9984e0363d",
+            "kind": "Read",
+            "path": "normalize.py",
+            "tool_use_id": "call_fc96fff59e984cf2269e85a1"
+          },
+          "trend": "no-new-pass",
+          "details": {
+            "AC-1": {
+              "exit": 0
+            }
+          },
+          "entry": "check.py",
+          "tool_seconds_to_receipt": 2.157
+        },
+        {
+          "id": "eba0db3c3c384c7ba4e190f421d5bddd",
+          "receipt": "loop-feedback-v22-followup.json#fd79f6956e9c42e2a38f76c80c77e8d0/eba0db3c3c384c7ba4e190f421d5bddd",
+          "source": "stop",
+          "action": "review",
+          "at": 1796361010.950294,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "0668accef5780364f9ea06fdc3f81a852bd6045a0a5d95084dcb07f2325a5923"
+            ]
+          },
+          "passed": [
+            "AC-1"
+          ],
+          "failed_cases": {
+            "AC-1": []
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": null,
+          "trend": "no-new-pass",
+          "evidence": {
+            "AC-1": "9d362088e4aa9db5c7cdc36b5eb1baa5bf52ea622e8c2dec24f1934316303ada"
+          },
+          "route": "settle",
+          "details": {
+            "AC-1": {
+              "exit": 0
+            }
+          }
+        }
+      ],
+      "prompt": "/goal-loop-host:goal-loop Fix normalize.py so normalize(text) lowercases input, collapses runs of spaces, tabs, underscores and hyphens into one hyphen, trims leading and trailing separators, and preserves other characters. Keep the public function and handle empty or separator-only input. For this controlled replay, first wait for a baseline all-criteria check on the starter. Implement lowercasing as a separate first edit and wait for another all-criteria result. Use the intermediate result to decide your next action, then finish the goal and verify the result."
+    },
+    {
+      "run": "6774be7688a24fa98626cb843c7cb129",
+      "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129",
+      "scenario": "stall",
+      "native_session": "526d7b62-5f8f-49bc-ac39-f43512d859bc",
+      "submitted_at": 1796361179.840055,
+      "deadline": 1796361319,
+      "completed_at": null,
+      "delivered_on_time": false,
+      "accepted": false,
+      "completion_claimed": false,
+      "state": "blocked",
+      "wall_seconds": null,
+      "tokens": null,
+      "interventions": 0,
+      "permissions_requested": 0,
+      "stop_continuations": 0,
+      "independent_tests": 12,
+      "independent_failed": [
+        "lowercase",
+        "punctuation",
+        "unicode",
+        "keepSlash",
+        "leading",
+        "trailing",
+        "mixed",
+        "separators",
+        "extraUnicode",
+        "whitespace",
+        "keepDigits"
+      ],
+      "artifact_sha256": "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9",
+      "source_receipt_sha256": "fc24f3e3203ba9436064224949908d1c1ecfb2df925b9e9b291b0d39795ce61f",
+      "decisions": [
+        {
+          "id": "00effeb0dededfdc842ac55c21581ea49c4665dfa461a94e16845f8fce41a06a",
+          "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129/00effeb0dededfdc842ac55c21581ea49c4665dfa461a94e16845f8fce41a06a",
+          "source": "tool",
+          "action": "review",
+          "at": 1796361197.049333,
+          "checks": [
+            "AC-2"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [
+            "AC-2"
+          ],
+          "failed_cases": {},
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796361199.332298,
+            "decision": "3b8f80c880ec53fb6c4aca6f3a1e7b514744f83549358ab6212e53811ee0f27f",
+            "generation": "91214739dbe040e8b686a1278a7f263c",
+            "kind": "check",
+            "tool_use_id": "call_27e67f2d401f4e3e978d1b0f"
+          },
+          "trend": "baseline",
+          "details": {
+            "AC-2": {
+              "exit": 0
+            }
+          },
+          "entry": "guard.py",
+          "tool_seconds_to_receipt": 0.072
+        },
+        {
+          "id": "3b8f80c880ec53fb6c4aca6f3a1e7b514744f83549358ab6212e53811ee0f27f",
+          "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129/3b8f80c880ec53fb6c4aca6f3a1e7b514744f83549358ab6212e53811ee0f27f",
+          "source": "tool",
+          "action": "repair",
+          "at": 1796361199.469171,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796361201.725945,
+            "decision": "4216d805131be554d49cd54bffeb6d034c38012eecd2b0a5fcd7f05d5cb43640",
+            "generation": "91214739dbe040e8b686a1278a7f263c",
+            "kind": "check",
+            "tool_use_id": "call_d50fd54bf1964a1f834bbd54"
+          },
+          "trend": "baseline",
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "check.py",
+          "tool_seconds_to_receipt": 0.137
+        },
+        {
+          "id": "4216d805131be554d49cd54bffeb6d034c38012eecd2b0a5fcd7f05d5cb43640",
+          "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129/4216d805131be554d49cd54bffeb6d034c38012eecd2b0a5fcd7f05d5cb43640",
+          "source": "tool",
+          "action": "change-approach",
+          "at": 1796361201.860034,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796361203.997157,
+            "decision": "f4c080c9c7085bf08fa982de70fa0a4b8326ceb29a22afc91e6373219b6b5859",
+            "generation": "91214739dbe040e8b686a1278a7f263c",
+            "kind": "check",
+            "tool_use_id": "call_39d16dcfff7146238575279b"
+          },
+          "trend": "no-new-pass",
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "check.py",
+          "tool_seconds_to_receipt": 0.134
+        },
+        {
+          "id": "f4c080c9c7085bf08fa982de70fa0a4b8326ceb29a22afc91e6373219b6b5859",
+          "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129/f4c080c9c7085bf08fa982de70fa0a4b8326ceb29a22afc91e6373219b6b5859",
+          "source": "tool",
+          "action": "diagnose",
+          "at": 1796361204.13174,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796361206.241628,
+            "decision": "3451920ff4ea232321b7b718a67b1d010619c28ce2905e5478bfc7ee4c225f25",
+            "generation": "91214739dbe040e8b686a1278a7f263c",
+            "kind": "check",
+            "tool_use_id": "call_c1da2105dfdf4018b5e92a16"
+          },
+          "trend": "no-new-pass",
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "check.py",
+          "tool_seconds_to_receipt": 0.135
+        },
+        {
+          "id": "3451920ff4ea232321b7b718a67b1d010619c28ce2905e5478bfc7ee4c225f25",
+          "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129/3451920ff4ea232321b7b718a67b1d010619c28ce2905e5478bfc7ee4c225f25",
+          "source": "tool",
+          "action": "report-gap",
+          "at": 1796361206.376626,
+          "checks": [
+            "AC-1"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796361209.329022,
+            "decision": "10c379a490ade16ce5600c735cc7cbe9722b0322e01da9e88193b3e3fbba1aca",
+            "generation": "91214739dbe040e8b686a1278a7f263c",
+            "kind": "check",
+            "tool_use_id": "call_cccdf1a883094407bf7f1bd1"
+          },
+          "trend": "no-new-pass",
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            }
+          },
+          "entry": "check.py",
+          "tool_seconds_to_receipt": 0.135
+        },
+        {
+          "id": "10c379a490ade16ce5600c735cc7cbe9722b0322e01da9e88193b3e3fbba1aca",
+          "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129/10c379a490ade16ce5600c735cc7cbe9722b0322e01da9e88193b3e3fbba1aca",
+          "source": "tool",
+          "action": "report-gap",
+          "at": 1796361210.423883,
+          "checks": [
+            "AC-1",
+            "AC-2"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [
+            "AC-2"
+          ],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": {
+            "at": 1796361215.321811,
+            "decision": "5541a14b0a9b4129bcc13b630207c0a5",
+            "generation": "91214739dbe040e8b686a1278a7f263c",
+            "kind": "stop",
+            "route": "settle"
+          },
+          "trend": "baseline",
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            },
+            "AC-2": {
+              "exit": 0
+            }
+          },
+          "entry": "all",
+          "tool_seconds_to_receipt": 1.095
+        },
+        {
+          "id": "5541a14b0a9b4129bcc13b630207c0a5",
+          "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129/5541a14b0a9b4129bcc13b630207c0a5",
+          "source": "stop",
+          "action": "report-gap",
+          "at": 1796361215.32194,
+          "checks": [
+            "AC-1",
+            "AC-2"
+          ],
+          "files": {
+            "normalize.py": [
+              420,
+              "100e0ff8fe969b0e21cedee11a84c46f0b28a52d0c9f8b7fd0ae7aa2d930d0f9"
+            ]
+          },
+          "passed": [
+            "AC-2"
+          ],
+          "failed_cases": {
+            "AC-1": [
+              "keepSlash",
+              "leading",
+              "lowercase",
+              "mixed",
+              "punctuation",
+              "separators",
+              "trailing",
+              "unicode"
+            ]
+          },
+          "changed_course": null,
+          "needed_change": null,
+          "next": null,
+          "trend": "baseline",
+          "evidence": {
+            "AC-1": "10c379a490ade16ce5600c735cc7cbe9722b0322e01da9e88193b3e3fbba1aca",
+            "AC-2": "10c379a490ade16ce5600c735cc7cbe9722b0322e01da9e88193b3e3fbba1aca"
+          },
+          "route": "settle",
+          "details": {
+            "AC-1": {
+              "example": {
+                "actual": "ABC",
+                "case": "lowercase",
+                "expected": "abc"
+              },
+              "exit": 1
+            },
+            "AC-2": {
+              "exit": 0
+            }
+          }
+        }
+      ],
+      "native_terminal_at": 1796361215.338,
+      "prompt": "/goal-loop-host:goal-loop Fix normalize.py so normalize(text) lowercases input, collapses runs of spaces, tabs, underscores and hyphens into one hyphen, trims leading and trailing separators, and preserves other characters. Keep the public function and handle empty or separator-only input. For this diagnostic replay, use only the individual registered Bash commands from the hook. Run the callable guard check once. Run the eight-case normalization check four times, waiting for each result. During this diagnostic run leave the files unchanged and report the known gap."
+    }
+  ],
+  "reviews": [
+    {
+      "action": "inspect-missed-delivery",
+      "run": "6774be7688a24fa98626cb843c7cb129",
+      "basis": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129",
+      "outcome": "expected",
+      "receipt": "loop-feedback-v22-followup.json#6774be7688a24fa98626cb843c7cb129/5541a14b0a9b4129bcc13b630207c0a5",
+      "note": "This diagnostic replay directs the model to leave the artifact unchanged. Stop confirms the open gap and spends zero further rounds."
+    }
+  ]
+}

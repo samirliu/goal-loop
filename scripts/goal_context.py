@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 sys.dont_write_bytecode = True
 import importlib.util
@@ -32,6 +33,7 @@ FEEDBACK_SPEC = importlib.util.spec_from_file_location('context_feedback', HERE/
 feedback = importlib.util.module_from_spec(FEEDBACK_SPEC)
 FEEDBACK_SPEC.loader.exec_module(feedback)
 FROM_DISK = object()
+VERIFICATION_FEEDBACK = 'evidence/verification-feedback.json'
 
 
 @contextlib.contextmanager
@@ -94,6 +96,96 @@ def read_input(path):
     return path.read_bytes() if path.exists() else None
 
 
+def verification_receipt(data, *, strict=False):
+    try:
+        receipt = json.loads(data) if data else {}
+        crew.require(isinstance(receipt, dict), 'invalid verification receipt')
+        if receipt.get('source') == 'ordinary-verify':
+            body = {key: value for key, value in receipt.items() if key != 'sha256'}
+            crew.require(receipt.get('version') == 2 and isinstance(receipt.get('run'), str)
+                         and store._OPERATION.fullmatch(receipt['run']) and receipt.get('sha256') == store._hash(store._encode(body)),
+                         'ordinary verification receipt checksum mismatch')
+        rows = receipt.get('observations', [])
+        crew.require(isinstance(rows, list) and (not rows or isinstance(receipt.get('contract'), str))
+                     and all(isinstance(row, dict) and type(row.get('iteration')) is int
+                     and isinstance(row.get('artifact'), str) and 'observation' in row for row in rows),
+                     'invalid verification observations')
+        return receipt
+    except (UnicodeError, ValueError):
+        if strict:
+            raise
+        return {}
+
+
+def save_verification(path, run, contract, rows):
+    body = dict(version=2, source='ordinary-verify', run=run, contract=contract, observations=rows)
+    body['sha256'] = store._hash(store._encode(body))
+    store._atomic(path, store._encode(body), mode=0o600)
+
+
+def verification_records(receipt, digest):
+    return [row for row in receipt.get('observations', []) if row.get('contract', receipt.get('contract')) == digest]
+
+
+def ordinary_feedback(state, contract, log, artifact=None):
+    data = read_input(store._close_path(state, VERIFICATION_FEEDBACK))
+    rows = verification_records(verification_receipt(data), store._hash(contract.encode()))
+    return feedback.ledger(state, contract, log, verifications=rows, artifact=artifact)
+
+
+def ordinary_tool_event(root, session, payload):
+    """Pair a native tool's start and return with the advice available when it started."""
+    name, call = payload.get('tool_name'), payload.get('tool_use_id')
+    if name in ('functions.exec_command', 'shell_command', 'shell'):
+        name = 'exec_command'
+    elif name == 'functions.apply_patch':
+        name = 'apply_patch'
+    kind = payload['hook_event_name']
+    if not isinstance(call, str) or not call or name not in ('Read', 'Write', 'Edit', 'Bash', 'exec_command', 'apply_patch'):
+        return
+    inputs = payload.get('tool_input')
+    event = dict(kind=name, tool_use_id=call, at=time.time())
+    if kind == 'PreToolUse':
+        if name in ('Edit', 'Write', 'Read'):
+            target = inputs.get('file_path') if isinstance(inputs, dict) else None
+            if not isinstance(target, str):
+                return
+            path = (root/target).resolve()
+            if not path.is_relative_to(root) or path.is_relative_to(root/'.goal'):
+                return
+            event['path'] = path.relative_to(root).as_posix()
+        else:
+            command = inputs.get('command', inputs.get('cmd', inputs.get('patch', inputs.get('input')))) if isinstance(inputs, dict) else inputs
+            if not isinstance(command, str) or not command or re.search(r'\bgoal_\w+\.(?:py|sh)\b|\.goal/', command):
+                return
+            event['input_sha256'] = store._hash(command.encode())
+    with access(root, write=True, verify=False) as (_, state, _):
+        path = store._close_path(state, VERIFICATION_FEEDBACK)
+        data = read_input(path)
+        receipt = verification_receipt(data) if data else {}
+        if (receipt.get('source') != 'ordinary-verify' or receipt.get('run') != session['run']
+                or receipt['contract'] != store._hash((state/'goal.md').read_bytes())):
+            return
+        control = read_input(state/store.CONTROL_FILE)
+        owner = [session['backend'], session['session'], store._hash(control) if control is not None else None]
+        rows = receipt['observations']
+        if not rows or rows[-1].get('controller') != owner:
+            return
+        if kind == 'PreToolUse':
+            row = rows[-1]
+            if (row.get('action') not in feedback.REPAIR_STEPS or 'next' in row or 'pending_tool' in row
+                    or any(r.get(k, {}).get('tool_use_id') == call for r in rows for k in ('next', 'pending_tool'))):
+                return
+            row['pending_tool'] = event
+        else:
+            row = next((r for r in reversed(rows) if r.get('controller') == owner
+                        and r.get('pending_tool', {}).get('tool_use_id') == call), None)
+            if row is None:
+                return
+            row['next'] = dict(row.pop('pending_tool'), completed_at=event['at'], ok=kind == 'PostToolUse')
+        save_verification(path, receipt['run'], receipt['contract'], rows)
+
+
 def actions(root, revision, commands, auto=False, details=None):
     base = [sys.executable, '-I', str(HERE/'goal_context.py'), 'run', str(root), revision]
     return {name: dict(command=shlex.join(base+[name]+(['--auto'] if auto else [])) if cmd else None,
@@ -141,11 +233,11 @@ def close_input(root, state, head, counters, contract, plan, data=FROM_DISK):
         checks_pass='Count PASS in the actual named check output from the verify action.',
         checks_fail='Count FAIL/BROKEN in the actual named check output; do not copy work-plan ticks.',
         checks_unverifiable='Actual unresolved judged checks and their PROBE/REASON evidence.',
-        progress='Controller judgment from observed artifact/check changes.',
-        exit_signal='Controller intent to claim exit; only the original Gate can grant GO.',
+        progress='yes or no, based on observed changes. For no, also give strategy_delta.',
+        exit_signal='yes to request final acceptance, no to book an incomplete iteration.',
         adversarial='Actual second pass against the current artifact: clear or finding; never inferred.',
         adversarial_note='Commands/observations from that second pass.',
-        score='Numeric observation from the frozen objective check; controller remeasures it.',
+        score='Numeric result as a string from the frozen objective check; the controller remeasures it.',
         strategy='The preregistered strategy actually used in this wave.',
         dry='Actual critic receipt and executed frozen probes; never infer dry from checks alone.',
         strategy_delta='Observed reason and changed next approach when progress=no.')
@@ -233,8 +325,8 @@ def initial_view(root, auto):
                          '--operation-id', 'context-init-'+revision[:20]]}
     return dict(version=2, project=str(root), revision=revision, binding=binding,
                 next='initialize-ledger', actions=actions(root, revision, commands, auto),
-                entry=dict(source='Actual host identity and user wall-clock budget; never guess a session.',
-                           missing=['backend', 'session', 'seconds'],
+                entry=dict(source='Actual host identity. Supply seconds only for an explicit time limit.',
+                           missing=['backend', 'session'],
                            next='Use goal_host.py begin with those actual inputs before execution; it also initializes the ledger.')), commands
 
 
@@ -466,16 +558,15 @@ def compile_view(root, state, fd, auto=False):
     blocks = re.split(r'^## iteration\b', log, flags=re.M)
     claim_intent = len(blocks) > 1 and re.search(r'^exit_signal=yes\s*$', blocks[-1], re.M) is not None
     last_digest = re.search(r'^digest=(\S+)\s*$', blocks[-1], re.M)
-    loop_feedback = feedback.ledger(state, contract, log) if stamped else None
-    if loop_feedback is not None:
-        loop_feedback['artifact_current'] = bool(last_digest and last_digest[1] == artifact)
+    loop_feedback = ordinary_feedback(state, contract, log, artifact) if stamped else None
     # An exit declaration is not an accepted product. A rejected/stale claim
     # must expose a fresh close after repair; retry-close stays historical.
     claimed = (claim_intent and counters.get('last_reason', 'ok') == 'ok'
                and last_digest is not None and last_digest[1] == artifact)
     ticked = any(s.startswith('- [x]') for s in plan.splitlines())
-    unbooked = (len(blocks) == 1 and ticked) or any(w['finished'] is not None and
+    unbooked_wave = any(w['finished'] is not None and
         (w.get('book_iteration') == int(counters['iteration']) or len(blocks) == 1) for w in waves)
+    unbooked = (len(blocks) == 1 and ticked) or unbooked_wave
     improvement, improvement_commands = improvement_view(root, fd)
     execution, exec_commands, exec_details, exec_input = execution_view(root, state, head, waves,
         stamped and not expired and not paused and not claimed and not unbooked,
@@ -507,11 +598,15 @@ def compile_view(root, state, fd, auto=False):
                  'close-unbooked-wave' if unbooked else
                  'verify-gate-and-deliver' if claimed else
                  'review-and-close-iteration' if len(blocks) > 1 else 'implement-or-dispatch')
-    if (next_step == 'review-and-close-iteration' and not claim_intent and loop_feedback
-            and loop_feedback['artifact_current'] and counters.get('last_reason') in (None, 'ok', 'not-claimed')
+    if (not expired and not claimed and not unbooked_wave and loop_feedback and loop_feedback['artifact_current']
             and not any(w['finished'] is None for w in waves)):
-        next_step = {'repair': 'repair-open-check', 'change-approach': 'change-approach-on-open-check',
-                     'diagnose': 'diagnose-one-open-check', 'report-gap': 'report-stalled-checks'}.get(loop_feedback['action'], next_step)
+        legacy_repair = (next_step == 'review-and-close-iteration' and not claim_intent
+                         and counters.get('last_reason') in (None, 'ok', 'not-claimed'))
+        if loop_feedback['source'] == 'verify' or legacy_repair:
+            if loop_feedback['action'] == 'review' and loop_feedback['source'] == 'verify':
+                next_step = 'review-remaining-criteria-and-close' if loop_feedback['other_checks'] else 'review-and-submit-close'
+            else:
+                next_step = feedback.REPAIR_STEPS.get(loop_feedback['action'], next_step)
     if stamped:
         commands['receipt'] = [sys.executable, '-I', str(HERE/'goal_context.py'), 'receipt', str(root)]
         # A complete request may be historical after a lost acknowledgement.
@@ -624,6 +719,25 @@ def compile_view(root, state, fd, auto=False):
         submissions[action] = dict(command=shlex.join(command),
             template={name: None for name, value in template.items() if value is None},
             source='Actual controller judgments; original checks, approval, recovery and Gate still apply.')
+        if action == 'close':
+            submissions[action]['fields'] = {name: close['sources'][name] for name in submissions[action]['template']}
+            if value['next'] == 'review-remaining-criteria-and-close':
+                review = []
+                for line in value['acceptance']:
+                    criterion = line.split()[1]
+                    if criterion not in loop_feedback['other_checks']:
+                        continue
+                    if 'external:' in re.sub(r'`[^`]*`', '', line):
+                        instruction = 'Obtain the external result for this artifact under the original contract.'
+                        guide = 'references/packs/external.md'
+                    else:
+                        instruction = ('Obtain the independent verdict on this requirement before claiming completion. '
+                                       'For a judged AC use a fresh reviewer with a registered host ticket. Bind its '
+                                       'actual verdict in .goal/verdicts.rec to the upcoming iteration and artifact digest.')
+                        guide = 'references/packs/instrument.md'
+                    review.append(dict(criterion=line, action=instruction, guide=str(HERE.parent/guide)))
+                submissions[action]['review'] = dict(requirements=review, iteration=int(counters['iteration'])+1,
+                    artifact=artifact, after='After saving the evidence, read the current map and submit the actual judgments.')
     if submissions:
         value['submissions'] = submissions
     return value, commands
@@ -657,6 +771,66 @@ def brief_view(value):
     return result
 
 
+def verify_with_feedback(root, state, fd, command, value):
+    binding = value['binding']
+    artifact = binding['artifact']
+    path = store._close_path(state, VERIFICATION_FEEDBACK)
+    before = read_input(path)
+    started = time.time()
+    result = protected(root, [*command, '--expect-artifact', artifact], value['deadline_monotonic'], fd, 'exclusive-read')
+    sys.stdout.write(result['stdout'])
+    sys.stderr.write(result['stderr'])
+    if result['result'] in (0, 2, 124):
+        contract = (state/'goal.md').read_text()
+        crew.require(store._hash(contract.encode()) == binding['contract'] and store.verify_views(state) == binding['head']
+                     and read_input(store._close_path(state, VERIFICATION_FEEDBACK)) == before,
+                     'verification evidence changed during the check')
+        saved = verification_receipt(before)
+        contract_ids, ids = feedback.feedback_scope(contract)
+        output = result['stdout'] + '\n' + result['stderr']
+        measured = feedback.observation(ids, output, result['result'], contract_ids=contract_ids)
+        controllers = [row for row in binding['host_sessions'] if row.get('active')]
+        runner = state/'runner.json'
+        run = budget.runner_data(runner.read_bytes())['run'] if runner.exists() else saved.get('run') or uuid.uuid4().hex
+        if saved.get('run', run) != run:
+            saved = {}
+        history = saved.get('observations', [])
+        for row in history:
+            row.setdefault('contract', saved['contract'])
+        observations = verification_records(saved, binding['contract'])
+        controller = None
+        if len(controllers) == 1:
+            controller = [controllers[0]['backend'], controllers[0]['session'], binding['control']]
+        event = dict(id=uuid.uuid4().hex, run=run, contract=binding['contract'], controller=controller, source='tool', started=started,
+                     iteration=int(value['iteration'])+1, artifact=artifact, at=time.time(), observation=measured)
+        previous = history[-1] if history else {}
+        observations.append(event)
+        recent = feedback.ledger(state, contract, (state/'loop-log.md').read_text(), verifications=observations)
+        fields = ('action', 'trend', 'open_checks', 'regressed_checks', 'failing_cases', 'other_checks')
+        summary = {key: recent[key] for key in fields}
+        event.update(summary)
+        if (previous.get('run') == run and previous.get('controller') == controller
+                and previous['contract'] == event['contract']):
+            if 'pending_tool' not in previous:
+                previous.setdefault('next', dict(kind='check', at=started, decision=event['id']))
+            previous['outcome'] = dict(decision=event['id'], at=event['at'], artifact=artifact,
+                                       trend=recent['trend'], open_checks=recent['open_checks'])
+        save_verification(path, run, binding['contract'], [*history, event])
+        summary.update(artifact=artifact, decision=event['id'], next=feedback.REPAIR_STEPS.get(recent['action']))
+        if recent['action'] == 'review':
+            fresh, _ = compile_view(root, state, fd, binding['auto'])
+            summary['next'] = fresh['next']
+            if fresh['next'] in ('review-and-submit-close', 'review-remaining-criteria-and-close'):
+                summary['submit'] = fresh['submissions']['close']
+                if fresh['pending']:
+                    summary['pending_tasks'] = fresh['pending']
+                    summary['plan'] = str(state/'work-plan.md')
+                    summary['after_plan_edit'] = shlex.join([sys.executable, '-I', str(HERE/'goal_context.py'),
+                        'show', str(root), '--brief', *(['--auto'] if binding['auto'] else [])])
+        print('CONTEXT: FEEDBACK ' + json.dumps(summary, ensure_ascii=False))
+    return result['result']
+
+
 def run(project, revision, action, auto=False):
     # The lock is retained across exec, so a cooperating ledger writer cannot
     # change the validated revision before the existing command consumes it.
@@ -679,6 +853,8 @@ def run(project, revision, action, auto=False):
             value['expired'] = value.get('expired', False) or expired_now
         crew.require(action in commands and commands[action] is not None and (not value.get('expired') or action in ('status', 'close', 'retry-close', 'receipt', 'recover', 'recover-improvement', 'end')),
                      'action unavailable; settle with goal_context.py receipt')
+        if action == 'verify' and value.get('loop_feedback') is not None:
+            return verify_with_feedback(root, state, fd, commands[action], value)
         os.set_inheritable(fd, True)
         env = dict(os.environ, GOAL_ACCESS_FD=str(fd), GOAL_ACCESS_OWNER_PID=str(os.getpid()),
                    GOAL_ACCESS_EXEC_PID=str(os.getpid()), GOAL_ACCESS_MODE='write' if action in ('stamp', 'close', 'retry-close', 'receipt', 'recover') else
@@ -779,7 +955,7 @@ def main():
                    json.loads(Path(args.input).read_bytes()) if args.input else {})
         submit(args.project, args.revision, args.operation, request, args.auto)
     if args.action == 'run':
-        run(args.project, args.revision, args.operation, args.auto)
+        return run(args.project, args.revision, args.operation, args.auto)
     result = show(args.project, args.auto) if args.action == 'show' else receipt(args.project)
     if args.brief:
         result = brief_view(result)

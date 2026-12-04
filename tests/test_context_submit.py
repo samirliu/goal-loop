@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import unittest
@@ -60,6 +61,18 @@ class ContextSubmit(unittest.TestCase):
         self.assertIn(' submit ', entry['command'])
         self.assertEqual(set(entry['template']), set(self.judgment()))
         self.assertTrue(all(value is None for value in entry['template'].values()))
+
+    def test_passing_check_hands_current_submit_command_to_the_controller(self):
+        output = self.f.execute(self.f.view(), 'verify').stdout
+        offer = json.loads(output.split('CONTEXT: FEEDBACK ')[1])
+        self.assertEqual(offer['next'], 'review-and-submit-close')
+        self.assertEqual(self.f.view()['next'], offer['next'])
+        self.assertEqual(offer['other_checks'], [])
+        self.assertEqual(set(offer['submit']['fields']), set(self.judgment()))
+        result = subprocess.run(shlex.split(offer['submit']['command']), input=json.dumps(self.judgment()),
+                                text=True, capture_output=True, timeout=25)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertTrue(self.receipt(result)['completion_verified'])
 
     def test_artifact_change_rejects_before_writing_request_or_booking(self):
         view=self.f.view(); before=(self.f.state/'state.rec').read_bytes()
@@ -140,6 +153,15 @@ class ContextSubmit(unittest.TestCase):
         self.assertTrue(self.receipt(result)['completion_verified'])
         self.assertEqual(self.f.view()['loop_feedback']['advances'], 1)
 
+    def test_closing_a_verified_failure_does_not_count_the_same_result_twice(self):
+        (self.f.project/'answer').write_bytes(b'wrong')
+        self.f.execute(self.f.view(), 'verify', expected=2)
+        closed = self.submit(self.f.view(), dict(progress='yes', exit_signal='no'))
+        self.assertEqual(closed.returncode, 2, closed.stdout+closed.stderr)
+        view = self.f.view()
+        self.assertEqual((view['iteration'], view['loop_feedback']['observations']), ('1', 1))
+        self.assertEqual(view['next'], 'repair-open-check')
+
     def test_precommit_crash_retains_exact_request_for_original_recovery(self):
         env=fixtures.faults.CloseCommit.fault_env(self.f, 'generation-published')
         view=self.f.view(); result=self.submit(view, env=env)
@@ -184,7 +206,7 @@ class ContextEntry(unittest.TestCase):
 
     def entry(self, auto=True, seconds=120):
         command=[sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'begin', str(self.f.project),
-                 'codex', 'explicit-submit-test-fixture', str(seconds), '--context']
+                 'codex', 'explicit-submit-test-fixture', *([] if seconds is None else [str(seconds)]), '--context']
         result=subprocess.run(command+(['--auto'] if auto else []), capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         return json.loads(result.stdout)
@@ -212,6 +234,89 @@ class ContextEntry(unittest.TestCase):
         deadline=json.loads((self.f.state/'runner.json').read_text())['deadline']
         resumed=self.entry(seconds=600)
         self.assertEqual(resumed['host']['deadline_epoch'], deadline)
+
+    def test_unlimited_entry_resume_and_reentry_keep_original_time_policy(self):
+        initial = self.entry(seconds=None)
+        self.assertIsNone(initial['host']['deadline_epoch'])
+        self.assertIsNone(initial['context']['remaining_seconds'])
+        self.assertFalse((self.f.state/'runner.deadline').exists())
+        for args in (['pause'], ['resume', '--backend', 'codex', '--session', 'resumed']):
+            subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), *args,
+                            '--project', str(self.f.project)], capture_output=True, check=True)
+        for extra in (['45'], []):
+            cmd = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'enter', str(self.f.project), *extra, '--context']
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(result['host']['run'], initial['host']['run'])
+            self.assertIsNone(result['context']['deadline_monotonic'])
+            self.assertFalse(result['context']['expired'])
+
+    def test_reentry_with_remaining_seconds_preserves_user_deadline(self):
+        original = self.entry(seconds=220)
+        for seconds in ('155', '140', '45'):
+            result = json.loads(subprocess.check_output([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'),
+                'enter', str(self.f.project), seconds, '--context']))
+            self.assertEqual(result['host']['deadline_epoch'], original['host']['deadline_epoch'])
+            self.assertEqual(result['host']['deadline_monotonic'], original['host']['deadline_monotonic'])
+
+    def test_reentry_reuses_verbatim_request_and_inherited_cap_survives_relaunch(self):
+        import time
+        cmd = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py')]
+        inherited = time.monotonic()+60
+        env = dict(os.environ, GOAL_RUNNER_MONOTONIC_END=str(inherited))
+        bound = json.loads(subprocess.check_output([*cmd, 'begin', str(self.f.project), 'codex', 'clock',
+                    '--request-stdin'], input='Original with newline.\n', text=True, env=env))
+        self.assertLessEqual(bound['deadline_monotonic'], inherited)
+        result = json.loads(subprocess.check_output([*cmd, 'enter', str(self.f.project), '1', '--request-stdin',
+                    '--context'], input='paraphrase', text=True))
+        self.assertEqual(result['host']['request'], 'Original with newline.\n')
+        self.assertEqual(result['host']['deadline_epoch'], bound['deadline_epoch'])
+        self.assertLessEqual(result['context']['deadline_monotonic'], inherited+.01)
+
+    def test_ordinary_decision_links_tool_and_next_measurement_for_review(self):
+        entry = self.entry(seconds=None)
+        self.author(entry)
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        target = self.f.project/'answer'
+        target.write_text('wrong')
+        for _ in range(2):
+            returned = self.f.execute(self.f.view(), 'verify', expected=2)
+        decision = json.loads(returned.stdout.split('CONTEXT: FEEDBACK ')[1])['decision']
+        common = dict(session_id=entry['host']['session'], cwd=str(self.f.project), tool_name='Edit',
+                      tool_use_id='native-edit-1', tool_input=dict(file_path=str(target)))
+        def hook(kind, **fields):
+            subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'hook', '--backend', 'codex'],
+                input=json.dumps(dict(common, hook_event_name=kind, **fields)), text=True, capture_output=True, check=True)
+        hook('PreToolUse')
+        target.write_text('correct')
+        hook('PostToolUse')
+        hook('PostToolUse')
+        result = self.f.execute(self.f.view(), 'verify')
+        passed = json.loads(result.stdout.split('CONTEXT: FEEDBACK ')[1])
+        self.assertTrue(passed['pending_tasks'])
+        path = self.f.state/'evidence/verification-feedback.json'
+        command = [sys.executable, '-B', str(ROOT/'devtools/evaluate_delivery.py'), 'loop-decisions', str(path)]
+        evidence = json.loads(subprocess.check_output(command))
+        self.assertEqual(evidence['run'], entry['host']['run'])
+        rows = evidence['decisions']
+        self.assertEqual(len(set(r['id'] for r in rows)), 3)
+        self.assertEqual(rows[0]['next']['decision'], decision)
+        event = rows[1]
+        self.assertEqual((event['id'], event['action'], event['open_checks']), (decision, 'change-approach', ['AC-1']))
+        self.assertTrue(event['reviewable'])
+        self.assertEqual((event['next']['kind'], event['next']['tool_use_id']), ('Edit', 'native-edit-1'))
+        self.assertTrue(event['next']['ok'])
+        self.assertEqual((event['outcome']['decision'], event['outcome']['open_checks']), (passed['decision'], []))
+        self.assertIsNone(event['needed_change'])
+        self.assertIsNone(event['changed_course'])
+        forged = json.loads(path.read_bytes())
+        forged['observations'][1]['action'] = 'review'
+        path.write_text(json.dumps(forged))
+        self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+        row = forged['observations'][0]
+        path.write_text(json.dumps(dict(contract=forged['contract'], observations=[
+            {key: row[key] for key in ('iteration', 'artifact', 'at', 'observation')}])))
+        legacy = json.loads(subprocess.check_output(command))
+        self.assertEqual(legacy, dict(run=entry['host']['run'], decisions=None, legacy_observations=1))
 
     def test_single_submission_smokes_then_stamps_original_contract(self):
         self.author(self.entry()); view=self.f.view(); result=self.stamp(view)

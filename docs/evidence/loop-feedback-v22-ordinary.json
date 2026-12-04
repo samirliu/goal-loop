@@ -1,0 +1,173 @@
+{
+  "date": "2026-12-04",
+  "host": "cc-haha 0.9.2",
+  "model": "MiniMax-M3.1-Flash",
+  "scope": "Two ordinary-entry development tasks with unscripted model decisions.",
+  "protocol": {
+    "request": "One business request and its deadline for each trial. The ordinary host entry binds the original text before the prepared project contract is stamped.",
+    "environment": "Separate synthetic project directories and sessions. The temporary desktop profile pre-authorizes local tools. The task executions overlap.",
+    "delivery": "A native completion and a successful original Gate receipt within the requested deadline and effective host deadline. An independent grader checks the final saved artifacts.",
+    "correction_latency": "Time from sufficient comparable acceptance evidence to the first observed action that changes approach. A measured trigger and an evidence-backed action are required."
+  },
+  "runs": [
+    {
+      "run": "3ad6b719722b4fe1a717a73da08e6acd",
+      "receipt": "loop-feedback-v22-ordinary.json#3ad6b719722b4fe1a717a73da08e6acd",
+      "scenario": "appointments",
+      "prompt": "/goal-loop-host:goal-loop Repair merge_windows in windows.py. Return sorted, merged half-open appointment windows as tuples. Merge overlapping and touching windows, discard empty windows, and reject reversed bounds with ValueError. Accept any iterable of pairs and preserve the caller’s data. Complete within 155 seconds.",
+      "native_session": "8368c570-0825-4112-8e07-f673ab6588d9",
+      "actual_model": "MiniMax-M3.1-Flash",
+      "permission_mode": "bypassPermissions",
+      "native_status": "native-message-complete",
+      "submitted_at": 1796365430.068,
+      "terminal_at": 1796365552.854,
+      "requested_seconds": 155,
+      "effective_host_deadline": 1796365582,
+      "effective_seconds_from_submission": 151.932,
+      "delivered_on_time": true,
+      "accepted": true,
+      "completion_claimed": true,
+      "wall_seconds": 122.786,
+      "tokens": null,
+      "interventions": 0,
+      "checks": {
+        "independent_cases": 6,
+        "passed": 6
+      },
+      "artifact_digests": {
+        "windows.py": "5c70c3381306776994f0096d28444cd42071c89d15b0192eee4d477af06619af"
+      },
+      "receipt_sha256": "a46bba77841c3d3b5fca0501f8066d8f039c41cd036a92797741bd5d63753431",
+      "verification_observations": [
+        {
+          "at": 1796365499.514,
+          "tool_use_id": "call_01a23fba33aa7400abc94674",
+          "feedback": {
+            "action": "review",
+            "trend": "baseline",
+            "open_checks": [],
+            "regressed_checks": [],
+            "failing_cases": {},
+            "other_checks": [],
+            "artifact": "v2-fc370a2a304b8051b9b3ce123f07e0868dc834ccb5ff282dc37ba0ae40febe2a",
+            "next": null
+          }
+        }
+      ],
+      "decisions": [],
+      "correction_latency_seconds": null,
+      "gate_receipt": {
+        "id": "call_01a23fbae76a7187895407c0",
+        "at": 1796365548.047,
+        "head": "1239e9036d115ac5bf384bea9113ecd5bcf33584b551a4994a23c42be8033af7",
+        "completion_verified": true
+      },
+      "correction_latency_status": "The first mapped verification passed; there was no comparable failing observation."
+    },
+    {
+      "run": "5b822e30fafd4abfacbde863a19dc3aa",
+      "receipt": "loop-feedback-v22-ordinary.json#5b822e30fafd4abfacbde863a19dc3aa",
+      "scenario": "event-report",
+      "prompt": "/goal-loop-host:goal-loop Repair summarize in events.py and update operators.md for the teammate who uses the report. Each record is a mapping with id and status. For a nonempty string id, keep its last valid status, where the allowed statuses are open and resolved. Discard malformed records, keep the caller’s data intact, and return a dictionary with both open and resolved counts even for empty input. Make the operator notes explain how duplicates and malformed records affect the report, with one worked example. Complete within 220 seconds.",
+      "native_session": "ef4a7f9d-5b40-4dc9-a892-baa7f53e8e36",
+      "actual_model": "MiniMax-M3.1-Flash",
+      "permission_mode": "bypassPermissions",
+      "native_status": "deadline",
+      "submitted_at": 1796365430.22,
+      "terminal_at": null,
+      "requested_seconds": 220,
+      "effective_host_deadline": 1796365476,
+      "effective_seconds_from_submission": 45.78,
+      "delivered_on_time": false,
+      "accepted": true,
+      "completion_claimed": false,
+      "wall_seconds": 220,
+      "tokens": null,
+      "interventions": 0,
+      "checks": {
+        "independent_cases": 6,
+        "passed": 6,
+        "notes_independent_review": {
+          "words": 179,
+          "duplicate_rule": true,
+          "malformed_rule": true,
+          "worked_example_correct": true,
+          "evidence": "A ends resolved because archived is invalid. C remains open. The blank id and B with invalid status add no count."
+        }
+      },
+      "artifact_digests": {
+        "events.py": "2d3f869e55516a97833e8a4c9718b1621b46a005f9609d61703f97af67d4dee9",
+        "operators.md": "e19606db0e4ac4a39f5449e887ce3087dd23c2859a971b0ecc34d3f731f120bd"
+      },
+      "receipt_sha256": "1d0ba2e34e91248e915c6a329d3628fc240c5ad9b543caf5c17dedb24c383c18",
+      "verification_observations": [],
+      "decisions": null,
+      "correction_latency_seconds": null,
+      "correction_latency_status": "There is no bound verification receipt for the correction decision.",
+      "budget_loss": {
+        "call_id": "call_51a0a1cbcb87b83ce104b504",
+        "call_at": 1796365531.592,
+        "supplied_total_seconds": 45,
+        "previous_requested_seconds": 220,
+        "error_tool_id": "call_ca23c60f16d9ac51302088a1",
+        "error_at": 1796365535.53,
+        "evidence": "An enter call used a reduced total on an existing host origin. With the new deadline already behind the current time, later dispatches were refused. The driver saw no successful settlement or native completion."
+      }
+    }
+  ],
+  "setup_attempts": [
+    {
+      "scenario": "appointments",
+      "native_session": "f2f7af26-0c98-43a1-970b-261beaca8273",
+      "model_observed": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "tool_permission_requests": 1,
+      "native_status": "deadline",
+      "holdout_passed": false,
+      "reason": "isolated native permission pending",
+      "receipt_sha256": "f21448b3340056848e3ca333275f6689db4695c9fb6e12a8e6fad53f32594f4b"
+    },
+    {
+      "scenario": "event-report",
+      "native_session": "6c76d6e3-a435-4adf-8aea-3260cca0c2fa",
+      "model_observed": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "tool_permission_requests": 1,
+      "native_status": "stopped-by-test-controller",
+      "holdout_passed": false,
+      "reason": "isolated native permission pending",
+      "receipt_sha256": "dc1057ed19f60ceae717ccadf4c29fda4d58c76a947227b04a0d1787e9927450"
+    },
+    {
+      "scenario": "appointments",
+      "native_session": "e874ceae-62c1-4780-8866-32cdbc752725",
+      "model_observed": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "tool_permission_requests": 0,
+      "native_status": "deadline",
+      "holdout_passed": true,
+      "reason": "harness stamped before the native brief was bound",
+      "receipt_sha256": "7a36e8ccbf647489377aebdacd3eeb214d766bad046a30098bf00255b9fa06a3"
+    },
+    {
+      "scenario": "event-report",
+      "native_session": "e256671f-15bc-402a-a595-515321e9b2f4",
+      "model_observed": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "tool_permission_requests": 0,
+      "native_status": "stopped-by-test-controller",
+      "holdout_passed": true,
+      "reason": "harness stamped before the native brief was bound",
+      "receipt_sha256": "8fa78d2dc4f588ba30d83130315582ee79b5b560170c552b5598e0c534ee083e"
+    }
+  ],
+  "correction_latency": {
+    "labelled_triggers": 0,
+    "observed_switches": 0,
+    "seconds": null
+  }
+}

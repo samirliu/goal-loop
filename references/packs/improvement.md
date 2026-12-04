@@ -49,11 +49,9 @@ calibrated `goal_evolve` protocol, then author `.goal/proposals/improvement.json
 
 Scope and observation are actual task-specific statements. `consumer` is
 `tool`, `routing` or `proposer`. Both state and protocol live under project proposals;
-keep protocol inputs outside the policy state directory. The campaign needs
-an existing host deadline. `reserve_fraction` reserves that fraction of the
-remaining goal time at start for delivery; all generations share the resulting
-fixed cutoff. Model/tool time already spent still counts against the original
-goal. Attempt limits include rejected and interrupted recorded experiments.
+keep protocol inputs outside the policy state directory. An untimed goal can run the campaign using its declared attempt limit and
+each experiment’s own budget. For a timed goal, an optional `reserve_fraction`
+reserves that share of remaining time for delivery. All generations share the cutoff. Attempt limits include rejected and interrupted recorded experiments.
 
 Regenerate context and execute `actions.start-improvement.command`. It binds
 the goal run, contract, check freeze, kernel bytes, scope, state, calibrated

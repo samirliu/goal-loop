@@ -1,5 +1,6 @@
 // Drive one isolated standard session through the installed desktop server.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const [baseUrl, session, directory, secondsArg] = process.argv.slice(2)
@@ -10,6 +11,18 @@ if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1' || url.username || ur
   throw new Error('expected a scoped loopback desktop session and a positive deadline')
 }
 const request = JSON.parse(readFileSync(join(directory, 'turn-request.json'), 'utf8'))
+const model = request.model ?? 'MiniMax-M3.1-Flash'
+function configuredProvider(model: string): string {
+  const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+  const registry = JSON.parse(readFileSync(join(config, 'cc-haha', 'providers.json'), 'utf8'))
+  const matches = registry.providers.filter((entry: { models?: Record<string, string> }) =>
+    Object.values(entry.models ?? {}).includes(model))
+  if (matches.length !== 1 || typeof matches[0].id !== 'string' || !matches[0].id) {
+    throw new Error(`Expected one configured cc-haha provider for ${model}. Set the test session provider explicitly.`)
+  }
+  return matches[0].id
+}
+const provider = request.provider ?? configuredProvider(model)
 const reproduceLimit = request.reproduceLimit ?? 1
 if (!Number.isInteger(reproduceLimit) || reproduceLimit < 1 || reproduceLimit > 2) {
   throw new Error('unsupported public check limit')
@@ -17,6 +30,7 @@ if (!Number.isInteger(reproduceLimit) || reproduceLimit < 1 || reproduceLimit > 
 const socket = new WebSocket(new URL(`/ws/${session}`, url))
 const journal = join(directory, 'native-ws.jsonl')
 let configured = false
+let appliedModel: string | null = null
 let sentTask = false
 let sawError = false
 let sawRunning = false
@@ -54,9 +68,10 @@ const reason = await new Promise<string>(settle => {
     save('received', message)
     if (message.type === 'connected' && message.sessionId === session && !configured) {
       configured = true
-      send({ type: 'set_runtime_config', providerId: request.provider, modelId: request.model })
-    } else if (message.type === 'runtime_config_applied' && !sentTask) {
-      if (message.providerId !== request.provider || message.modelId !== request.model) {
+      send({ type: 'set_runtime_config', providerId: provider, modelId: model })
+    } else if (message.type === 'runtime_config_applied' && configured && !sentTask) {
+      appliedModel = typeof message.modelId === 'string' ? message.modelId : null
+      if (message.providerId !== provider || appliedModel !== model) {
         finish('runtime-config-mismatch')
         return
       }
@@ -112,5 +127,6 @@ const reason = await new Promise<string>(settle => {
 
 socket.close()
 writeFileSync(join(directory, 'native-turn.json'), JSON.stringify({
-  session, reason, taskSent: sentTask, sawTerminal: complete, observed: Date.now()/1000,
+  session, reason, requestedModel: model, appliedModel,
+  taskSent: sentTask, sawTerminal: complete, observed: Date.now()/1000,
 }) + '\n')

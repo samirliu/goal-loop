@@ -1,5 +1,6 @@
 """All-attempt, matched-cohort metrics; absent accounting stays unknown."""
 import math
+from statistics import median
 
 
 def number(value, name, integer=False):
@@ -56,11 +57,44 @@ def aggregate(rows):
     return result
 
 
+def decision_evidence(record, origin):
+    """Prepare a review from saved host facts; neither judgment is inferred from advice."""
+    result = dict(run=record['run'])
+    ordinary = record.get('source') == 'ordinary-verify'
+    saved = record.get('observations' if ordinary else 'decisions')
+    if saved is None:
+        return result
+    decisions = []
+    events = (event for event in saved if 'observation' in event and 'id' in event
+              and (not ordinary or event.get('run') == record['run']))
+    for event in sorted(events, key=lambda event: event['at']):
+        next_step = event.get('next') or {}
+        trend = event.get('trend')
+        reviewable = (event['source'] == 'tool' and 'evidence' not in event
+                      and event['action'] in ('repair', 'change-approach', 'diagnose', 'report-gap')
+                      and trend in ('advanced', 'no-new-pass', 'regressed')
+                      and next_step.get('kind') in ('check', 'Edit', 'Write', 'Read', 'Bash', 'exec_command', 'apply_patch'))
+        identity = event['id']
+        row = dict(id=identity, receipt=f'{origin}#{identity}', at=event['at'], trend=trend, action=event['action'],
+                   observation=event['observation'], next=next_step or None, reviewable=reviewable,
+                   changed_course=None, needed_change=None)
+        if ordinary:
+            row.update(artifact=event['artifact'], contract=event.get('contract', record['contract']), controller=event['controller'],
+                       open_checks=event['open_checks'], outcome=event.get('outcome'))
+        decisions.append(row)
+    if ordinary:
+        legacy = sum('id' not in event for event in saved)
+        if legacy:
+            result['legacy_observations'] = legacy
+    return dict(result, decisions=decisions)
+
+
 def drift_counts(rows):
     """Compare actual routing with independent labels based on facts available at that decision."""
     covered = unknown = 0
     counts = dict(true_change=0, true_continue=0, false_alarm=0, missed_change=0)
-    missed, alarms = [], []
+    missed, alarms, unlabelled = [], [], []
+    latencies = []
     for row in rows:
         decisions = row.get('decisions')
         if decisions is None:
@@ -79,24 +113,40 @@ def drift_counts(rows):
             if any(k not in event or (event[k] is not None and type(event[k]) is not bool)
                    for k in ('changed_course', 'needed_change')):
                 raise ValueError('decision labels must be true, false or null')
+            evidence = (row['run'], event['receipt'], event['id'])
             actual, needed = event['changed_course'], event['needed_change']
             if actual is None or needed is None:
                 unknown += 1
+                if event.get('reviewable') is True:
+                    unlabelled.append((event.get('trend') == 'advanced', evidence))
                 continue
             if needed:
                 label = 'true_change' if actual else 'missed_change'
+                if actual:
+                    at, changed = event.get('at'), (event.get('next') or {}).get('at')
+                    if (type(at) in (int, float) and type(changed) in (int, float) and
+                            math.isfinite(at) and math.isfinite(changed) and 0 <= at <= changed):
+                        latencies.append(changed - at)
             else:
                 label = 'false_alarm' if actual else 'true_continue'
             counts[label] += 1
-            if label == 'missed_change' and row['run'] not in missed:
-                missed.append(row['run'])
-            if label == 'false_alarm' and row['run'] not in alarms:
-                alarms.append(row['run'])
+            if label == 'missed_change':
+                missed.append(evidence)
+            if label == 'false_alarm':
+                alarms.append(evidence)
     positives = counts['missed_change'] + counts['true_change']
     negatives = counts['false_alarm'] + counts['true_continue']
-    return dict(**counts, covered_runs=covered, missing_runs=len(rows)-covered, unknown_decisions=unknown,
-                miss_rate=counts['missed_change']/positives if positives else None,
-                false_alarm_rate=counts['false_alarm']/negatives if negatives else None), missed, alarms
+    if not negatives:
+        unlabelled.sort(key=lambda row: not row[0])
+    elif not positives:
+        unlabelled.sort(key=lambda row: row[0])
+    summary = dict(**counts, covered_runs=covered, missing_runs=len(rows)-covered, unknown_decisions=unknown,
+                   change_denominator=positives, continue_denominator=negatives, unlabelled_reviewable=len(unlabelled),
+                   miss_rate=counts['missed_change']/positives if positives else None,
+                   false_alarm_rate=counts['false_alarm']/negatives if negatives else None,
+                   correction_latency_seconds=dict(measured=len(latencies), missing=positives-len(latencies),
+                                                  median=median(latencies) if latencies else None))
+    return summary, missed, alarms, [basis for _, basis in unlabelled]
 
 
 def loop_score(rows, reviews=()):
@@ -108,6 +158,7 @@ def loop_score(rows, reviews=()):
     false_completions, unresolved_claims = [], []
     incomplete, missing_outcomes, handovers = [], [], []
     costs = {key: [] for key in ('wall_seconds', 'tokens', 'interventions', 'protocol_only_turns')}
+    timed = dict(submitted=0, qualified=0, unknown=0)
     for row in rows:
         if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k].strip()
                                                 for k in ('run', 'receipt')):
@@ -122,7 +173,18 @@ def loop_score(rows, reviews=()):
         for key, values in costs.items():
             if row.get(key) is not None:
                 values.append(number(row[key], key, integer=key != 'wall_seconds'))
+        mode = row.get('deadline_mode', 'limited')
+        if mode not in ('limited', 'unlimited'):
+            raise ValueError('invalid deadline_mode')
         handed, accepted, claim = row['delivered_on_time'], row['accepted'], row['completion_claimed']
+        if mode == 'unlimited':
+            if handed is not None or 'delivered' not in row or row['delivered'] is not None and type(row['delivered']) is not bool:
+                raise ValueError('unlimited goal needs delivered and a null delivered_on_time')
+            handed = row['delivered']
+        else:
+            timed['submitted'] += 1
+            timed['qualified'] += int(handed is True and accepted is True)
+            timed['unknown'] += int(handed is not False and accepted is not False and (handed is None or accepted is None))
         if handed is False or accepted is False:
             incomplete.append(run)
             failed += 1
@@ -144,6 +206,8 @@ def loop_score(rows, reviews=()):
             handovers.append(run)
 
     total, unknown = len(rows), len(missing_outcomes)
+    timed['qualified_rate_bounds'] = ([timed['qualified']/timed['submitted'],
+        (timed['qualified']+timed['unknown'])/timed['submitted']] if timed['submitted'] else None)
     def rate_bounds(low, missing):
         return [low/total, (low+missing)/total] if total else None
     spending = {}
@@ -151,19 +215,30 @@ def loop_score(rows, reviews=()):
         complete = len(values) == total and total > 0
         spending[key] = dict(observed=len(values), missing=total-len(values), known_sum=sum(values) if values else None,
                              per_qualified=sum(values)/qualified if complete and qualified and not unknown else None)
-    drift, missed, alarms = drift_counts(rows)
-    priority = [('review-false-completion', false_completions), ('inspect-missed-delivery', incomplete),
-                ('inspect-missed-change', missed), ('inspect-unnecessary-change', alarms),
-                ('inspect-handover', handovers), ('resolve-missing-outcome', missing_outcomes),
-                ('verify-completion-evidence', unresolved_claims)]
-    findings = [(action, run, sources[run]) for action, runs in priority for run in runs]
+    drift, missed, alarms, unlabelled = drift_counts(rows)
+    def run_evidence(runs):
+        return [(run, sources[run], None) for run in runs]
+
+    priority = [
+        ('review-false-completion', run_evidence(false_completions)),
+        ('inspect-missed-delivery', run_evidence(incomplete)),
+        ('inspect-missed-change', missed),
+        ('inspect-unnecessary-change', alarms),
+        ('inspect-handover', run_evidence(handovers)),
+        ('resolve-missing-outcome', run_evidence(missing_outcomes)),
+        ('verify-completion-evidence', run_evidence(unresolved_claims)),
+        ('label-unreviewed-decision', unlabelled),
+    ]
+    findings = [(action, *evidence) for action, events in priority for evidence in events]
     actions = {action for action, _ in priority}
     reviewed = set()
     for item in reviews:
         if not isinstance(item, dict):
             raise ValueError('invalid decision review')
-        key = (item.get('action'), item.get('run'), item.get('basis'))
-        if (not all(isinstance(x, str) and x.strip() for x in key) or key[0] not in actions or key[1] not in sources
+        key = (item.get('action'), item.get('run'), item.get('basis'), item.get('decision'))
+        if (not all(isinstance(x, str) and x.strip() for x in key[:3])
+                or (key[3] is not None and (not isinstance(key[3], str) or not key[3].strip()))
+                or key[0] not in actions or key[1] not in sources
                 or key in reviewed or item.get('outcome') not in ('expected', 'fixed-in-replay', 'inconclusive')
                 or not isinstance(item.get('receipt'), str) or not item['receipt'].strip()):
             raise ValueError('unmatched, duplicate or unsupported decision review')
@@ -171,10 +246,15 @@ def loop_score(rows, reviews=()):
             raise ValueError('a confirmed false completion cannot be marked expected')
         reviewed.add(key)
     fallback = 'await-evidence' if reviewed or not total else 'no-change'
-    focus = next((dict(action=action, run=run, basis=basis) for action, run, basis in findings
-                  if (action, run, basis) not in reviewed),
-                 dict(action=fallback, run=None))
+    focus = dict(action=fallback, run=None)
+    for action, run, basis, decision in findings:
+        if (action, run, basis, decision) not in reviewed:
+            focus = dict(action=action, run=run, basis=basis)
+            if decision is not None:
+                focus['decision'] = decision
+            break
     return dict(submitted=total, qualified=qualified, failed=failed, unknown=unknown,
+                timed=timed, unlimited_submitted=total-timed['submitted'],
                 qualified_rate_bounds=rate_bounds(qualified, unknown),
                 zero_touch_qualified=zero_touch, zero_touch_rate_bounds=rate_bounds(zero_touch, zero_touch_unknown),
                 false_completions=false_completions, unknown_false_completions=unresolved_claims,
