@@ -570,12 +570,17 @@ def review_requirements(root, fd, cap, acceptance, tracked, iteration, artifact,
 
 def author_contract(state):
     return dict(path=str(state/'goal.md'), already_initialized=True,
+                first_step='When the requested outcome, target and evidence are clear, take the smallest useful '
+                           'business action: reproduce the issue, check the source value, or make the scoped edit. '
+                           'Capture any required before-change baseline first. If a missing fact would change '
+                           'that action, inspect that fact, then proceed.',
                 template='# Goal\n\n## Objective\n\n<outcome>\n\n## Acceptance criteria\n\n'
                          '- AC-1 | <yes/no statement> | check: `<command>` | expected: exit=0\n\n'
                          '## Approval\n\napproved: PENDING\n',
                 work_plan=str(state/'work-plan.md'),
                 task_line='- [ ] T1 <deliverable> | owner=controller | files=<project-relative files>',
-                next='Write the original objective and its acceptance checks, then the work-plan task line. '
+                next='Record the original objective and its acceptance checks, then the work-plan task line. '
+                     'Keep each check command on its AC line; put multiline code in a named check script. '
                      'Use the stamp command returned by the edit, or refresh the map after both saves.')
 
 
@@ -925,6 +930,8 @@ def verification_handoff(root, state, fd, summary, auto):
         summary['submit'] = fresh['submissions']['close']
         if 'deliver' in fresh['submissions']:
             summary['deliver'] = fresh['submissions']['deliver']
+            if command := summary['deliver'].get('ready_command'):
+                summary['next_command'] = command
         if fresh['pending']:
             summary['pending_tasks'] = fresh['pending']
             summary['plan'] = str(state/'work-plan.md')
@@ -1117,6 +1124,8 @@ def receipt(project):
                       reused_units=[dict(wave=w['id'], task=t, source=r['reused_from'])
                                     for w in rows for t, r in w['jobs'].items() if r.get('reused_from')],
                       unresolved=[name for name, r in checks.items() if r['result'] != 0], tokens=None, money=None)
+        if result['completion_verified']:
+            result['next'] = 'report-verified-delivery'
         return result
 
 

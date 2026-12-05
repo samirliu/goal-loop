@@ -53,6 +53,7 @@ class ContextSubmit(unittest.TestCase):
         result=self.submit(view)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertTrue(self.receipt(result)['completion_verified'])
+        self.assertEqual(self.receipt(result)['next'], 'report-verified-delivery')
         log=(self.f.state/'loop-log.md').read_text()
         self.assertIn('checks_pass=1\n', log)
         self.assertEqual(log.count('## iteration'), 1)
@@ -375,6 +376,7 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(author, full['context']['author_contract'])
         for key in ('template', 'task_line', 'path', 'work_plan'):
             self.assertIn(author[key], notice)
+        self.assertIn(author['first_step'], notice)
         self.assertNotIn('binding', short['context'])
         self.assertIn('binding', full['context'])
         self.author(full)
@@ -528,7 +530,9 @@ class ContextEntry(unittest.TestCase):
         self.native_hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call)
         ready = dict(command=ticket['ready_command'])
         self.native_hook('PreToolUse', tool_name='Bash', tool_input=ready, tool_use_id=call+'-ready', agent_id=call+'-agent')
-        subprocess.run(shlex.split(ticket['ready_command']), capture_output=True, check=True, timeout=15)
+        receipt = json.loads(subprocess.check_output(shlex.split(ticket['ready_command']), timeout=15))
+        if 'coverage' in review:
+            self.assertIn('counterexample', receipt['coverage_row_fields'])
         if before_return:
             before_return()
         content = [{'type':'text', 'text':json.dumps(report)},
@@ -562,6 +566,29 @@ class ContextEntry(unittest.TestCase):
         subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'pause',
                         '--project', str(self.f.project)], capture_output=True, check=True, timeout=20)
         self.assertEqual(post('Edit', plan), {})
+
+    def test_partial_authoring_returns_the_other_file_in_either_save_order(self):
+        self.begin_review_session('Deliver the exact word correct in answer.')
+        initial = self.f.view()
+        self.author(dict(context=initial))
+        contract = self.f.state/'goal.md'
+        plan = self.f.state/'work-plan.md'
+        authored = contract.read_text()
+
+        def saved(path):
+            reply = self.native_hook('PostToolUse', tool_name='Write', tool_input=dict(file_path=str(path)))
+            return reply['hookSpecificOutput']['additionalContext']
+
+        contract.unlink()
+        first = saved(plan)
+        self.assertIn(str(contract), first)
+        self.assertIn(initial['author_contract']['template'], first)
+        plan.write_text('')
+        contract.write_text(authored)
+        second = saved(contract)
+        self.assertIn(str(plan), second)
+        self.assertIn(initial['author_contract']['task_line'], second)
+        self.assertNotIn('goal_context.py submit', first+second)
 
     def test_original_request_can_block_an_all_green_contract_and_route_to_repair(self):
         requirement = 'Keep the caller’s nonempty string ID exactly as supplied.'
@@ -698,12 +725,54 @@ class ContextEntry(unittest.TestCase):
             counterexample=None,
             observation='Compared the entire file with the requested word.')], verdicts=[
             dict(id='AC-1', artifact='answer', verdict='PASS', observation='The file holds exactly "correct".')])
-        captured = self.native_review(feedback['submit']['review'], report, 'writing-review')
+        missing = dict(report, coverage=[dict(report['coverage'][0])])
+        del missing['coverage'][0]['counterexample']
+        rejected = self.native_review(feedback['submit']['review'], missing, 'incomplete-writing-review')
+        retry = json.loads(rejected['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
+        self.assertIn('row 1: missing counterexample', retry['error'])
+        self.assertNotIn('deliver', self.f.view()['submissions'])
+        self.assertIn('prepare-review', shlex.split(retry['next_command']))
+        captured = self.native_review(dict(feedback['submit']['review'], prepare_command=retry['next_command']),
+                                      report, 'writing-review')
         handoff = json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
         command = shlex.split(handoff['next_command'])
+        def shell(event, call, **fields):
+            return self.native_hook(event, tool_name='Bash', tool_use_id=call,
+                                    tool_input=dict(command=handoff['next_command']), **fields)
+
+        def write():
+            return self.native_hook('PreToolUse', tool_name='Write', tool_use_id='save-memory',
+                                    tool_input=dict(file_path=str(self.f.project/'notes.md'), content='extra'))
+
+        shell('PreToolUse', 'first-attempt')
+        shell('PostToolUseFailure', 'first-attempt', is_interrupt=True)
+        self.assertEqual(write(), {})
+        shell('PreToolUse', 'submit')
+        shell('PreToolUse', 'overlap')
+        shell('PostToolUse', 'overlap', tool_response=dict(stdout='invalid receipt'))
+        self.assertEqual(write(), {})
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('"completion_verified": true', result.stdout)
+        returned = dict(stdout=result.stdout, stderr=result.stderr, interrupted=False)
+        shell('PreToolUse', 'wrong-check')
+        other = json.loads(result.stdout.strip().splitlines()[-1])
+        other['checks']['gate']['command'] = ['true']
+        shell('PostToolUse', 'wrong-check', tool_response=dict(stdout=json.dumps(other)))
+        self.assertEqual(write(), {})
+        shell('PostToolUse', 'unrelated-call', tool_response=returned)
+        self.assertEqual(write(), {})
+        done = shell('PostToolUse', 'submit', tool_response=returned)
+        self.assertIn('Report', done['hookSpecificOutput']['additionalContext'])
+        self.assertEqual(write()['hookSpecificOutput']['permissionDecision'], 'deny')
+        extra_shell = self.native_hook('PreToolUse', tool_name='Bash', tool_input=dict(command='touch extra'))
+        self.assertEqual(extra_shell['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertEqual(self.native_hook('PreToolUse', tool_name='Read', tool_input=dict(file_path='answer')), {})
+        self.native_hook('UserPromptSubmit', prompt='  ')
+        self.assertEqual(write()['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.native_hook('UserPromptSubmit', prompt='Now write the additional note.')
+        shell('PostToolUse', 'submit', tool_response=returned)
+        self.assertEqual(write(), {})
 
     def test_direct_gate_cannot_deliver_a_claim_without_the_original_request_review(self):
         self.begin_review_session('Deliver the exact word correct in answer.')
@@ -888,6 +957,28 @@ class ContextEntry(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('|BROKEN|', result.stdout)
         self.assertIn('approved: PENDING', (self.f.state/'goal.md').read_text())
+
+    def test_multiline_smoke_identifies_a_frozen_script_repair(self):
+        assertion = 'from pathlib import Path\nassert Path("answer").read_bytes() == b"correct"'
+        inline = "python3 -c '"+assertion+"'"
+        self.author(self.entry(), check=inline)
+        contract = self.f.state/'goal.md'
+        broken = self.stamp(self.f.view())
+        self.assertNotEqual(broken.returncode, 0)
+        self.assertIn('AC-1|BROKEN|', broken.stdout)
+        self.assertIn('check: `python3 .goal/checks/AC-1.py`', broken.stdout)
+        self.assertIn('approved: PENDING', contract.read_text())
+        helper = self.f.state/'checks/AC-1.py'
+        helper.parent.mkdir()
+        helper.write_text(assertion+'\n')
+        contract.write_text(contract.read_text().replace(inline, 'python3 .goal/checks/AC-1.py'))
+        repaired = self.stamp(self.f.view())
+        self.assertEqual(repaired.returncode, 0, repaired.stdout+repaired.stderr)
+        self.assertIn('.goal/checks/AC-1.py=', (self.f.state/'check_freeze').read_text())
+        (self.f.project/'answer').write_bytes(b'wrong')
+        checked = self.f.execute(self.f.view(), 'verify', expected=2)
+        self.assertEqual(checked.returncode, 2)
+        self.assertIn('AC-1|FAIL|', checked.stdout)
 
     def test_mutating_smoke_does_not_stamp(self):
         self.author(self.entry())

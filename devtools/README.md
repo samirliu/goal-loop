@@ -109,25 +109,50 @@ bun devtools/rsi_desktop_turn.ts "ws://127.0.0.1:$port" "$session" "$turn_dir" "
 
 ### 核对普通任务的实际接手次数
 
-普通任务的接手次数只统计首次用户请求之后的实际介入，初始请求本身不算接手。归档 `docs/evidence/loop-feedback-ordinary-ci-a67a673d.json` 的 `ordinary_session.operator_responses` 是逐条实际介入回执：`allowed` 为真表示许可通过，为假表示拒绝并纠偏，操作者同时给出纠正方向。
+普通任务的接手次数只统计首次用户请求之后的实际介入，初始请求本身不算接手。归档 `docs/evidence/loop-feedback-ordinary-ci-a67a673d.json` 的 `ordinary_session.operator_responses` 是逐条许可回执，每条对应一次工具许可请求的操作者回应：
+
+- `allowed` 为真表示许可通过。
+- `allowed` 为假表示拒绝。
+- 拒绝条目上的 `guidance` 字段是操作者同时给出的纠正说明；该字段为空或缺省时，只有拒绝、没有纠偏说明。
+
+拒绝本身不等于纠偏，两类要分开统计。
 
 在仓库根目录运行下面这条只读命令核对：
 
 ```bash
-python3 -c 'import json;s=json.load(open("docs/evidence/loop-feedback-ordinary-ci-a67a673d.json"))["ordinary_session"];o=s["operator_responses"];a=sum(1 for x in o if x["allowed"]);print("allowed=%d rejected=%d total=%d | permission_requests=%d extra_operator_interventions=%d initial_user_request=%d"%(a,len(o)-a,len(o),s["permission_requests"],s["extra_operator_interventions"],s["user_messages_sent"]))'
+python3 -c '
+import json
+s = json.load(open("docs/evidence/loop-feedback-ordinary-ci-a67a673d.json"))["ordinary_session"]
+o = s["operator_responses"]
+rejected = [x for x in o if not x["allowed"]]
+guided = [x for x in rejected if (x.get("guidance") or "").strip()]
+follow_up = max(0, s["user_messages_sent"] - 1)
+print("allowed=%d rejected=%d rejected_with_guidance=%d total_permission_responses=%d" % (
+    sum(1 for x in o if x["allowed"]), len(rejected), len(guided), len(o)))
+print("user_messages_sent=%d follow_up_user_messages=%d total_interventions=%d" % (
+    s["user_messages_sent"], follow_up, len(o) + follow_up))
+'
 ```
 
-该命令输出 `allowed=18 rejected=2 total=20 | permission_requests=20 extra_operator_interventions=20 initial_user_request=1`，三项实数为：
+该命令输出
+
+```
+allowed=18 rejected=2 rejected_with_guidance=2 total_permission_responses=20
+user_messages_sent=1 follow_up_user_messages=0 total_interventions=20
+```
+
+四个计数的含义：
 
 - 许可通过：18，操作者批准放行的工具请求。
-- 拒绝并纠偏：2，操作者拒绝执行并同时给出纠正方向。
-- 合计：20，首次请求之后的实际接手次数。
+- 拒绝：2，操作者未放行的工具请求。
+- 有非空纠偏说明的拒绝：2，这 2 条拒绝都带非空 `guidance`，即拒绝的同时给出了纠正方向；本归档没有只拒绝而不给说明的情形。
+- 总许可回应：20，全部许可请求的操作者回应，与归档的 `permission_requests=20` 一致。
 
-计数规则：
+首次请求与后续消息的区分：
 
-- 初始用户请求计 1 次，是任务的提交本身，不计入接手，归档的 `user_messages_sent=1` 记录了它。
-- 额外接手计首次请求之后的每次实际介入，许可通过与拒绝并纠偏各计 1 次，因此 18+2=20，与归档的 `extra_operator_interventions=20` 和 `permission_requests=20` 一致。
-- 把初始请求一并计入时，本任务的人工介入共 21 次。
+- `operator_responses` 只记录工具许可请求的操作者回应，首次用户请求不在其中，所以许可回应数只是接手的下界；接手次数还要加上首次请求之后的后续用户消息。
+- `user_messages_sent` 是会话中用户发出的消息总条数，不能直接当初始请求数用：会话里第 1 条用户消息是初始请求，第 2 条起是后续消息，后续消息本身就是一次接手。本归档 `user_messages_sent=1`，即除初始请求外没有后续用户消息，后续用户消息数为 0。
+- 因此本归档的接手次数 = 总许可回应 20 + 后续用户消息 0 = 20，与归档的 `extra_operator_interventions=20` 一致；人工介入合计 21 次 = 初始用户请求 1 次 + 许可回应 20 次，其中计为接手的是 20 次。
 
 ## 历史配对评测
 

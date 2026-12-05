@@ -440,7 +440,8 @@ def response(row):
                 'current tests or the producer’s notes cannot narrow the user’s wording. Derive expected behavior '
                 'from the request before inspecting what the implementation does. Report FAIL for a contradiction. '
                 'A genuine ambiguity supported by the user wording is UNVERIFIABLE; quote both readings. '
-                'Include one coverage row per material obligation. Each row has requirement (exact excerpt from User request), '
+                'Include one coverage row per material obligation using all coverage_row_fields from the ready receipt. '
+                'Each row has requirement (exact excerpt from User request), '
                 'criteria (array of AC IDs whose checks directly test this obligation, possibly empty), verdict '
                 '(PASS, FAIL or UNVERIFIABLE), artifact (project-relative reviewed file, or null if missing), '
                 'and observation (decisive evidence from the file or example). '
@@ -619,11 +620,22 @@ def capture_review(root, ticket, receipt):
     return review_handoff(root, scope, row['id'], context)
 
 
-def review_handoff(root, scope, attempt, context):
-    view = context.show(root, scope['auto'])
+def review_handoff(root, scope, attempt, context, *, error=None):
     refresh = [sys.executable, '-I', str(Path(context.__file__)), 'show', str(root), '--brief']
     if scope['auto']:
         refresh.append('--auto')
+    if error is not None:
+        result = dict(rejected_review=attempt, error=error, next_command=shlex.join(refresh),
+                      instruction='Refresh the current map for the outstanding work.')
+        with contextlib.suppress(*ERRORS, context.store.StoreError):
+            view = context.show(root, scope['auto'])
+            review = view.get('submissions', {}).get('close', {}).get('review', {})
+            if (view.get('next') == 'review-remaining-criteria-and-close' and not view['pending']
+                    and review.get('artifact') == scope['artifact'] and review.get('prepare_command')):
+                result.update(next_command=review['prepare_command'],
+                              instruction='Run next_command and dispatch a fresh independent reviewer with the returned ticket.')
+        return result
+    view = context.show(root, scope['auto'])
     close = view.get('submissions', {}).get('close', {})
     result = dict(receipt=attempt, reviewed_artifact=scope['artifact'], next=view['next'], refresh=shlex.join(refresh))
     if view['next'] == 'review-and-submit-close' and not view['pending']:
@@ -669,21 +681,104 @@ def ordinary_handoff(root, current, payload):
         return None
     if view.get('paused') or view.get('expired') or view.get('binding', {}).get('verification_scope') != current['run']:
         return None
-    if (name in ('Write', 'Edit') and view['next'] == 'author-contract-and-smoke'
-            and view.get('acceptance') and (view['pending'] or view['accepted'])):
-        command = view.get('submissions', {}).get('stamp', {}).get('command')
-        instruction = 'Use this stamp command once the contract and work plan reflect the original request.'
+    command = None
+    if name in ('Write', 'Edit') and view['next'] == 'author-contract-and-smoke':
+        author = context.author_contract(root/'.goal')
+        if not view.get('acceptance'):
+            instruction = 'Record the original objective and its checks in '+author['path']+' using:\n'+author['template']
+        elif not (view['pending'] or view['accepted']):
+            instruction = 'Add the business task and its actual file scope to '+author['work_plan']+' using:\n'+author['task_line']
+        else:
+            command = view.get('submissions', {}).get('stamp', {}).get('command')
+            if not command:
+                return None
+            instruction = 'Use this stamp command once the contract and work plan reflect the original request.'
     elif view['next'] in ('implement-or-dispatch', 'review-and-close-iteration'):
         command = view.get('verify_current')
         instruction = 'Finish the planned work, then run this verification command on the saved deliverable.'
     elif view['next'] == 'review-and-submit-close':
         command = view.get('submissions', {}).get('deliver', {}).get('ready_command')
         instruction = 'The independent review passed for this revision. Submit it to the final Gate.'
+    elif view['next'] == 'review-remaining-criteria-and-close' and not view['pending']:
+        command = view.get('submissions', {}).get('close', {}).get('review', {}).get('prepare_command')
+        instruction = 'The saved scope is ready for independent review. Prepare the reviewer and use its returned ticket.'
     else:
         return None
     if command:
-        return {'hookSpecificOutput': {'hookEventName': 'PostToolUse', 'additionalContext':
-                instruction+' Run the command on its own in Bash.\n'+command}}
+        instruction += ' Run the command on its own in Bash.\n'+command
+    elif view['next'] != 'author-contract-and-smoke':
+        return None
+    return {'hookSpecificOutput': {'hookEventName': 'PostToolUse', 'additionalContext': instruction}}
+
+
+def delivery_command(root, command):
+    if not isinstance(command, str) or ' deliver ' not in command or 'goal_context.py' not in command:
+        return False
+    try:
+        args = shlex.split(command)
+    except ValueError:
+        return False
+    prefix = [sys.executable, '-I', str(Path(__file__).with_name('goal_context.py').resolve()), 'submit', str(root)]
+    return (args[:5] == prefix and len(args) in (9, 10) and bool(re.fullmatch('[0-9a-f]{64}', args[5]))
+            and args[6:-1] in (['deliver', '--review-note'], ['deliver', '--auto', '--review-note'])
+            and bool(args[-1].strip()) and shlex.join(args) == command)
+
+
+def verified_delivery(root, response):
+    if isinstance(response, dict):
+        if response.get('isError') or response.get('interrupted') or response.get('exitCode', 0) != 0:
+            return False
+        response = response.get('stdout') or response.get('content')
+    if not isinstance(response, str) or not response.strip():
+        return False
+    with contextlib.suppress(*ERRORS):
+        result = json.loads(response.strip().splitlines()[-1])
+        if (not isinstance(result, dict) or result.get('version') != 1 or result.get('project') != str(root)
+                or result.get('completion_verified') is not True or result.get('unresolved') != []):
+            return False
+        for name, options in (('audit', []), ('gate', ['--check'])):
+            check = result['checks'][name]
+            script = Path(__file__).with_name(f'goal_{name}.sh').resolve()
+            if check['result'] != 0 or check['command'] != ['bash', str(script), *options, '--project', str(root)]:
+                return False
+        return result.get('head') == store.verify_views(root/'.goal')
+    return False
+
+
+def delivery_turn(root, path, current, payload):
+    """Keep a verified ordinary delivery read-only until this session's next user request."""
+    # A pending tool call must not change the revision of the command being submitted.
+    folder = safe(path/'turns')
+    marker = session_path(folder, current['backend'], current['session'])
+    event, name, call = payload['hook_event_name'], payload.get('tool_name'), payload.get('tool_use_id')
+    start = (event == 'PreToolUse' and name == 'Bash' and isinstance(call, str) and bool(call)
+             and delivery_command(root, (payload.get('tool_input') or {}).get('command')))
+    if not start and not marker.is_file():
+        return None
+    with locked(root):
+        turn = load(marker) if marker.is_file() else {}
+        if turn.get('run') != current['run']:
+            turn = {}
+        if event == 'PreToolUse':
+            if turn.get('verified'):
+                if name in ('Read', 'Glob', 'Grep', 'TaskGet', 'TaskList'):
+                    return None
+                return deny('The final Gate accepted this delivery. Report the verified result to the user now.')
+            if start and call not in turn.get('pending', []):
+                folder.mkdir(mode=0o700, exist_ok=True)
+                save(marker, dict(version=1, run=current['run'], pending=[*turn.get('pending', []), call], verified=False))
+        elif name == 'Bash' and call in turn.get('pending', []) and not turn['verified']:
+            if event == 'PostToolUse' and verified_delivery(root, payload.get('tool_response')):
+                save(marker, dict(turn, pending=[], verified=True))
+                return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext':
+                        'Final Gate passed. Report the delivered result and its checks in your final response now.'}}
+            if event in ('PostToolUse', 'PostToolUseFailure'):
+                turn['pending'].remove(call)
+                if turn['pending']:
+                    save(marker, turn)
+                else:
+                    marker.unlink()
+    return None
 
 
 def prepare(project, wave, task, session=None, call_id=None):
@@ -811,6 +906,8 @@ def ready(project, ticket):
             row['ready'] = observed
             save(target, row)
             runtime(row, 'first-tool-ready')
+        if (row.get('review') or {}).get('coverage'):
+            return dict(row, coverage_row_fields=sorted(module('goal_quality').coverage_fields(row['review'])))
         return row
 
 
@@ -1164,6 +1261,11 @@ def hook(payload, backend, project=None):
         delivery = module('goal_delivery')
         desktop = delivery.current(root)
     if event == 'UserPromptSubmit' and isinstance(prompt, str):
+        if prompt.strip() and backend == 'claude' and not desktop and (root/'.goal/evidence/host').is_dir():
+            marker = session_path(safe(root/'.goal/evidence/host/turns'), backend, session)
+            if marker.is_file():
+                with locked(root):
+                    marker.unlink(missing_ok=True)
         commands = module('goal_commands') if re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)(?:\s|$)', prompt) else None
         action = commands.prompt_action(prompt) if commands else None
         if desktop:
@@ -1254,8 +1356,8 @@ def hook(payload, backend, project=None):
                     'If the user gave a time limit, bind it before starting by replacing TOTAL_SECONDS with the requested duration in seconds.\n'
                     +timed_enter+'\nOtherwise start with the first useful project Read, Glob, Grep, Write, or Edit. '
                     'The host binds the session at that tool call with no overall time limit. '
-                    'Use Read, Grep and Glob for inspection. After reading the business inputs, '
-                    'write the original objective and its checks to '+author['path']+' using this template:\n'
+                    +author['first_step']+' Use Read, Grep and Glob for inspection. '
+                    'Record the original objective and its checks in '+author['path']+' using this template:\n'
                     +author['template']+'Add the deliverable to '+author['work_plan']+' using '+author['task_line']+'.\n'
                     'Run each requested acceptance command verbatim as its own Bash call; the tool reports its exit status. '
                     'Plan edits and stamping return the next mapped command. If the task must start with another tool, '
@@ -1293,6 +1395,10 @@ def hook(payload, backend, project=None):
                    if event == 'PreToolUse' and not desktop else None)
         if current is None:
             return {}
+    if (backend == 'claude' and not desktop and current.get('active') and not payload.get('agent_id')
+            and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')):
+        if handoff := delivery_turn(root, path, current, payload):
+            return handoff
     if (not desktop and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure') and current.get('active')
             and not payload.get('agent_id') and (root/'.goal/evidence/verification-feedback.json').is_file()
             and (goal_control(root) or {}).get('mode') != 'paused'):
@@ -1392,7 +1498,11 @@ def hook(payload, backend, project=None):
                     handoff = capture_review(root, ticket, receipt)
                     message = 'CONTEXT: REVIEW '+json.dumps(handoff, ensure_ascii=False)
                 except ERRORS as exc:
-                    message = 'Native review handoff: '+str(exc)+'. Get the current map for the outstanding review.'
+                    if (row.get('review') or {}).get('review_phrases'):
+                        message = 'Native review handoff: '+str(exc)+'. Get the current map for the outstanding review.'
+                    else:
+                        retry = review_handoff(root, row['review'], row['id'], module('goal_context'), error=str(exc))
+                        message = 'CONTEXT: REVIEW '+json.dumps(retry, ensure_ascii=False)
                 return {'hookSpecificOutput': {'hookEventName': 'PostToolUse', 'additionalContext': message}}
         return {}
     return {}

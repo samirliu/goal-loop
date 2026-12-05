@@ -197,18 +197,26 @@ def review_report(receipt):
     return value
 
 
+def coverage_fields(scope):
+    fields = {'requirement', 'criteria', 'verdict', 'artifact', 'observation'}
+    if scope.get('coverage_version') == 2:
+        fields.add('counterexample')
+    return fields
+
+
 def coverage_rows(root, scope, rows):
     require(isinstance(rows, list) and rows, 'review-coverage: missing observations on the original request')
     observations = []
     request = scope['request']
     folded_request = request.translate(QUOTES)
     titles = scope.get('criterion_titles', {})
-    for row in rows:
-        fields = {'requirement', 'criteria', 'verdict', 'artifact', 'observation'}
-        if scope.get('coverage_version') == 2:
-            fields.add('counterexample')
-        require(isinstance(row, dict) and set(row) == fields,
-                'review-coverage: invalid observation fields')
+    fields = coverage_fields(scope)
+    for number, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or set(row) != fields:
+            missing = fields.difference(row) if isinstance(row, dict) else fields
+            details = ('missing '+', '.join(sorted(missing)) if missing
+                       else 'expected only '+', '.join(sorted(fields)))
+            raise QualityError(f'review-coverage: invalid observation fields in row {number}: {details}')
         phrase, criteria, verdict, artifact, observed = (row[k] for k in (
             'requirement', 'criteria', 'verdict', 'artifact', 'observation'))
         require(isinstance(phrase, str) and phrase.strip(), 'review-coverage: missing original requirement')

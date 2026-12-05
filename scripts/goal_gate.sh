@@ -302,7 +302,10 @@ run_one_check(){                                       # $1 id $2 class $3 op $4
   drop_check_locks
   id="$1"; cls="$2"; m_op="${3:-}"; m_num="${4:-}"
   cmd=$(ac_check_cmd "$id")
-  if [ -z "$cmd" ]; then printf '%s|BROKEN|no check command in AC line\n' "$id"; return; fi
+  if [ -z "$cmd" ]; then
+    printf '%s|BROKEN|no check command in AC line: put check: `<command>` on the same line as %s in .goal/goal.md. For multiline Python, save the original assertions in .goal/checks/%s.py and use check: `python3 .goal/checks/%s.py`.\n' "$id" "$id" "$id" "$id"
+    return
+  fi
   # R9 verifier-of-the-verifier: metric/maximize numbers are untrustworthy
   # unless their probe (instrument alive) passes first.
   line=""
