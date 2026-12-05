@@ -1,6 +1,7 @@
 {
   "name": "goal-loop-host",
-  "version": "4.6.0",
+  "version": "4.6.1",
+  "author": { "name": "goal-loop maintainers" },
   "skills": [
     "./skills",
     "./companions/contract-forge"

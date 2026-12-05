@@ -2,9 +2,14 @@
 
 ## 单插件运行评分
 
+在源码仓库根目录运行。将 `--plugin` 指向实际运行的安装目录，或传入冻结窗口文件以复查指定历史构建。
+
 ```bash
-python3 -B devtools/evaluate_delivery.py loop-score docs/evidence/loop-feedback-v22-original-request.json
+python3 -B devtools/evaluate_delivery.py loop-score --plugin /ABS/goal-loop-package
+python3 -B devtools/evaluate_delivery.py loop-score docs/evidence/loop-feedback-ordinary-counts-7544af27.json
 ```
+
+新构建尚无真实提交时，窗口的提交数为零。使用同一试用环境的 `--intake` 可关联本机原生回执。统计首次有效业务动作时，以所需原始材料全部返回为起点，同时记录业务工具发出与取得结果的时间。最终评分还要核对原生回复时的产物版本；若终验后发生越界写入，独立验收按最终产物判定。[计数修复任务与收尾回放](../docs/evidence/loop-feedback-ordinary-counts-7544af27.json)
 
 输入是一个带 `runs` 数组的 JSON 文件。每笔首次提交占一行对象，按原始提交时间排序，同一目标的恢复仍归入原 run。每行要有唯一的 `run`、可定位原件的 `receipt`、`delivered_on_time`、`accepted`、`completion_claimed`。后三项分别取宿主限时交付回执、独立业务验收、插件对用户的完成声明，允许 true、false、null。墙钟秒 `wall_seconds` 含从提交到交付、停止或截止的全程，`tokens` 是整笔用量，`interventions` 计首次请求后的额外接手，`protocol_only_turns` 计整轮只有手续的模型轮。缺测填 null。数据制作方负责核对引用的原件，评分器负责计算。
 

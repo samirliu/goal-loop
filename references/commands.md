@@ -56,11 +56,17 @@ bash scripts/goal_ctl.sh context --project /path/to/project
 
 `failing_metrics` 给出失败数值、比较符与阈值。与固定阈值的差距创历史最小时，反馈可识别尚未过线的推进。`submit.bound_verdicts` 列出当前产物的有效判词，`submit.review` 列出仍要处理的独立要求。`review.coverage` 给出原请求的核对状态和已有反例。普通 Claude 目标在原生入口捕获原请求后盖戳时启用这项核对。缺口会触发 `repair-original-request`。结构化原生审阅由宿主绑定，`CONTEXT: REVIEW` 给出下一步。
 
-普通入口的 `verify_current` 检查同一目标的当前产物，可用于修复后的版本。验收证据齐全且计划任务完成时，当前回执给出 `deliver.command`。控制器完成复审后，执行该命令并追加 `--review-note '<实际检查与观察>'`。宿主从计划和原检查取得结算字段，绑定当前产物并走原 Gate。需要手工策略、外部状态或未决判词时沿用地图中的提交动作。最终交付凭退出码 0 及 `completion_verified=true` 的原回执。
-
 确定性检查可在 stdout 的最后一行输出 `GOAL_CASES all=empty,unicode,spaces failed=spaces`。完整用例编号须唯一，失败项须来自同一套用例。全通过时用 `failed=-`。Gate 依照原退出码判定通过或失败。反馈用同一套用例的失败集合识别阶段进展和新增回退。
 
 检查器可在 `GOAL_CASES` 前一行附上 `GOAL_DIAG {"case":"spaces","expected":"a b","actual":"a  b"}`。`case` 取本次一个失败编号，`expected` 和 `actual` 分别是最长 160 字符的字符串，整行上限是 1024 字符。换路时向模型展示这个用例及检查器观测到的值。只有用例编号时，提示模型从具体编号开始核对。
+
+## 普通入口的审阅与交付
+
+先执行 `verify_current` 检查保存后的产物。收到 `review.prepare_command` 时，以返回的审阅票发起独立审阅。审阅者按 READY 回执中的 `coverage_row_fields` 填写覆盖项。若 `CONTEXT: REVIEW` 含 `error`，它会指出缺失的行或字段，并提供新的审阅准备命令或当前地图。业务反例仍需修复并复验。
+
+独立审阅通过、计划完成后，`CONTEXT: REVIEW` 返回带审阅凭据的交付 `next_command`。用一次 Bash 原样执行。手工复审且仅有 `deliver.command` 时，追加 `--review-note '<实际检查与观察>'`。需要手工策略、外部状态或未决判词时沿用地图的提交动作。
+
+退出码 0 且原回执中 `completion_verified=true` 时，直接向用户报告。在普通 Claude 和 cc-haha 主会话中，宿主核对该次交付的原生调用、提交账本与 audit、Gate 回执后，只放行只读工具。下一条非空用户请求重新开放工具操作。
 
 ## 登记可自动验收的桌面目标
 

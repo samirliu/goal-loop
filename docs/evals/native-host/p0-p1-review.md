@@ -98,7 +98,7 @@ still_selects_regressed_candidate: true
 | W6 | 检查点有明确拥有范围、冲突拒绝和恢复日志；水位从通过 floors/horizon 的资格结果推进，拒绝坏候选抬高水位 | 未在本次审阅发现新的资格水位问题。Python 之外的适配是覆盖扩展，不能临时新增为原方案硬门槛 |
 | W7 | 真实提案、合法碰撞退化、新输入修复、路径分布验证及 `run-enabled` 消费归档都有材料 | F3/F4 未关闭；收益限本组局部 Python 策略执行，不等于整个 Agent 会话或通用规划成本降低 |
 
-原生 v3 [报告](/tmp/goal-native-v3-20261112/report.json)记录：
+原生 v3 [报告](native-v3-report.json)记录：
 
 | 完整配对 | single 墙钟 / worker 秒 | crew 墙钟 / worker 秒 |
 |---|---:|---:|

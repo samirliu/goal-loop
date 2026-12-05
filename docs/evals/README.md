@@ -4,6 +4,7 @@
 
 | 主题 | 证据入口 | 适用范围 |
 | --- | --- | --- |
+| 普通入口的审阅与交付 | [人工接手计数修复](../evidence/loop-feedback-ordinary-counts-7544af27.json) | Flash 真实任务、终验后越界写入、独立拒绝及新版回放 |
 | 4.1.3 合并前仓库复验 | [冻结审计](repository-review-20261115/README.md) | 当时的修复、清理和实际检查范围；不代表后续版本 |
 | 干净安装与 cc-haha 发现 | [Clean install](clean-install-20261115/README.md) | 4.1.2 的原生加载/CLI、角色和合成 hook 回放；未运行模型 |
 | 验收完整性 | [Acceptance integrity](acceptance-integrity-20261114/README.md) | 原始请求、校准、外部结算、数值与脚本冻结的反例 |

@@ -22,7 +22,7 @@ class Documentation(unittest.TestCase):
         self.assertEqual(json.loads((ROOT/'.claude-plugin/plugin.json').read_text())['version'], version)
 
     def test_maintained_document_links_resolve_inside_the_repository(self):
-        files = [ROOT/'README.md', ROOT/'SKILL.md', ROOT/'docs/README.md', ROOT/'docs/history.md',
+        files = [ROOT/'README.md', ROOT/'SKILL.md', ROOT/'skills/goal-loop/SKILL.md', ROOT/'docs/README.md', ROOT/'docs/history.md',
                  ROOT/'docs/evals/README.md', ROOT/'docs/transaction-state.md',
                  *sorted((ROOT/'references').rglob('*.md')), *sorted((ROOT/'examples').rglob('README.md'))]
         missing = []
@@ -49,7 +49,8 @@ class Documentation(unittest.TestCase):
         install=importlib.util.module_from_spec(spec);spec.loader.exec_module(install)
         with tempfile.TemporaryDirectory(prefix='goal-runtime-docs-') as tmp:
             package=Path(tmp).resolve()/'runtime';install.install('plugin',package)
-            files=[package/'README.md',package/'SKILL.md',*sorted((package/'docs').glob('*.md')),
+            files=[package/'README.md', package/'SKILL.md', package/'skills/goal-loop/SKILL.md',
+                   *sorted((package/'docs').glob('*.md')),
                    *sorted((package/'references').rglob('*.md')),*sorted((package/'examples').rglob('README.md'))]
             missing=[]
             for path in files:

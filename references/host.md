@@ -12,9 +12,9 @@
 有歧义时拒绝并要求传真实身份，绝不猜 session。无 hook 的显式 bridge 仍用下面的 begin。
 随后 `bash "${GOAL_SKILL}/scripts/goal_ctl.sh" context --project PROJECT` 输出当前状态和准确命令。
 入口加 `--context` 会在同一调用中返回 `host` 与 `context`，省去单独取图。显式 `begin` 也支持；只有原来已授权自动批准时再加 `--auto`，默认保持手动批准标记。普通目标省略秒数，状态中的截止与剩余时间为 null。首次明确限时时传总秒数。已绑定会话重复取图使用原截止，显式缩短已有预算使用不带 `--context` 的 `begin PROJECT BACKEND SESSION SECONDS`。
-可选 `--brief` 只隐藏内部绑定哈希和重复的收账字段；完整绑定仍在原锁内重新计算，动作与 revision 相同。它只作诊断选项；真实小样本未建立完整交付提速，默认保留完整地图。
+普通任务的手工入口用 `enter PROJECT --context --brief`。简版保留首次业务动作、契约模板、计划任务行和当前可执行命令，省略内部绑定哈希和重复的收账字段。宿主仍按完整绑定核对 revision。需要查看绑定详情时用完整地图。
 只有会话已授权自动批准时才加 `--auto`；默认不添加自动批准标记。授权选项也是版本绑定的一部分。
-首次 hook 只建立账本、尚无 goal.md 时，context 返回最小契约模板和写入路径；不替用户写入或批准，也不要求重新 init 或阅读实现源码。填好并冒烟后重新取 context，才提供带当前版本的 stamp 命令。
+首次 hook 建立账本后会给出契约与计划模板。保存其中一份后，回执提示补齐另一份。两份齐备后使用返回的盖戳命令。每条 AC 的检查命令写在同一行，多行检查放入文件。业务验收、批准和文件范围沿用原请求。
 首次进入使用 `--request-stdin` 从 stdin 传用户原始任务文本；显式 `/goal-loop 目标` hook 已捕获原文时以该原文为准。原任务文本只保存在本地 goal 宿主回执，用于契约覆盖检查；普通对话、后续提示与 worker 正文仍不捕获。续跑保留原文，更换原目标应先走契约修订，不能覆盖回执。
 每条 action 带账本/产物/工作计划/接口/策略版本；run 消费时在目录锁内重算，过期拒绝后重新派生。
 它只是派生地图，不是新账本或完成权威。完整 status 和原始错误仍可读取。
@@ -34,6 +34,8 @@
 `python3 -I "${GOAL_SKILL}/scripts/goal_context.py" receipt PROJECT` 在同一截止执行原 audit/Gate，
 返回原输出、策略消费版本、单元复用来源与未解决项。只有两者实际通过才有 completion_verified=true。
 到期后只使用原有限结算，不能借状态查看开新预算。
+
+普通 Claude 会话使用宿主返回的 `deliver` 命令成功交付后，收尾状态限于同一原生会话和本轮。失败或中断的提交可以按当前地图继续。审阅、交付及只读收尾的使用方式见[普通入口的审阅与交付](commands.md#普通入口的审阅与交付)。
 
 原生 PreToolUse 对控制器保留 Read/Grep/Glob、询问和精确的 context/status、收账、恢复、取消与 end 命令；新工作与 worker 仍受原截止限制。shell 必须复制地图的规范命令，不能附加其他命令、重定向或 wrapper。close 的 stdin 可用单个有引号的 JSON heredoc；程序仍核对原 revision、实际证据及有限结算窗口。
 

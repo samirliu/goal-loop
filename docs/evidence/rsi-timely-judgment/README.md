@@ -9,4 +9,4 @@
 | 独立判定及时完成 | 原先封存的上游行为断言为 3 失败、1 通过。裁判在原生结束后 2.377 秒判定同一产物，此时离原截止 176.907 秒，请求归档尚未关闭。 |
 | 账本能结算真实负例 | 签名重算证据完整，业务判定为失败。共 7 笔实际请求、111,963 token，无缺用量。 |
 
-运行 `python3 -B docs/evidence/rsi-timely-judgment/verify.py` 复算。这笔证据覆盖 §8.1 第二步的原版取证校准。候选策略的独立业务收益和生产采用按 §6 验证。[运行摘要](summary.json) · [旧缺测原票](../rsi-production-metric/README.md)
+运行 `python3 -B docs/evidence/rsi-timely-judgment/verify.py` 复算。这笔证据覆盖 §8.1 第二步的原版取证校准。候选策略的独立业务收益和生产采用按 §6 验证。[运行摘要](summary.json) · 旧缺测原票（本机记录 `../rsi-production-metric/README.md`）

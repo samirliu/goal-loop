@@ -1,6 +1,6 @@
 # goal-loop
 
-**v4.6.0** — 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
+**v4.6.1** 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
 
 默认先串行完成业务；只有测量支持净收益时才使用 crew。视觉逼真度、内容正确性和外部结果需要相应判读或结算，不能用文件存在、像素统计或生产者自评替代。
 
@@ -91,15 +91,17 @@ check 实际执行原 audit/Gate，recover 不重放外部工具。管理调用�
         → 收账 → audit + Gate → GO 交付 / NO-GO 继续 / BLOCKED 停车
 ```
 
-正常执行优先使用 SKILL 的四步和 `goal_ctl.sh context` 返回的当前命令。`submissions.stamp` 合并冒烟与盖戳；`submissions.close` 消费实际判断并调用原收账。普通确定性任务不用手抄检查计数；特殊契约仍须提供真实观测。旧 revision 拒绝执行，REPLAY 只确认历史提交，不能代表当前产物仍然通过。
+普通 Claude Code 和 cc-haha 会话可用第一个项目文件工具绑定目标。材料齐备后先复现问题、核对源数据或做范围内的修改。填写验收契约和工作计划时，工具回执会给出缺项或下一条盖戳命令。`submissions.stamp` 合并冒烟与盖戳。[普通任务的四步流程](SKILL.md#小任务快车道默认串行路径)
+
+实际检查和独立审阅齐备时，宿主返回当前版本的交付命令。执行后凭原 audit 和 Gate 回执向用户报告。普通 Claude 会话通过此路径完成终验后进入只读收尾，下一条用户请求可恢复写入。计划仍有待办、检查失败或产物版本变化时，按当前地图修复并复验。[普通入口的审阅与交付](references/commands.md#普通入口的审阅与交付)
 
 独立入口使用安装根的绝对路径，包含空格时引用完整路径：
 
 ```bash
-python3 -I "/ABS/goal-loop-package/scripts/goal_host.py" enter /ABS/project 600 --context
+python3 -I "/ABS/goal-loop-package/scripts/goal_host.py" enter /ABS/project --context --brief
 ```
 
-`enter` 只使用唯一真实宿主回执；无 hook 时通过显式 bridge 传实际 backend/session 和原始请求，不猜身份。具体见 [宿主适配](references/host.md)。
+`enter` 从唯一真实宿主回执取会话身份。用户明确限时时，在项目路径之后传总秒数。没有 hook 时用显式 bridge 传入实际 backend、session 和原始请求。[宿主适配](references/host.md)
 
 启用跨目标策略的项目可以查看所用版本、验算谱系并停用策略。具体命令与见证要求见[跨目标策略](references/rsi.md)。
 
@@ -158,7 +160,7 @@ python3 devtools/check_claude_install.py --harness-root /ABS/claude-code-haha --
 
 该检查使用隔离配置、管理 CLI、实际加载器、安装示例与合成 hook 回放，不调用模型 API。回放不能证明真实推理会话中的自动事件投递。
 
-源码中的 `devtools/evaluate_delivery.py loop-score` 汇总插件自身的完整提交窗口，给出按时合格、零接手交付、虚报、成本与缺测。当前设计和下一轮提示词位于 `docs/rsi-harness-design.md` 与 `docs/rsi-goal-prompt.txt`。历史评测工具的输入和适用版本见 `devtools/README.md`。
+从源码仓库运行 `python3 -B devtools/evaluate_delivery.py loop-score --plugin /ABS/goal-loop-package`，按实际安装构建读取交付窗口。评分包括独立合格交付、零接手交付、虚报、成本和缺测。真实任务及回放各自按对应构建留档。[评分方法与历史记录](docs/history.md)
 
 正常 skill/plugin 不启动另一个宿主。需要显式外部开发评测时使用源码中的 `devtools/goal_loop.sh`；旧 `scripts/goal_loop.sh` 仅返回迁移提示和 rc=4。`--dry-run` 可无 API 演练，实际模型调用需要相应任务授权。
 
