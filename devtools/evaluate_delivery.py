@@ -96,10 +96,50 @@ def registered_check_permissions(plugin, project, check_count):
     for selection in ('all', *range(1, check_count+1)):
         command = shlex.join(delivery.observe_argv(project, selection))
         allow.extend((f'Bash({command})', f'Bash({command} --tool *)'))
+    host = [sys.executable, '-I', str(plugin.resolve()/'scripts/goal_host.py')]
+    for operation, suffix in [('prepare-review', 'v2-* --auto'), ('ready', '*')]:
+        command = shlex.join([*host, operation, str(project)])
+        allow.append(f'Bash({command} {suffix})')
     return dict(allow=allow)
 
 
-def release_intake(window, directory):
+def score_plugin(path=None):
+    if path or os.environ.get('CLAUDE_PLUGIN_ROOT'):
+        return Path(path or os.environ['CLAUDE_PLUGIN_ROOT']).resolve(strict=True)
+    config = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home()/'.claude')
+    registry = config/'plugins/installed_plugins.json'
+    if registry.is_file():
+        entries = read(registry).get('plugins', {}).get('goal-loop-host@goal-loop', [])
+        projects = [row for row in entries if row.get('projectPath')
+                    and Path.cwd().is_relative_to(Path(row['projectPath']).resolve())]
+        matches = projects or [row for row in entries if row.get('scope') == 'user']
+        roots = {Path(row['installPath']).resolve(strict=True) for row in matches}
+        if len(roots) == 1:
+            return roots.pop()
+        if roots:
+            raise ValueError('multiple installed plugin roots match; select one with --plugin')
+    return ROOT
+
+
+def current_window(plugin, intake=None, archive=None):
+    evidence = load(Path(__file__).with_name('release_evidence.py'))
+    build = evidence.package_fingerprint(plugin, read(plugin/'assets/install-files.json'))
+    local = intake.parent/'release-window.json' if intake else None
+    candidates = [local] if local and local.is_file() else []
+    candidates.extend(sorted((archive or ROOT/'docs/evidence').glob('loop-feedback*.json')))
+    matches = []
+    for path in candidates:
+        value = read(path)
+        if isinstance(value, dict) and value.get('release_window', {}).get('build_sha256') == build:
+            if path == local:
+                return path, value
+            matches.append((path, value))
+    if len(matches) > 1:
+        raise ValueError('multiple release windows match the installed build; select the records file')
+    return matches[0] if matches else (None, dict(release_window=dict(build_sha256=build, admissions=[]), runs=[]))
+
+
+def release_intake(window, directory, *, current_build_only=False):
     """Join the admission journal, native terminal evidence and review labels."""
     directory = directory.resolve(strict=True)
     if not directory.is_dir():
@@ -117,6 +157,8 @@ def release_intake(window, directory):
     admitted, receipts = [], {}
     for path in directory.glob('submission-*.json'):
         receipt = host.load(path)
+        if current_build_only and receipt['build_sha256'] != release['build_sha256']:
+            continue
         run = receipt['submission']
         origin = host.budget.host_origin(receipt['origin'])
         if (path.name != 'submission-'+run+'.json' or not re.fullmatch(r'[a-f0-9]{64}', run)
@@ -527,7 +569,8 @@ def main():
     accounting=sub.add_parser('accounting');accounting.add_argument('root',type=Path);accounting.add_argument('position',type=int)
     accounting.add_argument('receipt',type=Path);accounting.add_argument('--human-interventions',type=int)
     loop=sub.add_parser('loop-score',help='score one window of plugin goals and select one decision to inspect')
-    loop.add_argument('records',type=Path)
+    loop.add_argument('records',type=Path,nargs='?',help='explicit historical window')
+    loop.add_argument('--plugin',type=Path,help='installed plugin directory to fingerprint for the current window')
     loop.add_argument('--intake',type=Path,help='read enrolled submissions from the native host journal')
     loop.add_argument('--labels',type=Path,help='independent decision reviews keyed by run, decision and basis')
     assigned=sub.add_parser('loop-assign',help='register authorized real work before sending its native prompt')
@@ -558,22 +601,28 @@ def main():
             intake=Path(configured)
         result=assign_release_task(a.records,a.task,a.prompt,intake)
     elif a.action=='loop-score':
-        window=read(a.records)
         intake=a.intake
-        if intake is None and 'release_window' in window:
-            configured=os.environ.get('GOAL_LOOP_RELEASE_INTAKE')
-            if configured:
-                intake=Path(configured)
+        records=a.records
+        if records and a.plugin:
+            p.error('select an explicit archive or a plugin installation')
+        window=read(records) if records else {}
+        if intake is None and (not records or 'release_window' in window) and os.environ.get('GOAL_LOOP_RELEASE_INTAKE'):
+            intake=Path(os.environ['GOAL_LOOP_RELEASE_INTAKE'])
+        if not a.records:
+            plugin=score_plugin(a.plugin)
+            records,window=current_window(plugin,intake)
         if intake is not None:
-            window=release_intake(window,intake)
+            window=release_intake(window,intake,current_build_only=not a.records)
         metrics=load(Path(__file__).with_name('delivery_metrics.py'))
         if a.labels is not None:
             labels = read(a.labels)
             if not isinstance(labels, list):
                 raise ValueError('expected an array of independent reviews')
             window['runs'] = metrics.apply_decision_labels(window.get('runs', []), labels)
-        result=(metrics.release_score(window) if 'release_window' in window else
+        result=(metrics.release_score(window, records) if 'release_window' in window else
                 metrics.loop_score(window['runs'], window.get('reviews', [])))
+        if not a.records:
+            result['release'].update(plugin_root=str(plugin), records=str(records) if records else None)
         if intake is not None:
             result['release']['observed_native_terminals'] = window['observed_native_terminals']
     elif a.action=='loop-decisions':

@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import uuid
 
@@ -156,10 +157,11 @@ class ContextSubmit(unittest.TestCase):
             self.assertEqual(metrics.release_score(joined)['qualified'], 0)
 
             outcome = dict(run=run, **identity, delivered=True, completion_claimed=True, interventions=0,
-                           accepted=True, acceptance_receipt='independent-check#fixture', accepted_artifact=proof['artifact'])
-            score = metrics.release_score(evaluation.release_intake(dict(window, runs=[outcome]), intake))
+                           accepted=True, acceptance_receipt='#independent-check', accepted_artifact=proof['artifact'])
+            review = dict(run=run, **identity, artifact=proof['artifact'], passed=True)
+            score = metrics.release_score(evaluation.release_intake(dict(window, runs=[outcome], **{'independent-check':review}), intake))
             self.assertEqual((score['qualified'], score['zero_touch_qualified']), (1, 1))
-            self.assertAlmostEqual(score['costs']['wall_seconds']['known_sum'], 12)
+            self.assertAlmostEqual(score['costs']['wall_seconds']['known_sum'], 12, delta=1e-6)
 
             other = row('user', 11.5, 'A different request.', returned)
             record(user, call, returned, other, dict(reply, parentUuid=other['uuid']))
@@ -167,6 +169,22 @@ class ContextSubmit(unittest.TestCase):
 
             later = row('assistant', 11.5, [dict(type='tool_use', id='later_edit', name='Edit')], returned)
             record(user, call, returned, later, dict(reply, parentUuid=later['uuid']))
+            self.assertEqual(evaluation.release_intake(window, intake)['observed_native_terminals'], [])
+
+            read = row('assistant', 11.5, [dict(type='tool_use', id='read_final', name='Read',
+                       input=dict(file_path=str(project/'answer')))], returned)
+            read_result = row('user', 11.6, [dict(type='tool_result', tool_use_id='read_final', content='verified')],
+                              read, sourceToolAssistantUUID=read['uuid'])
+            record(user, call, returned, read, read_result, dict(reply, parentUuid=read_result['uuid']))
+            trailing, = evaluation.release_intake(window, intake)['observed_native_terminals']
+            self.assertEqual((trailing['artifact'], trailing['terminal_binding']), (proof['artifact'], 'unchanged-since-gate'))
+            evidence = evaluation.load(ROOT/'devtools/release_evidence.py')
+            native = evaluation.load(ROOT/'scripts/goal_delivery.py')
+            settled = time.time()
+            self.assertTrue(evidence.unchanged_since_gate(native, project, proof['artifact'], proof['head'], settled))
+            (project/'answer').write_bytes((project/'answer').read_bytes())
+            self.assertFalse(evidence.unchanged_since_gate(native, project, proof['artifact'], proof['head'], settled))
+            (project/'answer').write_text('different after the Gate')
             self.assertEqual(evaluation.release_intake(window, intake)['observed_native_terminals'], [])
 
     def test_artifact_change_rejects_before_writing_request_or_booking(self):

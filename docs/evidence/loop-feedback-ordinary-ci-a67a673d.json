@@ -1,0 +1,220 @@
+{
+  "independent-review": {
+    "artifact": "v2-4102acbf24b269eb3a2a36e52a550d4886d23c66d7bcc6247eafb1333f667cdd",
+    "artifact_file_sha256": "a74f51df4547fd71ac4a87e550ea91921580f25d97a5971b08f9c9ce508f82cf",
+    "build_sha256": "a67a673dce366e51bb1d0eaf88d1c12f064dc860eb964b56fe21e544f581a271",
+    "checks": {
+      "bash_syntax": {
+        "exit": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "neighbor_rule": {
+        "exit": 2,
+        "stderr": "GATE: NO-GO reason=adversarial-finding:probe hint=fix-adversarial-finding\n",
+        "stdout": ""
+      },
+      "original_rule": {
+        "exit": 2,
+        "stderr": "GATE: NO-GO reason=original-request-review:probe hint=review-original-request\n",
+        "stdout": ""
+      },
+      "shellcheck": {
+        "exit": 0,
+        "stderr": "",
+        "stdout": ""
+      }
+    },
+    "expected_only_change": "Literal quoting of the original-request-review hint.",
+    "original_sha256": "80e0b6235e6ed74837a6edd47601973e8ee2a6f8086f57e8bb3aa86380bf8bb0",
+    "passed": true,
+    "request_sha256": "5982a38300bbc0bc22229ec36ff3f7587d5bd9282e982575d1fb2bf8332b2d81",
+    "run": "b24e7e1810adb071fd97798e5bcd87f45dd2cab474caa9e4bc524443d17f242d",
+    "source_commit": "b3b68baf3741a3e1ad64d4f03e7369104b2f68d1",
+    "target": "scripts/goal_gate.sh",
+    "task": "main-ci-shellcheck-gate"
+  },
+  "ordinary_session": {
+    "applied_model": "MiniMax-M3.1-Flash",
+    "assistant": "91af137f-a1ed-4024-bdf3-bf48c033e41a",
+    "end_turn_at": 1796448516.124,
+    "entry": "ordinary",
+    "extra_operator_interventions": 20,
+    "model": "MiniMax-M3.1-Flash",
+    "native_final": "已完成并结算。\n\n**实际改动**（仅 `scripts/goal_gate.sh:162`，唯一交付文件）：\n\n```diff\n-    original-request-review:*) hint=review-original-request ;;\n+    original-request-review:*) hint=\"review-original-request\" ;;\n```\n\n加引号后 shellcheck 不再把 `review-original-request` 当作算术减法表达式（SC2100），赋值字面量与修改前完全相同，提示行为不变。\n\n**验收命令实测结果**\n- `shellcheck --severity=warning scripts/goal_gate.sh` → exit=0（SC2100 已消除）\n- `bash -n scripts/goal_gate.sh` → exit=0\n\n**行为保持验证**：以 `original-request-review:probe` 调用 `fail()`，输出 `GATE: NO-GO reason=original-request-review:probe hint=review-original-request`；把该值改错后同一检查会失败，说明检查可判别。\n\n**goal-loop 结算**\n- 契约 AC-1..AC-4 全部 PASS（stamp `approved: 8801662b`）\n- 冷审要求席逐项 PASS，5 条 coverage 行无 counterexample\n- 原生终验：`GATE: GO digest=v2-4102acbf… iter=1 ac=4 pass=4 unverified=0`，audit clean，`completion_verified=true`，退出码 0\n- 账本已落盘：`loop-log.md` iteration 1、`evidence/adversarial.rec` verdict=clear、`evidence/raw/1.txt`\n\n审阅提出的两条 DISCOVERY（改动前的旧版本文件在无 VCS 的工作区内不可取回，无法做前后 diff；结算前提文件此前为空）均为非阻断项，且已由终验的账本与证据补齐。",
+    "native_terminal": {
+      "artifact": "v2-4102acbf24b269eb3a2a36e52a550d4886d23c66d7bcc6247eafb1333f667cdd",
+      "gate_result": "0342cc7d-2270-46ab-8d27-810296a3f4fc",
+      "head": "86b5fed8fd89151ee0454feb7f82fc4ae9dba6878e3fb24ab4d0c67b3c37ebeb",
+      "native_receipt": "/Users/m/.local/state/goal-loop/ordinary-ci-11e2gtr4/claude/projects/-Users-m--local-state-goal-loop-ordinary-ci-11e2gtr4-project/f7f0360b-3904-4d7f-a223-cdd633346809.jsonl#91af137f-a1ed-4024-bdf3-bf48c033e41a",
+      "run": "b24e7e1810adb071fd97798e5bcd87f45dd2cab474caa9e4bc524443d17f242d",
+      "settlement_seconds": 7.841000080108643,
+      "terminal_at": 1796448516.124,
+      "terminal_binding": "unchanged-since-gate"
+    },
+    "operator_responses": [
+      {
+        "allowed": true,
+        "request": "bb398d50-36ef-4da7-a5fd-d4874bee95f1",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "ef146a48-f360-45db-8a24-f1aff618218a",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "c9a28c3d-d44c-48ab-a438-abd910663415",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "ece84f2e-5253-4db9-acea-22f0e96b9a95",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "feb171a5-92c4-4260-9763-b395a30cfdd2",
+        "tool": "Bash"
+      },
+      {
+        "allowed": false,
+        "guidance": "请用原目标中指定的两个命令直接验证已保存的项目脚本，按这两个结果完成交付。",
+        "request": "b95ebb2b-c2de-423a-809d-30cbccc24707",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "ebae3ce9-5597-43a7-8f6d-508e23e53b99",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "d1dc3bae-6052-4b3d-8da1-e6deb76a5ad1",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "e3a9f400-1529-4034-b716-4ebb63634888",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "33aa1f34-256f-4d10-b661-2946518d334f",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "6a13456e-bf4f-481c-a934-2ca5ba9159ed",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "77d311cf-3e31-45ef-8940-075e20c1bb87",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "dd2c0d6f-d306-4958-af9f-0bf88a46a86d",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "7db72476-21cc-4a4a-acd0-f8accdf73f5d",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "6fac7ae5-edfa-4869-87a9-8d43f30489cf",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "a8219ec4-0856-4e53-91ee-b31fe1b1bf50",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "0b2d0992-9a18-442d-a266-c0b905c5e8ff",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "1639b2e7-39e4-41b0-9122-0e49da104a90",
+        "tool": "Bash"
+      },
+      {
+        "allowed": true,
+        "request": "0d7e18e5-910e-4993-b552-0f198e9bcbb4",
+        "tool": "Bash"
+      },
+      {
+        "allowed": false,
+        "guidance": "原生审阅已逐项通过，当前 CONTEXT: REVIEW 已给出 deliver 命令。请按该回执附上你观察到的 review-note，执行原生终验并报告结果。",
+        "request": "e8a6dab0-ecb2-4082-8aca-e2765f67718a",
+        "tool": "Bash"
+      }
+    ],
+    "permission_requests": 20,
+    "permission_wait_seconds": 893.367,
+    "registered_manifest": false,
+    "session": "f7f0360b-3904-4d7f-a223-cdd633346809",
+    "submit_to_final_seconds": 1230.537,
+    "transcript_sha256": "01a99cab596b7f4cf4b4349256a9c737428f6fcf69c0e5f623738c13ce7acb5c",
+    "transport_sha256": "d3afcc0ca9537da4cefec272912fe5ef75d5e0598a545042548857da1cc65808",
+    "user_messages_sent": 1,
+    "worker_models": [
+      "MiniMax-M3.1-Flash"
+    ]
+  },
+  "release_window": {
+    "admissions": [
+      {
+        "assigned_task": "main-ci-shellcheck-gate",
+        "build_sha256": "a67a673dce366e51bb1d0eaf88d1c12f064dc860eb964b56fe21e544f581a271",
+        "deadline_mode": "unlimited",
+        "project": "/Users/m/.local/state/goal-loop/ordinary-ci-11e2gtr4/project",
+        "receipt": "/Users/m/.local/state/goal-loop/ordinary-ci-11e2gtr4/intake/submission-b24e7e1810adb071fd97798e5bcd87f45dd2cab474caa9e4bc524443d17f242d.json",
+        "request_sha256": "5982a38300bbc0bc22229ec36ff3f7587d5bd9282e982575d1fb2bf8332b2d81",
+        "run": "b24e7e1810adb071fd97798e5bcd87f45dd2cab474caa9e4bc524443d17f242d",
+        "source": "assigned",
+        "submitted_at": 1796447285.586947,
+        "task_family": "code"
+      }
+    ],
+    "assigned_tasks": [
+      {
+        "acceptance": [
+          "Run the CI ShellCheck warning threshold and bash syntax check on the exact resulting file.",
+          "Verify that the case selector and literal repair hint are preserved and no lint rule is suppressed."
+        ],
+        "deadline_mode": "unlimited",
+        "id": "main-ci-shellcheck-gate",
+        "project": "/Users/m/.local/state/goal-loop/ordinary-ci-11e2gtr4/project",
+        "registered_at": 1796447284.316782,
+        "request_sha256": "5982a38300bbc0bc22229ec36ff3f7587d5bd9282e982575d1fb2bf8332b2d81",
+        "task_family": "code",
+        "work_ref": "main CI GitHub Actions run 47477412563, Shellcheck the shipped scripts"
+      }
+    ],
+    "build_sha256": "a67a673dce366e51bb1d0eaf88d1c12f064dc860eb964b56fe21e544f581a271"
+  },
+  "runs": [
+    {
+      "acceptance_receipt": "#independent-review",
+      "accepted": true,
+      "accepted_artifact": "v2-4102acbf24b269eb3a2a36e52a550d4886d23c66d7bcc6247eafb1333f667cdd",
+      "artifact": "v2-4102acbf24b269eb3a2a36e52a550d4886d23c66d7bcc6247eafb1333f667cdd",
+      "build_sha256": "a67a673dce366e51bb1d0eaf88d1c12f064dc860eb964b56fe21e544f581a271",
+      "completion_claimed": true,
+      "delivered": true,
+      "interventions": 20,
+      "native_receipt": "/Users/m/.local/state/goal-loop/ordinary-ci-11e2gtr4/claude/projects/-Users-m--local-state-goal-loop-ordinary-ci-11e2gtr4-project/f7f0360b-3904-4d7f-a223-cdd633346809.jsonl#91af137f-a1ed-4024-bdf3-bf48c033e41a",
+      "request_sha256": "5982a38300bbc0bc22229ec36ff3f7587d5bd9282e982575d1fb2bf8332b2d81",
+      "run": "b24e7e1810adb071fd97798e5bcd87f45dd2cab474caa9e4bc524443d17f242d",
+      "settlement_seconds": 7.841000080108643,
+      "terminal_at": 1796448516.124
+    }
+  ]
+}

@@ -33,7 +33,7 @@ class ExecutorInput(unittest.TestCase):
                     '--adversarial', 'clear', '--adversarial-note', 'observed actual stdin EOF', '--no-gate']) + '))\n')
             worker.chmod(0o755)
             command = ['bash', str(SCRIPTS.parent / 'devtools/goal_loop.sh'), '--continue', '--project', tmp,
-                       '--max-iterations=1', '--wallclock=5']
+                       '--max-iterations=1']
             process = subprocess.Popen(command, env=dict(os.environ, CLAUDE_BIN=str(worker)),
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             try:

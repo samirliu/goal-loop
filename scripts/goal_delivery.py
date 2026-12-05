@@ -92,7 +92,7 @@ def authorize(root, manifest):
     pinned, approved = {}, []
     required = {'name', 'argv', 'inputs'}
     for item in checks:
-        require(isinstance(item, dict) and required <= item.keys() <= required | {'reuse'}, 'invalid check definition')
+        require(isinstance(item, dict) and required <= item.keys() <= required | {'reuse', 'covers'}, 'invalid check definition')
         name, argv, inputs = item['name'], item['argv'], item['inputs']
         reuse = item.get('reuse', False)
         require(type(reuse) is bool, 'check reuse must be true or false')
@@ -109,6 +109,11 @@ def authorize(root, manifest):
         pinned[str(executable)] = file_hash(executable)
         pinned.update({str(root/name): digest[1] for name, digest in instruments.items()})
         entry = dict(name=name, argv=[str(executable), *argv[1:]])
+        covers = item.get('covers', [])
+        require(isinstance(covers, list) and all(single_line(s) and s in objective for s in covers),
+                'covers must quote exact excerpts of the objective proved by this check')
+        if covers:
+            entry['covers'] = covers
         if reuse:
             entry['reuse'] = True
         approved.append(entry)
@@ -220,6 +225,8 @@ def start(root, backend, session, origin, prompt, payload):
     binding = checksum(rule)
     active = host.begin(root, backend, session, rule['seconds'], origin, request=prompt, exclusive=True)
     record = dict(version=1, project=str(root), run=active['run'], objective=rule['objective'],
+                  review_phrases=context.quality.uncovered_phrases(rule['objective'],
+                      [s for check in rule['checks'] for s in check.get('covers', [])]),
                   diagnostic_mode='active' if rule.get('diagnostic_trial') else 'shadow',
                   authorization=binding, state='preparing', turn=turn(session, transcript, prompt, member),
                   entered=origin['epoch'], deadline=active['deadline_epoch'], empty=0, rounds=0,
@@ -281,7 +288,7 @@ def on_prompt(root, record, backend, session, action, prompt, payload):
         if status_code or not value.get('resumed'):
             return context_message(value['next'])
         resumed = update(root, record, state='active', turn=turn(session, transcript, prompt, member),
-                         continue_token=None, stop=None, empty=0, rounds=0, check_history=[], last_error=None)
+                         continue_token=None, stop=None, empty=0, rounds=0, idle_rounds=0, stop_advances=0, review_defects=None, check_history=[], last_error=None)
         require(resumed is not None, 'delivery changed while resuming; inspect status')
         return instructions(rule, resumed=True)
     if record['turn']['session'] != session or record['state'] not in ('active', 'continuing', 'awaiting-terminal', 'closing'):
@@ -300,11 +307,19 @@ def pretool(root, path, record, session, payload):
     if record['turn']['session'] != session or record['state'] == 'review-required':
         return None
     current_host = host.load(host.session_path(path, 'claude', session))
-    if host.control_command(root, path, current_host, payload):
-        return {}
     name = payload.get('tool_name')
     try:
         tool = payload.get('tool_input') or {}
+        if payload.get('agent_id') or name in ('Agent', 'Task'):
+            require(record.get('review_phrases') and record['state'] in ('active', 'continuing'),
+                    'no independent desktop review pending')
+            if not payload.get('agent_id'):
+                match = host.HEADER.match(tool.get('prompt', ''))
+                require(match and host.get(path, match[1])[1].get('review'), 'expected an independent review ticket')
+            # The host binds the invocation, verifies ready, and fences reviewer reads.
+            return None
+        if host.control_command(root, path, current_host, payload):
+            return {}
         if name in ('Read', 'Glob', 'Grep'):
             target = (root/Path(tool.get('file_path' if name == 'Read' else 'path') or '.')).resolve()
             require(target == root or root in target.parents, 'read outside the registered project')
@@ -320,6 +335,9 @@ def pretool(root, path, record, session, payload):
             return {}
         if name == 'Bash':
             command = tool.get('command')
+            prepared = (record.get('stop') or {}).get('prepare_review')
+            if prepared and command == prepared:
+                return {}
             selection = 'all' if command == shlex.join(observe_argv(root)) else next((
                 index for index, item in enumerate(rule['checks'], 1)
                 if command == shlex.join(item['argv'])), None)
@@ -510,9 +528,9 @@ def next_action(record, event, outcome=None):
 def tool_return(root, record, payload):
     name = payload.get('tool_name')
     inputs = payload.get('tool_input') or {}
-    target = inputs.get('file_path') if isinstance(inputs, dict) else None
+    target = inputs.get('file_path', inputs.get('path', '.')) if isinstance(inputs, dict) else None
     call = payload.get('tool_use_id')
-    if (name not in ('Read', 'Edit', 'Write') or not isinstance(target, str) or not isinstance(call, str)
+    if (name not in ('Read', 'Grep', 'Glob', 'Edit', 'Write') or not isinstance(target, str) or not isinstance(call, str)
             or not call or payload.get('agent_id') or payload['session_id'] != record['turn']['session']
             or payload.get('transcript_path') != record['turn']['transcript']):
         return
@@ -530,6 +548,8 @@ def tool_return(root, record, payload):
             return
         event = dict(generation=live['turn']['generation'], at=time.time(), kind=name, tool_use_id=call,
                      path=path.relative_to(root).as_posix(), ok=payload['hook_event_name'] == 'PostToolUse')
+        if event['ok'] and name in ('Read', 'Grep', 'Glob'):
+            event['inspection'] = checksum([name, inputs, payload.get('tool_response')])
         if next_action(live, event):
             host.save(root/RECEIPT, live)
 
@@ -759,38 +779,70 @@ def combine_observations(ids, latest):
     passed = [key for key in ids if key in context.feedback.passed_checks(latest[key])]
     cases = {key: context.feedback.case_results(latest[key])[key] for key in ids
              if key in context.feedback.case_results(latest[key])}
+    metrics = {key: latest[key]['metrics'][key] for key in ids if isinstance(latest[key], dict)
+               and key in latest[key].get('metrics', {})}
+    if metrics:
+        return dict(passed=passed, cases=cases, metrics=metrics)
     return dict(passed=passed, cases=cases) if cases else passed
 
 
-def observation_history(record, ids, *, since=None):
-    """Compare distinct receipts that cover the selected criteria, in completion order."""
+def observation_series(record, ids, since=None):
+    """Measure the first duplicate, then count only new evidence or distinct inspections."""
     checks = set(ids)
     seen, history = set(), []
+    last, repeats, inspections = None, 0, set()
+    new_inspection = ignored = False
     for event in completed_observations(record):
         if since is not None and event['at'] < since:
             continue
-        if not checks.issubset(event['checks']):
-            continue
         evidence = event.get('evidence', {})
         basis = tuple(evidence.get(key, event['id']) for key in ids)
-        if basis not in seen:
+        if checks.issubset(event['checks']) and (basis not in seen or event['source'] == 'tool'):
+            fresh = basis not in seen
             seen.add(basis)
-            history.append(combine_observations(ids, dict.fromkeys(ids, event['observation'])))
+            observation = combine_observations(ids, dict.fromkeys(ids, event['observation']))
+            signature = (event['files'], observation,
+                         [event.get('details', {}).get(key, {}).get('example') for key in ids])
+            if signature != last:
+                repeats, inspections = 0, set()
+            else:
+                repeats += 1
+            ignored = repeats >= 2 and not new_inspection
+            if fresh and (repeats < 2 or new_inspection):
+                history.append(observation)
+            last, new_inspection = signature, False
+        for step in event.get('operations', []):
+            key = step.get('inspection')
+            if key and key not in inspections:
+                inspections.add(key)
+                new_inspection = True
     if not history and since is None:
         # Earlier receipts only recorded full Stop checks.
         history = [combine_observations(ids, dict.fromkeys(ids, row)) for row in record.get('check_history', [])]
-    return history
+    return history, ignored
+
+
+def observation_history(record, ids, *, since=None):
+    return observation_series(record, ids, since)[0]
+
+
+def measured_feedback(record, ids, since=None):
+    history, ignored = observation_series(record, ids, since)
+    feedback = context.feedback.evaluate(ids, history)
+    if ignored and feedback['action'] in ('change-approach', 'diagnose'):
+        feedback.update(action='report-gap', reason='repeated check after diagnosis without new evidence')
+    return feedback
 
 
 def desktop_feedback(record, ids):
-    feedback = context.feedback.evaluate(ids, observation_history(record, ids))
+    feedback = measured_feedback(record, ids)
     open_checks = feedback['open_checks']
     if not open_checks or open_checks == ids or feedback['trend'] == 'advanced':
         return feedback
     # A group of partial checks can prove stagnation on all remaining criteria.
     advanced_at = next((event['at'] for event in reversed(completed_observations(record))
                         if event['checks'] == ids and event.get('trend') == 'advanced'), None)
-    partial = context.feedback.evaluate(open_checks, observation_history(record, open_checks, since=advanced_at))
+    partial = measured_feedback(record, open_checks, advanced_at)
     if partial['no_gain_streak'] > feedback['no_gain_streak']:
         feedback.update(action=partial['action'], no_gain_streak=partial['no_gain_streak'], stall_checks=open_checks)
     return feedback
@@ -851,6 +903,19 @@ def launch(root, run):
     return subprocess.Popen([sys.executable, '-I', str(HERE/'goal_delivery.py'), 'settle', str(root), run],
                             cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True).pid
+
+
+def original_review(root, remaining):
+    state = root/'.goal'
+    digest = gate(root, '--digest', remaining)
+    artifact = digest['stdout'].strip()
+    require(digest['result'] == 0 and re.fullmatch(r'v2-[0-9a-f]{64}', artifact), 'no current artifact digest')
+    iteration = re.search(r'^iteration=(\d+)$', (state/'state.rec').read_text(), re.M)
+    require(iteration, 'missing registered iteration')
+    coverage = context.quality.coverage_status(root, file_hash(state/'goal.md'), artifact, int(iteration[1])+1)
+    require(coverage is not None, 'missing registered original-request review freeze')
+    prepare = shlex.join([sys.executable, '-I', str(HERE/'goal_host.py'), 'prepare-review', str(root), artifact, '--auto'])
+    return dict(coverage, artifact=artifact, prepare_review=prepare if coverage['status'] == 'pending' else None)
 
 
 def stop(root, record, payload):
@@ -930,14 +995,43 @@ def stop(root, record, payload):
         stop_result = dict(at=started, reply=reply, preflight=report, files=files, observation=observed)
         if evidence:
             stop_result['evidence'] = evidence
-        can_continue = ((record['deadline'] is None or record['deadline']-time.time() > 3) and record['rounds'] < 12
-                        and not (evidence and previous.get('evidence') == evidence))
-        if action in ('verify', 'repair', 'change-approach', 'diagnose') and can_continue:
+        detail = None
+        review = None
+        if action == 'review' and record.get('review_phrases') and (remaining is None or remaining > 0):
+            review = original_review(root, remaining)
+            stop_result['review'] = review
+            decision['original_review'] = {key: review[key] for key in ('artifact', 'status', 'receipts') if key in review}
+            if review['status'] == 'pending' and review['prepare_review']:
+                action = 'request-review'
+                stop_result['prepare_review'] = review['prepare_review']
+                detail = ('Run this Bash command, then call the returned role as a foreground Agent '
+                          'with its header as prompt:\n'+review['prepare_review'])
+            elif review['status'] != 'passed':
+                action = 'repair-review'
+                detail = ('Repair the independent findings on '+review['artifact']+' before reporting. '+
+                          json.dumps(review, ensure_ascii=False))
+        gains = feedback['advances']
+        advanced = gains > record.get('stop_advances', 0)
+        record['stop_advances'] = max(gains, record.get('stop_advances', 0))
+        if action == 'repair-review':
+            defects = {row['requirement'] for row in review.get('observations', []) if row['verdict'] != 'PASS'}
+            best = record.get('review_defects')
+            if best is None or defects and defects < set(best):
+                advanced = True
+                record['review_defects'] = sorted(defects)
+        waiting_again = previous.get('review', {}).get('status') == 'pending'
+        idle = record.get('idle_rounds', 0) + int(action != 'request-review' or waiting_again)
+        record['idle_rounds'] = 0 if advanced else idle
+        repeated_review = review and previous.get('review') == review
+        repeated_evidence = evidence and previous.get('evidence') == evidence and not review
+        can_continue = ((record['deadline'] is None or record['deadline']-time.time() > 3)
+                        and record['idle_rounds'] <= context.feedback.STALL_LIMIT and not repeated_evidence and not repeated_review)
+        if action in ('verify', 'repair', 'change-approach', 'diagnose', 'request-review', 'repair-review') and can_continue:
             if action == 'verify':
                 detail = ('Run the registered checks in the current turn with this Bash command:\n'
                           +shlex.join(observe_argv(root))+'\nUse its result to repair any confirmed failures before reporting.')
                 stop_result['verification_requested'] = True
-            else:
+            elif detail is None:
                 detail = repair_guidance(feedback, details, focus)
             reason = MARKER+token+'\n'+detail
             next_action(record, dict(generation=attempt['generation'], at=started, kind='stop', decision=token,
@@ -972,6 +1066,9 @@ def dashboard(root, record, head, expired):
                 artifact=record.get('artifact'), completion_verified=False, next=RESUME)
     if 'diagnostic_mode' in record:
         view['diagnostic_mode'] = 'withdrawn' if record.get('trial_withdrawn') else record['diagnostic_mode']
+    review = record.get('review') or (record.get('stop') or {}).get('review')
+    if review:
+        view['original_review'] = {key: value for key, value in review.items() if key != 'prepare_review'}
     if record.get('contract') and record['contract'] == file_hash(root/'.goal/goal.md'):
         ids = context.feedback.exit_checks((root/'.goal/goal.md').read_text())
         if ids:
@@ -1000,7 +1097,10 @@ def dashboard(root, record, head, expired):
     elif state == 'review-required':
         view['unresolved'] = [record['amendment']]
     elif state == 'blocked':
-        view['reason'] = 'automatic repairs exhausted without verified acceptance progress' if record['empty'] >= context.feedback.STALL_LIMIT else 'registered checks remain open'
+        if review and review['status'] != 'passed':
+            view['reason'] = 'original request review: '+review['status']
+        else:
+            view['reason'] = 'automatic repairs exhausted without verified acceptance progress' if record['empty'] >= context.feedback.STALL_LIMIT else 'registered checks remain open'
     if record.get('last_error'):
         view['reason'] = record['last_error']
     return view
@@ -1136,10 +1236,17 @@ def settle_owned(root, run):
                 # Only the same confirmed gap can exhaust the automatic repair budget.
                 stop_result = record['stop']
                 prior = stop_result.get('observation', check_observation(ids, stop_result.get('preflight', {})))
-                exhausted = record['empty'] >= context.feedback.STALL_LIMIT and observed is not None and observed == prior
+                exhausted = (record['decisions'][-1].get('action') == 'report-gap' if record.get('decisions')
+                             else record['empty'] >= context.feedback.STALL_LIMIT)
+                exhausted = exhausted and observed is not None and observed == prior
                 mode = 'blocked' if exhausted else 'needs-resume'
                 update(root, record, state=mode, native=native, verified=verified)
                 return
+            if record.get('review_phrases'):
+                review = original_review(root, remaining)
+                if review['status'] != 'passed':
+                    update(root, record, state='blocked', native=native, verified=verified, review=review)
+                    return
             record = update(root, record, state='closing', native=native, verified=verified, verified_files=before)
             if record is None:
                 return

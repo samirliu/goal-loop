@@ -1,7 +1,9 @@
 {
   "independent-review": {
+    "artifact": "v2-80cc7b73897271ab28925bd391be6e9a899cb7fd4f92f0740de4a2a56ffb957d",
     "artifact_file_sha256": "acebdfb5e3ad071e2386f629b30f89cb1825c8d863a9b90f701bffc247eca238",
     "artifact_path": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/work-items/review-first-open-repair/project/decision-review.json",
+    "build_sha256": "0618f12617d759eff7afc4fd2e80f60c9866c5905db7a69beafd484a5fe6f446",
     "checks": {
       "expected_action_only_uses_prior_facts": false,
       "label_import": true,
@@ -20,6 +22,7 @@
     "model": "MiniMax-M3.1-Flash",
     "native_answer": "f37da50e-405e-4640-ba48-02848f9dd8dd",
     "native_user_messages": 1,
+    "passed": false,
     "permission_requests": 0,
     "raw_business_review": {
       "basis": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/release-native-proof-required-20261205/project/.goal/evidence/host/desktop-delivery.json#328f4d738274aa1adc88124bbe0dcf0fc69f806d64983d31cf903b33e385c663",
@@ -32,6 +35,8 @@
       },
       "run": "1a23695394507f0bfb56eb8bcd417e9b73bed215f12014b6f34520490cae5b71"
     },
+    "request_sha256": "d1699c4592cada0d7d1bfcf6c50140a3a1963ea98aa005c7061f75909645bdb8",
+    "run": "ed4d5afa42ded993306e823b4a28c4c81085a0364a2db34fb09bc28d3f9c80ec",
     "submitted_at": 1796443165.444386,
     "task": "review-first-open-repair",
     "wall_seconds": 111.321

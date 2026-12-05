@@ -264,9 +264,9 @@ gp_sed_inplace(){                                        # $1 expression $2 file
 # ---- number validators ----------------------------------------------------
 # A score is: optional '-', digits, optional single decimal part.
 # "1.2.3", "1e3", "--5", "-.5" FAIL; "-10", "0", "7.5" pass.
-gp_is_score(){ printf '%s' "$1" | grep -qE '^-?[0-9]+(\.[0-9]+)?$'; }
+gp_is_score(){ [[ $1 =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
 # Counters in state.rec are unsigned integers. Empty string FAILS.
-gp_is_natural(){ printf '%s' "$1" | grep -qE '^[0-9]+$'; }
+gp_is_natural(){ [[ $1 =~ ^[0-9]+$ ]]; }
 
 # ---- state.rec -------------------------------------------------------------
 gp_state_get(){                                          # $1 project $2 key -> value or ""
@@ -286,7 +286,7 @@ gp_state_get(){                                          # $1 project $2 key -> 
 # Missing goal.md is a legal pre-stamp state (STEP 1-contract). Readers must
 # return empty silently - status must not spray "No such file" from parse.
 gp_goal_r(){ [ -f "$1/.goal/goal.md" ] || return 0; gp_r < "$1/.goal/goal.md"; }
-gp_contract_mode(){ gp_goal_r "$1" | grep -qE '^exit: *forge' && echo forge || echo threshold; }
+gp_contract_mode(){ grep -qE '^exit: *forge' < <(gp_goal_r "$1") && echo forge || echo threshold; }
 gp_all_ac_ids(){ gp_goal_r "$1" | grep -oE '^- AC-[0-9]+' | sort -u | sed 's/^- //'; }
 gp_ac_line_for(){
   local f="$1/.goal/goal.md" line prefix="- $2"
@@ -529,7 +529,7 @@ gp_judged_verdict()(
   vd=$(printf '%s' "$rec" | cut -d'|' -f4)
   ev=$(printf '%s' "$rec" | cut -d'|' -f5-)
   [ -n "$v" ] || reject "not-covered:$id"
-  if [[ "$digest" == v2-* ]] && printf '%s' "$vd" | grep -qE '^[0-9a-f]{1,12}$'; then
+  if [[ "$digest" == v2-* && "$vd" =~ ^[0-9a-f]{1,12}$ ]]; then
     reject "digest-version-mismatch:$id (rebind judged evidence against current content)"
   fi
   [ "$vi" = "$iter" ] && [ "$vd" = "$digest" ] || reject "not-covered:$id (verdict bound to iter=$vi digest=$vd)"
@@ -619,8 +619,8 @@ gp_review_status(){
 # ---- task= id grammar (R12/A1: ledger law, enforced by the writer) ----------
 # Optional trailing tag is either a fallback: token or a recovery token.
 # Recovery vocabulary is CLOSED (parallel-wave runtime robustness).
-gp_task_ok(){ printf '%s' "$1" | grep -qE \
-  '^T[0-9]+\[crew:[0-9]+\]( *\((fallback:[a-z0-9-]+|stall-recovered|tool-error-fixed|re-run:(stall|tool-error|death))\))?$'; }
+gp_task_ok(){ grep -qE \
+  '^T[0-9]+\[crew:[0-9]+\]( *\((fallback:[a-z0-9-]+|stall-recovered|tool-error-fixed|re-run:(stall|tool-error|death))\))?$' <<< "$1"; }
 gp_task_fallback(){ printf '%s' "$1" | sed -nE 's/.*\(fallback:([a-z0-9-]+)\).*/\1/p'; }
 gp_task_recovery(){ printf '%s' "$1" | sed -nE 's/.*\((stall-recovered|tool-error-fixed|re-run:(stall|tool-error|death))\).*/\1/p'; }
 

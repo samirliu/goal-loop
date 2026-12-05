@@ -1,4 +1,5 @@
 """All-attempt, matched-cohort metrics; absent accounting stays unknown."""
+import json
 import math
 from pathlib import Path
 import re
@@ -542,8 +543,64 @@ def release_assignments(release):
     return assignments
 
 
-def release_score(window):
+def review_source(name, records):
+    if not name:
+        return records
+    path = Path(name)
+    if not path.is_absolute() and records:
+        if path.parts[0] == records.parent.name and not (records.parent/path).exists():
+            path = records.parent.parent/path
+        else:
+            path = records.parent/path
+    return path.resolve()
+
+
+def acceptance_verdict(window, records, result, artifact, native_refs):
+    reference = result.get('acceptance_receipt')
+    if (not isinstance(reference, str) or not isinstance(artifact, str)
+            or not re.fullmatch(r'v2-[0-9a-f]{64}', artifact) or result.get('accepted_artifact') != artifact):
+        return None
+    name, _, anchor = reference.partition('#')
+    if not name and not anchor:
+        return None
+    try:
+        source = review_source(name, records)
+        native_sources = {review_source(ref.partition('#')[0], records) for ref in native_refs if isinstance(ref, str)}
+        if source in native_sources:
+            return None
+        if name and source != records:
+            if source.suffix != '.json' or not source.is_file():
+                return None
+            document = json.loads(source.read_bytes())
+        else:
+            document = window
+        if not isinstance(document, dict):
+            return None
+        if anchor:
+            candidates = [row for row in document.get('assignment_reviews', [])
+                          if isinstance(row, dict) and row.get('receipt_id') == anchor]
+            if anchor in document:
+                candidates.append(document[anchor])
+            if len(candidates) != 1:
+                return None
+            review = candidates[0]
+        else:
+            review = document
+        if not isinstance(review, dict) or any(review.get(key) != result.get(key)
+                for key in ('run', 'build_sha256', 'request_sha256')) or review.get('artifact') != artifact:
+            return None
+        judgment = review.get('independent_acceptance', review)
+        if (isinstance(judgment, dict) and judgment.get('accepted_artifact', artifact) == artifact
+                and type(judgment.get('passed')) is bool):
+            return judgment['passed']
+    except (OSError, ValueError, TypeError, RuntimeError):
+        pass
+    return None
+
+
+def release_score(window, records=None):
     """Score the first twenty real submissions recorded for one installed build."""
+    records = Path(records).resolve() if records else None
     release = window['release_window']
     build = release['build_sha256']
     if not isinstance(build, str) or not re.fullmatch(r'[0-9a-f]{64}', build):
@@ -616,16 +673,10 @@ def release_score(window):
                 raise ValueError('native terminal is shared by multiple release submissions: '+terminal)
             seen_native_receipts.add(terminal)
         artifact = proof.get('artifact') if proof is not None else result.get('artifact')
-        acceptance = result.get('acceptance_receipt')
-        native_sources = {ref.partition('#')[0] for ref in (receipt, terminal, recorded_terminal) if isinstance(ref, str)}
-        independent = (isinstance(acceptance, str) and bool(acceptance.strip())
-                       and bool(acceptance.partition('#')[0].strip()) and acceptance.partition('#')[0] not in native_sources
-                       and isinstance(artifact, str) and re.fullmatch(r'v2-[0-9a-f]{64}', artifact)
-                       and result.get('accepted_artifact') == artifact)
         row['delivered'] = result.get('delivered') if native else None
         row['delivered_on_time'] = result.get('delivered_on_time') if native else None
         row['completion_claimed'] = result.get('completion_claimed') if native else None
-        row['accepted'] = result.get('accepted') if independent else None
+        row['accepted'] = acceptance_verdict(window, records, result, artifact, (receipt, terminal, recorded_terminal))
         if row['completion_claimed'] is None or row['completion_claimed'] is True and row['accepted'] is None:
             unreviewed_completion.append(run)
         ended = (proof or result).get('terminal_at') if native else None

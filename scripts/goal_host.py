@@ -517,6 +517,19 @@ def prepare_review(project, revision, auto=False):
             scope.update(coverage=True, coverage_version=2, request=request,
                          criterion_titles=titles,
                          brief=brief+'\nFrozen acceptance checks:\n'+'\n'.join(view['acceptance']))
+            desktop = root/'.goal/evidence/host/desktop-delivery.json'
+            if desktop.exists():
+                record = load(desktop)
+                if record['run'] == current['run'] and record.get('review_phrases'):
+                    scope['review_phrases'] = record['review_phrases']
+                    scope['brief'] += ('\nInclude an exact original quote for each outstanding obligation:\n'
+                                       +'\n'.join(scope['review_phrases']))
+                    if revision == scope['artifact']:
+                        require(record['state'] == 'continuing' and record['contract'] == scope['contract']
+                                and record['turn']['session'] == current['session']
+                                and (record.get('stop') or {}).get('review', {}).get('artifact') == revision,
+                                'stale registered review request')
+                        revision = view['revision']
         for earlier in attempts(path):
             if (earlier.get('review') == scope and earlier['run'] == current['run']
                     and earlier['session'] == current['session'] and earlier['phase'] == 'prepared'
@@ -599,6 +612,10 @@ def capture_review(root, ticket, receipt):
                 bind_review(root, state, row, result['verdicts'])
                 result['bound_at'] = time.time()
                 save(target, row)
+    if scope.get('review_phrases'):
+        return dict(receipt=row['id'], reviewed_artifact=scope['artifact'], observations=result['coverage'],
+                    ambiguities=result['ambiguities'], next='Repair any finding on the saved files, then report. '
+                    'The registered Stop hook verifies this revision before settlement.')
     return review_handoff(root, scope, row['id'], context)
 
 

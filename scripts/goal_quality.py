@@ -150,11 +150,24 @@ def native_review_supported(origin, info, text):
             and not re.search(r'^(?:exit: *forge|objective: *(?:maximize|minimize)\b)', text, re.M))
 
 
+def uncovered_phrases(request, excerpts):
+    """Return the original wording outside the explicitly covered spans."""
+    covered = [False] * len(request)
+    for excerpt in excerpts:
+        for match in re.finditer(re.escape(excerpt), request):
+            covered[match.start():match.end()] = [True] * len(excerpt)
+    pieces = ''.join('\0' if marked else char for char, marked in zip(request, covered)).split('\0')
+    return [part.strip() for part in pieces if any(char.isalnum() for char in part)]
+
+
 def coverage_at_stamp(root, info, text):
     runner = root/'.goal/runner.json'
-    if (not info['original_requests'] or not runner.is_file()
-            or (root/'.goal/evidence/host/desktop-delivery.json').exists()):
+    if not info['original_requests'] or not runner.is_file():
         return False
+    desktop = root/'.goal/evidence/host/desktop-delivery.json'
+    if desktop.exists():
+        record = json.loads(read_file(root, desktop.relative_to(root).as_posix()))['payload']
+        return bool(record.get('review_phrases'))
     origin = json.loads(runner.read_bytes()).get('origin') or {}
     if not native_review_supported(origin, info, text):
         return False
@@ -206,6 +219,8 @@ def coverage_rows(root, scope, rows):
         require(verdict in ('PASS', 'FAIL', 'UNVERIFIABLE') and isinstance(observed, str) and observed.strip(),
                 'review-coverage: missing verdict or decisive observation')
         counterexample = row.get('counterexample')
+        if scope.get('review_phrases') and verdict == 'FAIL':
+            require(counterexample is not None, 'review-coverage: cite the expected and actual result of the failure')
         if counterexample is not None:
             require(isinstance(counterexample, dict) and set(counterexample) == {'subject', 'expected', 'actual'}
                     and isinstance(counterexample['subject'], str) and counterexample['subject'].strip()
@@ -226,6 +241,10 @@ def coverage_rows(root, scope, rows):
         observations.append(dict(row, verdict=verdict, requirement=request[start:start+len(quoted)],
                                  sha256=digest(read_file(root, artifact)) if artifact is not None else None))
     require(observations, 'review-coverage: missing observations on the original request')
+    for phrase in scope.get('review_phrases', []):
+        excerpts = [row['requirement'] for row in observations]
+        require(any(phrase in excerpt for excerpt in excerpts) or not uncovered_phrases(phrase, excerpts),
+                'review-coverage: missing original wording: '+phrase)
     return observations
 
 

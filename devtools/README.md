@@ -71,6 +71,8 @@ python3 -B devtools/evaluate_delivery.py loop-assign /ABS/release-window.json ta
 
 `loop-assign` 写入 `release_window.assigned_tasks`，增加请求 SHA-256 和 Unix 秒格式的 `registered_at`。评分时用项目路径、原请求指纹及登记时间核对首次原生回执。排队任务对应 `next_review.action="start-assigned-task"`，`task` 给出待办编号。
 
+桌面登记清单的每个检查可用 `covers` 数组引用该检查实际验证的目标原文。未覆盖的原文在脚本通过后交由同会话只读审阅。反例绑定当前产物，修订后重新审阅。持续缩小固定失败集可继续执行，重复测量相同产物保留原始工具回执，只计一次重复比较。
+
 桌面登记目标的检查权限按宿主发出的实际命令配置。解释器的别名和真实路径可能指向同一文件，原生权限仍按命令字符串匹配。试用记录里的额外权限回应也计入接手。
 
 用与宿主钩子相同的 `python3` 生成已登记检查的权限条目，再把输出的 `allow` 并入试用配置的 `permissions.allow`。最后一个参数是授权清单中的检查数。
@@ -88,6 +90,10 @@ python3 -B devtools/evaluate_delivery.py loop-score /ABS/release-window.json --i
 此模式下，主动安排的任务从预登记取得类别和原时限策略。用户直接提交可用 `release_window.admissions` 按 `run` 补类别及时限。缺少类别仍计提交，时限未知记 `unknown`。配置目录随试用环境传给宿主。发生采样写入错误时，从原生首次提交逐笔核对窗口完整性。
 
 `runs` 用 `run`、`request_sha256` 和 `build_sha256` 对应登记。评分器从普通 `deliver` 或已登记桌面结算取得和原请求及产物对应的原生终态。回执位置见 `release.observed_native_terminals`。记录者从实际轨迹填写交付、完成声明和额外接手，独立验收用 `acceptance_receipt` 与 `accepted_artifact` 绑定原生交付产物。失败和结果缺测都计入首 20 笔。发布门槛为至少三类任务、18 笔零额外接手的独立合格交付，所有完成声明可复核、零已证虚报，并记录交付耗时。
+
+省略窗口路径会使用当前安装指纹，`--plugin` 可指定冻结安装的目录。未配置宿主安装时使用源码目录，输出给出实际取指纹的路径。显式窗口文件用于历史复核。独立原件用 `文件.json#编号` 引用，窗口内的独立记录也可写为 `#编号`。判词包含 `run`、`request_sha256`、`build_sha256`、`artifact` 和布尔值 `passed`。原件缺失或绑定错误记为缺测。
+
+普通入口在终验后仍有工具调用时，评分器按同一原生调用链回查已返回的工具，核对原账本、Gate 产物指纹，以及从终验后持续未变的工作区。缺少这份现场证据时保留缺测。
 
 实时评分从采样目录复核原生终态。缺失终态的提交列在 `release.missing_native_terminals`，留在分母，独立确认的拒绝仍计为失败。独立验收回执须与登记的原生回执及现场复核所得的原生回执不同。离线评分读取归档的验收与完成记录，评分报告在 `release.native_proof_mode` 中给出证据来源。
 

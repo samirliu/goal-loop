@@ -159,7 +159,7 @@ fail(){
     adversarial-missing:*)   hint=run-adversarial ;;
     open-items:*)            hint=close-open-item ;;
     adversarial-finding:*)   hint=fix-adversarial-finding ;;
-    original-request-review:*) hint=review-original-request ;;
+    original-request-review:*) hint="review-original-request" ;;
     raw-evidence-missing:*)  hint=attach-raw ;;
     calibration-missing:*)   hint=bind-calib-grades ;;
     calibration-unbound:*)   hint=bind-calib-grades ;;

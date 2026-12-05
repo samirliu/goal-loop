@@ -46,7 +46,7 @@ class DesktopDelivery(unittest.TestCase):
         self.old_result = str(uuid.uuid4())
         self.set_member(self.session, 'running', completionResultId=self.old_result)
         delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[
-            dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+            dict(name='Explicit value', covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
 
     def transcript(self, session):
         return self.project/(session+'.jsonl')
@@ -98,8 +98,118 @@ class DesktopDelivery(unittest.TestCase):
 
     def test_registered_goal_without_seconds_runs_checks_and_settles(self):
         delivery.authorize(self.root, dict(objective=self.objective, files=['cli.py'], checks=[
-            dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+            dict(name='Explicit value', covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
         self.check_native_settlement(unlimited=True)
+
+    def test_uncovered_request_uses_native_review_then_repairs_before_settlement(self):
+        evidence = SCRIPTS.parent/'docs/evidence'
+        archive = json.loads((evidence/'loop-feedback-diagnostic-pilot-0618f126.json').read_text())
+        original = archive['independent-review']
+        rejected = original['raw_business_review']
+        corrected, = json.loads((evidence/original['corrected_historical_labels']).read_text())
+        clause = 'Use only facts available before the decision to explain the expected action.'
+        objective = 'Deliver a loadable decision review. '+clause
+        prompt = '/goal-loop-host:goal-loop '+objective
+        artifact = self.root/'decision-review.json'
+        checker = self.root/'check.py'
+        checker.write_text('import json; json.load(open("decision-review.json"))\n')
+        delivery.authorize(self.root, dict(objective=objective, files=[artifact.name], checks=[
+            dict(name='Loadable review', covers=['Deliver a loadable decision review.'],
+                 argv=[sys.executable, '-I', checker.name], inputs=[checker.name])]))
+        self.hook('UserPromptSubmit', prompt=prompt)
+        user = self.append(self.session, 'user', dict(content=prompt))
+        artifact.write_text(json.dumps(rejected))
+        payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),
+                       last_assistant_message='Saved.', stop_hook_active=False)
+
+        def stop():
+            result = delivery.stop(self.root, delivery.current(self.root), payload)
+            if result.get('decision') == 'block':
+                self.append(self.session, 'user', dict(content='Stop hook feedback:\n'+result['reason']), isMeta=True)
+                payload['stop_hook_active'] = True
+            return result
+
+        def review(call, verdict, example):
+            command = delivery.current(self.root)['stop']['prepare_review']
+            prepared = self.run_check_tool(command)
+            self.assertEqual(prepared.returncode, 0, prepared.stderr)
+            ticket = json.loads(prepared.stdout)
+            agent = dict(prompt=ticket['header'], subagent_type=ticket['role'])
+            bound = self.hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call)
+            self.assertIn(clause, bound['hookSpecificOutput']['updatedInput']['prompt'])
+            ready = dict(command=ticket['ready_command'])
+            worker = dict(agent_id=call+'-agent')
+            self.assertEqual(self.hook('PreToolUse', tool_name='Bash', tool_input=ready, **worker), {})
+            subprocess.run(shlex.split(ready['command']), env=self.env, check=True, capture_output=True)
+            denied = self.hook('PreToolUse', tool_name='Write', tool_input=dict(file_path=str(self.artifact)), **worker)
+            self.assertEqual(denied['hookSpecificOutput']['permissionDecision'], 'deny')
+            basis = json.loads(artifact.read_text())['review_basis']['expected_action']
+            leaks = [path for path in original['checks']['later_operations_present_in_expected'] if path in basis]
+            self.assertEqual(verdict, 'FAIL' if leaks else 'PASS')
+            row = dict(requirement=clause, criteria=[], verdict=verdict, artifact=artifact.name,
+                       observation='Compared the expected-action rationale with the prior decision evidence.',
+                       counterexample=example)
+            captured = self.hook('PostToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call,
+                tool_response=dict(agentId=worker['agent_id'], status='completed', content=json.dumps(dict(coverage=[row]))))
+            message = captured['hookSpecificOutput']['additionalContext']
+            self.assertTrue(message.startswith('CONTEXT: REVIEW '), message)
+            handoff = json.loads(message.removeprefix('CONTEXT: REVIEW '))
+            return handoff['reviewed_artifact']
+
+        with patch.object(delivery, 'launch') as launch:
+            self.assertIn('foreground Agent', stop()['reason'])
+            bad = review('bad', 'FAIL', dict(subject='expected_action', expected='prior facts only',
+                                             actual='names the subsequent read of devtools/release_evidence.py'))
+            reason = stop()['reason']
+            self.assertIn(bad, reason)
+            self.assertIn('devtools/release_evidence.py', reason)
+            artifact.write_text(json.dumps(corrected))
+            self.assertIn('foreground Agent', stop()['reason'])
+            good = review('good', 'PASS', None)
+            self.assertNotEqual(bad, good)
+            self.assertEqual(stop(), {})
+            launch.assert_called_once()
+        answer = self.append(self.session, 'assistant', dict(content='Saved.', stop_reason='end_turn'), parentUuid=user['uuid'])
+        self.set_member(self.session, 'completed', completionResultId=answer['uuid'], completedAt=answer['timestamp'], result='Saved.')
+        live = delivery.current(self.root)
+        delivery.settle_owned(self.root, live['run'])
+        final = delivery.current(self.root)
+        self.assertEqual(final['state'], 'completed', final.get('last_error'))
+
+    def test_verified_fixed_suite_progress_past_twelve_stops(self):
+        (self.root/'check.py').write_text(
+            'import sys\nfrom pathlib import Path\n'
+            'cases = list(map(str, range(14)))\n'
+            'failed = cases[:int(Path(sys.argv[1]).read_text())]\n'
+            'print("GOAL_CASES all="+",".join(cases)+" failed="+(",".join(failed) or "-"))\n'
+            'sys.exit(bool(failed))\n')
+        delivery.authorize(self.root, dict(objective=self.objective, files=['cli.py'], checks=[
+            dict(name='Fixed suite', covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'],
+                 inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        user = self.append(self.session, 'user', dict(content=self.prompt))
+        command = shlex.join(delivery.approved(self.root, self.objective)['checks'][0]['argv'])
+        payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),
+                       last_assistant_message='Saved.', stop_hook_active=False)
+        with patch.object(delivery, 'launch') as launch:
+            for count in range(14, -1, -1):
+                self.artifact.write_text(str(count))
+                self.assertEqual(self.run_check_tool(command).returncode, int(count > 0))
+                reply = delivery.stop(self.root, delivery.current(self.root), payload)
+                if count == 0:
+                    self.assertEqual(reply, {})
+                    break
+                self.assertEqual(reply.get('decision'), 'block', count)
+                launch.assert_not_called()
+                self.append(self.session, 'user', dict(content='Stop hook feedback:\n'+reply['reason']), isMeta=True)
+                payload['stop_hook_active'] = True
+            launch.assert_called_once()
+        live = delivery.current(self.root)
+        self.assertEqual(live['rounds'], 14)
+        answer = self.append(self.session, 'assistant', dict(content='Saved.', stop_reason='end_turn'), parentUuid=user['uuid'])
+        self.set_member(self.session, 'completed', completionResultId=answer['uuid'], completedAt=answer['timestamp'], result='Saved.')
+        delivery.settle_owned(self.root, live['run'])
+        self.assertEqual(delivery.current(self.root)['state'], 'completed')
 
     def check_native_settlement(self, unlimited=False):
         self.hook('UserPromptSubmit', prompt=self.prompt)
@@ -210,7 +320,7 @@ class DesktopDelivery(unittest.TestCase):
         response = self.command(evaluator, 'loop-desktop-permissions', SCRIPTS.parent, self.root, '1')
         self.assertEqual(response.returncode, 0, response.stderr)
         rules = json.loads(response.stdout)['allow']
-        self.assertEqual(len(rules), 4)
+        self.assertEqual(len(rules), 6)
         approved = delivery.approved(self.root, self.objective)['checks'][0]
         for command in (shlex.join(approved['argv']), shlex.join(delivery.observe_argv(self.root))):
             hook = self.hook('PreToolUse', tool_name='Bash', tool_input=dict(command=command), tool_use_id='native-test')
@@ -268,7 +378,7 @@ class DesktopDelivery(unittest.TestCase):
             'print("different group result" if os.getenv("GOAL_TRACE_PARENT") else "direct pass")\n'
             'sys.exit(int(bool(os.getenv("GOAL_TRACE_PARENT"))))\n')
         rule = dict(objective=self.objective, files=['cli.py'], diagnostic_trial=True,
-            checks=[dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py'], inputs=['check.py'])])
+            checks=[dict(name='Explicit value', covers=[self.objective], argv=[sys.executable, '-I', 'check.py'], inputs=['check.py'])])
         delivery.authorize(self.root, rule)
         self.hook('UserPromptSubmit', prompt=self.prompt)
         single = shlex.join(delivery.approved(self.root, self.objective)['checks'][0]['argv'])
@@ -320,7 +430,7 @@ class DesktopDelivery(unittest.TestCase):
         self.assertEqual((after['decisions'][-1]['action'], after['rounds']), ('report-gap', 0))
         launch.assert_called_once()
         status = json.loads(self.command('goal_commands.py', 'status', '--project', self.root).stdout)
-        self.assertEqual(status['loop_feedback']['comparisons'], 3)
+        self.assertEqual(status['loop_feedback']['comparisons'], 1)
 
     def test_group_progress_continues_through_conflicting_direct_pass(self):
         (self.root/'check.py').write_text('import os, sys\nfrom pathlib import Path\n'
@@ -403,7 +513,7 @@ class DesktopDelivery(unittest.TestCase):
             'sys.exit(7)\n')
         self.artifact.write_text('old value\n')
         delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[
-            dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py', 'cli.py'],
+            dict(name='Explicit value', covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'],
                  inputs=['check.py'], reuse=True)]))
         self.hook('UserPromptSubmit', prompt=self.prompt)
         aggregate = shlex.join(delivery.observe_argv(self.root))
@@ -432,7 +542,7 @@ class DesktopDelivery(unittest.TestCase):
                            'if "# slow" in Path(sys.argv[1]).read_text(): time.sleep(2)\n'
                            'sys.exit(0 if "fixed" in Path(sys.argv[1]).read_text() else 1)\n')
         delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[
-            dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+            dict(name='Explicit value', covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
         self.hook('UserPromptSubmit', prompt=self.prompt)
         self.artifact.write_text('print("bad")\n# slow\n')
         payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),

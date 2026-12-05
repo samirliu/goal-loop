@@ -1,5 +1,7 @@
 import importlib.util
+import json
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -15,6 +17,47 @@ def run_row(name, **fields):
 
 
 class LoopScore(unittest.TestCase):
+    def test_default_window_follows_installed_bytes_and_never_borrows_another_build(self):
+        devtools = Path(metrics.__file__).parent
+        spec = importlib.util.spec_from_file_location('release_evaluator', devtools/'evaluate_delivery.py')
+        evaluator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(evaluator)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            plugin, archive = root/'installed', root/'archive'
+            (plugin/'assets').mkdir(parents=True)
+            archive.mkdir()
+            (plugin/'assets/install-files.json').write_text('["entry"]')
+            (plugin/'entry').write_text('build A')
+            path, window = evaluator.current_window(plugin, archive=archive)
+            self.assertIsNone(path)
+            saved = archive/'loop-feedback-old.json'
+            saved.write_text(json.dumps(window))
+            self.assertEqual(evaluator.current_window(plugin, archive=archive), (saved, window))
+            (plugin/'entry').write_text('build B')
+            path, fresh = evaluator.current_window(plugin, archive=archive)
+            self.assertIsNone(path)
+            self.assertNotEqual(fresh['release_window']['build_sha256'], window['release_window']['build_sha256'])
+            self.assertEqual(metrics.release_score(fresh)['submitted'], 0)
+
+    def test_referenced_independent_file_is_read_again_and_must_match_the_artifact(self):
+        artifact = 'v2-'+'1'*64
+        identity = dict(run='subject', build_sha256='2'*64, request_sha256='3'*64)
+        outcome = dict(identity, accepted=True, accepted_artifact=artifact, acceptance_receipt='proof.json#review')
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            records, proof = root/'window.json', root/'proof.json'
+            def verdict():
+                return metrics.acceptance_verdict({}, records, outcome, artifact, ['native.json#1'])
+            self.assertIsNone(verdict())
+            for saved_artifact, passed, expected in [(artifact, False, False), (artifact, True, True), ('old', True, None)]:
+                proof.write_text(json.dumps(dict(review=dict(identity, artifact=saved_artifact, passed=passed))))
+                self.assertIs(verdict(), expected)
+            proof.write_text('{')
+            self.assertIsNone(verdict())
+            proof.unlink()
+            self.assertIsNone(verdict())
+
     def test_review_packet_withholds_later_operations_and_advice_until_expectation(self):
         def event(name, at):
             return dict(id=name, at=at, source='tool', action='diagnose', trend='regressed', files={'out': 'version'},
@@ -75,13 +118,16 @@ class LoopScore(unittest.TestCase):
                          build_sha256=build, deadline_mode='unlimited') for i in range(20)]
         outcomes = [dict(run=row['run'], request_sha256=request, build_sha256=build, interventions=0,
                          delivered=True, completion_claimed=True, accepted=True,
-                         native_receipt='native#'+row['run'], acceptance_receipt='independent#'+row['run'],
+                         native_receipt='native#'+row['run'], acceptance_receipt='#'+row['run'],
                          artifact=artifact, accepted_artifact=artifact, terminal_at=row['submitted_at']+45)
                     for row in admitted[:18]]
         outcomes += [dict(run=row['run'], request_sha256=request, build_sha256=build, interventions=0,
                           delivered=False, completion_claimed=False, native_receipt='native#'+row['run'])
                      for row in admitted[18:]]
         window = dict(release_window=dict(build_sha256=build, admissions=admitted), runs=outcomes)
+        for row in outcomes[:18]:
+            window[row['run']] = {key: row[key] for key in ('run', 'request_sha256', 'build_sha256', 'artifact')}
+            window[row['run']]['passed'] = True
         score = metrics.release_score(window)
         self.assertEqual((score['submitted'], score['zero_touch_qualified']), (20, 18))
         self.assertTrue(score['release']['ready_for_nine'])
@@ -99,6 +145,7 @@ class LoopScore(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'shared by multiple release submissions'):
             metrics.release_score(dict(window, runs=[duplicate_terminal, *outcomes[1:]]))
         false_completion = dict(outcomes[0], accepted=False)
+        window[outcomes[0]['run']]['passed'] = False
         failed = metrics.release_score(dict(window, runs=[false_completion, *outcomes[1:]]))
         self.assertEqual(failed['false_completions'], [outcomes[0]['run']])
         self.assertFalse(failed['release']['ready_for_nine'])
@@ -114,21 +161,29 @@ class LoopScore(unittest.TestCase):
                          submitted_at=10)
         outcome = dict(run='goal-1', request_sha256=request, build_sha256=build, interventions=0,
                        delivered=True, completion_claimed=True, accepted=True,
-                       acceptance_receipt='independent#1', artifact=artifact, accepted_artifact=artifact,
+                       acceptance_receipt='#judgment', artifact=artifact, accepted_artifact=artifact,
                        native_receipt='native#goal-1', terminal_at=30)
         proof = dict(run='goal-1', native_receipt='native#goal-1', terminal_at=30, artifact=artifact)
         live = dict(release_window=dict(build_sha256=build, admissions=[admission]), runs=[outcome],
-                    observed_native_terminals=[proof])
+                    observed_native_terminals=[proof], judgment=dict(run='goal-1', request_sha256=request,
+                    build_sha256=build, artifact=artifact, passed=True))
         score = metrics.release_score(live)
         self.assertEqual((score['submitted'], score['qualified'], score['zero_touch_qualified']), (1, 1, 1))
         self.assertEqual(score['release']['native_proof_mode'], 'live')
 
+        for wrong in (None, {'passed': 'true'}, dict(live['judgment'], run='another'),
+                      dict(live['judgment'], artifact='v2-'+'d'*64), dict(live['judgment'], request_sha256='e'*64)):
+            unknown = metrics.release_score(dict(live, judgment=wrong, runs=[dict(outcome, accepted=False)]))
+            self.assertEqual((unknown['failed'], unknown['unknown']), (0, 1))
+        missing = dict(live)
+        del missing['judgment']
+        self.assertIsNone(metrics.release_score(missing)['delivery_outcomes'][0]['reward'])
         unproved = metrics.release_score(dict(live, observed_native_terminals=[]))
         self.assertEqual((unproved['submitted'], unproved['qualified'], unproved['zero_touch_qualified'],
                           unproved['unknown']), (1, 0, 0, 1))
         self.assertEqual(unproved['release']['missing_native_terminals'], ['goal-1'])
 
-        rejected = metrics.release_score(dict(live, observed_native_terminals=[],
+        rejected = metrics.release_score(dict(live, observed_native_terminals=[], judgment=dict(live['judgment'], passed=False),
                                              runs=[dict(outcome, accepted=False)]))
         self.assertEqual(rejected['failed'], 1)
 
@@ -139,7 +194,7 @@ class LoopScore(unittest.TestCase):
         self.assertIsNone(metrics.release_score(dict(live, runs=[same_source]))['delivery_outcomes'][0]['reward'])
 
         archived = metrics.release_score(dict(release_window=dict(build_sha256=build, admissions=[admission]),
-                                              runs=[outcome]))
+                                              runs=[outcome], judgment=live['judgment']))
         self.assertEqual((archived['submitted'], archived['qualified'], archived['zero_touch_qualified']), (1, 1, 1))
         self.assertEqual(archived['release']['native_proof_mode'], 'archived')
 

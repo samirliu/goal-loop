@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shlex
@@ -54,17 +55,24 @@ def gate_receipt(content, project, package):
         return artifacts[0], receipt['head']
 
 
-def matches_build(package, build, names):
-    # Hash install inventory as data. A path in a transcript never runs code.
-    if json.loads((package/'assets/install-files.json').read_bytes()) != names:
-        return False
+def package_fingerprint(package, names):
+    # Hash the installation as data, including packages that predate the fingerprint CLI.
+    if not isinstance(names, list) or not names or not all(isinstance(name, str) and name for name in names):
+        raise ValueError('invalid install inventory')
+    if len(set(names)) != len(names):
+        raise ValueError('duplicate install inventory entry')
     entries = []
     for name in sorted(names):
         path = (package/name).resolve(strict=True)
-        if not path.is_relative_to(package):
-            return False
+        if Path(name).is_absolute() or '..' in Path(name).parts or not path.is_relative_to(package):
+            raise ValueError('escaping install inventory entry')
         entries.append((name, hashlib.sha256(path.read_bytes()).hexdigest()))
-    return hashlib.sha256(json.dumps(entries, separators=(',', ':')).encode()).hexdigest() == build
+    return hashlib.sha256(json.dumps(entries, separators=(',', ':')).encode()).hexdigest()
+
+
+def matches_build(package, build, names):
+    return (json.loads((package/'assets/install-files.json').read_bytes()) == names
+            and package_fingerprint(package, names) == build)
 
 
 def settlement_elapsed(admission, terminal, record):
@@ -142,6 +150,69 @@ def registered_terminal(admission, native):
         return None
 
 
+def unchanged_since_gate(native, project, artifact, head, settled):
+    """Attest an older Gate only while its ledger and on-disk product still witness that delivery."""
+    root = Path(project)
+    state = root/'.goal'
+    if native.store.verify_views(state) != head or (state/'store/commits/current').stat().st_ctime > settled:
+        return False
+    digest = native.gate(root, '--digest', None)
+    if digest['result'] != 0 or digest['stdout'].strip() != artifact:
+        return False
+
+    def unreadable(error):
+        raise error
+
+    # Check directory metadata as well, to cover removals and renames. Reading
+    # files or writing host memory outside the project leaves this witness intact.
+    if root.stat().st_ctime > settled or (root/'.git').is_file():
+        return False
+    for folder, dirs, files in os.walk(root, onerror=unreadable):
+        if Path(folder) == root and '.goal' in dirs:
+            dirs.remove('.goal')
+        if any((Path(folder)/name).lstat().st_ctime > settled for name in [*dirs, *files]):
+            return False
+    return True
+
+
+def submitted_gate(native, answer, original, nodes, project):
+    """Walk this answer's native parent chain and account for every intervening tool call."""
+    current = answer
+    visited, returned = set(), set()
+    later_tools = False
+    while current['uuid'] != original['uuid'] and current['uuid'] not in visited:
+        visited.add(current['uuid'])
+        blocks = current['message']['content']
+        if current['type'] == 'user' and current.get('sourceToolAssistantUUID'):
+            call = nodes[current['sourceToolAssistantUUID']]
+            if call['type'] != 'assistant' or not isinstance(blocks, list):
+                return None
+            requested = {item['id']: item for item in call['message']['content'] if item.get('type') == 'tool_use'}
+            for reply in blocks:
+                if reply.get('type') != 'tool_result':
+                    return None
+                tool = requested[reply['tool_use_id']]
+                returned.add(tool['id'])
+                if tool.get('name') == 'Bash':
+                    command = tool['input']['command']
+                    package = submit_package(command, project) if 'goal_context.py' in command and 'deliver' in command else None
+                    if package:
+                        if (len(requested) != 1 or len(blocks) != 1 or reply.get('is_error', False) is not False
+                                or not native.descends_from(current, call, nodes)):
+                            return None
+                        return call, current, reply, package, later_tools
+        elif current['type'] == 'assistant' and isinstance(blocks, list):
+            for block in blocks:
+                if block.get('type') == 'tool_use':
+                    if block['id'] not in returned:
+                        return None
+                    later_tools = True
+        elif current['type'] == 'user' and not current.get('isMeta'):
+            return None
+        current = nodes[current['parentUuid']]
+    return None
+
+
 def ordinary_terminal(admission, native, names):
     """Join an actual submit result and its final answer to the original prompt."""
     origin = admission['origin']
@@ -185,40 +256,22 @@ def ordinary_terminal(admission, native, names):
                     or not native.visible(answer['message']['content']).strip()
                     or not native.descends_from(answer, original, nodes)):
                 continue
-            # A tool result immediately upstream of the final reply ties the
-            # observed artifact to the reply, including split reasoning rows.
-            result_index = next((i for i in range(index-1, -1, -1) if rows[i].get('sourceToolAssistantUUID')), None)
-            if result_index is None:
+            gate = submitted_gate(native, answer, original, nodes, project)
+            if gate is None:
                 return None
-            result = rows[result_index]
-            if (result['type'] != 'user' or not native.descends_from(answer, result, nodes)
-                    or not native.descends_from(result, original, nodes)):
-                return None
-            if any(block.get('type') == 'tool_use' for row in rows[result_index+1:index+1] if row['type'] == 'assistant'
-                   for block in row['message']['content'] if isinstance(block, dict)):
-                return None
-            call = nodes[result['sourceToolAssistantUUID']]
-            if call['type'] != 'assistant' or not native.descends_from(result, call, nodes):
-                return None
-            returned = result['message']['content']
-            if (not isinstance(returned, list) or len(returned) != 1 or returned[0].get('type') != 'tool_result'
-                    or returned[0].get('is_error', False) is not False):
-                return None
-            [tool] = [block for block in call['message']['content']
-                      if block.get('type') == 'tool_use' and block.get('name') == 'Bash'
-                      and block.get('id') == returned[0].get('tool_use_id')]
-            package = submit_package(tool['input']['command'], project)
-            if package is None:
-                return None
-            receipt = gate_receipt(native.visible(returned[0]['content']), project, package)
+            call, result, returned, package, later_tools = gate
+            receipt = gate_receipt(native.visible(returned['content']), project, package)
             if receipt is None or not matches_build(package, admission['build_sha256'], names):
                 return None
             artifact, head = receipt
             called, settled, ended = (native.timestamp(row['timestamp']) for row in (call, result, answer))
             if not origin['epoch'] <= called <= settled <= ended:
                 return None
+            if later_tools and not unchanged_since_gate(native, project, artifact, head, settled):
+                return None
             return dict(native_receipt=f'{path}#{answer["uuid"]}', terminal_at=ended, artifact=artifact, head=head,
-                        gate_result=result['uuid'], settlement_seconds=settled-called)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+                        gate_result=result['uuid'], settlement_seconds=settled-called,
+                        terminal_binding='unchanged-since-gate' if later_tools else 'direct')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, native.store.StoreError):
         # A current or archived transcript need not contain this completion path.
         return None
