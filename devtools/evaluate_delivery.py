@@ -7,12 +7,14 @@ Legacy evaluate_entry.py remains a distinct, fixed comparison B.
 """
 import argparse
 import datetime
+import fcntl
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -44,6 +46,138 @@ def load(path):
     spec = importlib.util.spec_from_file_location('delivery_tasks', path)
     value = importlib.util.module_from_spec(spec); spec.loader.exec_module(value)
     return value
+
+
+def assign_release_task(records, task_file, prompt_file, intake=None):
+    """Register an authorized outstanding task before its native submission."""
+    task = read(task_file)
+    required = {'id', 'work_ref', 'project', 'task_family', 'deadline_mode', 'acceptance'}
+    if not isinstance(task, dict) or set(task) != required:
+        raise ValueError('task file needs id, work_ref, project, task_family, deadline_mode, acceptance')
+    prompt = prompt_file.read_text().removesuffix('\n')
+    commands = load(ROOT/'scripts/goal_commands.py')
+    if (not re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)\s+\S', prompt)
+            or commands.prompt_action(prompt) is not None
+            or prompt.split(maxsplit=1)[1].strip() in ('status', 'continue', 'resume', '继续')):
+        raise ValueError('prompt file needs the exact native goal submission')
+    project = Path(task['project']).resolve(strict=True)
+    if not project.is_dir():
+        raise ValueError('assigned project must be a directory')
+    records = records.resolve(strict=True)
+    directory = os.open(records.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        window = read(records)
+        assignment = dict(task, project=str(project), request_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
+                          registered_at=time.time())
+        release = window['release_window']
+        release['assigned_tasks'] = [*release.get('assigned_tasks', []), assignment]
+        metrics = load(Path(__file__).with_name('delivery_metrics.py'))
+        metrics.release_assignments(release)
+        if intake is not None:
+            release_intake(window, intake)
+        host = load(ROOT/'scripts/goal_host.py')
+        host.store._atomic(records, (json.dumps(window, ensure_ascii=False, indent=2)+'\n').encode(),
+                           mode=records.stat().st_mode & 0o777)
+    finally:
+        os.close(directory)
+    return assignment
+
+
+def registered_check_permissions(plugin, project, check_count):
+    """Return native Bash rules in the exact spelling emitted by the registered hook."""
+    if type(check_count) is not int or check_count < 1:
+        raise ValueError('registered desktop evaluation needs at least one approved check')
+    project = project.resolve(strict=True)
+    if not project.is_dir():
+        raise ValueError('registered desktop project must be a directory')
+    delivery = load(plugin.resolve(strict=True)/'scripts/goal_delivery.py')
+    allow = []
+    for selection in ('all', *range(1, check_count+1)):
+        command = shlex.join(delivery.observe_argv(project, selection))
+        allow.extend((f'Bash({command})', f'Bash({command} --tool *)'))
+    return dict(allow=allow)
+
+
+def release_intake(window, directory):
+    """Join the admission journal, native terminal evidence and review labels."""
+    directory = directory.resolve(strict=True)
+    if not directory.is_dir():
+        raise ValueError('release intake must be a directory')
+    release = window['release_window']
+    metrics = load(Path(__file__).with_name('delivery_metrics.py'))
+    assigned = {(task['project'], task['request_sha256']): task for task in metrics.release_assignments(release).values()}
+    annotations = {}
+    for label in release['admissions']:
+        run = label['run']
+        if run in annotations:
+            raise ValueError('duplicate admission annotation: '+run)
+        annotations[run] = label
+    host = load(ROOT/'scripts/goal_host.py')
+    admitted, receipts = [], {}
+    for path in directory.glob('submission-*.json'):
+        receipt = host.load(path)
+        run = receipt['submission']
+        origin = host.budget.host_origin(receipt['origin'])
+        if (path.name != 'submission-'+run+'.json' or not re.fullmatch(r'[a-f0-9]{64}', run)
+                or origin['backend'] != 'claude' or origin['kind'] != 'prompt'
+                or receipt['build_sha256'] != release['build_sha256']):
+            raise ValueError('release admission identity or build differs: '+str(path))
+        note = annotations.pop(run, {})
+        entry = dict(run=run, receipt=str(path), submitted_at=origin['epoch'], source='natural',
+                     build_sha256=receipt['build_sha256'], request_sha256=receipt['request_sha256'],
+                     task_family=note.get('task_family'), deadline_mode=note.get('deadline_mode', 'unknown'))
+        ticket = assigned.get((receipt['project'], receipt['request_sha256']))
+        if ticket is not None:
+            if origin['epoch'] < ticket['registered_at']:
+                raise ValueError('assigned task was registered after native submission: '+run)
+            entry.update(source='assigned', assigned_task=ticket['id'], project=ticket['project'],
+                         task_family=ticket['task_family'], deadline_mode=ticket['deadline_mode'])
+        if any(key in entry and entry[key] != value for key, value in note.items()):
+            raise ValueError('annotation disagrees with host admission: '+run)
+        admitted.append(entry)
+        receipts[run] = receipt
+    if annotations:
+        raise ValueError('admission annotation has no host receipt: '+next(iter(annotations)))
+    admitted.sort(key=lambda row: (row['submitted_at'], row['run']))
+    outcomes = {}
+    for outcome in window.get('runs', []):
+        run = outcome['run']
+        if run in outcomes:
+            raise ValueError('duplicate release outcome: '+run)
+        outcomes[run] = outcome
+    observed = []
+    if admitted:
+        evidence = load(Path(__file__).with_name('release_evidence.py'))
+        native = load(ROOT/'scripts/goal_delivery.py')
+        runtime_names = read(ROOT/'assets/install-files.json')
+        for entry in admitted[:20]:
+            run = entry['run']
+            identity = {key: entry[key] for key in ('run', 'request_sha256', 'build_sha256')}
+            outcome = outcomes.get(run, identity)
+            facts = evidence.admitted_decisions(receipts[run], native, metrics)
+            if facts:
+                # Independent labels belong to the individual native event, never to a whole run.
+                labels = {(d['id'], d['receipt']): d for d in outcome.get('decisions') or ()}
+                for decision in facts.get('decisions', ()):
+                    label = labels.get((decision['id'], decision['receipt']), {})
+                    decision.update({k: label[k] for k in ('needed_change', 'changed_course', 'review_basis',
+                                                            'corrective_tool', 'case') if k in label})
+                outcome = outcomes[run] = dict(outcome, **facts)
+            terminal = (evidence.registered_terminal(receipts[run], native)
+                        or evidence.ordinary_terminal(receipts[run], native, runtime_names))
+            if terminal is None:
+                continue
+            if (any(outcome.get(key) != value for key, value in identity.items())
+                    or outcome.get('artifact') not in (None, terminal['artifact'])):
+                raise ValueError('release outcome disagrees with native delivery: '+run)
+            outcome = dict(outcome, **{key: terminal[key] for key in (
+                'terminal_at', 'artifact', 'settlement_seconds') if key in terminal})
+            outcome.setdefault('native_receipt', terminal['native_receipt'])
+            outcomes[run] = outcome
+            observed.append(dict(run=run, **terminal))
+    return dict(window, release_window=dict(release, admissions=admitted),
+                runs=list(outcomes.values()), observed_native_terminals=observed)
 
 
 def copy_source(source, target, exclude_evaluation=False):
@@ -394,8 +528,19 @@ def main():
     accounting.add_argument('receipt',type=Path);accounting.add_argument('--human-interventions',type=int)
     loop=sub.add_parser('loop-score',help='score one window of plugin goals and select one decision to inspect')
     loop.add_argument('records',type=Path)
+    loop.add_argument('--intake',type=Path,help='read enrolled submissions from the native host journal')
+    loop.add_argument('--labels',type=Path,help='independent decision reviews keyed by run, decision and basis')
+    assigned=sub.add_parser('loop-assign',help='register authorized real work before sending its native prompt')
+    assigned.add_argument('records',type=Path); assigned.add_argument('task',type=Path); assigned.add_argument('prompt',type=Path)
+    assigned.add_argument('--intake',type=Path,help='check the existing native journal for a prior submission')
+    permissions=sub.add_parser('loop-desktop-permissions',help='print scoped Bash permission rules for registered checks')
+    permissions.add_argument('plugin',type=Path); permissions.add_argument('project',type=Path)
+    permissions.add_argument('check_count',type=int)
     decisions=sub.add_parser('loop-decisions',help='extract decision evidence for independent review')
     decisions.add_argument('receipt',type=Path)
+    decisions.add_argument('--decision',help='export facts available when this decision was made')
+    decisions.add_argument('--expectation',type=Path,help='reveal subsequent evidence for an already judged decision')
+    decisions.add_argument('--observed',type=Path,help='combine a separate observed-action review with the saved expectation')
     rsi=sub.add_parser('rsi-score',help='score an archived v21 cc-haha/Codex product comparison')
     rsi.add_argument('plan',type=Path);rsi.add_argument('result',type=Path);rsi.add_argument('--judge-key',type=Path,required=True)
     for action in ('begin','finish'):
@@ -405,17 +550,65 @@ def main():
             s.add_argument('--session',required=True);s.add_argument('--accounting',type=Path)
             s.add_argument('--human-interventions',type=int)
     a=p.parse_args()
-    if a.action=='loop-score':
+    if a.action=='loop-desktop-permissions':
+        result=registered_check_permissions(a.plugin,a.project,a.check_count)
+    elif a.action=='loop-assign':
+        intake=a.intake
+        if intake is None and (configured:=os.environ.get('GOAL_LOOP_RELEASE_INTAKE')):
+            intake=Path(configured)
+        result=assign_release_task(a.records,a.task,a.prompt,intake)
+    elif a.action=='loop-score':
         window=read(a.records)
-        result=load(Path(__file__).with_name('delivery_metrics.py')).loop_score(window['runs'], window.get('reviews', []))
+        intake=a.intake
+        if intake is None and 'release_window' in window:
+            configured=os.environ.get('GOAL_LOOP_RELEASE_INTAKE')
+            if configured:
+                intake=Path(configured)
+        if intake is not None:
+            window=release_intake(window,intake)
+        metrics=load(Path(__file__).with_name('delivery_metrics.py'))
+        if a.labels is not None:
+            labels = read(a.labels)
+            if not isinstance(labels, list):
+                raise ValueError('expected an array of independent reviews')
+            window['runs'] = metrics.apply_decision_labels(window.get('runs', []), labels)
+        result=(metrics.release_score(window) if 'release_window' in window else
+                metrics.loop_score(window['runs'], window.get('reviews', [])))
+        if intake is not None:
+            result['release']['observed_native_terminals'] = window['observed_native_terminals']
     elif a.action=='loop-decisions':
+        if a.expectation is not None and not a.decision:
+            p.error('--expectation requires --decision')
+        if a.observed is not None and a.expectation is None:
+            p.error('--observed requires --expectation')
         raw=read(a.receipt)
         legacy = isinstance(raw, dict) and raw.keys() == {'contract', 'observations'}
         if legacy or isinstance(raw, dict) and raw.get('source') == 'ordinary-verify':
             record=load(ROOT/'scripts/goal_context.py').verification_receipt(a.receipt.read_bytes(), strict=True)
         else:
             record=load(ROOT/'scripts/goal_host.py').load(a.receipt)
-        if legacy:
+        if a.decision:
+            if legacy:
+                p.error('legacy receipt has no decision identities')
+            metrics = load(Path(__file__).with_name('delivery_metrics.py'))
+            expectation = read(a.expectation) if a.expectation is not None else None
+            if a.expectation is not None and not isinstance(expectation, dict):
+                p.error('--expectation requires a judgment object')
+            result = metrics.review_packet(record, a.receipt.absolute(), a.decision, expectation)
+            if a.observed is not None:
+                observed = read(a.observed)
+                if (not isinstance(observed, dict) or not {'run', 'decision', 'basis', 'changed_course', 'reason'}
+                        <= observed.keys() <= {'run', 'decision', 'basis', 'changed_course', 'reason', 'corrective_tool'}
+                        or observed['decision'] != a.decision or observed['basis'] != result['basis']
+                        or not isinstance(observed['run'], str) or not observed['run'].strip()):
+                    p.error('observed review must identify the sampled run, decision, receipt and observed action')
+                label = {k: observed[k] for k in ('run', 'decision', 'basis', 'changed_course', 'corrective_tool') if k in observed}
+                label.update(needed_change=expectation['needed_change'], review_basis=dict(
+                    expected_action=expectation['reason'], observed_action=observed['reason']))
+                facts = metrics.decision_evidence(record, a.receipt.absolute())
+                metrics.apply_decision_labels([dict(facts, run=observed['run'])], [label])
+                result = [label]
+        elif legacy:
             runner = a.receipt.parent.parent/'runner.json'
             run = load(ROOT/'scripts/goal_runner.py').runner_data(runner.read_bytes())['run'] if runner.is_file() else None
             result = dict(run=run, decisions=None, legacy_observations=len(record['observations']))

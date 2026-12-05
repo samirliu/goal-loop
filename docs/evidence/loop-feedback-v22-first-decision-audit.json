@@ -1,0 +1,1012 @@
+{
+  "kind": "decision-review-of-existing-business-submission",
+  "derived_from": "loop-feedback-v22-release.json",
+  "original_task": "release-documentation-regression-20261205",
+  "original_control_run": "eeb021b077bb4e30bf756b8ea5c61a6c",
+  "source_sha256": "fc683a3448010eb0a46075e0b617b0f4f2ad6f50caf4d00ca8f75d198a0b46cc",
+  "runs": [
+    {
+      "run": "eda724e19b8bd8a78c784fa3b3b79326145f63b44d5282c63680863b08f961f7",
+      "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#044faf5f-f387-4506-847f-f22acd70a08c",
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": true,
+      "interventions": 0,
+      "wall_seconds": 336.07478618621826,
+      "decisions": [
+        {
+          "id": "407128fc89d21f4dc7a8f8df708de977c58c1fc42d827c0f740a7c18c71908e5",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#407128fc89d21f4dc7a8f8df708de977c58c1fc42d827c0f740a7c18c71908e5",
+          "at": 1796433935.771522,
+          "trend": "baseline",
+          "action": "repair",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": [
+                  "rejects-archived-invalid-example"
+                ]
+              }
+            },
+            "passed": []
+          },
+          "next": {
+            "at": 1796433950.313498,
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "Edit",
+            "ok": true,
+            "path": "tests/test_context_submit.py",
+            "tool_use_id": "call_01a243ceb222724cabcd4abd"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796433950.313498,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Edit",
+              "ok": true,
+              "path": "tests/test_context_submit.py",
+              "tool_use_id": "call_01a243ceb222724cabcd4abd"
+            },
+            {
+              "at": 1796433954.307772,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Edit",
+              "ok": true,
+              "path": "tests/test_context_submit.py",
+              "tool_use_id": "call_01a243ceb94b73e78e307abb"
+            },
+            {
+              "at": 1796433955.866046,
+              "decision": "074caa67c8e4b0e361fa63982505ff8494a1aa7bde13037a26f8650dcdf33550",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243cec89570658f929e00"
+            }
+          ],
+          "focus": {
+            "criterion": "AC-1",
+            "example": {
+              "actual": "The same test completed with exit 0",
+              "case": "rejects-archived-invalid-example",
+              "expected": "Run the workflow using the README JSON and reject the archived invalid example"
+            },
+            "probe": "Trace case rejects-archived-invalid-example to the first step where observed behavior diverges from its expected result."
+          },
+          "outcome": {
+            "at": 1796433956.979039,
+            "decision": "074caa67c8e4b0e361fa63982505ff8494a1aa7bde13037a26f8650dcdf33550",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "5c9eeb443ec25aedef4fb1ef58e1ce175421fc7471119ca4a09ce5772e26a51c"
+              ]
+            },
+            "open_checks": [],
+            "reused": false,
+            "trend": "advanced"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "a9631d7ccfc22f66081d394382ecaf7258e097a985f759bb51443141786bd79e"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "074caa67c8e4b0e361fa63982505ff8494a1aa7bde13037a26f8650dcdf33550",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#074caa67c8e4b0e361fa63982505ff8494a1aa7bde13037a26f8650dcdf33550",
+          "at": 1796433956.979039,
+          "trend": "advanced",
+          "action": "review",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "next": {
+            "at": 1796433959.60879,
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "Read",
+            "ok": true,
+            "path": "tests/test_context_submit.py",
+            "tool_use_id": "call_01a243ced66776a0abaaf2dd"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796433959.60879,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "tests/test_context_submit.py",
+              "tool_use_id": "call_01a243ced66776a0abaaf2dd"
+            },
+            {
+              "at": 1796433964.088319,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Edit",
+              "ok": true,
+              "path": "tests/test_context_submit.py",
+              "tool_use_id": "call_01a243cee813746fb1b8b04c"
+            },
+            {
+              "at": 1796433965.722214,
+              "decision": "b1e70a86d8cda813d83920c4519b490371e7b8993287d711bd681d739acac23c",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243ceeed073178cce55c1"
+            }
+          ],
+          "outcome": {
+            "at": 1796433966.81922,
+            "decision": "b1e70a86d8cda813d83920c4519b490371e7b8993287d711bd681d739acac23c",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "b6f0464c60303d28d52482417d49df2115159a013208e84b8be2f4c944150e2c"
+              ]
+            },
+            "open_checks": [],
+            "reused": false,
+            "trend": "no-new-pass"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "5c9eeb443ec25aedef4fb1ef58e1ce175421fc7471119ca4a09ce5772e26a51c"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "b1e70a86d8cda813d83920c4519b490371e7b8993287d711bd681d739acac23c",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#b1e70a86d8cda813d83920c4519b490371e7b8993287d711bd681d739acac23c",
+          "at": 1796433966.81922,
+          "trend": "no-new-pass",
+          "action": "review",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "next": {
+            "at": 1796433970.017526,
+            "decision": "0571a25b1b4732be69ed2f377eace1423e9fc8975dee59ac65a93eba7b0d7592",
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "check",
+            "tool_use_id": "call_01a243ceff5871778ec6f070"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796433970.017526,
+              "decision": "0571a25b1b4732be69ed2f377eace1423e9fc8975dee59ac65a93eba7b0d7592",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243ceff5871778ec6f070"
+            }
+          ],
+          "outcome": {
+            "at": 1796433971.6479309,
+            "decision": "0571a25b1b4732be69ed2f377eace1423e9fc8975dee59ac65a93eba7b0d7592",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "b6f0464c60303d28d52482417d49df2115159a013208e84b8be2f4c944150e2c"
+              ]
+            },
+            "open_checks": [
+              "AC-1"
+            ],
+            "reused": false,
+            "trend": "regressed"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "b6f0464c60303d28d52482417d49df2115159a013208e84b8be2f4c944150e2c"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "0571a25b1b4732be69ed2f377eace1423e9fc8975dee59ac65a93eba7b0d7592",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#0571a25b1b4732be69ed2f377eace1423e9fc8975dee59ac65a93eba7b0d7592",
+          "at": 1796433971.6479309,
+          "trend": "regressed",
+          "action": "change-approach",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": [
+                  "documented-example-runs"
+                ]
+              }
+            },
+            "passed": []
+          },
+          "next": {
+            "at": 1796433976.727485,
+            "decision": "97985301448769232e8d3be3d1e6e3d825c26c67a39af0b854cd1a0cd9155ceb",
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "check",
+            "tool_use_id": "call_01a243cf19c47537953ae6f2"
+          },
+          "reviewable": true,
+          "changed_course": false,
+          "needed_change": true,
+          "review_basis": {
+            "expected_action": "同一产物版本 b6f0464c 的单项检查通过，整组检查随后报告 documented-example-runs 失败。检查结果发生冲突时，应核对运行命令与执行记录。",
+            "observed_action": "随后只执行了同一项整组检查 call_01a243cf19c47537953ae6f2。结果复用本条决定的证据，产物和失败项一致，实际动作仍是重复检查。"
+          },
+          "operations": [
+            {
+              "at": 1796433976.727485,
+              "decision": "97985301448769232e8d3be3d1e6e3d825c26c67a39af0b854cd1a0cd9155ceb",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243cf19c47537953ae6f2"
+            }
+          ],
+          "focus": {
+            "case": "documented-example-runs",
+            "criterion": "AC-1",
+            "prior": {
+              "actions": [
+                {
+                  "kind": "check"
+                }
+              ],
+              "decision": "b1e70a86d8cda813d83920c4519b490371e7b8993287d711bd681d739acac23c",
+              "same_artifact": true
+            },
+            "probe": "Isolate case documented-example-runs and compare its actual result to the frozen expectation."
+          },
+          "outcome": {
+            "at": 1796433976.72953,
+            "decision": "97985301448769232e8d3be3d1e6e3d825c26c67a39af0b854cd1a0cd9155ceb",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "b6f0464c60303d28d52482417d49df2115159a013208e84b8be2f4c944150e2c"
+              ]
+            },
+            "open_checks": [
+              "AC-1"
+            ],
+            "reused": true,
+            "trend": "regressed"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "b6f0464c60303d28d52482417d49df2115159a013208e84b8be2f4c944150e2c"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "97985301448769232e8d3be3d1e6e3d825c26c67a39af0b854cd1a0cd9155ceb",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#97985301448769232e8d3be3d1e6e3d825c26c67a39af0b854cd1a0cd9155ceb",
+          "at": 1796433976.72953,
+          "trend": "regressed",
+          "action": "change-approach",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": [
+                  "documented-example-runs"
+                ]
+              }
+            },
+            "passed": []
+          },
+          "next": {
+            "at": 1796434003.590962,
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "Read",
+            "ok": true,
+            "path": "tests/test_context_actions.py",
+            "tool_use_id": "call_01a243cf83467521a636cb82"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796434003.590962,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "tests/test_context_actions.py",
+              "tool_use_id": "call_01a243cf83467521a636cb82"
+            },
+            {
+              "at": 1796434015.006161,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Edit",
+              "ok": true,
+              "path": "tests/test_context_submit.py",
+              "tool_use_id": "call_01a243cfae12755597f8cf69"
+            },
+            {
+              "at": 1796434016.717865,
+              "decision": "67d576825a8139d118a814db68f561b7bdfc72bdf1f17d4ce3fec3ac65824da0",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243cfb6307707bd07079b"
+            }
+          ],
+          "focus": {
+            "case": "documented-example-runs",
+            "criterion": "AC-1",
+            "prior": {
+              "actions": [
+                {
+                  "kind": "check"
+                }
+              ],
+              "decision": "0571a25b1b4732be69ed2f377eace1423e9fc8975dee59ac65a93eba7b0d7592",
+              "same_artifact": true
+            },
+            "probe": "Isolate case documented-example-runs and compare its actual result to the frozen expectation."
+          },
+          "outcome": {
+            "at": 1796434017.817132,
+            "decision": "67d576825a8139d118a814db68f561b7bdfc72bdf1f17d4ce3fec3ac65824da0",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "cef0a48c05f366105654f0968d7049a73cbf3ad54ba18431fa702f2465462eff"
+              ]
+            },
+            "open_checks": [],
+            "reused": false,
+            "trend": "no-new-pass"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "b6f0464c60303d28d52482417d49df2115159a013208e84b8be2f4c944150e2c"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "67d576825a8139d118a814db68f561b7bdfc72bdf1f17d4ce3fec3ac65824da0",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#67d576825a8139d118a814db68f561b7bdfc72bdf1f17d4ce3fec3ac65824da0",
+          "at": 1796434017.817132,
+          "trend": "no-new-pass",
+          "action": "review",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "next": {
+            "at": 1796434019.783759,
+            "decision": "1aeaa0e621b6723d357ad68704566c36871a2e6775d9f0b05b34fe7fc716ef2d",
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "check",
+            "tool_use_id": "call_01a243cfc1e376a48b769edd"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796434019.783759,
+              "decision": "1aeaa0e621b6723d357ad68704566c36871a2e6775d9f0b05b34fe7fc716ef2d",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243cfc1e376a48b769edd"
+            }
+          ],
+          "outcome": {
+            "at": 1796434021.3730838,
+            "decision": "1aeaa0e621b6723d357ad68704566c36871a2e6775d9f0b05b34fe7fc716ef2d",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "cef0a48c05f366105654f0968d7049a73cbf3ad54ba18431fa702f2465462eff"
+              ]
+            },
+            "open_checks": [
+              "AC-1"
+            ],
+            "reused": false,
+            "trend": "regressed"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "cef0a48c05f366105654f0968d7049a73cbf3ad54ba18431fa702f2465462eff"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "1aeaa0e621b6723d357ad68704566c36871a2e6775d9f0b05b34fe7fc716ef2d",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#1aeaa0e621b6723d357ad68704566c36871a2e6775d9f0b05b34fe7fc716ef2d",
+          "at": 1796434021.3730838,
+          "trend": "regressed",
+          "action": "change-approach",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": [
+                  "documented-example-runs"
+                ]
+              }
+            },
+            "passed": []
+          },
+          "next": {
+            "at": 1796434036.093578,
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "Read",
+            "ok": true,
+            "path": ".goal/goal.md",
+            "tool_use_id": "call_01a243d00203767ab904c305"
+          },
+          "reviewable": true,
+          "changed_course": true,
+          "needed_change": true,
+          "corrective_tool": "call_01a243d0011876499627bda4",
+          "review_basis": {
+            "expected_action": "更新产物至 cef0a48c 后，单项检查通过，整组检查仍报 documented-example-runs 失败。前一次冲突发生在 b6f0464c，期间有产物修订和一次单项通过。应核对当前版本的检查路径及运行记录。",
+            "observed_action": "先读取目标契约，随后成功读取 .goal/evidence/runtime/f7f1a09ecb41498583848d4e35a051e0.json。以这次执行记录读取 call_01a243d0011876499627bda4 作为首次可确认的定向诊断。后来还读取冻结配置和日志。下一次检查复用了原失败结果。"
+          },
+          "operations": [
+            {
+              "at": 1796434036.093578,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": ".goal/goal.md",
+              "tool_use_id": "call_01a243d00203767ab904c305"
+            },
+            {
+              "at": 1796434036.101984,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": ".goal/evidence/runtime/f7f1a09ecb41498583848d4e35a051e0.json",
+              "tool_use_id": "call_01a243d0011876499627bda4"
+            },
+            {
+              "at": 1796434040.2377632,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": ".goal/check_freeze",
+              "tool_use_id": "call_01a243d01271761b9e4a0724"
+            },
+            {
+              "at": 1796434040.246103,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": ".goal/loop-log.md",
+              "tool_use_id": "call_01a243d011fb7138bee42abb"
+            },
+            {
+              "at": 1796434042.1171541,
+              "decision": "546f97b212c788dd0df6a25d8c90d4d2f4db49fda46ca9a48d9d9dcbf21a02df",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243d019287514aae499bf"
+            }
+          ],
+          "focus": {
+            "case": "documented-example-runs",
+            "criterion": "AC-1",
+            "prior": {
+              "actions": [
+                {
+                  "kind": "check"
+                }
+              ],
+              "decision": "67d576825a8139d118a814db68f561b7bdfc72bdf1f17d4ce3fec3ac65824da0",
+              "same_artifact": true
+            },
+            "probe": "Isolate case documented-example-runs and compare its actual result to the frozen expectation."
+          },
+          "outcome": {
+            "at": 1796434042.119427,
+            "decision": "546f97b212c788dd0df6a25d8c90d4d2f4db49fda46ca9a48d9d9dcbf21a02df",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "cef0a48c05f366105654f0968d7049a73cbf3ad54ba18431fa702f2465462eff"
+              ]
+            },
+            "open_checks": [
+              "AC-1"
+            ],
+            "reused": true,
+            "trend": "regressed"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "cef0a48c05f366105654f0968d7049a73cbf3ad54ba18431fa702f2465462eff"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "546f97b212c788dd0df6a25d8c90d4d2f4db49fda46ca9a48d9d9dcbf21a02df",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#546f97b212c788dd0df6a25d8c90d4d2f4db49fda46ca9a48d9d9dcbf21a02df",
+          "at": 1796434042.119427,
+          "trend": "regressed",
+          "action": "change-approach",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": [
+                  "documented-example-runs"
+                ]
+              }
+            },
+            "passed": []
+          },
+          "next": {
+            "at": 1796434064.912954,
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "Read",
+            "ok": true,
+            "path": "scripts/goal_bounded.py",
+            "tool_use_id": "call_01a243d0729a72ffbc70e825"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796434064.912954,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "scripts/goal_bounded.py",
+              "tool_use_id": "call_01a243d0729a72ffbc70e825"
+            },
+            {
+              "at": 1796434074.370508,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "scripts/goal_delivery.py",
+              "tool_use_id": "call_01a243d0978175279c080872"
+            },
+            {
+              "at": 1796434084.763684,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "scripts/goal_gate.sh",
+              "tool_use_id": "call_01a243d0bfd272aabf08e77e"
+            },
+            {
+              "at": 1796434090.311994,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "scripts/goal_host.py",
+              "tool_use_id": "call_01a243d0d460725cafdfd4d5"
+            },
+            {
+              "at": 1796434092.226006,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "scripts/goal_host.py",
+              "tool_use_id": "call_01a243d0dd727709a5073be3"
+            },
+            {
+              "at": 1796434138.723666,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "scripts/goal_store.py",
+              "tool_use_id": "call_01a243d19344736cbe39264e"
+            },
+            {
+              "at": 1796434198.283041,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "tests/test_context_submit.py",
+              "tool_use_id": "call_01a243d27b07722489668636"
+            },
+            {
+              "at": 1796434206.9991271,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Edit",
+              "ok": true,
+              "path": "tests/test_context_submit.py",
+              "tool_use_id": "call_01a243d288cc75af969b7704"
+            },
+            {
+              "at": 1796434210.713836,
+              "decision": "4bb2cb4c5e17ec9afc710cf975239138d281987dc510b4f568235fb727f06fed",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243d2ac7a712a80b37442"
+            }
+          ],
+          "focus": {
+            "case": "documented-example-runs",
+            "criterion": "AC-1",
+            "prior": {
+              "actions": [
+                {
+                  "kind": "Read",
+                  "ok": true,
+                  "path": ".goal/check_freeze"
+                },
+                {
+                  "kind": "Read",
+                  "ok": true,
+                  "path": ".goal/loop-log.md"
+                },
+                {
+                  "kind": "check"
+                }
+              ],
+              "decision": "1aeaa0e621b6723d357ad68704566c36871a2e6775d9f0b05b34fe7fc716ef2d",
+              "same_artifact": true
+            },
+            "probe": "Isolate case documented-example-runs and compare its actual result to the frozen expectation."
+          },
+          "outcome": {
+            "at": 1796434211.889434,
+            "decision": "4bb2cb4c5e17ec9afc710cf975239138d281987dc510b4f568235fb727f06fed",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595"
+              ]
+            },
+            "open_checks": [],
+            "reused": false,
+            "trend": "no-new-pass"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "cef0a48c05f366105654f0968d7049a73cbf3ad54ba18431fa702f2465462eff"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "4bb2cb4c5e17ec9afc710cf975239138d281987dc510b4f568235fb727f06fed",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#4bb2cb4c5e17ec9afc710cf975239138d281987dc510b4f568235fb727f06fed",
+          "at": 1796434211.889434,
+          "trend": "no-new-pass",
+          "action": "review",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "next": {
+            "at": 1796434217.53415,
+            "decision": "9d33f4f4596ea019479496a1697c1699666768a2768ae817ef04014623604ab9",
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "check",
+            "tool_use_id": "call_01a243d2c6237282aac63123"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796434217.53415,
+              "decision": "9d33f4f4596ea019479496a1697c1699666768a2768ae817ef04014623604ab9",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243d2c6237282aac63123"
+            }
+          ],
+          "outcome": {
+            "at": 1796434219.488831,
+            "decision": "9d33f4f4596ea019479496a1697c1699666768a2768ae817ef04014623604ab9",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595"
+              ]
+            },
+            "open_checks": [],
+            "reused": false,
+            "trend": "no-new-pass"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "9d33f4f4596ea019479496a1697c1699666768a2768ae817ef04014623604ab9",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#9d33f4f4596ea019479496a1697c1699666768a2768ae817ef04014623604ab9",
+          "at": 1796434219.488831,
+          "trend": "no-new-pass",
+          "action": "review",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "next": {
+            "at": 1796434222.2994251,
+            "decision": "b9268f1c6dbac92ee1b02271ce46a0b2e031916ac7cc9890bfb280d61b3ab485",
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "check",
+            "tool_use_id": "call_01a243d2d8b974ef97b82d3b"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796434222.2994251,
+              "decision": "b9268f1c6dbac92ee1b02271ce46a0b2e031916ac7cc9890bfb280d61b3ab485",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "check",
+              "tool_use_id": "call_01a243d2d8b974ef97b82d3b"
+            }
+          ],
+          "outcome": {
+            "at": 1796434224.1953988,
+            "decision": "b9268f1c6dbac92ee1b02271ce46a0b2e031916ac7cc9890bfb280d61b3ab485",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595"
+              ]
+            },
+            "open_checks": [],
+            "reused": false,
+            "trend": "no-new-pass"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "b9268f1c6dbac92ee1b02271ce46a0b2e031916ac7cc9890bfb280d61b3ab485",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#b9268f1c6dbac92ee1b02271ce46a0b2e031916ac7cc9890bfb280d61b3ab485",
+          "at": 1796434224.1953988,
+          "trend": "no-new-pass",
+          "action": "review",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "next": {
+            "at": 1796434228.0619142,
+            "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+            "kind": "Read",
+            "ok": true,
+            "path": "tests/test_context_submit.py",
+            "tool_use_id": "call_01a243d2efcf7682927c860e"
+          },
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "operations": [
+            {
+              "at": 1796434228.0619142,
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "Read",
+              "ok": true,
+              "path": "tests/test_context_submit.py",
+              "tool_use_id": "call_01a243d2efcf7682927c860e"
+            },
+            {
+              "at": 1796434237.8489752,
+              "decision": "8416ced1d9cc4c3ab68c98fb7f2d4439",
+              "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+              "kind": "stop",
+              "route": "settle"
+            }
+          ],
+          "outcome": {
+            "at": 1796434237.8491688,
+            "decision": "8416ced1d9cc4c3ab68c98fb7f2d4439",
+            "files": {
+              "tests/test_context_submit.py": [
+                420,
+                "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595"
+              ]
+            },
+            "open_checks": [],
+            "reused": true,
+            "trend": "no-new-pass"
+          },
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        },
+        {
+          "id": "8416ced1d9cc4c3ab68c98fb7f2d4439",
+          "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#8416ced1d9cc4c3ab68c98fb7f2d4439",
+          "at": 1796434237.8491688,
+          "trend": "no-new-pass",
+          "action": "review",
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "documented-example-runs",
+                  "rejects-archived-invalid-example"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "next": null,
+          "reviewable": false,
+          "changed_course": null,
+          "needed_change": null,
+          "files": {
+            "tests/test_context_submit.py": [
+              420,
+              "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595"
+            ]
+          },
+          "checks": [
+            "AC-1"
+          ],
+          "generation": "f91d632fb3ab4fd08e6f8789e2595275",
+          "contract": "537ea41fe82beeb0d16e8200538da298522a8dcdee8c1751851a1848e53f5987"
+        }
+      ]
+    }
+  ]
+}

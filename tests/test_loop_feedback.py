@@ -23,6 +23,16 @@ class LoopFeedback(unittest.TestCase):
         self.assertIsNone(feedback.observation(['AC-1'], row + failures, 0))
         self.assertIsNone(feedback.observation(self.ids, row + failures, 2))
 
+    def test_changed_case_population_cannot_prove_stall(self):
+        def failed_with(names):
+            return dict(passed=[], cases={'AC-1': dict(all=names, failed=names[:1])})
+
+        self.assertEqual(feedback.evaluate(['AC-1'], [
+            failed_with(['a', 'b']), failed_with(['a', 'b'])])['action'], 'change-approach')
+        decision = feedback.evaluate(['AC-1'], [failed_with(['a', 'b']), failed_with(['c', 'd'])])
+        self.assertEqual((decision['action'], decision['trend'], decision['comparisons']),
+                         ('repair', 'incomparable', 0))
+
     def test_partial_progress_restores_a_repair_budget_but_oscillation_does_not(self):
         rows = [[], [], ['AC-1'], ['AC-2'], ['AC-1'], ['AC-2']]
         decisions = [feedback.evaluate(self.ids, rows[:i]) for i in range(1, len(rows)+1)]
@@ -79,7 +89,18 @@ class LoopFeedback(unittest.TestCase):
         def measure(output):
             return feedback.observation(['AC-1', 'AC-3'], output, 0, contract_ids=self.ids)
 
-        self.assertEqual(measure(body+terminal), ['AC-1', 'AC-3'])
+        self.assertEqual(measure(body+terminal), dict(
+            passed=['AC-1', 'AC-3'], metrics={'AC-3': {'observed': '1', 'operator': '<=', 'threshold': '2'}}))
         self.assertIsNone(measure(body+terminal.replace('checked=3', 'checked=2')))
         self.assertIsNone(measure(body+'GATE: NO-GO reason=check-mutated-tree'))
         self.assertIsNone(measure(body.replace('GATE: VERIFY AC-2|SKIP|judged\n', '')+terminal))
+
+    def test_signed_floors_record_regression_and_reaching_an_old_value_is_not_new_progress(self):
+        def sample(amount):
+            return feedback.observation(['AC-1'], f'GATE: VERIFY AC-1|FAIL|observed={amount} expect=>=-2\n'
+                'GATE: NO-GO reason=verify-failures:fail=1 broken=0', 2)
+
+        rows = [sample(amount) for amount in ('-9', '-3.5', '-6', '-3.5')]
+        result = feedback.evaluate(['AC-1'], rows)
+        self.assertEqual((result['advances'], result['regressions'], result['action']), (1, 1, 'diagnose'))
+        self.assertEqual(result['failing_metrics']['AC-1'], dict(observed='-3.5', operator='>=', threshold='-2'))

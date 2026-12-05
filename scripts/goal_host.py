@@ -8,6 +8,7 @@ the user. Local receipts are trusted telemetry, never acceptance authority.
 import argparse
 import contextlib
 import importlib.util
+import io
 import json
 import math
 import os
@@ -18,6 +19,7 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -40,6 +42,7 @@ budget, store = crew.budget, crew.store
 require = crew.require
 TOKEN = re.compile(r'^([0-9a-f]{32}):([0-9a-f]{32})$')
 HEADER = re.compile(r'^GOAL_HOST_TICKET ([0-9a-f]{32}:[0-9a-f]{32})(?:\n|$)')
+REVIEW_ROLE = 'goal-loop-host:goal-checker-req'
 TERMINAL = {'completed': ('returned', 0), 'errored': ('failed', 1), 'failed': ('failed', 1),
             'interrupted': ('cancelled', 130), 'cancelled': ('cancelled', 130)}
 ERRORS = (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError, store.StoreError)
@@ -121,6 +124,38 @@ def session_path(path, backend, session, prefix='session'):
 def capture(backend, session, kind):
     return dict(backend=identity(backend), session=identity(session), kind=kind,
                 epoch=time.time(), monotonic=time.monotonic(), boot=budget.boot_identity())
+
+
+def record_release_submission(directory, root, native, origin, prompt, turn_id):
+    """Record an enrolled native submission before goal initialization can fail."""
+    intake = Path(directory).resolve(strict=True)
+    require(intake.is_dir() and not intake.is_relative_to(root),
+            'release intake must be a directory outside the project')
+    cached = session_path(root/'.goal/evidence/host', origin['backend'], origin['session'], 'prompt')
+    if cached.is_file():
+        with contextlib.suppress(*ERRORS):
+            previous = load(cached)
+            if previous.get('request') == prompt and previous.get('release_submission'):
+                return previous['release_submission']
+    request = store._hash(prompt.encode())
+    try:
+        transcript_position = native.stat().st_size
+    except FileNotFoundError:
+        transcript_position = 0
+    position = turn_id if isinstance(turn_id, str) and turn_id else transcript_position
+    submission = store._hash(store._encode([str(root), str(native), position, request]))
+    target = intake/('submission-'+submission+'.json')
+    if not target.exists():
+        build = module('goal_install').fingerprint()['sha256']
+        receipt = dict(version=1, submission=submission, project=str(root), native_transcript=str(native),
+                       origin=origin, request_sha256=request, build_sha256=build)
+        with tempfile.TemporaryDirectory(prefix='.submission-', dir=intake) as pending:
+            staged = Path(pending)/'receipt.json'
+            save(staged, receipt)
+            with contextlib.suppress(FileExistsError):
+                os.link(staged, target)
+                store._fsync_dir(intake)
+    return submission
 
 
 def request_stdin(seconds):
@@ -241,6 +276,43 @@ def enter(project, seconds=None, backend=None, session=None, request=None):
     return begin(root, chosen_backend, chosen_session, seconds, request=request, reuse=True)
 
 
+def fresh_ordinary_entry(root):
+    state = root/'.goal'
+    return not any((state/name).exists() for name in ('runner.json', 'goal.md', 'store/pending'))
+
+
+def bind_first_project_tool(root, path, backend, session, payload):
+    if backend != 'claude' or payload.get('agent_id') is not None or not fresh_ordinary_entry(root):
+        return None
+    name, tool = payload.get('tool_name'), payload.get('tool_input')
+    if not isinstance(tool, dict) or name not in ('Read', 'Glob', 'Grep', 'Write', 'Edit'):
+        return None
+    target = tool.get('path', '.') if name in ('Glob', 'Grep') else tool.get('file_path')
+    if not isinstance(target, str) or not target:
+        return None
+    target = (root/target).resolve()
+    if not target.is_relative_to(root) or (target.is_relative_to(root/'.goal')
+            and not (name == 'Write' and target == root/'.goal/goal.md')):
+        return None
+    cached = session_path(path, backend, session, 'prompt')
+    if not cached.is_file():
+        return None
+    receipt = load(cached)
+    transcript = payload.get('transcript_path')
+    if (receipt.get('project') != str(root) or not receipt.get('bind_on_first_tool')
+            or not isinstance(transcript, str) or receipt.get('native_transcript') != transcript):
+        return None
+    try:
+        return begin(root, backend, session, origin=receipt['origin'], exclusive=True)
+    except ValueError as exc:
+        if str(exc) != 'an existing goal owns this project; use status or resume':
+            raise
+        # Parallel first reads can observe the same prompt before either binds it.
+        if session_path(path, backend, session).is_file():
+            return active(path, root, session, backend)
+        return None
+
+
 def active(path, root, session=None, backend=None, include_ended=False, recovery=False):
     control = goal_control(root)
     require(include_ended or not control or control['mode'] != 'paused', 'goal paused; use resume')
@@ -295,7 +367,8 @@ def get(path, ticket):
     row = load(target)
     require(row.get('id') == match[1] and row.get('nonce') == match[2], 'host ticket nonce mismatch')
     require(row.get('project') == str(path.parents[2]) and isinstance(row.get('trace'), str)
-            and crew.ID.fullmatch(row['trace']) and crew.ID.fullmatch(row.get('wave', '')),
+            and crew.ID.fullmatch(row['trace']) and (row.get('wave') is None and isinstance(row.get('review'), dict)
+            or isinstance(row.get('wave'), str) and crew.ID.fullmatch(row['wave'])),
             'host ticket target mismatch')
     return target, row
 
@@ -348,6 +421,49 @@ def response(row):
             'invalid ticket interpreter')
     args = [python, '-I', str(Path(__file__).resolve()), 'ready', str(row['project']), ticket]
     command = shlex.join(args)
+    if row.get('review'):
+        scope = row['review']
+        prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'
+                  'Then independently review the requested deliverable with Read, Grep or Glob. '
+                  'Preserve any calibration requirements. Keep the report in your final response.\n'+scope['brief'])
+        if scope.get('structured'):
+            prompt += ('\nReturn one JSON object with the assigned arrays below. Keep each observation to one or two '
+                       'decisive sentences. Cite project-relative files and lines. The host supplies the hashes and '
+                       'version binding, so focus the review on the business evidence.')
+        if scope.get('coverage'):
+            prompt += (
+                '\nCoverage assignment for this ticket: compare every material obligation in the original request '
+                'with the actual frozen checks and deliverable, including deterministic criteria. '
+                'Use coverage rows for the wording of the original request itself. '
+                'Read the actual assertions. Check boundary cases from the literal user requirement and identify '
+                'any input allowed by the request that the implementation rejects or changes. The scope of the '
+                'current tests or the producer’s notes cannot narrow the user’s wording. Derive expected behavior '
+                'from the request before inspecting what the implementation does. Report FAIL for a contradiction. '
+                'A genuine ambiguity supported by the user wording is UNVERIFIABLE; quote both readings. '
+                'Include one coverage row per material obligation. Each row has requirement (exact excerpt from User request), '
+                'criteria (array of AC IDs whose checks directly test this obligation, possibly empty), verdict '
+                '(PASS, FAIL or UNVERIFIABLE), artifact (project-relative reviewed file, or null if missing), '
+                'and observation (decisive evidence from the file or example). '
+                'Put those rows in the coverage array.')
+            if scope.get('coverage_version') == 2:
+                prompt += (' Each coverage row also needs counterexample. Set it to null when you observed no '
+                           'violation of the user requirement. For an observed violation, give {subject, expected, actual} '
+                           'for the same concrete input or source fact. This includes a failing boundary the frozen checks '
+                           'omit. Keep passing evidence in observation, including a value within an allowed range. '
+                           'An observed counterexample blocks PASS.')
+        if scope.get('judgments'):
+            prompt += ('\nPut a verdicts array in the same object for these exact IDs: '+
+                       ', '.join(scope['judgments'])+'. For each assigned judgment return id, verdict '
+                       '(PASS, FAIL or UNVERIFIABLE), artifact (project-relative reviewed file, or null if missing), '
+                       'and observation (specific evidence, with PROBE= and REASON= when UNVERIFIABLE).')
+            fixtures = {key: path for key, path in scope['judgments'].items() if path}
+            if fixtures:
+                prompt += '\nFor each of these calibration IDs, grade its exact fixture: '+json.dumps(fixtures, ensure_ascii=False)
+        if not scope.get('structured'):
+            prompt += '\nReturn the verdict, decisive observation and project-relative reviewed file for each item.'
+        return dict(ticket=ticket, role=REVIEW_ROLE, header='GOAL_HOST_TICKET '+ticket,
+                    prompt=prompt, ready_command=command,
+                    deadline_epoch=row['deadline_epoch'], deadline_monotonic=row['deadline_monotonic'])
     tool = [python, '-I', str(Path(__file__).with_name('goal_host_command.py').resolve()),
             str(row['project']), ticket, '--']
     owned_ready = shlex.join(tool + args)
@@ -367,6 +483,144 @@ def response(row):
                 deadline_monotonic=row['deadline_monotonic'], trace=row['trace'])
 
 
+def prepare_review(project, revision, auto=False):
+    """Register an independent reader under the existing session and worker lifecycle."""
+    with locked(project) as (root, path):
+        current = active(path, root)
+        require(current['backend'] == 'claude', 'this host needs an independent verdict from its regular reviewer')
+        end, cap, budget_identity = limits(root, with_identity=True)
+        view = module('goal_context').show(root, auto)
+        review = view.get('submissions', {}).get('close', {}).get('review', {})
+        require('prepare_command' in review, 'no current independent review to dispatch')
+        items = [item for item in review['requirements'] if item['status'] in ('missing', 'stale', 'invalid')]
+        requirements = [item['criterion'] for item in items]
+        needs_coverage = 'coverage' in review
+        originals = view.get('quality', {}).get('original_requests', [])
+        require(not needs_coverage or originals, 'no original request for coverage review')
+        request = originals[0]['text'] if needs_coverage else current.get('request') or view['goal']
+        brief = ('Project: '+str(root)+'\nUser request: '+request+
+                 '\nRequirements:\n'+'\n'.join(requirements)+'\nWork plan paths:\n'+
+                 '\n'.join(view['accepted']+view['pending']))
+        scope = dict(iteration=review['iteration'], artifact=review['artifact'],
+                     contract=view['binding']['contract'], brief=brief)
+        if review['native_binding']:
+            judgments = {}
+            for item in items:
+                criterion = item['criterion'].split()[1]
+                judgments[criterion] = None
+                judgments.update({criterion+'#'+side: fixture for side, fixture in item.get('calibration', {}).items()})
+            scope.update(structured=True, judgments=judgments, auto=auto,
+                         criteria=[line.split()[1] for line in view['acceptance']])
+        if needs_coverage:
+            titles = {parts[0].split()[1]: parts[1].strip()
+                      for line in view['acceptance'] if len(parts := line.split('|', 2)) > 1}
+            scope.update(coverage=True, coverage_version=2, request=request,
+                         criterion_titles=titles,
+                         brief=brief+'\nFrozen acceptance checks:\n'+'\n'.join(view['acceptance']))
+        for earlier in attempts(path):
+            if (earlier.get('review') == scope and earlier['run'] == current['run']
+                    and earlier['session'] == current['session'] and earlier['phase'] == 'prepared'
+                    and earlier['outcome'] == 'running'):
+                require(revision in (view['revision'], earlier['review_revision']), 'stale review map')
+                return response(earlier)
+        require(revision == view['revision'], 'stale review map')
+        identity = uuid.uuid4().hex
+        nonce = uuid.uuid4().hex
+        span = trace.Trace(root, 'executor', 'host-independent-review', ['host-dispatch', current['backend']],
+                           host=host_fields(current, 'prepared', files=[], input_sha256=store._hash(store._encode(scope))))
+        row = dict(version=1, id=identity, nonce=nonce, project=str(root), wave=None, task=None, files=[],
+                   backend=current['backend'], session=current['session'], run=current['run'],
+                   call_id=None, agent_id=None, parent_agent_id=None, phase='prepared', outcome='running',
+                   ready=None, receipts=[], boot=budget.boot_identity(), command_python=sys.executable,
+                   before_sha256=None, after_sha256=None, deadline_epoch=end, deadline_monotonic=cap,
+                   budget_identity=budget_identity, trace=span.identity, review=scope, review_revision=revision,
+                   cancel_file=str(path/('cancel-'+identity+'-'+nonce)))
+        save(path/('attempt-'+identity+'.json'), row)
+        return response(row)
+
+
+def bind_review(root, state, row, observations):
+    scope = row['review']
+    lines = []
+    for item in observations:
+        # The original bind protocol stores six pipe-delimited fields.
+        observation = ' '.join(item['observation'].split()).replace('|', '｜')
+        evidence = 'native-review: '+row['id']+' '+observation
+        if item['artifact'] is not None:
+            evidence += ' artifact: '+item['artifact']+' digest: '+item['sha256']
+        lines.append('|'.join([item['id'], item['verdict'], str(scope['iteration']), scope['artifact'], '-', evidence]))
+    args = ['bind', '--project', str(root), '--operation-id', 'native-review-'+row['id']]
+    with contextlib.redirect_stdout(io.StringIO()):
+        store.bind_mutation(state, args, ('\n'.join(lines)+'\n').encode())
+
+
+def capture_review(root, ticket, receipt):
+    """Accept the review only from the current native return for its ticket."""
+    quality, context = module('goal_quality'), module('goal_context')
+    with locked(root) as (_, path):
+        target, row = get(path, ticket)
+        scope = row['review']
+        current = active(path, root, row['session'], row['backend'])
+        require(row['phase'] == 'returned' and row['ready'] and row['agent_id'] == native_identity(receipt)
+                and row['run'] == current['run'] and not safe(Path(row['cancel_file'])).exists(),
+                'review-result: native return has no active review attempt')
+        return_sha = store._hash(store._encode(receipt))
+        require(return_sha in row['receipts'], 'review-result: native return was not observed for this attempt')
+        with context.access(root, write=True) as (_, state, fd):
+            cap, _ = budget.gate_limit(state, settlement=True)
+            current_digest = context.protected(root, ['bash', str(Path(__file__).with_name('goal_gate.sh')),
+                '--digest', '--project', str(root)], cap, fd)
+            iteration = next(line for line in (state/'state.rec').read_text().splitlines() if line.startswith('iteration='))
+            require(current_digest['result'] == 0 and current_digest['stdout'].strip() == scope['artifact']
+                    and store._hash((state/'goal.md').read_text().encode()) == scope['contract']
+                    and int(iteration.split('=', 1)[1])+1 == scope['iteration'],
+                    'review-result: artifact, contract or iteration changed during review')
+            result = row.get('review_result')
+            if result is None:
+                report = quality.review_report(receipt)
+                sections = ({'coverage'} if scope.get('coverage') else set()) | ({'verdicts'} if scope['judgments'] else set())
+                require(sections <= set(report), 'review-result: expected report sections '+', '.join(sorted(sections)))
+                ambiguities = report.get('ambiguities', [])
+                require(isinstance(ambiguities, list) and all(isinstance(item, dict) for item in ambiguities),
+                        'review-result: invalid reported ambiguities')
+                result = dict(
+                    coverage=quality.coverage_rows(root, scope, report['coverage']) if 'coverage' in sections else [],
+                    verdicts=quality.judged_rows(root, scope, report['verdicts']) if 'verdicts' in sections else [],
+                    ambiguities=ambiguities,
+                    return_sha256=return_sha, recorded_at=time.time())
+                row['review_result'] = result
+                save(target, row)
+            require(result['return_sha256'] == return_sha, 'review-result: native return changed')
+            if result['verdicts'] and 'bound_at' not in result:
+                for item in result['verdicts']:
+                    if item['artifact'] is not None:
+                        require(quality.digest(quality.read_file(root, item['artifact'])) == item['sha256'],
+                                'review-result: cited file changed before binding')
+                bind_review(root, state, row, result['verdicts'])
+                result['bound_at'] = time.time()
+                save(target, row)
+    return review_handoff(root, scope, row['id'], context)
+
+
+def review_handoff(root, scope, attempt, context):
+    view = context.show(root, scope['auto'])
+    refresh = [sys.executable, '-I', str(Path(context.__file__)), 'show', str(root), '--brief']
+    if scope['auto']:
+        refresh.append('--auto')
+    close = view.get('submissions', {}).get('close', {})
+    result = dict(receipt=attempt, reviewed_artifact=scope['artifact'], next=view['next'], refresh=shlex.join(refresh))
+    if view['next'] == 'review-and-submit-close' and not view['pending']:
+        if 'deliver' in view['submissions']:
+            result['deliver'] = view['submissions']['deliver']
+        else:
+            result['submit'] = close
+    elif 'review' in close:
+        result['review'] = close['review']
+    if 'verify_current' in view and 'deliver' not in result and 'submit' not in result:
+        result['verify'] = view['verify_current']
+    return result
+
+
 def prepare(project, wave, task, session=None, call_id=None):
     with locked(project) as (root, path):
         current = active(path, root, session)
@@ -379,7 +633,8 @@ def prepare(project, wave, task, session=None, call_id=None):
             iteration = int(next(line.split('=', 1)[1] for line in (state/'state.rec').read_text().splitlines()
                                  if line.startswith('iteration=')))
         for old in attempts(path) if not prior else []:
-            if old['session'] == current['session'] and old['backend'] == current['backend'] and old['wave'] != wave:
+            if (not old.get('review') and old['session'] == current['session']
+                    and old['backend'] == current['backend'] and old['wave'] != wave):
                 previous_wave = crew.load(crew.Wave(root, old['wave']).path)
                 require(old.get('book_iteration', previous_wave.get('book_iteration', 0)) < iteration,
                         'unbooked host wave: '+old['wave']+'; record actual results with submissions.close '
@@ -477,13 +732,17 @@ def ready(project, ticket):
         target, row = get(path, ticket)
         require(row['phase'] == 'prepared', 'attempt is not active')
         limits(root)
-        crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
+        if not row.get('review'):
+            crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
+        else:
+            require(row['call_id'] and row['agent_id'], 'review readiness requires a native launch')
         require(not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
         if row['ready'] is None:
-            worker = crew.Wave(root, row['wave'])
-            graph = crew.load(worker.path)
-            if graph['jobs'][row['task']]['started'] is None:
-                worker.event(row['task'], 'started')
+            if not row.get('review'):
+                worker = crew.Wave(root, row['wave'])
+                graph = crew.load(worker.path)
+                if graph['jobs'][row['task']]['started'] is None:
+                    worker.event(row['task'], 'started')
             row['ready'] = observed
             save(target, row)
             runtime(row, 'first-tool-ready')
@@ -529,11 +788,12 @@ def _terminal(root, path, target, row, outcome, code, digest):
         runtime(row, 'native-terminal', code)
         return False
     require(row['phase'] == 'prepared', 'attempt was not dispatched')
-    worker = crew.Wave(root, row['wave'])
-    graph = crew.load(worker.path)
-    if graph['jobs'][row['task']]['returned'] is None:
-        worker.event(row['task'], 'returned' if outcome == 'returned' else 'cancelled' if outcome == 'cancelled' else 'fault',
-                     result=code, note='structured native host status: ' + outcome)
+    if not row.get('review'):
+        worker = crew.Wave(root, row['wave'])
+        graph = crew.load(worker.path)
+        if graph['jobs'][row['task']]['returned'] is None:
+            worker.event(row['task'], 'returned' if outcome == 'returned' else 'cancelled' if outcome == 'cancelled' else 'fault',
+                         result=code, note='structured native host status: ' + outcome)
     row.update(phase=outcome, outcome=outcome,
                after_sha256=store._hash(store._encode(crew.scope_digest(root, row['files']))))
     if digest not in row['receipts']:
@@ -610,6 +870,7 @@ def end(project, session=None, backend=None, *, goal_end=True):
 def validate(project, ticket):
     with locked(project) as (root, path):
         _, row = get(path, ticket)
+        require(not row.get('review'), 'use the original bind command for independent judgments')
         require(row['phase'] == 'returned', 'validation requires native worker completion')
     # A grader may use the whole remaining allowance. Other workers must be
     # cancellable while it runs; the crew validator holds its own view lock.
@@ -619,6 +880,7 @@ def validate(project, ticket):
 def adopt(project, ticket):
     with locked(project) as (root, path):
         target, row = get(path, ticket)
+        require(not row.get('review'), 'use the original bind command for independent judgments')
         require(row['phase'] == 'returned', 'adoption requires native worker completion')
         worker = crew.Wave(root, row['wave'])
         graph = crew.load(worker.path)
@@ -670,18 +932,28 @@ def owned_shell(root, path, current, payload):
     if not linked and shell and isinstance(command, str):
         for row in rows:
             brief = response(row)
-            if command.strip() in (brief['ready_command'], brief['owned_ready_command'], brief['launcher_command']):
-                if command.strip() == brief['launcher_command']:
+            if command.strip() in (brief['ready_command'], brief.get('owned_ready_command'), brief.get('launcher_command')):
+                if command.strip() == brief.get('launcher_command'):
                     ready_launcher(row, verify=True)
                 attach(root, row['id']+':'+row['nonce'], {'agentId': agent})
                 linked = [get(path, row['id']+':'+row['nonce'])[1]]
                 break
     require(len(linked) == 1, 'unregistered native worker; execute its exact owned_ready_command first')
     row = linked[0]
-    crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
     require(row['phase'] == 'prepared' and not safe(Path(row['cancel_file'])).exists(),
             'attempt is not active or cancellation requested; retain this receipt, book the wave, '
             'and prepare a fresh ticket/worker for new evidence; do not resume a completed reviewer')
+    if row.get('review'):
+        require(row['call_id'] is not None and row['run'] == current['run'], 'review was not dispatched in this goal')
+        if shell and command == response(row)['ready_command']:
+            return {}
+        require(row['ready'] is not None and payload.get('tool_name') in ('Read', 'Grep', 'Glob'),
+                'independent review uses Read, Grep or Glob after its exact ready command')
+        target = tool.get('file_path', tool.get('path', '.')) if isinstance(tool, dict) else '.'
+        require(isinstance(target, str) and (root/target).resolve().is_relative_to(root),
+                'review file is outside the project')
+        return {}
+    crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
     if not shell:
         if current['backend'] == 'claude' and payload.get('tool_name') in ('Write', 'Edit'):
             owned_write(root, row['files'], tool.get('file_path') if isinstance(tool, dict) else None)
@@ -848,6 +1120,17 @@ def hook(payload, backend, project=None):
                  and re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)\s+\S', prompt) is not None
                  and prompt.split(maxsplit=1)[1].strip() not in ('status', 'continue', 'resume', '继续'))
     origin = capture(backend, session, 'prompt') if event == 'UserPromptSubmit' and (requested or project is not None) else None
+    native = None
+    release_submission = None
+    if backend == 'claude' and requested and isinstance(payload.get('transcript_path'), str):
+        delivery = delivery or module('goal_delivery')
+        native = delivery.native_file(payload, session)
+        intake = os.environ.get('GOAL_LOOP_RELEASE_INTAKE')
+        if native is not None and intake:
+            try:
+                release_submission = record_release_submission(intake, root, native, origin, prompt, payload.get('turn_id'))
+            except ERRORS as exc:
+                print('GOAL_HOST: release intake could not record submission: '+str(exc), file=sys.stderr)
     if requested and (root/'.goal'/store.CLEAR_PENDING).exists():
         raise ValueError('clear-recovery-required: run recover before a new goal')
     if requested and goal_control(root) and goal_control(root)['mode'] == 'paused':
@@ -866,6 +1149,7 @@ def hook(payload, backend, project=None):
             return {}
         _, path = folder(root, create=True)
     if event == 'UserPromptSubmit' and (requested or project is not None):
+        bind_on_first_tool = False
         with locked(root):
             cached = session_path(path, backend, session, 'prompt')
             if not cached.exists():
@@ -875,9 +1159,18 @@ def hook(payload, backend, project=None):
                 bound = session_path(path, backend, session)
                 if requested and not bound.exists():
                     value['request'] = prompt
+                    if native is not None:
+                        value['native_transcript'] = str(native)
+                        bind_on_first_tool = not desktop and fresh_ordinary_entry(root)
+                        if bind_on_first_tool:
+                            value['bind_on_first_tool'] = True
+                    if release_submission is not None:
+                        value['release_submission'] = release_submission
                 save(cached, value)
-        if backend == 'claude' and requested and isinstance(payload.get('transcript_path'), str) and not desktop:
-            delivery = module('goal_delivery')
+            elif native is not None and not desktop and fresh_ordinary_entry(root):
+                previous = load(cached)
+                bind_on_first_tool = previous.get('bind_on_first_tool') and previous.get('request') == prompt
+        if native is not None and not desktop:
             try:
                 result = delivery.start(root, backend, session, origin, prompt, payload)
                 if result is not None:
@@ -885,6 +1178,21 @@ def hook(payload, backend, project=None):
             except delivery.ERRORS as exc:
                 return delivery.context_message('The registered entry could not bind the project checks. Inspect its actual '
                                                 'status before executing; reason: '+str(exc))
+        if requested:
+            entry = [sys.executable, '-I', str(Path(__file__).resolve()), 'enter', str(root)]
+            enter = shlex.join([*entry, '--context'])
+            if bind_on_first_tool:
+                timed_enter = shlex.join([*entry, 'TOTAL_SECONDS', '--context'])
+                return delivery.context_message(
+                    'Ordinary Goal Loop entry. The host has recorded the original request and start time. '
+                    'If the user gave a time limit, bind it before starting by replacing TOTAL_SECONDS with the requested duration in seconds.\n'
+                    +timed_enter+'\nOtherwise start with the first useful project Read, Glob, Grep, Write, or Edit. '
+                    'The host binds the session at that tool call with no overall time limit. Then follow the skill '
+                    'to author the contract and take its current map. If the task must start with another tool, '
+                    'bind with '+enter+' first.')
+            return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext':
+                'Ordinary Goal Loop entry. Start with the installed controller command:\n'+enter+
+                '\nUse the execution map it returns. Include the overall seconds at entry only if the user gave a time limit.'}}
         return {}
     if desktop and event == 'PreToolUse':
         routed = delivery.pretool(root, path, desktop, session, payload)
@@ -909,9 +1217,12 @@ def hook(payload, backend, project=None):
     try:
         current = active(path, root, session, backend, include_ended=True, recovery=True)
     except ValueError as exc:
-        if 'missing/ambiguous' in str(exc):
+        if 'missing/ambiguous' not in str(exc):
+            raise
+        current = (bind_first_project_tool(root, path, backend, session, payload)
+                   if event == 'PreToolUse' and not desktop else None)
+        if current is None:
             return {}
-        raise
     if (not desktop and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure') and current.get('active')
             and not payload.get('agent_id') and (root/'.goal/evidence/verification-feedback.json').is_file()
             and (goal_control(root) or {}).get('mode') != 'paused'):
@@ -940,8 +1251,13 @@ def hook(payload, backend, project=None):
                 require(match is not None, 'unregistered agent dispatch; prepare a host ticket')
                 with locked(root):
                     record, row = get(path, match[1])
-                    crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
                     require(row['backend'] == backend and row['session'] == session and row['phase'] == 'prepared', 'ticket/session scope mismatch')
+                    if row.get('review'):
+                        require(not worker and row['run'] == current['run'] and tool.get('subagent_type') == REVIEW_ROLE
+                                and not any(tool.get(key) for key in ('resume', 'run_in_background', 'isolation')),
+                                'use the prepared independent reviewer role in a new foreground Agent call')
+                    else:
+                        crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
                     require(not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
                     require('files' not in tool or tool['files'] == row['files'], 'native owned scope differs from registered task')
                     call = identity(payload.get('tool_use_id'))
@@ -951,6 +1267,9 @@ def hook(payload, backend, project=None):
                     row['call_id'] = call
                     save(record, row)
                     runtime(row, 'native-pre-tool')
+                    if row.get('review') and message != response(row)['prompt']:
+                        updated = dict(tool, prompt=response(row)['prompt'])
+                        return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': updated}}
         except ERRORS as exc:
             reason = str(exc)
             if not payload.get('agent_id') and 'time-budget-exhausted' in reason:
@@ -992,6 +1311,14 @@ def hook(payload, backend, project=None):
             if row['phase'] == 'prepared':
                 attach(root, ticket, receipt)
             reconcile(root, receipt, session, backend)
+            if (row.get('review') or {}).get('structured') and payload.get('tool_name') in ('Agent', 'Task') \
+                    and not payload.get('agent_id') and receipt.get('status') == 'completed':
+                try:
+                    handoff = capture_review(root, ticket, receipt)
+                    message = 'CONTEXT: REVIEW '+json.dumps(handoff, ensure_ascii=False)
+                except ERRORS as exc:
+                    message = 'Native review handoff: '+str(exc)+'. Get the current map for the outstanding review.'
+                return {'hookSpecificOutput': {'hookEventName': 'PostToolUse', 'additionalContext': message}}
         return {}
     return {}
 
@@ -1042,6 +1369,8 @@ def main():
     p.add_argument('--auto', action='store_true', help='context: only with existing automatic approval authorization')
     p = commands.add_parser('prepare')
     p.add_argument('project'); p.add_argument('wave'); p.add_argument('task'); p.add_argument('--session'); p.add_argument('--call-id')
+    p = commands.add_parser('prepare-review')
+    p.add_argument('project'); p.add_argument('revision'); p.add_argument('--auto', action='store_true')
     p = commands.add_parser('end', help='release this controller without resetting budget or granting completion')
     p.add_argument('project'); p.add_argument('--session'); p.add_argument('--backend')
     for name in ('attach', 'ready', 'cancel', 'validate', 'adopt'):
@@ -1052,7 +1381,7 @@ def main():
     p = commands.add_parser('hook')
     p.add_argument('--backend', choices=('claude', 'codex'), required=True); p.add_argument('--project')
     args = parser.parse_args()
-    if getattr(args, 'auto', False) and not args.context:
+    if args.command in ('begin', 'enter') and args.auto and not args.context:
         parser.error('--auto requires --context')
     if args.command == 'hook':
         payload = json.load(sys.stdin)
@@ -1073,6 +1402,8 @@ def main():
                        observed, request_stdin(args.seconds) if args.request_stdin else None, reuse=args.context)
     elif args.command == 'prepare':
         result = prepare(args.project, args.wave, args.task, args.session, args.call_id)
+    elif args.command == 'prepare-review':
+        result = prepare_review(args.project, args.revision, args.auto)
     elif args.command == 'end':
         result = end(args.project, args.session, args.backend)
     elif args.command == 'attach':

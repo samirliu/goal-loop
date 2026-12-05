@@ -10,7 +10,7 @@
 #   bash goal_ctl.sh context --project DIR [--auto] [--brief]
 #   bash goal_ctl.sh close-iteration --project DIR --task ID --files LIST
 #        --checks-pass N --checks-fail N --checks-unverifiable N
-#        [--checks-from-verify] [--receipt] # opt-in deterministic close + fresh audit/Gate
+#        [--checks-from-verify] [--receipt] [--expect-artifact DIGEST]
 #        [--progress yes|no] [--exit-signal yes|no] [--error-signature none]
 #        [--false-complete no] [--dry yes|no] [--no-gate]
 #        [--score N] [--judge-score N] [--strategy-delta TEXT] [--strategy TEXT]
@@ -38,7 +38,7 @@ task="" files="" cp="" cf="" cu="" progress=yes exit_signal=no errsig=none fcomp
 score="" judge_score="" strategy_delta="" strategy="" adversarial="" adv_note=""
 fault="" fault_outcome="" fault_note=""
 operation_id="" operation_id_seen=0
-checks_from_verify=0 checks_seen=0 close_receipt=0
+checks_from_verify=0 checks_seen=0 close_receipt=0 expected_artifact=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -56,6 +56,8 @@ while [ $# -gt 0 ]; do
     --checks-unverifiable) [ $# -ge 2 ] || { echo "CTL: ERROR missing-checks-unverifiable" >&2; exit 4; }; cu="$2"; checks_seen=1; shift ;;
     --checks-from-verify) checks_from_verify=1 ;;
     --receipt) close_receipt=1 ;;
+    --expect-artifact) [ $# -ge 2 ] && [[ "$2" =~ ^v2-[0-9a-f]{64}$ ]] \
+      || { echo 'CTL: ERROR invalid-expected-artifact' >&2; exit 4; }; expected_artifact="$2"; shift ;;
     --progress) [ $# -ge 2 ] || { echo "CTL: ERROR missing-progress" >&2; exit 4; }; progress="$2"; shift ;;
     --exit-signal) [ $# -ge 2 ] || { echo "CTL: ERROR missing-exit-signal" >&2; exit 4; }; exit_signal="$2"; shift ;;
     --error-signature) [ $# -ge 2 ] || { echo "CTL: ERROR missing-error-signature" >&2; exit 4; }; errsig="$2"; shift ;;
@@ -88,6 +90,9 @@ if [ "$cmd" = recover ] && [ -e "$sd/clear-pending.json" ]; then
   exec python3 -I "$here/goal_commands.py" recover --project "$project"
 fi
 [ "$checks_from_verify$close_receipt" = 00 ] || [ "$cmd" = close-iteration ] || { echo 'CTL: ERROR measured-close-flags-need-close-iteration' >&2; exit 4; }
+if [ -n "$expected_artifact" ]; then
+  [ "$cmd" = close-iteration ] || { echo 'CTL: ERROR expected-artifact-needs-close-iteration' >&2; exit 4; }
+fi
 [ "$close_receipt$no_gate" != 11 ] || { echo 'CTL: ERROR receipt-needs-gate' >&2; exit 4; }
 [ "$checks_from_verify$checks_seen" != 11 ] || { echo 'CTL: ERROR measured-close-rejects-manual-counts' >&2; exit 4; }
 [ "$brief" -eq 0 ] || [ "$cmd" = context ] || { echo 'CTL: ERROR brief-needs-context' >&2; exit 4; }
@@ -253,7 +258,7 @@ case "$cmd" in
         exit 2
       fi
     fi
-    quality_freeze=$(python3 -I "$here/goal_quality.py" freeze --project "$project") \
+    quality_freeze=$(python3 -I "$here/goal_quality.py" freeze --stamp --project "$project") \
       || { echo 'CTL: ERROR stamp-refused: invalid acceptance contract (see QUALITY error)' >&2; exit 2; }
     freeze=$(gp_script_freeze "$project") \
       || { echo 'CTL: ERROR stamp-refused: invalid instrument command' >&2; exit 2; }
@@ -340,11 +345,20 @@ case "$cmd" in
         || { echo 'CTL: ERROR measured-close-needs-deterministic-exit-checks' >&2; exit 4; }
       measured_ids=$(gp_all_ac_ids "$project")
       [ -n "$measured_ids" ] || { echo 'CTL: ERROR measured-close-needs-checks' >&2; exit 4; }
+      measured_seats=""
       for id in $measured_ids; do
         expected=$(gp_ac_expected "$project" "$id" | tr -d '[:space:]')
-        printf '%s\n' "$expected" | grep -qE '^exit=[0-9]+$' \
-          && [ -z "$(gp_ac_external_cmd "$project" "$id")" ] \
-          || { echo "CTL: ERROR measured-close-unsupported:$id (use the existing manual close)" >&2; exit 4; }
+        if [ -z "$(gp_ac_external_cmd "$project" "$id")" ]; then
+          if [[ "$expected" =~ ^exit=[0-9]+$ ]]; then continue; fi
+          if [ -n "$expected_artifact" ]; then
+            case "$(gp_classify_expected "$expected")" in
+              'metric '*) continue ;;
+              judged) measured_seats="${measured_seats:+$measured_seats }$id"; continue ;;
+            esac
+          fi
+        fi
+        echo "CTL: ERROR measured-close-unsupported:$id (use the existing manual close)" >&2
+        exit 4
       done
       # These values exist only inside the original pending transaction.
       # Readers refuse pending state; no zero or PASS is invented in advance.
@@ -484,8 +498,17 @@ case "$cmd" in
       exec python3 -I "$here/goal_store.py" writer-exec "$sd" "$here/goal_ctl.sh" "${_goal_ctl_args[@]}"
     fi
     digest=$(bash "$here/goal_gate.sh" --digest --project "$project") || { echo "CTL: ERROR digest-unavailable" >&2; exit 4; }
+    [ -z "$expected_artifact" ] || [ "$digest" = "$expected_artifact" ] \
+      || { echo 'CTL: ERROR delivery-artifact-changed' >&2; exit 4; }
     it=$(state_get iteration); [ -n "$it" ] || it=0
     new=$((it+1))
+    if [ "$checks_from_verify" -eq 1 ] && [ -n "$measured_seats" ]; then
+      measured_reviews=$(gp_review_status "$project" "$new" "$digest" '')
+      for id in $measured_seats; do
+        printf '%s\n' "$measured_reviews" | awk -F '\t' -v id="$id" '$1==id && $2=="PASS" { ok=1 } END { exit !ok }' \
+          || { echo "CTL: ERROR measured-close-missing-verdict:$id" >&2; exit 4; }
+      done
+    fi
     # The score is MEASURED, never self-reported: ctl reruns the objective AC
     # (gate --verify, stateless) and records the observed value. A mismatch
     # from the controller is noted; an unmeasurable instrument records none
@@ -565,22 +588,34 @@ case "$cmd" in
     # (--adversarial clear|finding). Never auto-clear.
     mkdir -p "$sd/evidence/raw" || exit 4
     verify_rc=0
-    GOAL_RAW_OUTPUT_ITERATION="$new" bash "$here/goal_gate.sh" --verify --project "$project" > "$sd/evidence/raw/$new.txt" 2>&1 || verify_rc=$?
+    verify_args=(--verify --project "$project")
+    [ -z "$expected_artifact" ] || verify_args+=(--expect-artifact "$expected_artifact")
+    GOAL_RAW_OUTPUT_ITERATION="$new" bash "$here/goal_gate.sh" "${verify_args[@]}" > "$sd/evidence/raw/$new.txt" 2>&1 || verify_rc=$?
     [ -s "$sd/evidence/raw/$new.txt" ] || { printf 'CTL: WARN raw-empty (verify produced no output - claim will fail raw-evidence-missing)\n' > "$sd/evidence/raw/$new.txt" || exit 4; }
     if [ "$checks_from_verify" -eq 1 ]; then
       # Consume only the original verifier's complete, guarded batch. A tree
       # mutation, timeout or incomplete dump cannot turn partial PASS into GO.
-      counts=$(gawk -v ids="$measured_ids" -v result="$verify_rc" '
-        BEGIN { n=split(ids, a, /[[:space:]]+/); for(i=1;i<=n;i++) expected[a[i]]=1 }
+      counts=$(gawk -v ids="$measured_ids" -v seats="$measured_seats" -v result="$verify_rc" '
+        BEGIN {
+          n=split(ids, a, /[[:space:]]+/); for(i=1;i<=n;i++) expected[a[i]]=1
+          s=split(seats, a, /[[:space:]]+/); for(i=1;i<=s;i++) judged[a[i]]=1
+        }
         /^GATE: VERIFY / {
           line=$0; sub(/^GATE: VERIFY /,"",line); split(line,f,"|")
           if(terminal || !expected[f[1]] || seen[f[1]]++) bad=1
-          if(f[2]=="PASS") p++; else if(f[2]=="FAIL") fail++;
-          else if(f[2]=="BROKEN") broken++; else bad=1
+          if(f[1] in judged) {
+            if(f[2]!="SKIP" || f[3]!="judged") bad=1
+            else seat_pass++
+          } else {
+            checked++
+            if(f[2]=="PASS") p++; else if(f[2]=="FAIL") fail++;
+            else if(f[2]=="BROKEN") broken++; else bad=1
+          }
           rows++; next
         }
         /^GATE: VERIFY-OK / {
-          if(terminal++ || result!=0 || $0!="GATE: VERIFY-OK checked=" rows || fail+broken) bad=1
+          ok=(checked ? "GATE: VERIFY-OK checked=" checked : "GATE: VERIFY-OK nothing-deterministic")
+          if(terminal++ || result!=0 || $0!=ok || fail+broken) bad=1
           next
         }
         /^GATE: NO-GO / {
@@ -592,7 +627,7 @@ case "$cmd" in
         END {
           if(bad || terminal!=1 || rows!=n) exit 1
           for(id in expected) if(seen[id]!=1) exit 1
-          print p+0, fail+broken, 0
+          print p+seat_pass, fail+broken, 0
         }' "$sd/evidence/raw/$new.txt") || {
           cat "$sd/evidence/raw/$new.txt" >&2
           echo 'CTL: ERROR measured-close-incomplete (recover the original transaction; no counts inferred)' >&2

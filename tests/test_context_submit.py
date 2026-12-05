@@ -1,12 +1,16 @@
 """Submit real judgments against one observed version, without a refresh hop."""
+from datetime import datetime, timezone
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import unittest
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT/'scripts/goal_context.py'
@@ -74,6 +78,97 @@ class ContextSubmit(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertTrue(self.receipt(result)['completion_verified'])
 
+    def test_delivery_accepts_one_explicit_review_and_books_once(self):
+        view = self.f.view()
+        self.assertNotIn('deliver', view['submissions'])
+        (self.f.project/'notes').write_text('Verified answer')
+        (self.f.state/'work-plan.md').write_text(
+            '- [x] T1 record the answer | files=answer\n- [x] T2 record supporting notes | files=notes\n')
+        verified = subprocess.run(shlex.split(view['verify_current']), capture_output=True, text=True, timeout=25)
+        self.assertEqual(verified.returncode, 0, verified.stdout+verified.stderr)
+        output = verified.stdout
+        ready = json.loads(output.split('CONTEXT: FEEDBACK ')[1])['deliver']
+        command = shlex.split(ready['command'])
+        note = 'Compared the saved answer byte for byte with the expected result.'
+        incomplete = subprocess.run(command, capture_output=True, text=True, timeout=25)
+        self.assertEqual(incomplete.returncode, 4, incomplete.stdout+incomplete.stderr)
+        self.assertFalse((self.f.state/'proposals/close-iteration.json').exists())
+        command += ['--review-note', note]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=25)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertTrue(self.receipt(result)['completion_verified'])
+        self.assertIn(note, (self.f.state/'evidence/adversarial.rec').read_text())
+        self.assertIn('files_modified=answer,notes\n', (self.f.state/'loop-log.md').read_text())
+        duplicate = subprocess.run(command, capture_output=True, text=True, timeout=25)
+        self.assertEqual(duplicate.returncode, 4, duplicate.stdout+duplicate.stderr)
+        self.assertEqual((self.f.state/'loop-log.md').read_text().count('## iteration'), 1)
+        self.check_native_delivery_evidence(command, result.stdout)
+
+    def check_native_delivery_evidence(self, command, stdout):
+        spec = importlib.util.spec_from_file_location('release_evidence_fixture', ROOT/'devtools/evaluate_delivery.py')
+        evaluation = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(evaluation)
+        host = evaluation.load(ROOT/'scripts/goal_host.py')
+        metrics = evaluation.load(ROOT/'devtools/delivery_metrics.py')
+        with tempfile.TemporaryDirectory(prefix='goal-release-evidence-') as folder:
+            root = Path(folder).resolve()
+            project = self.f.project.resolve()
+            intake = root/'intake'
+            intake.mkdir()
+            session = str(uuid.uuid4())
+            transcript = root/'projects/fixture'/(session+'.jsonl')
+            transcript.parent.mkdir(parents=True)
+            origin = host.capture('claude', session, 'prompt')
+            prompt = '/goal-loop-host:goal-loop Report the verified answer.'
+            run = host.record_release_submission(intake, project, transcript, origin, prompt, 'fixture-turn')
+            receipt = host.load(intake/('submission-'+run+'.json'))
+            identity = {key: receipt[key] for key in ('build_sha256', 'request_sha256')}
+            window = dict(release_window=dict(build_sha256=identity['build_sha256'], admissions=[
+                dict(run=run, task_family='code', deadline_mode='unlimited')]), runs=[])
+
+            def row(kind, offset, content, parent=None, **extra):
+                timestamp = datetime.fromtimestamp(origin['epoch']+offset, timezone.utc).isoformat()
+                return dict(type=kind, sessionId=session, cwd=str(project), isSidechain=False, uuid=str(uuid.uuid4()),
+                            timestamp=timestamp, parentUuid=parent['uuid'] if parent else None,
+                            message=dict(content=content), **extra)
+
+            user = row('user', .01, '<command-message>goal-loop-host:goal-loop</command-message>\n'
+                       '<command-name>/goal-loop-host:goal-loop</command-name>\n'
+                       '<command-args>Report the verified answer.</command-args>')
+            call = row('assistant', 10, [dict(type='tool_use', id='call_fixture', name='Bash',
+                       input=dict(command=shlex.join(command)))], user)
+            returned = row('user', 11, [dict(type='tool_result', tool_use_id='call_fixture', content=stdout)],
+                           call, sourceToolAssistantUUID=call['uuid'])
+            reply = row('assistant', 12, [dict(type='text', text='The answer is ready.')], returned)
+            reply['message']['stop_reason'] = 'end_turn'
+
+            def record(*rows):
+                transcript.write_text(''.join(json.dumps(item)+'\n' for item in rows))
+
+            record(user, call, returned)
+            self.assertEqual(evaluation.release_intake(window, intake)['observed_native_terminals'], [])
+            record(user, call, returned, reply)
+            joined = evaluation.release_intake(window, intake)
+            proof, = joined['observed_native_terminals']
+            self.assertIn('GATE: GO digest='+proof['artifact'], stdout)
+            self.assertTrue(proof['native_receipt'].endswith('#'+reply['uuid']))
+            self.assertAlmostEqual(proof['settlement_seconds'], 1)
+            self.assertEqual(metrics.release_score(joined)['qualified'], 0)
+
+            outcome = dict(run=run, **identity, delivered=True, completion_claimed=True, interventions=0,
+                           accepted=True, acceptance_receipt='independent-check#fixture', accepted_artifact=proof['artifact'])
+            score = metrics.release_score(evaluation.release_intake(dict(window, runs=[outcome]), intake))
+            self.assertEqual((score['qualified'], score['zero_touch_qualified']), (1, 1))
+            self.assertAlmostEqual(score['costs']['wall_seconds']['known_sum'], 12)
+
+            other = row('user', 11.5, 'A different request.', returned)
+            record(user, call, returned, other, dict(reply, parentUuid=other['uuid']))
+            self.assertEqual(evaluation.release_intake(window, intake)['observed_native_terminals'], [])
+
+            later = row('assistant', 11.5, [dict(type='tool_use', id='later_edit', name='Edit')], returned)
+            record(user, call, returned, later, dict(reply, parentUuid=later['uuid']))
+            self.assertEqual(evaluation.release_intake(window, intake)['observed_native_terminals'], [])
+
     def test_artifact_change_rejects_before_writing_request_or_booking(self):
         view=self.f.view(); before=(self.f.state/'state.rec').read_bytes()
         (self.f.project/'answer').write_bytes(b'changed')
@@ -117,7 +212,8 @@ class ContextSubmit(unittest.TestCase):
 
     def test_derived_protocol_controls_cannot_be_overridden(self):
         view=self.f.view()
-        for key, value in [('receipt', 'no'), ('operation_id', 'another-id'), ('checks_source', None)]:
+        for key, value in [('receipt', 'no'), ('operation_id', 'another-id'), ('checks_source', None),
+                           ('expect_artifact', None)]:
             result=self.submit(view, dict(self.judgment(), **{key:value}))
             self.assertEqual(result.returncode, 4, result.stdout+result.stderr)
             self.assertIn('are derived', result.stderr)
@@ -201,8 +297,138 @@ class ContextSubmit(unittest.TestCase):
 
 
 class ContextEntry(unittest.TestCase):
+    review_session = '5e586f36-1831-43a3-b860-9b3a4071c27a'
     def setUp(self):
         self.f=fixtures.ContextActions(); self.f.setUp(); self.addCleanup(self.f.doCleanups)
+
+    def test_fresh_native_read_binds_original_goal_without_authorizing_tool(self):
+        prompt = '/goal-loop Read the project answer and report its value.'
+        entry = self.native_hook('UserPromptSubmit', prompt=prompt)
+        self.assertIn('start with the first useful project Read', entry['hookSpecificOutput']['additionalContext'])
+        runner = self.f.state/'runner.json'
+        host = self.f.state/'evidence/host'
+        [origin_file] = host.glob('prompt-*.json')
+        captured = json.loads(origin_file.read_text())['payload']
+        self.assertFalse(runner.exists())
+
+        (self.f.project/'answer').write_text('correct\n')
+        args = dict(tool_name='Read', transcript_path=captured['native_transcript'])
+        self.native_hook('PreToolUse', **args, tool_input={'file_path': str(ROOT/'README.md')})
+        self.native_hook('PreToolUse', **args, tool_input={'file_path': 'answer'}, agent_id='worker')
+        self.assertFalse(runner.exists())
+        result = self.native_hook('PreToolUse', **args, tool_input={'file_path': 'answer'})
+        self.assertEqual(result, {})
+        established = json.loads(runner.read_text())
+        self.assertEqual(established['origin'], captured['origin'])
+        self.assertIsNone(established['deadline'])
+        [session_file] = host.glob('session-*.json')
+        self.assertEqual(json.loads(session_file.read_text())['payload']['request'], prompt)
+        self.assertEqual(self.native_hook('PreToolUse', **args, tool_input={'file_path': 'answer'}), {})
+        self.assertEqual(json.loads(runner.read_text()), established)
+
+    def test_native_goal_with_deadline_can_bind_it_before_project_tools(self):
+        entry = self.native_hook('UserPromptSubmit', prompt='/goal-loop Report the answer within 120 seconds.')
+        self.assertIn('TOTAL_SECONDS --context', entry['hookSpecificOutput']['additionalContext'])
+        runner = self.f.state/'runner.json'
+        self.assertFalse(runner.exists())
+        command = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'enter',
+                   str(self.f.project), '120', '--context']
+        result = json.loads(subprocess.check_output(command, timeout=15))
+        established = json.loads(runner.read_text())
+        self.assertEqual(result['host']['deadline_epoch'], int(established['origin']['epoch']+120))
+        self.assertEqual(established['origin']['kind'], 'prompt')
+        self.native_hook('PreToolUse', tool_name='Read', tool_input={'file_path': 'answer'})
+        self.assertEqual(json.loads(runner.read_text()), established)
+
+    def test_release_intake_counts_failed_entry_and_deduplicates_reentry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pilot = Path(directory).resolve()
+            intake = pilot/'intake'
+            intake.mkdir()
+            host = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'hook', '--backend', 'claude']
+            env = dict(os.environ, CLAUDE_CONFIG_DIR=str(pilot/'config'), GOAL_LOOP_RELEASE_INTAKE=str(intake))
+            submitted = '/goal-loop Deliver an original answer'
+
+            def prompt(project, session, turn, text):
+                native = pilot/'config/projects/fixture'/(session+'.jsonl')
+                payload = dict(hook_event_name='UserPromptSubmit', session_id=session, turn_id=turn,
+                               cwd=str(project), prompt=text, transcript_path=str(native))
+                return subprocess.run(host, env=env, input=json.dumps(payload), text=True, capture_output=True, timeout=15)
+
+            first = prompt(self.f.project, self.review_session, 'first', submitted)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            again = prompt(self.f.project, self.review_session, 'reattach', submitted)
+            self.assertEqual(again.returncode, 0, again.stderr)
+            status = prompt(self.f.project, self.review_session, 'status', '/goal-loop status')
+            self.assertEqual(status.returncode, 0, status.stderr)
+            self.assertEqual(len(list(intake.glob('submission-*.json'))), 1)
+
+            blocked = pilot/'blocked'
+            (blocked/'.goal').mkdir(parents=True)
+            (blocked/'.goal/clear-pending.json').touch()
+            error = prompt(blocked, '2b1ddc23-9f9e-414c-91ba-283c4f46ec90', 'blocked', submitted)
+            self.assertNotEqual(error.returncode, 0)
+            self.assertIn('clear-recovery-required', error.stderr)
+            self.assertFalse((blocked/'.goal/runner.json').exists())
+            receipts = list(intake.glob('submission-*.json'))
+            self.assertEqual(len(receipts), 2)
+            self.assertTrue(all(submitted not in path.read_text() for path in receipts))
+            build = json.loads(receipts[0].read_bytes())['payload']['build_sha256']
+            window = pilot/'release.json'
+            window.write_text(json.dumps(dict(release_window=dict(build_sha256=build, admissions=[]), runs=[])))
+            score = [sys.executable, '-B', str(ROOT/'devtools/evaluate_delivery.py'),
+                     'loop-score', str(window), '--intake', str(intake)]
+            result = json.loads(subprocess.check_output(score, text=True, timeout=15))
+            self.assertEqual((result['submitted'], result['unknown'], result['unknown_deadline_submitted']), (2, 2, 2))
+            self.assertFalse(result['release']['ready_for_nine'])
+            self.assertEqual(json.loads(subprocess.check_output(score[:-2], env=env, text=True, timeout=15)), result)
+
+    def release_task_example(self):
+        guide = (ROOT/'devtools/README.md').read_text()
+        heading = '### 自然提交的发布评分'
+        self.assertIn(heading, guide)
+        body = guide[guide.index(heading)+len(heading):]
+        boundary = re.search(r'\n#{1,6} ', body)
+        section = body[:boundary.start()] if boundary else body
+        block = re.search(r'```json\n(.*?)\n```', section, re.S)
+        self.assertIsNotNone(block, 'the release-scoring section must include a JSON task example')
+        return json.loads(block[1])
+
+    def test_release_registration_binds_a_real_work_item_to_the_native_prompt(self):
+        example = self.release_task_example()
+        with tempfile.TemporaryDirectory() as directory:
+            pilot = Path(directory).resolve()
+            intake = pilot/'intake'
+            intake.mkdir()
+            project = self.f.project.resolve()
+            prompt = '/goal-loop Update the existing user-facing answer procedure.'
+            (pilot/'prompt.txt').write_text(prompt+'\n')
+            (pilot/'task.json').write_text(json.dumps(dict(example, project=str(project)), ensure_ascii=False))
+            build = json.loads(subprocess.check_output([sys.executable, '-I', str(ROOT/'scripts/goal_install.py'),
+                                                      'fingerprint'], timeout=15))['sha256']
+            records = pilot/'release.json'
+            records.write_text(json.dumps(dict(release_window=dict(build_sha256=build, admissions=[]), runs=[])))
+            scorer = [sys.executable, '-B', str(ROOT/'devtools/evaluate_delivery.py')]
+            registration = [*scorer, 'loop-assign', str(records), str(pilot/'task.json'), str(pilot/'prompt.txt'),
+                            '--intake', str(intake)]
+            assigned = json.loads(subprocess.check_output(registration, timeout=15))
+            self.assertEqual(assigned['id'], example['id'])
+            command = [*scorer, 'loop-score', str(records), '--intake', str(intake)]
+            pending = json.loads(subprocess.check_output(command, timeout=15))
+            self.assertEqual((pending['submitted'], pending['next_review']['action']), (0, 'start-assigned-task'))
+            self.assertEqual(pending['next_review']['task'], example['id'])
+
+            cfg = pilot/'config'
+            env = dict(os.environ, CLAUDE_CONFIG_DIR=str(cfg), GOAL_LOOP_RELEASE_INTAKE=str(intake))
+            native = cfg/'projects/fixture'/(self.review_session+'.jsonl')
+            payload = dict(hook_event_name='UserPromptSubmit', cwd=str(project), session_id=self.review_session,
+                           transcript_path=str(native), prompt=prompt)
+            subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'hook', '--backend', 'claude'],
+                           env=env, input=json.dumps(payload), text=True, capture_output=True, check=True, timeout=15)
+            registered = json.loads(subprocess.check_output(command, timeout=15))
+            self.assertEqual((registered['submitted'], registered['unknown']), (1, 1))
+            self.assertEqual(registered['release']['submissions_by_source'], dict(natural=0, assigned=1))
+            self.assertEqual(registered['release']['pending_assigned_tasks'], [])
 
     def entry(self, auto=True, seconds=120):
         command=[sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'begin', str(self.f.project),
@@ -223,6 +449,191 @@ class ContextEntry(unittest.TestCase):
         import shlex
         return subprocess.run(shlex.split(view['submissions']['stamp']['command']),
                               input='', capture_output=True, text=True, timeout=20)
+
+    def native_hook(self, event, **fields):
+        host = ROOT/'scripts/goal_host.py'
+        if event == 'UserPromptSubmit':
+            config = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home()/'.claude').resolve()
+            fields['transcript_path'] = str(config/'projects'/'goal-loop-fixture'/(self.review_session+'.jsonl'))
+        payload = dict(hook_event_name=event, session_id=self.review_session, cwd=str(self.f.project), **fields)
+        result = subprocess.run([sys.executable, '-I', str(host), 'hook', '--backend', 'claude'],
+                                input=json.dumps(payload), capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        return json.loads(result.stdout)
+
+    def begin_review_session(self, request):
+        self.native_hook('UserPromptSubmit', prompt='/goal-loop '+request)
+        subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'enter', str(self.f.project)],
+                       capture_output=True, check=True, timeout=15)
+
+    def native_review(self, review, report, call, before_return=None):
+        ticket = json.loads(subprocess.check_output(shlex.split(review['prepare_command']), timeout=20))
+        agent = dict(prompt=ticket['header'], subagent_type=ticket['role'])
+        self.native_hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call)
+        ready = dict(command=ticket['ready_command'])
+        self.native_hook('PreToolUse', tool_name='Bash', tool_input=ready, tool_use_id=call+'-ready', agent_id=call+'-agent')
+        subprocess.run(shlex.split(ticket['ready_command']), capture_output=True, check=True, timeout=15)
+        if before_return:
+            before_return()
+        content = [{'type':'text', 'text':json.dumps(report)},
+                   {'type':'text', 'text':f'agentId: {call}-agent (native metadata)\n<usage>tokens: 10</usage>'}]
+        return self.native_hook('PostToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call,
+                                tool_response=dict(agentId=call+'-agent', status='completed', content=content))
+
+    def test_original_request_can_block_an_all_green_contract_and_route_to_repair(self):
+        requirement = 'Keep the caller’s nonempty string ID exactly as supplied.'
+        self.begin_review_session(requirement)
+        self.author(dict(context=self.f.view()))
+        (self.f.state/'work-plan.md').write_text('- [x] T1 keep IDs | owner=controller | files=events.py\n')
+        events = self.f.project/'events.py'
+        events.write_text('def keep(i):\n    return i if isinstance(i, str) and i.strip() else None\n')
+        (self.f.project/'check.py').write_text('from events import keep\nassert keep("A") == "A"\n')
+        stamped = self.stamp(self.f.view())
+        self.assertEqual(stamped.returncode, 0, stamped.stdout+stamped.stderr)
+
+        first = self.f.execute(self.f.view(), 'verify')
+        self.assertIn('GATE: VERIFY AC-1|PASS', first.stdout)
+        view = self.f.view()
+        self.assertEqual(view['next'], 'review-remaining-criteria-and-close')
+        review = view['submissions']['close']['review']
+        judge = dict(progress='yes', exit_signal='yes', adversarial='clear', adversarial_note='Checked existing case A.')
+
+        def submit():
+            close = self.f.view()['submissions']['close']
+            return subprocess.run(shlex.split(close['command']), input=json.dumps(judge), capture_output=True,
+                                  text=True, timeout=30)
+
+        premature = submit()
+        self.assertNotEqual(premature.returncode, 0, premature.stdout)
+        self.assertIn('original-request-review', premature.stderr)
+        observations = dict(requirement=requirement.replace('’', "'")+' (including IDs made of spaces)',
+                            criteria=[], artifact='events.py', verdict='PASS',
+                            counterexample=dict(subject='Keep the literal ID " ".', expected=' ', actual=None),
+                            observation='Input " " is nonempty. Expected " ", observed None in the strip() branch.')
+        redundant = dict(observations, counterexample=None,
+                         observation='The ID A is returned unchanged.')
+        self.native_review(review, dict(coverage=[redundant, observations], notes='Common cases pass.'), 'review-bad-ids')
+        blocked = self.f.view()
+        self.assertEqual(blocked['next'], 'repair-original-request')
+        self.assertIn('strip()', json.dumps(blocked['submissions']['close']['review']['coverage']))
+        self.assertEqual(blocked['submissions']['close']['review']['coverage']['observations'][0]['requirement'], requirement)
+        self.assertNotEqual(submit().returncode, 0)
+
+        events.write_text('def keep(i):\n    return i if isinstance(i, str) and i else None\n')
+        self.f.execute(self.f.view(), 'verify')
+        fresh = self.f.view()
+        self.assertEqual(fresh['next'], 'review-remaining-criteria-and-close')
+        repaired = dict(observations, counterexample=None,
+                        observation='The nonempty literal " " is returned unchanged.')
+        self.native_review(fresh['submissions']['close']['review'], dict(coverage=[repaired]), 'review-good-ids')
+        result = submit()
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('"completion_verified": true', result.stdout)
+        self.assertEqual(subprocess.check_output([sys.executable, '-B', '-c',
+            'from events import keep; print(repr(keep("\tA ")))'], cwd=self.f.project, text=True), "'\\tA '\n")
+
+    def test_native_return_binds_the_verdict_without_controller_transcription(self):
+        request = 'Deliver the exact word correct in answer.'
+        self.begin_review_session(request)
+        self.author(dict(context=self.f.view()))
+        (self.f.project/'size.py').write_text('from pathlib import Path\nprint(Path("answer").stat().st_size)\n')
+        contract = self.f.state/'goal.md'
+        contract.write_text(contract.read_text().replace('\n## Approval', '\n- AC-2 | judge wording | '
+                            'check: `cat answer` | expected: judged\n'
+                            '- AC-3 | size | check: `python3 size.py` | expected: <=7\n\n## Approval'))
+        (self.f.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer\n')
+        stamped = self.stamp(self.f.view())
+        self.assertEqual(stamped.returncode, 0, stamped.stdout+stamped.stderr)
+        self.f.execute(self.f.view(), 'verify')
+        product = self.f.project/'answer'
+        verdicts = self.f.state/'verdicts.rec'
+        report = dict(coverage=[dict(requirement=request, criteria=['AC-1','AC-3'], artifact='answer', counterexample=None,
+                                     verdict='PASS', observation='Read the word correct. The length 7 is within the allowed limit.'),
+                                dict(requirement='answer is correct (AC-1)', criteria=['AC-1'], artifact='answer', counterexample=None,
+                                     verdict='PASS', observation='Supplemental criterion also passes.')],
+                      verdicts=[dict(id=identity, artifact='answer', verdict='PASS', observation='Read "correct".')
+                                for identity in ('AC-1', 'AC-2')],
+                      discoveries=[{'serves':'AC-1', 'gap':'The supplied case checks the literal word.'}])
+        report['verdicts'][1]['calibration'] = {'good': 'Unassigned commentary about the current file.'}
+        report['verdicts'][1]['observation'] = (
+            'Prior rejected version cited artifact: answer digest: ' + 'a'*64 +
+            '. Read the current answer and confirmed it contains "correct".')
+        offer = self.f.view()['submissions']['close']['review']
+        self.assertNotIn('deliver', self.f.view()['submissions'])
+        denial = self.native_review(offer, report, 'stale-review', lambda: product.write_text('changed'))
+        self.assertIn('changed during review', denial['hookSpecificOutput']['additionalContext'])
+        self.assertEqual(verdicts.read_text(), '')
+        product.write_text('correct')
+        self.f.execute(self.f.view(), 'verify')
+        offer = self.f.view()['submissions']['close']['review']
+        captured = self.native_review(offer, report, 'current-review')
+        handoff = json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
+        self.assertEqual(handoff['next'], 'review-and-submit-close')
+        self.native_hook('PostToolUse', tool_name='Agent', tool_use_id='current-review',
+                         tool_response=dict(agentId='current-review-agent', status='completed',
+                                            content=[{'type':'text', 'text':json.dumps(report)},
+                                                     {'type':'text', 'text':'agentId: current-review-agent (native metadata)\n'
+                                                                           '<usage>tokens: 10</usage>'}]))
+        self.assertEqual(len(verdicts.read_text().splitlines()), 1)
+        ready = self.f.view()['submissions']['close']
+        self.assertNotIn('review', ready)
+        self.assertEqual(ready['bound_verdicts'], ['AC-2'])
+        command = shlex.split(handoff['deliver']['command']) + [
+            '--review-note', 'Checked the current file has exactly the word correct with no trailing text.']
+        product.write_text('stale')
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 4, result.stdout+result.stderr)
+        self.assertIn('stale-context', result.stderr)
+        self.assertFalse((self.f.state/'proposals/close-iteration.json').exists())
+        product.write_text('correct')
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('"completion_verified": true', result.stdout)
+        self.assertIn('checks_pass=3\n', (self.f.state/'loop-log.md').read_text())
+        product.write_text('changed after acceptance')
+        reopened = self.f.view()
+        self.assertEqual(reopened['submissions']['close']['review']['requirements'][0]['status'], 'stale')
+
+    def test_writing_with_judged_acceptance_can_use_the_same_delivery_flow(self):
+        request = 'Deliver the exact word correct in answer.'
+        self.begin_review_session(request)
+        self.author(dict(context=self.f.view()))
+        contract = self.f.state/'goal.md'
+        contract.write_text(contract.read_text().replace('`python3 check.py` | expected: exit=0',
+                                                          '`cat answer` | expected: judged'))
+        (self.f.state/'work-plan.md').write_text('- [x] T1 write the answer | files=answer\n')
+        stamped = self.stamp(self.f.view())
+        self.assertEqual(stamped.returncode, 0, stamped.stdout+stamped.stderr)
+        verified = self.f.execute(self.f.view(), 'verify')
+        feedback = json.loads(verified.stdout.split('CONTEXT: FEEDBACK ')[1])
+        self.assertEqual(feedback['next'], 'review-remaining-criteria-and-close')
+        self.assertNotIn('deliver', feedback)
+        report = dict(coverage=[dict(requirement=request, criteria=['AC-1'], artifact='answer', verdict='PASS',
+            counterexample=None,
+            observation='Compared the entire file with the requested word.')], verdicts=[
+            dict(id='AC-1', artifact='answer', verdict='PASS', observation='The file holds exactly "correct".')])
+        captured = self.native_review(feedback['submit']['review'], report, 'writing-review')
+        handoff = json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
+        command = shlex.split(handoff['deliver']['command']) + ['--review-note', 'Checked the full saved answer.']
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('"completion_verified": true', result.stdout)
+
+    def test_direct_gate_cannot_deliver_a_claim_without_the_original_request_review(self):
+        self.begin_review_session('Deliver the exact word correct in answer.')
+        self.author(dict(context=self.f.view()))
+        (self.f.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer\n')
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        root = str(self.f.project)
+        close = subprocess.run(['bash', str(ROOT/'scripts/goal_ctl.sh'), 'close-iteration', '--project', root,
+                                '--task', 'T1', '--files', 'answer', '--checks-from-verify', '--exit-signal', 'yes',
+                                '--adversarial', 'clear', '--adversarial-note', 'Read the existing check output.', '--no-gate'],
+                               capture_output=True, text=True, timeout=20)
+        self.assertEqual(close.returncode, 0, close.stdout+close.stderr)
+        gate = subprocess.run(['bash', str(ROOT/'scripts/goal_gate.sh'), '--check', '--project', root],
+                              capture_output=True, text=True, timeout=20)
+        self.assertEqual(gate.returncode, 2, gate.stdout+gate.stderr)
+        self.assertIn('original-request-review:pending', gate.stderr)
 
     def test_one_entry_initializes_binds_and_returns_current_map(self):
         result=self.entry()
@@ -275,21 +686,36 @@ class ContextEntry(unittest.TestCase):
     def test_ordinary_decision_links_tool_and_next_measurement_for_review(self):
         entry = self.entry(seconds=None)
         self.author(entry)
+        (self.f.project/'check.py').write_text(
+            'from pathlib import Path\n'
+            'value = Path("answer").read_text()\n'
+            'failed = value != "correct"\n'
+            'if failed: print(\'GOAL_DIAG {"case":"literal","expected":"correct","actual":"wrong"}\')\n'
+            'print("GOAL_CASES all=literal failed=" + ("literal" if failed else "-"))\n'
+            'raise SystemExit(failed)\n')
         self.assertEqual(self.stamp(self.f.view()).returncode, 0)
         target = self.f.project/'answer'
         target.write_text('wrong')
         for _ in range(2):
             returned = self.f.execute(self.f.view(), 'verify', expected=2)
-        decision = json.loads(returned.stdout.split('CONTEXT: FEEDBACK ')[1])['decision']
-        common = dict(session_id=entry['host']['session'], cwd=str(self.f.project), tool_name='Edit',
-                      tool_use_id='native-edit-1', tool_input=dict(file_path=str(target)))
-        def hook(kind, **fields):
+        repeated = json.loads(returned.stdout.split('CONTEXT: FEEDBACK ')[1])
+        decision, focus = repeated['decision'], repeated['focus']
+        self.assertEqual(focus['criterion'], 'AC-1')
+        self.assertEqual(focus['example'], dict(case='literal', expected='correct', actual='wrong'))
+        self.assertTrue(focus['prior']['same_artifact'])
+        self.assertIn('literal', focus['probe'])
+
+        def hook(kind, tool, call):
+            common = dict(session_id=entry['host']['session'], cwd=str(self.f.project), tool_name=tool,
+                          tool_use_id=call, tool_input=dict(file_path=str(target)))
             subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'hook', '--backend', 'codex'],
-                input=json.dumps(dict(common, hook_event_name=kind, **fields)), text=True, capture_output=True, check=True)
-        hook('PreToolUse')
+                input=json.dumps(dict(common, hook_event_name=kind)), text=True, capture_output=True, check=True)
+        hook('PreToolUse', 'Read', 'native-read-1')
+        hook('PostToolUse', 'Read', 'native-read-1')
+        hook('PreToolUse', 'Edit', 'native-edit-1')
         target.write_text('correct')
-        hook('PostToolUse')
-        hook('PostToolUse')
+        hook('PostToolUse', 'Edit', 'native-edit-1')
+        hook('PostToolUse', 'Edit', 'native-edit-1')
         result = self.f.execute(self.f.view(), 'verify')
         passed = json.loads(result.stdout.split('CONTEXT: FEEDBACK ')[1])
         self.assertTrue(passed['pending_tasks'])
@@ -303,8 +729,9 @@ class ContextEntry(unittest.TestCase):
         event = rows[1]
         self.assertEqual((event['id'], event['action'], event['open_checks']), (decision, 'change-approach', ['AC-1']))
         self.assertTrue(event['reviewable'])
-        self.assertEqual((event['next']['kind'], event['next']['tool_use_id']), ('Edit', 'native-edit-1'))
-        self.assertTrue(event['next']['ok'])
+        self.assertEqual(event['next']['tool_use_id'], 'native-read-1')
+        self.assertEqual([(step['kind'], step['tool_use_id'], step['ok']) for step in event['operations']],
+                         [('Read', 'native-read-1', True), ('Edit', 'native-edit-1', True)])
         self.assertEqual((event['outcome']['decision'], event['outcome']['open_checks']), (passed['decision'], []))
         self.assertIsNone(event['needed_change'])
         self.assertIsNone(event['changed_course'])
@@ -317,6 +744,42 @@ class ContextEntry(unittest.TestCase):
             {key: row[key] for key in ('iteration', 'artifact', 'at', 'observation')}])))
         legacy = json.loads(subprocess.check_output(command))
         self.assertEqual(legacy, dict(run=entry['host']['run'], decisions=None, legacy_observations=1))
+
+    def test_mapped_independent_reviewer_has_a_native_ticket_and_no_write_scope(self):
+        host = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py')]
+        subprocess.run([*host, 'begin', str(self.f.project), 'claude', 'review-session'],
+                       check=True, capture_output=True, timeout=15)
+        self.author(dict(context=self.f.view()))
+        contract = self.f.state/'goal.md'
+        contract.write_text(contract.read_text().replace('\n## Approval', '\n- AC-2 | judge wording | '
+                            'check: `cat answer` | expected: judged\n\n## Approval'))
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        review = self.f.view()['submissions']['close']['review']
+        command = shlex.split(review['prepare_command'])
+        ticket = json.loads(subprocess.check_output(command, timeout=20))
+        self.assertEqual(json.loads(subprocess.check_output(command, timeout=20))['ticket'], ticket['ticket'])
+
+        def hook(event, tool, tool_input, agent=None, **receipt):
+            payload = dict(hook_event_name=event, session_id='review-session', cwd=str(self.f.project),
+                           tool_name=tool, tool_input=tool_input, tool_use_id='launch' if tool=='Agent' else 'worker-call',
+                           **receipt)
+            if agent:
+                payload['agent_id'] = agent
+            return json.loads(subprocess.check_output([*host, 'hook', '--backend', 'claude'],
+                                                        input=json.dumps(payload).encode(), timeout=10))
+
+        agent = dict(prompt=ticket['header'], subagent_type=ticket['role'])
+        result = hook('PreToolUse', 'Agent', agent)
+        self.assertEqual(result['hookSpecificOutput']['updatedInput']['prompt'], ticket['prompt'])
+        ready = dict(command=ticket['ready_command'])
+        self.assertEqual(hook('PreToolUse', 'Bash', ready, 'reviewer'), {})
+        subprocess.run(shlex.split(ticket['ready_command']), capture_output=True, check=True, timeout=15)
+        self.assertEqual(hook('PreToolUse', 'Read', dict(file_path=str(self.f.project/'answer')), 'reviewer'), {})
+        for tool, inputs in [('Write', {'file_path':str(self.f.project/'answer')}), ('Bash', {'command':'pwd'})]:
+            result = hook('PreToolUse', tool, inputs, 'reviewer')
+            self.assertEqual(result['hookSpecificOutput']['permissionDecision'], 'deny')
+        hook('PostToolUse', 'Agent', agent, tool_response={'agentId':'reviewer','status':'completed'})
+        self.assertTrue(self.f.view()['submissions']['close']['review']['prepare_command'])
 
     def test_single_submission_smokes_then_stamps_original_contract(self):
         self.author(self.entry()); view=self.f.view(); result=self.stamp(view)
@@ -382,8 +845,11 @@ class ContextEntry(unittest.TestCase):
     def test_enter_from_real_shaped_prompt_keeps_earliest_origin(self):
         host_spec=importlib.util.spec_from_file_location('submit_host_fixture', ROOT/'scripts/goal_host.py')
         host=importlib.util.module_from_spec(host_spec); host_spec.loader.exec_module(host)
-        host.hook(dict(hook_event_name='UserPromptSubmit', session_id='explicit-prompt-fixture',
-                       cwd=str(self.f.project), prompt='/goal-loop deliver answer'), 'codex')
+        hook = host.hook(dict(hook_event_name='UserPromptSubmit', session_id='explicit-prompt-fixture',
+                              cwd=str(self.f.project), prompt='/goal-loop deliver answer'), 'codex')
+        command = shlex.join([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'enter',
+                              str(self.f.project.resolve()), '--context'])
+        self.assertIn(command, hook['hookSpecificOutput']['additionalContext'])
         result=subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'enter',
                                str(self.f.project), '120', '--context'], capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)

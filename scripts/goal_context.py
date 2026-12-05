@@ -34,6 +34,7 @@ feedback = importlib.util.module_from_spec(FEEDBACK_SPEC)
 FEEDBACK_SPEC.loader.exec_module(feedback)
 FROM_DISK = object()
 VERIFICATION_FEEDBACK = 'evidence/verification-feedback.json'
+PLAN_SCOPE = re.compile(r'^- \[[ x]\] (T[0-9]+)\b[^\n]*?\bfiles[=:] *([^|\n]+)', re.M)
 
 
 @contextlib.contextmanager
@@ -130,7 +131,11 @@ def verification_records(receipt, digest):
 def ordinary_feedback(state, contract, log, artifact=None):
     data = read_input(store._close_path(state, VERIFICATION_FEEDBACK))
     rows = verification_records(verification_receipt(data), store._hash(contract.encode()))
-    return feedback.ledger(state, contract, log, verifications=rows, artifact=artifact)
+    summary = feedback.ledger(state, contract, log, verifications=rows, artifact=artifact)
+    if (summary and summary['source'] == 'verify' and summary.get('artifact_current')
+            and rows and rows[-1].get('focus')):
+        summary['focus'] = rows[-1]['focus']
+    return summary
 
 
 def ordinary_tool_event(root, session, payload):
@@ -141,7 +146,8 @@ def ordinary_tool_event(root, session, payload):
     elif name == 'functions.apply_patch':
         name = 'apply_patch'
     kind = payload['hook_event_name']
-    if not isinstance(call, str) or not call or name not in ('Read', 'Write', 'Edit', 'Bash', 'exec_command', 'apply_patch'):
+    if not isinstance(call, str) or not call or name not in (
+            'Read', 'Write', 'Edit', 'Grep', 'Glob', 'Bash', 'exec_command', 'apply_patch'):
         return
     inputs = payload.get('tool_input')
     event = dict(kind=name, tool_use_id=call, at=time.time())
@@ -154,11 +160,13 @@ def ordinary_tool_event(root, session, payload):
             if not path.is_relative_to(root) or path.is_relative_to(root/'.goal'):
                 return
             event['path'] = path.relative_to(root).as_posix()
-        else:
+        elif name not in ('Grep', 'Glob'):
             command = inputs.get('command', inputs.get('cmd', inputs.get('patch', inputs.get('input')))) if isinstance(inputs, dict) else inputs
             if not isinstance(command, str) or not command or re.search(r'\bgoal_\w+\.(?:py|sh)\b|\.goal/', command):
                 return
             event['input_sha256'] = store._hash(command.encode())
+            if isinstance(inputs, dict) and isinstance(inputs.get('description'), str):
+                event['description'] = inputs['description'][:160]
     with access(root, write=True, verify=False) as (_, state, _):
         path = store._close_path(state, VERIFICATION_FEEDBACK)
         data = read_input(path)
@@ -171,12 +179,21 @@ def ordinary_tool_event(root, session, payload):
         rows = receipt['observations']
         if not rows or rows[-1].get('controller') != owner:
             return
+        matches = ((row, step) for row in reversed(rows) if row.get('controller') == owner
+                   for step in row.get('operations', []) if step['tool_use_id'] == call)
+        found = next(matches, None)
         if kind == 'PreToolUse':
             row = rows[-1]
-            if (row.get('action') not in feedback.REPAIR_STEPS or 'next' in row or 'pending_tool' in row
-                    or any(r.get(k, {}).get('tool_use_id') == call for r in rows for k in ('next', 'pending_tool'))):
+            if (found or row.get('action') not in feedback.REPAIR_STEPS or 'outcome' in row
+                    or any(prior.get('pending_tool', {}).get('tool_use_id') == call for prior in rows)):
                 return
-            row['pending_tool'] = event
+            row.setdefault('operations', []).append(event)
+        elif found:
+            row, step = found
+            if 'completed_at' in step:
+                return
+            step.update(completed_at=event['at'], ok=kind == 'PostToolUse')
+            row.setdefault('next', dict(step))
         else:
             row = next((r for r in reversed(rows) if r.get('controller') == owner
                         and r.get('pending_tool', {}).get('tool_use_id') == call), None)
@@ -202,7 +219,7 @@ def close_input(root, state, head, counters, contract, plan, data=FROM_DISK):
         data = read_input(path)
     known = dict(operation_id='context-i%s-%s' % (int(counters['iteration'])+1, head[:20]),
                  task=None, files=None)
-    rows = re.findall(r'^- \[[ x]\] (T[0-9]+)\b[^\n]*?\bfiles[=:] *([^\n]+)', plan, re.M)
+    rows = PLAN_SCOPE.findall(plan)
     if len(rows) == 1:
         known.update(task=rows[0][0], files=rows[0][1].strip())
     template = dict(known, checks_pass=None, checks_fail=None, checks_unverifiable=None,
@@ -219,12 +236,16 @@ def close_input(root, state, head, counters, contract, plan, data=FROM_DISK):
     measured_template.update(checks_source='verify', receipt='yes')
     request = json.loads(data) if data is not None else template
     fields = set(template) | {'score', 'judge_score', 'strategy', 'strategy_delta', 'dry',
-                              'error_signature', 'fault', 'fault_outcome', 'fault_note', 'checks_source', 'receipt'}
+                              'error_signature', 'fault', 'fault_outcome', 'fault_note', 'checks_source', 'receipt',
+                              'expect_artifact'}
     crew.require(isinstance(request, dict) and set(request) <= fields, 'unknown close input fields')
     crew.require(request.get('checks_source') in (None, 'verify'), 'invalid close checks_source')
     crew.require(request.get('receipt') in (None, 'yes'), 'invalid close receipt')
     measured = request.get('checks_source') == 'verify'
-    crew.require(not measured or measurable, 'measured close needs deterministic exit checks')
+    expected_artifact = request.get('expect_artifact')
+    crew.require(expected_artifact is None or (isinstance(expected_artifact, str)
+                 and re.fullmatch(r'v2-[0-9a-f]{64}', expected_artifact)), 'invalid close artifact')
+    crew.require(not measured or measurable or expected_artifact, 'measured close needs deterministic exit checks')
     crew.require(not measured or not any(request.get(key) is not None for key in
                      ('checks_pass', 'checks_fail', 'checks_unverifiable')), 'measured close rejects manual counts')
     sources = dict(operation_id='Use this ID for this request and every retry; never replace it after interruption.',
@@ -278,6 +299,8 @@ def close_input(root, state, head, counters, contract, plan, data=FROM_DISK):
             argv.extend(('--'+name.replace('_', '-'), str(request[name])))
     if measured:
         argv.append('--checks-from-verify')
+    if expected_artifact:
+        argv.extend(('--expect-artifact', expected_artifact))
     if request.get('receipt') == 'yes':
         argv.append('--receipt')
     if data is None:
@@ -489,6 +512,62 @@ def improvement_view(root, ledger_fd):
                     binding=dict(input=store._hash(read_input(source)))), {}
 
 
+def review_requirements(root, fd, cap, acceptance, tracked, iteration, artifact, quality_ac):
+    """Use the Gate's judgment checks for the next claim without running an instrument."""
+    if len(tracked) == len(acceptance):
+        return [], [], {}
+    observed = protected(root, ['bash', '-c', 'source "$1"; shift; gp_review_status "$@"',
+                               'goal-context-review', str(HERE/'goal_parse.sh'), str(root),
+                               str(iteration), artifact, quality_ac], cap, fd, max_seconds=30)
+    crew.require(observed['result'] == 0, 'review status unavailable: '+observed['stderr'])
+    rows = {}
+    for line in observed['stdout'].splitlines():
+        criterion, verdict, good, bad, reason = line.split('\t', 4)
+        rows[criterion] = verdict, good, bad, reason
+    bound, outstanding, templates = [], [], {}
+    for line in acceptance:
+        criterion = line.split()[1]
+        if criterion in tracked:
+            continue
+        external = re.search(r'\bexternal:', re.sub(r'`[^`]*`', '', line))
+        if criterion in rows:
+            verdict, good, bad, reason = rows[criterion]
+            if verdict == 'PASS':
+                bound.append(criterion)
+            else:
+                if reason == 'not-covered:'+criterion:
+                    status = 'missing'
+                elif reason.startswith(('not-covered:', 'digest-version-mismatch:')):
+                    status = 'stale'
+                elif reason.startswith('open-FAIL:'):
+                    status = 'failed'
+                elif verdict == 'UNVERIFIABLE':
+                    status = 'unverifiable'
+                else:
+                    status = 'invalid'
+                action = {
+                    'missing': 'Obtain the independent verdict on this requirement and bind it.',
+                    'stale': 'Review the current artifact and bind the new independent verdict.',
+                    'failed': 'Repair the finding from the bound verdict before requesting another review.',
+                    'unverifiable': 'Resolve the missing evidence reported by the reviewer.',
+                    'invalid': 'Resolve the reported evidence problem using the original reviewer observations.',
+                }[status]
+                outstanding.append(dict(criterion=line, status=status, reason=reason or None, action=action,
+                                        guide=str(HERE.parent/'references/packs/instrument.md')))
+                if status in ('missing', 'stale', 'invalid'):
+                    evidence = '<observation> artifact: <project-relative file> digest: <sha256>'
+                    templates[criterion] = f'{criterion}|<PASS or FAIL>|{iteration}|{artifact}|-|{evidence}'
+                    if good and bad:
+                        outstanding[-1]['calibration'] = {'good': good, 'bad': bad}
+                        for side, grade, fixture in [('good', 'PASS', good), ('bad', 'FAIL', bad)]:
+                            key = f'{criterion}#{side}'
+                            templates[key] = f'{key}|{grade}|{iteration}|{artifact}|-|<observation> artifact: {fixture} digest: <sha256>'
+        if external:
+            outstanding.append(dict(criterion=line, status='external', action='Obtain the external result for this '
+                                    'artifact under the original contract.', guide=str(HERE.parent/'references/packs/external.md')))
+    return bound, outstanding, templates
+
+
 def compile_view(root, state, fd, auto=False):
     crew.require(not (state/store.CLEAR_PENDING).exists(), 'clear-recovery-required: run goal_commands.py recover')
     if (state/'store/pending').exists():
@@ -511,8 +590,13 @@ def compile_view(root, state, fd, auto=False):
         artifact = digest['stdout'].strip()
     plan = (state / 'work-plan.md').read_text() if (state / 'work-plan.md').exists() else ''
     log = (state / 'loop-log.md').read_text()
+    acceptance = [line for line in contract.splitlines() if re.match(r'^- AC-[0-9]+\b', line)]
     stamped = re.search(r'^approved: [0-9a-f]{6,}', contract, re.M) is not None
     quality_info = quality.context(root)
+    iteration = int(counters['iteration'])+1
+    contract_digest = store._hash(contract.encode()) if authored else None
+    coverage = quality.coverage_status(root, contract_digest, artifact, iteration) if stamped else None
+    coverage_open = coverage is not None and coverage['status'] != 'passed'
     instruments = instrument_view(root, state, fd, settlement_cap) if stamped else None
     sessions, end_command = controller_view(root, state)
     control_path = state/store.CONTROL_FILE
@@ -546,11 +630,12 @@ def compile_view(root, state, fd, auto=False):
                                          repair=row.get('repair'), fault=row.get('fault'))
     interface = state/'interfaces.md'
     crew.require(not interface.is_symlink(), 'symlink interface refused')
-    binding = dict(head=head, contract=store._hash(contract.encode()) if contract_path.exists() else None, artifact=artifact,
+    binding = dict(head=head, contract=contract_digest, artifact=artifact,
                    work_plan=store._hash(plan.encode()), units=store._hash(store._encode(units)), policies=policies,
                    interfaces=store._hash(interface.read_bytes()) if interface.exists() else None, auto=auto,
                    budget=dict(contract=counters.get('deadline'), runner=store._hash(runner_file.read_bytes()) if runner else None,
                                inherited=os.environ.get('GOAL_RUNNER_MONOTONIC_END')))
+    binding['verification_scope'] = runner['run'] if runner else contract_digest
     close, close_argv = close_input(root, state, head, counters, contract, plan)
     binding['close_input'] = close['sha256']
     binding['evidence'] = store.guard_digest(state)
@@ -580,6 +665,8 @@ def compile_view(root, state, fd, auto=False):
     binding['implementation'] = {path.name: store._hash(path.read_bytes()) for path in sorted(HERE.iterdir())
                                  if path.is_file() and path.suffix in ('.py', '.sh', '.awk')}
     binding['quality'] = store._hash(store._encode(quality_info))
+    if coverage is not None:
+        binding['original_review'] = store._hash(store._encode(coverage))
     revision = store._hash(store._encode(binding))
     commands = {'status': ['bash', str(HERE / 'goal_ctl.sh'), 'status', '--project', str(root)],
                 'audit': ['bash', str(HERE / 'goal_audit.sh'), '--project', str(root)],
@@ -594,6 +681,16 @@ def compile_view(root, state, fd, auto=False):
     if expired or not authored:
         commands = {'status': commands['status']}
     objective = re.search(r'^## (?:Goal|Objective)[^\n]*\n+([^#<][^\n]*)', contract, re.M)
+    review_ready = (stamped and not expired and not paused and not claimed and not unbooked_wave
+                    and not instruments['error'] and not quality_info['error']
+                    and not any(w['finished'] is None for w in waves))
+    _, tracked = feedback.feedback_scope(contract)
+    bound, outstanding, templates = ([], [], {})
+    if review_ready:
+        bound, outstanding, templates = review_requirements(
+            root, fd, cap, acceptance, tracked, iteration, artifact,
+            (quality_info['declaration'] or {}).get('ac', ''))
+    needs_review = outstanding or coverage_open
     next_step = ('settle-or-stop' if expired else 'author-contract-and-smoke' if not stamped else
                  'close-unbooked-wave' if unbooked else
                  'verify-gate-and-deliver' if claimed else
@@ -604,9 +701,14 @@ def compile_view(root, state, fd, auto=False):
                          and counters.get('last_reason') in (None, 'ok', 'not-claimed'))
         if loop_feedback['source'] == 'verify' or legacy_repair:
             if loop_feedback['action'] == 'review' and loop_feedback['source'] == 'verify':
-                next_step = 'review-remaining-criteria-and-close' if loop_feedback['other_checks'] else 'review-and-submit-close'
+                next_step = 'review-remaining-criteria-and-close' if needs_review else 'review-and-submit-close'
             else:
                 next_step = feedback.REPAIR_STEPS.get(loop_feedback['action'], next_step)
+    elif review_ready and not tracked and (bound or needs_review) and ticked and not any(
+            line.startswith('- [ ]') for line in plan.splitlines()):
+        next_step = 'review-remaining-criteria-and-close' if needs_review else 'review-and-submit-close'
+    if review_ready and coverage_open and coverage['status'] != 'pending':
+        next_step = 'repair-original-request' if coverage['status'] == 'failed' else 'resolve-original-request-evidence'
     if stamped:
         commands['receipt'] = [sys.executable, '-I', str(HERE/'goal_context.py'), 'receipt', str(root)]
         # A complete request may be historical after a lost acknowledgement.
@@ -658,7 +760,7 @@ def compile_view(root, state, fd, auto=False):
         next_step = 'paused-use-resume-or-clear'
     value = dict(version=2, project=str(root), revision=revision, binding=binding,
                  goal=objective[1].strip() if objective else (contract.splitlines() or ['Goal contract not authored'])[0], stamped=stamped,
-                 acceptance=[line for line in contract.splitlines() if re.match(r'^- AC-[0-9]+\b', line)],
+                 acceptance=acceptance,
                  iteration=counters.get('iteration'), breaker=counters.get('breaker'),
                  deadline_epoch=None if cap is None else time.time()+cap-time.monotonic(), deadline_monotonic=cap,
                  budget_scope=runner['scope'] if runner else 'contract-only',
@@ -679,6 +781,9 @@ def compile_view(root, state, fd, auto=False):
         value['instruments'] = instruments
     if loop_feedback is not None:
         value['loop_feedback'] = loop_feedback
+    if 'verify' in commands:
+        verify = [sys.executable, '-I', str(HERE/'goal_context.py'), 'verify', str(root), binding['verification_scope']]
+        value['verify_current'] = shlex.join(verify+(['--auto'] if auto else []))
     if improvement is not None:
         value['improvement'] = improvement
     if end_command:
@@ -721,23 +826,45 @@ def compile_view(root, state, fd, auto=False):
             source='Actual controller judgments; original checks, approval, recovery and Gate still apply.')
         if action == 'close':
             submissions[action]['fields'] = {name: close['sources'][name] for name in submissions[action]['template']}
-            if value['next'] == 'review-remaining-criteria-and-close':
-                review = []
-                for line in value['acceptance']:
-                    criterion = line.split()[1]
-                    if criterion not in loop_feedback['other_checks']:
-                        continue
-                    if 'external:' in re.sub(r'`[^`]*`', '', line):
-                        instruction = 'Obtain the external result for this artifact under the original contract.'
-                        guide = 'references/packs/external.md'
-                    else:
-                        instruction = ('Obtain the independent verdict on this requirement before claiming completion. '
-                                       'For a judged AC use a fresh reviewer with a registered host ticket. Bind its '
-                                       'actual verdict in .goal/verdicts.rec to the upcoming iteration and artifact digest.')
-                        guide = 'references/packs/instrument.md'
-                    review.append(dict(criterion=line, action=instruction, guide=str(HERE.parent/guide)))
-                submissions[action]['review'] = dict(requirements=review, iteration=int(counters['iteration'])+1,
-                    artifact=artifact, after='After saving the evidence, read the current map and submit the actual judgments.')
+            if bound:
+                submissions[action]['bound_verdicts'] = bound
+            if value['next'] == 'review-and-submit-close' and bound and len(tracked)+len(bound) == len(acceptance):
+                submissions[action]['observed_counts'] = dict(checks_pass=len(tracked)+len(bound),
+                                                              checks_fail=0, checks_unverifiable=0)
+            if needs_review:
+                review = dict(requirements=outstanding, iteration=iteration, artifact=artifact)
+                if coverage_open:
+                    review['coverage'] = coverage
+                active_sessions = [session for session in sessions if session.get('active')]
+                if ((templates or coverage_open) and (not coverage_open or coverage['status'] == 'pending')
+                        and len(active_sessions) == 1 and active_sessions[0]['backend'] == 'claude'):
+                    prepare = [sys.executable, '-I', str(HERE/'goal_host.py'), 'prepare-review', str(root), revision]
+                    review['prepare_command'] = shlex.join(prepare+(['--auto'] if auto else []))
+                    origin = (runner or {}).get('origin') or {}
+                    review['native_binding'] = quality.native_review_supported(origin, quality_info, contract)
+                    review['dispatch'] = ('Run prepare_command, then call Agent with header as prompt and role as subagent_type. '
+                                          'Keep the reviewed artifact fixed. ' +
+                                          ('Follow CONTEXT: REVIEW from the tool return.' if review['native_binding']
+                                           else 'Use the returned observation with the named bind command.'))
+                if templates and not review.get('native_binding'):
+                    show = [sys.executable, '-I', str(HERE/'goal_context.py'), 'show', str(root), '--brief']
+                    review['bind'] = dict(
+                        command=shlex.join(['bash', str(HERE/'goal_ctl.sh'), 'bind', '--project', str(root)]),
+                        rows=templates, source='Send the completed rows on stdin using the actual independent reviewer '
+                        'observations and file SHA-256. Keep each row on one line. Submit the valid calibration grades '
+                        'with the judgment when declared. Use a fresh reviewer when no valid observation is available.',
+                        after=shlex.join(show+(['--auto'] if auto else [])))
+                submissions[action]['review'] = review
+    planned = PLAN_SCOPE.findall(plan)
+    if (review_ready and next_step == 'review-and-submit-close' and not value['pending']
+            and not waves and not quality_info['declaration'] and not feedback.SPECIALIZED.search(contract)
+            and acceptance and len(set(tracked) | set(bound)) == len(acceptance)
+            and planned and len(planned) == len(value['accepted'])):
+        paths = dict.fromkeys(name.strip() for _, names in planned for name in names.split(',') if name.strip())
+        command = [sys.executable, '-I', str(HERE/'goal_context.py'), 'submit', str(root), revision, 'deliver']
+        submissions['deliver'] = dict(command=shlex.join(command+(['--auto'] if auto else [])),
+            scope=dict(task=planned[-1][0], files=','.join(paths)),
+            review='When the actual final review finds the artifact ready, append --review-note with the check and its observation as one quoted argument.')
     if submissions:
         value['submissions'] = submissions
     return value, commands
@@ -771,6 +898,21 @@ def brief_view(value):
     return result
 
 
+def verification_handoff(root, state, fd, summary, auto):
+    fresh, _ = compile_view(root, state, fd, auto)
+    summary['next'] = fresh['next']
+    if fresh['next'] in ('review-and-submit-close', 'review-remaining-criteria-and-close'):
+        summary['submit'] = fresh['submissions']['close']
+        if 'deliver' in fresh['submissions']:
+            summary['deliver'] = fresh['submissions']['deliver']
+        if fresh['pending']:
+            summary['pending_tasks'] = fresh['pending']
+            summary['plan'] = str(state/'work-plan.md')
+            summary['after_plan_edit'] = fresh['verify_current']
+    elif fresh['next'] in ('repair-original-request', 'resolve-original-request-evidence'):
+        summary['coverage'] = fresh['submissions']['close']['review']['coverage']
+
+
 def verify_with_feedback(root, state, fd, command, value):
     binding = value['binding']
     artifact = binding['artifact']
@@ -788,6 +930,12 @@ def verify_with_feedback(root, state, fd, command, value):
         saved = verification_receipt(before)
         contract_ids, ids = feedback.feedback_scope(contract)
         output = result['stdout'] + '\n' + result['stderr']
+        if not ids:
+            if result['result'] == 0 and 'GATE: VERIFY-OK nothing-deterministic' in result['stdout'].splitlines():
+                summary = dict(action='review', other_checks=contract_ids, artifact=artifact, verify=value['verify_current'])
+                verification_handoff(root, state, fd, summary, binding['auto'])
+                print('CONTEXT: FEEDBACK ' + json.dumps(summary, ensure_ascii=False))
+            return result['result']
         measured = feedback.observation(ids, output, result['result'], contract_ids=contract_ids)
         controllers = [row for row in binding['host_sessions'] if row.get('active')]
         runner = state/'runner.json'
@@ -802,36 +950,36 @@ def verify_with_feedback(root, state, fd, command, value):
         if len(controllers) == 1:
             controller = [controllers[0]['backend'], controllers[0]['session'], binding['control']]
         event = dict(id=uuid.uuid4().hex, run=run, contract=binding['contract'], controller=controller, source='tool', started=started,
-                     iteration=int(value['iteration'])+1, artifact=artifact, at=time.time(), observation=measured)
+                     iteration=int(value['iteration'])+1, artifact=artifact, at=time.time(), observation=measured, operations=[])
         previous = history[-1] if history else {}
         observations.append(event)
         recent = feedback.ledger(state, contract, (state/'loop-log.md').read_text(), verifications=observations)
-        fields = ('action', 'trend', 'open_checks', 'regressed_checks', 'failing_cases', 'other_checks')
+        fields = ('action', 'trend', 'open_checks', 'regressed_checks', 'failing_cases', 'failing_metrics', 'other_checks')
         summary = {key: recent[key] for key in fields}
         event.update(summary)
         if (previous.get('run') == run and previous.get('controller') == controller
                 and previous['contract'] == event['contract']):
-            if 'pending_tool' not in previous:
+            if 'pending_tool' not in previous and all('completed_at' in step for step in previous.get('operations', [])):
                 previous.setdefault('next', dict(kind='check', at=started, decision=event['id']))
             previous['outcome'] = dict(decision=event['id'], at=event['at'], artifact=artifact,
                                        trend=recent['trend'], open_checks=recent['open_checks'])
+        focus = feedback.repair_focus(recent, feedback.verifier_details(output, measured, ids))
+        if focus:
+            criterion = focus['criterion']
+            focus['requirement'] = next(line for line in value['acceptance'] if line.split()[1] == criterion)
+            if previous.get('outcome', {}).get('decision') == event['id']:
+                focus['prior'] = feedback.prior_attempt(previous, previous['artifact'] == artifact)
+            event['focus'] = summary['focus'] = focus
         save_verification(path, run, binding['contract'], [*history, event])
-        summary.update(artifact=artifact, decision=event['id'], next=feedback.REPAIR_STEPS.get(recent['action']))
+        summary.update(artifact=artifact, decision=event['id'], verify=value['verify_current'],
+                       next=feedback.REPAIR_STEPS.get(recent['action']))
         if recent['action'] == 'review':
-            fresh, _ = compile_view(root, state, fd, binding['auto'])
-            summary['next'] = fresh['next']
-            if fresh['next'] in ('review-and-submit-close', 'review-remaining-criteria-and-close'):
-                summary['submit'] = fresh['submissions']['close']
-                if fresh['pending']:
-                    summary['pending_tasks'] = fresh['pending']
-                    summary['plan'] = str(state/'work-plan.md')
-                    summary['after_plan_edit'] = shlex.join([sys.executable, '-I', str(HERE/'goal_context.py'),
-                        'show', str(root), '--brief', *(['--auto'] if binding['auto'] else [])])
+            verification_handoff(root, state, fd, summary, binding['auto'])
         print('CONTEXT: FEEDBACK ' + json.dumps(summary, ensure_ascii=False))
     return result['result']
 
 
-def run(project, revision, action, auto=False):
+def run(project, revision, action, auto=False, *, current_check=False):
     # The lock is retained across exec, so a cooperating ledger writer cannot
     # change the validated revision before the existing command consumes it.
     if action == 'init':
@@ -847,13 +995,19 @@ def run(project, revision, action, auto=False):
             os.close(fd)
     with access(project, write=action in ('stamp', 'gate', 'verify', 'close', 'retry-close', 'receipt', 'recover'), recovery=action in ('recover', 'end'), verify=False) as (root, state, fd):
         value, commands = compile_view(root, state, fd, auto)
-        crew.require(value['revision'] == revision, 'stale-context: regenerate goal_ctl.sh context')
+        if current_check:
+            crew.require(action == 'verify' and revision and value.get('binding', {}).get('verification_scope') == revision,
+                         'stale-check: use the current goal check command')
+        else:
+            crew.require(value['revision'] == revision, 'stale-context: regenerate goal_ctl.sh context')
         if action not in ('recover', 'end'):
             _, expired_now = budget.gate_limit(state, settlement=False)
             value['expired'] = value.get('expired', False) or expired_now
         crew.require(action in commands and commands[action] is not None and (not value.get('expired') or action in ('status', 'close', 'retry-close', 'receipt', 'recover', 'recover-improvement', 'end')),
                      'action unavailable; settle with goal_context.py receipt')
-        if action == 'verify' and value.get('loop_feedback') is not None:
+        submissions = value.get('submissions', {})
+        if action == 'verify' and value['stamped'] and (value.get('loop_feedback') is not None
+                or 'deliver' in submissions or 'review' in submissions.get('close', {})):
             return verify_with_feedback(root, state, fd, commands[action], value)
         os.set_inheritable(fd, True)
         env = dict(os.environ, GOAL_ACCESS_FD=str(fd), GOAL_ACCESS_OWNER_PID=str(os.getpid()),
@@ -865,9 +1019,9 @@ def run(project, revision, action, auto=False):
         os.execvpe(commands[action][0], commands[action], env)
 
 
-def submit(project, revision, action, request=None, auto=False):
+def submit(project, revision, action, request=None, auto=False, *, review_note=None):
     """Apply explicit intent at one bound version, then use original entrypoints."""
-    crew.require(action in ('stamp', 'close'), 'unsupported submission action')
+    crew.require(action in ('stamp', 'close', 'deliver'), 'unsupported submission action')
     crew.require(isinstance(request, dict), 'submission must be a JSON object')
     with access(project, write=True, verify=False) as (root, state, fd):
         value, commands = compile_view(root, state, fd, auto)
@@ -896,10 +1050,20 @@ def submit(project, revision, action, request=None, auto=False):
             draft, _ = close_input(root, state, head, counters, contract, plan)
             original = draft['measured_template'] or draft['template']
             intent = dict(original)
-            crew.require(not {'operation_id', 'checks_source', 'receipt'}.intersection(request),
-                         'submission operation_id/checks_source/receipt are derived; use retry-close for historical requests')
-            intent.update(request)
+            if action == 'deliver':
+                crew.require(not request and isinstance(review_note, str) and review_note.strip(),
+                             'deliver requires --review-note with the actual final check and observation')
+                intent = dict(value['submissions']['deliver']['scope'], operation_id=original['operation_id'])
+                intent.update(progress='yes', exit_signal='yes', checks_source='verify',
+                              expect_artifact=value['binding']['artifact'],
+                              adversarial='clear', adversarial_note=review_note.strip())
+            else:
+                crew.require(not {'operation_id', 'checks_source', 'receipt', 'expect_artifact'}.intersection(request),
+                             'submission operation_id/checks_source/receipt/expect_artifact are derived; use retry-close for historical requests')
+                intent.update(request)
             if intent.get('exit_signal') == 'yes':
+                coverage = value['submissions']['close'].get('review', {}).get('coverage')
+                crew.require(coverage is None, 'original-request-review:'+str((coverage or {}).get('status')))
                 intent['receipt'] = 'yes'
             else:
                 intent.pop('receipt', None)
@@ -938,24 +1102,33 @@ def receipt(project):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('show', 'run', 'submit', 'receipt'))
+    parser.add_argument('action', choices=('show', 'run', 'verify', 'submit', 'receipt'))
     parser.add_argument('project')
     parser.add_argument('revision', nargs='?')
     parser.add_argument('operation', nargs='?')
     parser.add_argument('--auto', action='store_true', help='only with existing authorization for automatic contract approval')
     parser.add_argument('--brief', action='store_true', help='show: omit internal binding hashes and repeated close fields')
     parser.add_argument('--input', help='submit: JSON file, or - for stdin; never an acceptance verdict')
+    parser.add_argument('--review-note', help='submit deliver: actual final check and observation')
     args = parser.parse_args()
     if args.brief and args.action != 'show':
         parser.error('--brief is only valid for show')
     if args.input is not None and args.action != 'submit':
         parser.error('--input is only valid for submit')
+    if args.review_note is not None and (args.action, args.operation) != ('submit', 'deliver'):
+        parser.error('--review-note is only valid for submit deliver')
     if args.action == 'submit':
         request = (json.load(sys.stdin) if args.input == '-' else
                    json.loads(Path(args.input).read_bytes()) if args.input else {})
-        submit(args.project, args.revision, args.operation, request, args.auto)
+        submit(args.project, args.revision, args.operation, request, args.auto, review_note=args.review_note)
     if args.action == 'run':
+        if args.revision is None:
+            parser.error('run requires a mapped revision')
         return run(args.project, args.revision, args.operation, args.auto)
+    if args.action == 'verify':
+        if not args.revision or args.operation is not None:
+            parser.error('verify requires the current goal scope')
+        return run(args.project, args.revision, 'verify', args.auto, current_check=True)
     result = show(args.project, args.auto) if args.action == 'show' else receipt(args.project)
     if args.brief:
         result = brief_view(result)

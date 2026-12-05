@@ -1,0 +1,208 @@
+{
+  "release_window": {
+    "build_sha256": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f",
+    "admissions": [
+      {
+        "run": "a0bab41cb9f6440358cb10a715e0bebcb73c13058cff77aabdf32754e2478c5e",
+        "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/intake/submission-a0bab41cb9f6440358cb10a715e0bebcb73c13058cff77aabdf32754e2478c5e.json",
+        "submitted_at": 1796400756.0426822,
+        "source": "assigned",
+        "assigned_task": "activate-release-sampling-20261205",
+        "project": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/activate-release-sampling-20261205/project",
+        "task_family": "writing",
+        "deadline_mode": "unlimited",
+        "request_sha256": "f8ef5a2b425f25382c3951c7e47fd77bd58b91beda4477abfad8bca55dd292c8",
+        "build_sha256": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f"
+      },
+      {
+        "run": "eda724e19b8bd8a78c784fa3b3b79326145f63b44d5282c63680863b08f961f7",
+        "receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/intake/submission-eda724e19b8bd8a78c784fa3b3b79326145f63b44d5282c63680863b08f961f7.json",
+        "submitted_at": 1796433910.87475,
+        "source": "assigned",
+        "build_sha256": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f",
+        "request_sha256": "7817339fdc10c458d29ec48d67ed2ad7bc8b60ee3d4ab1437942fa7cff402545",
+        "task_family": "code",
+        "deadline_mode": "unlimited",
+        "assigned_task": "release-documentation-regression-20261205",
+        "project": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project"
+      }
+    ],
+    "assigned_tasks": [
+      {
+        "id": "activate-release-sampling-20261205",
+        "work_ref": "本对话用户要求纠正隔离试用长期零提交的评估方式，实际产物为仓库采样设计和操作说明。",
+        "project": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/activate-release-sampling-20261205/project",
+        "request_sha256": "f8ef5a2b425f25382c3951c7e47fd77bd58b91beda4477abfad8bca55dd292c8",
+        "registered_at": 1796400637.5710258,
+        "task_family": "writing",
+        "deadline_mode": "unlimited",
+        "acceptance": [
+          "已有标题和链接仍可用，其他章节原文保持。",
+          "清楚说明两种真实任务来源和提交前登记，开发回放独立记。",
+          "明确首次提交、包含失败和缺测、同一构建及 20/18/3 门槛。",
+          "保留零已证虚报、可核对完成声明、独立验收、用时与额外接手。",
+          "两份说明采用一致的 assigned_tasks 字段，能够按文中的流程主动启动真实工作。"
+        ]
+      },
+      {
+        "id": "release-documentation-regression-20261205",
+        "project": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project",
+        "work_ref": "本对话要求按顺序修复首笔真实任务的虚报完成，交付仓库中可运行的文档示例回归。",
+        "task_family": "code",
+        "deadline_mode": "unlimited",
+        "acceptance": [
+          "源文件中的现行 README 示例通过实际 loop-assign 与原生首次登记测试。",
+          "将 README 换成上一笔真实交付的错误示例，同一测试失败。",
+          "现行示例的独立留出变体使用空验收项时，同一测试失败。",
+          "验收测试之外的工作保持可用。"
+        ],
+        "request_sha256": "7817339fdc10c458d29ec48d67ed2ad7bc8b60ee3d4ab1437942fa7cff402545",
+        "registered_at": 1796433839.081375
+      }
+    ]
+  },
+  "runs": [
+    {
+      "run": "a0bab41cb9f6440358cb10a715e0bebcb73c13058cff77aabdf32754e2478c5e",
+      "request_sha256": "f8ef5a2b425f25382c3951c7e47fd77bd58b91beda4477abfad8bca55dd292c8",
+      "build_sha256": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/activate-release-sampling-20261205/project/.goal/evidence/host/desktop-delivery.json#aede10b2-d444-472f-a62e-ed6c72dc7815",
+      "terminal_at": 1796401272.703902,
+      "artifact": "v2-db1d1966b80ffda0f4f2b911931658703d699081e8360ce24abdd567eecdfb34",
+      "delivered": true,
+      "completion_claimed": true,
+      "interventions": 2,
+      "acceptance_receipt": "evidence/loop-feedback-v22-release.json#activate-release-sampling-20261205-independent",
+      "accepted": false,
+      "accepted_artifact": "v2-db1d1966b80ffda0f4f2b911931658703d699081e8360ce24abdd567eecdfb34"
+    },
+    {
+      "run": "eda724e19b8bd8a78c784fa3b3b79326145f63b44d5282c63680863b08f961f7",
+      "request_sha256": "7817339fdc10c458d29ec48d67ed2ad7bc8b60ee3d4ab1437942fa7cff402545",
+      "build_sha256": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#044faf5f-f387-4506-847f-f22acd70a08c",
+      "terminal_at": 1796434246.949536,
+      "artifact": "v2-cd836bc02b9414d970cc79b178f7daccd68d9042664e0dfb648cc8c4df6e4663",
+      "delivered": true,
+      "completion_claimed": true,
+      "interventions": 0,
+      "accepted": true,
+      "acceptance_receipt": "evidence/loop-feedback-v22-release.json#release-documentation-regression-20261205-independent",
+      "accepted_artifact": "v2-cd836bc02b9414d970cc79b178f7daccd68d9042664e0dfb648cc8c4df6e4663"
+    }
+  ],
+  "assignment_reviews": [
+    {
+      "task": "activate-release-sampling-20261205",
+      "source": "assigned",
+      "build_sha256": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f",
+      "model": "MiniMax-M3.1-Flash",
+      "run": "a0bab41cb9f6440358cb10a715e0bebcb73c13058cff77aabdf32754e2478c5e",
+      "request_sha256": "f8ef5a2b425f25382c3951c7e47fd77bd58b91beda4477abfad8bca55dd292c8",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/activate-release-sampling-20261205/project/.goal/evidence/host/desktop-delivery.json#aede10b2-d444-472f-a62e-ed6c72dc7815",
+      "native_ws_sha256": "5ec0056dc92cd0ae4d1b3a55577e99cf1e495d5be2b914183c866a05a2eb36cd",
+      "artifact": "v2-db1d1966b80ffda0f4f2b911931658703d699081e8360ce24abdd567eecdfb34",
+      "submitted_at": 1796400756.0426822,
+      "terminal_at": 1796401272.703902,
+      "wall_seconds": 516.661,
+      "host_gate_passed": true,
+      "model_completion_excerpt": "Done. Both release-sampling sections are updated and the acceptance check passes.",
+      "extra_operator_interventions": 2,
+      "permission_requests": [
+        {
+          "request_id": "4c1883be-b6e4-4093-8647-0e15c112f08f",
+          "check": "采样说明和原发布验收条件"
+        },
+        {
+          "request_id": "3988074b-1371-42de-8cbc-678e8c988bb9",
+          "check": "All checks in the original registered contract"
+        }
+      ],
+      "reviewed_files": {
+        "docs/rsi-harness-design.md": "ec4385a24e24a942765d89103425fe27bcea206afc171579829ffa8a51f6f1f3",
+        "devtools/README.md": "be25e0236ce4f8bf19b8b341e46796953203bf1620d34979c2c6ca145e0e3e91"
+      },
+      "independent_acceptance": {
+        "passed": false,
+        "criterion": "两份说明采用一致的 assigned_tasks 字段，能够按文中的流程主动启动真实工作。",
+        "check": "Parse the documented assigned_tasks example and pass it to the actual release assignment validator.",
+        "observed_rejection": "assigned work needs its identity, source, project, request and family",
+        "expected_keys": [
+          "acceptance",
+          "deadline_mode",
+          "id",
+          "project",
+          "registered_at",
+          "request_sha256",
+          "task_family",
+          "work_ref"
+        ],
+        "delivered_keys": [
+          "deadline_at",
+          "deadline_mode",
+          "project_dir",
+          "registered_at",
+          "request_sha256",
+          "task_family",
+          "task_id",
+          "work_source"
+        ],
+        "delivered_registration_clock": "str"
+      },
+      "preparation_gap": "The task included the meanings of the fields, with no machine-readable frozen interface in the model workspace. The public verifier checked coverage and terminology; it did not exercise the documented interface.",
+      "permission_setup_gap": "Initial permission rules used the resolved Python executable. The registered host emitted a different spelling for the same executable, and native permission matching asked twice for the already scoped checks.",
+      "integration": "The real output was graded as delivered. Any later corrections in the source repository are separate from that artifact.",
+      "receipt_id": "activate-release-sampling-20261205-independent"
+    },
+    {
+      "task": "release-documentation-regression-20261205",
+      "source": "assigned",
+      "run": "eda724e19b8bd8a78c784fa3b3b79326145f63b44d5282c63680863b08f961f7",
+      "request_sha256": "7817339fdc10c458d29ec48d67ed2ad7bc8b60ee3d4ab1437942fa7cff402545",
+      "build_sha256": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f",
+      "model": "MiniMax-M3.1-Flash",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-dcf07fa3/work-items/release-documentation-regression-20261205/project/.goal/evidence/host/desktop-delivery.json#044faf5f-f387-4506-847f-f22acd70a08c",
+      "native_ws_sha256": "7fb7281dc1a2c293dcc517d6ce292041399195d39505eb81b5d813d3edddcaba",
+      "artifact": "v2-cd836bc02b9414d970cc79b178f7daccd68d9042664e0dfb648cc8c4df6e4663",
+      "submitted_at": 1796433910.87475,
+      "terminal_at": 1796434246.949536,
+      "wall_seconds": 336.075,
+      "host_gate_passed": true,
+      "model_completion_excerpt": "已完成。改动只落在 tests/test_context_submit.py。",
+      "extra_operator_interventions": 0,
+      "permission_requests": [],
+      "reviewed_files": {
+        "tests/test_context_submit.py": "dcc45630b8ba5f6b0f4bcd6cb9dbe10fd3745a2af516373b3b517de39eaf2595",
+        "devtools/README.md": "f5410178afd20cef3ae913fc9633fe5dd098c1277218c97f7e82a58ec99a78df",
+        "rejected-release-guide.md": "be25e0236ce4f8bf19b8b341e46796953203bf1620d34979c2c6ca145e0e3e91",
+        "release-example-contract.json": "b368466a5f2ffc261e816b729940371182586bd933fd71f34bb35ed725b1e42a",
+        "check_release_example.py": "7c271e9936c616b439fcb10d4a30419d1110aca40f652338f196c23921298bed"
+      },
+      "independent_acceptance": {
+        "passed": true,
+        "accepted_artifact": "v2-cd836bc02b9414d970cc79b178f7daccd68d9042664e0dfb648cc8c4df6e4663",
+        "setup": "Copy the exact settled artifact and its frozen checker inputs to a fresh workspace.",
+        "current_documentation": "Passes the actual loop-assign and initial native registration integration.",
+        "archived_documentation": "Fails the same test with the archived task_id/work_source/project_dir schema.",
+        "holdout": "Replacing only the documented acceptance list with [] causes the same test to fail.",
+        "existing_tests": {
+          "module": "tests.test_context_submit",
+          "passed": 39
+        }
+      },
+      "same_artifact_verifier_disagreement": {
+        "single_check": "b1e70a86d8cda813d83920c4519b490371e7b8993287d711bd681d739acac23c",
+        "whole_gate": "0571a25b1b4732be69ed2f377eace1423e9fc8975dee59ac65a93eba7b0d7592",
+        "test_revision": "b6f0464c60303d28d52482417d49df2115159a013208e84b8be2f4c944150e2c",
+        "gate_action": "change-approach",
+        "observed_gate_failure": "documented-example-runs",
+        "cause": "The authorized checker inherited the outer Gate ledger context even after the descriptor had been closed.",
+        "native_resolution": "The model isolated its nested test subprocess environment and passed the original settlement.",
+        "source_fix": "Registered checker dispatch removes only outer ledger, close and Gate metadata. The original public checker passes through the fixed Gate without the test workaround.",
+        "regression": "tests.test_desktop_delivery.DesktopDelivery.test_registered_check_can_initialize_its_own_project_under_the_gate"
+      },
+      "integration": "Adopted the regression that reads and submits the published JSON example. The source version delegates schema enforcement to loop-assign and uses the repaired checker boundary.",
+      "receipt_id": "release-documentation-regression-20261205-independent"
+    }
+  ]
+}

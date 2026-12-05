@@ -159,6 +159,7 @@ fail(){
     adversarial-missing:*)   hint=run-adversarial ;;
     open-items:*)            hint=close-open-item ;;
     adversarial-finding:*)   hint=fix-adversarial-finding ;;
+    original-request-review:*) hint=review-original-request ;;
     raw-evidence-missing:*)  hint=attach-raw ;;
     calibration-missing:*)   hint=bind-calib-grades ;;
     calibration-unbound:*)   hint=bind-calib-grades ;;
@@ -215,11 +216,6 @@ ac_var_re(){ gp_ac_var_re "$project" "$1"; }
 # bad one, and the claim is refused mechanically.
 # Backtick spans are command text, not calib declarations: strip them first
 # so an AC whose check greps the literal "calib:" is not mistaken for calibrated.
-ac_calib_line(){ gp_ac_calib_line "$project" "$1"; }
-ac_calib_good(){ gp_ac_calib_good "$project" "$1"; }
-ac_calib_bad(){ gp_ac_calib_bad "$project" "$1"; }
-ac_calib_declared(){ gp_ac_calib_declared "$project" "$1"; }
-sha256_std(){ gp_sha256_std "$1"; }
 strip_ansi(){ gp_strip_ansi; }
 extract_metric(){ gp_extract_metric "$1" "$2"; }
 # Optional contract-level objective: maximize|minimize AC-N  (score-regressed guard).
@@ -713,78 +709,13 @@ for id in $ac_ids; do
     esac
     continue
   fi
-  # Judged AC: the stored seat verdict must be fresh (R7) and evidenced (R5).
-  # Contradiction gate (v2.7): two seat rows bound to the SAME (iter,digest)
-  # that disagree mean the judge plane contradicts itself on unchanged tree
-  # state (R2 makes re-judging illegal here) - mechanically a conflict.
-  [ "$(gp_verdict_conflict "$project" "$id" "$iter" "$digest")" = yes ] \
-    && fail "verdict-conflict:$id (two verdicts bound to iter=$iter digest=$digest disagree - resolve the seats and rebind)"
-  rec=$(printf '%s\n' "$lv" | gawk -F'|' -v want="$id" '$1==want{print}')
-  v=$(printf '%s' "$rec" | cut -d'|' -f2)
-  vi=$(printf '%s' "$rec" | cut -d'|' -f3)
-  vd=$(printf '%s' "$rec" | cut -d'|' -f4)
-  ev=$(printf '%s' "$rec" | cut -d'|' -f5-)
-  [ -n "$v" ] || fail "not-covered:$id"
-  if [[ "$digest" == v2-* ]] && printf '%s' "$vd" | grep -qE '^[0-9a-f]{1,12}$'; then
-    fail "digest-version-mismatch:$id (rebind judged evidence against current content)"
-  fi
-  [ "$vi" = "$iter" ] && [ "$vd" = "$digest" ] || fail "not-covered:$id (verdict bound to iter=$vi digest=$vd)"
-  [ "$v" != FAIL ] || fail "open-FAIL:$id"
-  [ "$id" != "$quality_ac" ] || [ "$v" = PASS ] || fail "quality-judgment-required:$id (visual quality cannot be waived as unverifiable)"
+  verdict=$(gp_judged_verdict "$project" "$id" "$iter" "$digest" "$lv" "$quality_ac") || fail "$verdict"
+  v=${verdict%%$'\n'*}
   total=$((total+1))
   if [ "$v" = PASS ]; then
-    [ -n "$ev" ] || fail "evidence-missing:$id"
-    # Mechanical binding (v2.5): the evidence must cite the exact artifact it
-    # saw - `artifact: <path>` and `digest: <sha256-hex>`. The gate recomputes
-    # and compares. A verdict that does not name what it examined, or names a
-    # file whose bytes changed since, is worthless: verdict-unbound.
-    # greedy match to the digest: token - artifact paths with spaces are
-    # legal file names; stopping at whitespace silently loses the path.
-    art=$(gp_ev_artifact "$ev"); dig=$(gp_ev_digest "$ev")
-    [ "$id" != "$quality_ac" ] || quality_evidence="$art"
-    [ -n "$art" ] && [ -n "$dig" ] || fail "verdict-unbound:$id (PASS evidence must cite artifact: <path> and digest: <sha256> - the seat must say WHAT it judged)"
-    if [ -f "$project/$art" ]; then
-      now=$(sha256_std "$project/$art")
-      case "$now" in "$dig"*) : ;; *) fail "verdict-unbound:$id (artifact $art changed since the verdict - digest mismatch)" ;; esac
-    else
-      fail "verdict-unbound:$id (artifact file $art not found)"
-    fi
-    # Calibration gate (v2.6, R9 applied to the judgment plane): if the AC
-    # declared fixtures, the seat owed correct grades on both. A declared
-    # fixture that never exists is a BROKEN instrument (fail-loud), never a
-    # silent exemption - same fail-closed rule as metric probes.
-    cg=$(ac_calib_good "$id"); cb=$(ac_calib_bad "$id")
-    if [ -n "$cg" ] || [ -n "$cb" ]; then
-      [ -n "$cg" ] && [ -n "$cb" ] || fail "calibration-malformed:$id (calib: needs BOTH good= and bad= fixtures)"
-      [ -f "$project/$cg" ] || fail "calibration-broken:$id (good fixture $cg not found - instrument, not artifact)"
-      [ -f "$project/$cb" ] || fail "calibration-broken:$id (bad fixture $cb not found - instrument, not artifact)"
-      # fixtures are TREE state: their bytes must match the binding - reuse
-      # the same verdict-unbound machinery per fixture via the ledger rule.
-      g_rec=$(printf '%s\n' "$lv" | gawk -F'|' -v want="$id#good" '$1==want{print}')
-      b_rec=$(printf '%s\n' "$lv" | gawk -F'|' -v want="$id#bad"  '$1==want{print}')
-      gv=$(printf '%s' "$g_rec" | cut -d'|' -f2); gvi=$(printf '%s' "$g_rec" | cut -d'|' -f3); gvd=$(printf '%s' "$g_rec" | cut -d'|' -f4)
-      bv=$(printf '%s' "$b_rec" | cut -d'|' -f2); bvi=$(printf '%s' "$b_rec" | cut -d'|' -f3); bvd=$(printf '%s' "$b_rec" | cut -d'|' -f4)
-      # Each grade binds exactly its own fixture below. Substring citations
-      # cannot establish identity and fail for overlapping fixture names.
-      gve=$(printf '%s' "$g_rec" | cut -d'|' -f5-)
-      bve=$(printf '%s' "$b_rec" | cut -d'|' -f5-)
-      { [ "$gv" = PASS ] && [ "$gvi" = "$iter" ] && [ "$gvd" = "$digest" ]; } \
-        || fail "calibration-missing:$id/good (needs a fresh PASS verdict for fixture $cg)"
-      { [ "$bv" = FAIL ] && [ "$bvi" = "$iter" ] && [ "$bvd" = "$digest" ]; } \
-        || fail "calibration-missing:$id/bad (known-bad fixture $cb needs a fresh FAIL verdict)"
-      for side in good bad; do
-        [ "$(gp_verdict_conflict "$project" "$id#$side" "$iter" "$digest")" != yes ] \
-          || fail "verdict-conflict:$id#$side (calibration grades disagree on unchanged evidence)"
-        fixture="$cg"; grade_evidence="$gve"
-        [ "$side" = good ] || { fixture="$cb"; grade_evidence="$bve"; }
-        grade_artifact=$(gp_ev_artifact "$grade_evidence"); grade_digest=$(gp_ev_digest "$grade_evidence")
-        [ "$grade_artifact" = "$fixture" ] && [ "${#grade_digest}" -eq 64 ] \
-          || fail "calibration-unbound:$id/$side (grade must bind the actual fixture path and full SHA-256)"
-        [ "$(sha256_std "$project/$fixture")" = "$grade_digest" ] \
-          || fail "calibration-unbound:$id/$side (fixture digest mismatch)"
-      done
-      horizon_pass=$((horizon_pass+1))
-    fi
+    review=${verdict#*$'\n'}
+    [ "$id" != "$quality_ac" ] || quality_evidence=${review#*$'\n'}
+    [ "${review%%$'\n'*}" != yes ] || horizon_pass=$((horizon_pass+1))
     # Judge-score duty at the arbiter (v2.7): R13's divergence guard is only
     # alive while numeric judge scores are recorded. The moment a ledger
     # records ANY comparable judge score (field 3 numeric at or before this
@@ -807,10 +738,7 @@ for id in $ac_ids; do
     fi
     passn=$((passn+1))
   elif [ "$v" = UNVERIFIABLE ]; then
-    case "$ev" in *PROBE=*REASON=*) ;; *) fail "evidence-missing:$id (PROBE/REASON required)" ;; esac
     unv=$((unv+1))
-  else
-    fail "bad-verdict:$id=$v"
   fi
   if [ -n "$(ac_external_cmd "$id")" ]; then
     external_line=$(run_external_check "$id")
@@ -1026,6 +954,11 @@ fi
 # holding the actual check output - prose "it passed" is not a sensor.
 rawf="$sd/evidence/raw/${claim_iter}.txt"
 [ -s "$rawf" ] || fail "raw-evidence-missing:need non-empty .goal/evidence/raw/${claim_iter}.txt with the real check output"
+
+if [ "$mode" = check ] && [[ ";$quality_freeze" == *";original-review=1;"* ]]; then
+  review_result=$(python3 -I "$here/goal_quality.py" coverage --project "$project" \
+    --iteration "$claim_iter" --artifact "$digest") || fail "${review_result:-original-request-review:unavailable}"
+fi
 
 coverage=""
 if [ "$exit_mode" = forge ] && [ "$mode" != checkpoint ]; then

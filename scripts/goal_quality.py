@@ -22,6 +22,8 @@ VISUAL = re.compile(r'(?:逼真|写实|栩栩如生|美观|精美).{0,24}(?:场�
 DECLARATION = re.compile(r'quality: visual (AC-[0-9]+) views=([^\s|]+)')
 VIEW = re.compile(r'[\w.-]{1,64}')
 SHA = re.compile(r'[0-9a-f]{64}')
+ORIGINAL_REVIEW = 'original-review=1'
+QUOTES = str.maketrans('‘’“”', "''\"\"")
 
 
 class QualityError(ValueError):
@@ -138,7 +140,165 @@ def contract(project):
     return info, encode(frozen)
 
 
-def acceptance_freeze(project, info, visual):
+def coverage_required(root):
+    freeze = root/'.goal/check_freeze'
+    return freeze.is_file() and ORIGINAL_REVIEW in freeze.read_text().strip().split(';')
+
+
+def native_review_supported(origin, info, text):
+    return (origin.get('backend') == 'claude' and origin.get('kind') == 'prompt' and not info['required']
+            and not re.search(r'^(?:exit: *forge|objective: *(?:maximize|minimize)\b)', text, re.M))
+
+
+def coverage_at_stamp(root, info, text):
+    runner = root/'.goal/runner.json'
+    if (not info['original_requests'] or not runner.is_file()
+            or (root/'.goal/evidence/host/desktop-delivery.json').exists()):
+        return False
+    origin = json.loads(runner.read_bytes()).get('origin') or {}
+    if not native_review_supported(origin, info, text):
+        return False
+    for item in info['original_requests']:
+        source = item['source']
+        if Path(source).name.startswith('prompt-'):
+            prompt = json.loads(read_file(root, source))['payload']
+            if prompt.get('origin') == origin and prompt.get('native_transcript'):
+                return True
+    return False
+
+
+def review_report(receipt):
+    content = receipt.get('content')
+    if isinstance(content, list):
+        parts = [item['text'] for item in content if isinstance(item, dict)
+                 and item.get('type') == 'text' and isinstance(item.get('text'), str)]
+        # Claude places native identity and accounting in a separate text block.
+        agent = receipt.get('agentId')
+        if parts and isinstance(agent, str) and parts[-1].startswith('agentId: '+agent+' ('):
+            parts.pop()
+        content = '\n'.join(parts)
+    require(isinstance(content, str) and len(content) <= 65536, 'review-report: expected a short JSON report')
+    blocks = re.findall(r'^```(?:json)?[ \t]*\n([\s\S]*?)^```[ \t]*$', content, re.M | re.I)
+    value = json.loads(blocks[0] if len(blocks) == 1 else content)
+    require(isinstance(value, dict), 'review-report: expected a JSON object')
+    return value
+
+
+def coverage_rows(root, scope, rows):
+    require(isinstance(rows, list) and rows, 'review-coverage: missing observations on the original request')
+    observations = []
+    request = scope['request']
+    folded_request = request.translate(QUOTES)
+    titles = scope.get('criterion_titles', {})
+    for row in rows:
+        fields = {'requirement', 'criteria', 'verdict', 'artifact', 'observation'}
+        if scope.get('coverage_version') == 2:
+            fields.add('counterexample')
+        require(isinstance(row, dict) and set(row) == fields,
+                'review-coverage: invalid observation fields')
+        phrase, criteria, verdict, artifact, observed = (row[k] for k in (
+            'requirement', 'criteria', 'verdict', 'artifact', 'observation'))
+        require(isinstance(phrase, str) and phrase.strip(), 'review-coverage: missing original requirement')
+        # Some providers render straight and typographic quotes interchangeably.
+        # Preserve the exact original substring in the receipt.
+        require(isinstance(criteria, list) and all(isinstance(ac, str) and ac in scope['criteria'] for ac in criteria),
+                'review-coverage: cite only actual criterion IDs')
+        require(verdict in ('PASS', 'FAIL', 'UNVERIFIABLE') and isinstance(observed, str) and observed.strip(),
+                'review-coverage: missing verdict or decisive observation')
+        counterexample = row.get('counterexample')
+        if counterexample is not None:
+            require(isinstance(counterexample, dict) and set(counterexample) == {'subject', 'expected', 'actual'}
+                    and isinstance(counterexample['subject'], str) and counterexample['subject'].strip()
+                    and len(encode(counterexample)) <= 2048
+                    and encode(counterexample['expected']) != encode(counterexample['actual']),
+                    'review-coverage: invalid counterexample')
+            verdict = 'FAIL'
+        quoted = phrase.translate(QUOTES).strip()
+        start = folded_request.find(quoted)
+        if start < 0:
+            quoted = re.sub(r'\s+\([^()\n]+\)$', '', quoted)
+            start = folded_request.find(quoted)
+        if start < 0 and verdict == 'PASS' and any(titles.get(ac) and titles[ac] in phrase for ac in criteria):
+            # Supplemental criteria still run at the Gate. They do not prove a request clause.
+            continue
+        require(start >= 0, 'review-coverage: quote the original request')
+        require(artifact is not None or verdict != 'PASS', 'review-coverage: PASS needs a reviewed file')
+        observations.append(dict(row, verdict=verdict, requirement=request[start:start+len(quoted)],
+                                 sha256=digest(read_file(root, artifact)) if artifact is not None else None))
+    require(observations, 'review-coverage: missing observations on the original request')
+    return observations
+
+
+def judged_rows(root, scope, rows):
+    allowed = scope['judgments']
+    require(isinstance(rows, list), 'review-verdicts: expected an array of verdict rows')
+    observations = {}
+    fields = {'id', 'verdict', 'artifact', 'observation'}
+    for row in rows:
+        require(isinstance(row, dict) and fields <= row.keys() <= fields | {'calibration'},
+                'review-verdicts: invalid observation fields')
+        identity, verdict, artifact, observed = (row[k] for k in ('id', 'verdict', 'artifact', 'observation'))
+        if isinstance(identity, str) and identity not in allowed and identity in scope['criteria']:
+            continue
+        require(isinstance(identity, str) and identity in allowed and identity not in observations,
+                'review-verdicts: each ID must be assigned to this ticket only once')
+        require(verdict in ('PASS', 'FAIL', 'UNVERIFIABLE') and isinstance(observed, str) and observed.strip()
+                and '\x00' not in observed, 'review-verdicts: missing verdict or decisive observation')
+        require(verdict != 'UNVERIFIABLE' or re.search(r'PROBE=.+REASON=.', ' '.join(observed.split())),
+                'review-verdicts: UNVERIFIABLE needs PROBE and REASON')
+        fixture = allowed[identity]
+        require(fixture is None or artifact == fixture, 'review-verdicts: calibration must cite '+str(fixture))
+        require(artifact is None and verdict != 'PASS' or isinstance(artifact, str) and not re.search(r'[|\r\n\x00]', artifact),
+                'review-verdicts: expected a project-relative artifact file')
+        # Calibration evidence still comes from its own assigned, bound fixture rows.
+        observations[identity] = {key: row[key] for key in fields}
+        observations[identity]['sha256'] = digest(read_file(root, artifact)) if artifact is not None else None
+    for identity in allowed:
+        if '#' in identity:
+            parent = observations.get(identity.split('#')[0], {})
+            require(parent.get('verdict') != 'PASS' or identity in observations,
+                    'review-verdicts: missing calibration observation '+identity)
+        else:
+            require(identity in observations, 'review-verdicts: missing judgment '+identity)
+    return list(observations.values())
+
+
+def coverage_status(root, contract, artifact, iteration):
+    if not coverage_required(root):
+        return None
+    runner = json.loads(read_file(root, '.goal/runner.json'))
+    reports = []
+    for path in sorted((root/'.goal/evidence/host').glob('attempt-*.json')):
+        envelope = json.loads(read_file(root, path.relative_to(root).as_posix()))
+        record = envelope['payload']
+        scope = record.get('review') or {}
+        result = record.get('review_result') or {}
+        if not (record['phase'] == 'returned' and record.get('run') == runner['run']
+                and scope.get('contract') == contract and scope.get('artifact') == artifact
+                and scope.get('iteration') == iteration and result.get('coverage')):
+            continue
+        require(record.get('version') == 1 and digest(encode(record)) == envelope['sha256']
+                and record['ready'] and result['return_sha256'] in record['receipts'],
+                'review-coverage: corrupt host receipt')
+        try:
+            current = all(row['artifact'] is None or digest(read_file(root, row['artifact'])) == row['sha256']
+                          for row in result['coverage'])
+        except (OSError, QualityError):
+            current = False
+        if current:
+            reports.append((record['id'], result))
+    if not reports:
+        return dict(status='pending')
+    # A later same-version review cannot discard an open contrary finding.
+    defects = [row for _, result in reports for row in result['coverage'] if row['verdict'] != 'PASS']
+    ambiguities = [row for _, result in reports for row in result.get('ambiguities', [])]
+    status = ('failed' if any(row['verdict'] == 'FAIL' for row in defects) else
+              'unverifiable' if defects or ambiguities else 'passed')
+    return dict(status=status, receipts=[identity for identity, _ in reports],
+                observations=defects or reports[0][1]['coverage'], ambiguities=ambiguities)
+
+
+def acceptance_freeze(project, info, visual, *, stamping=False):
     """Original intent and known answers are instruments for every task."""
     root = Path(project).resolve(strict=True)
     goal = root/'.goal/goal.md'
@@ -164,6 +324,8 @@ def acceptance_freeze(project, info, visual):
         tokens.append('calibration='+digest(encode(anchors))+';')
     if visual:
         tokens.extend(['quality='+digest(visual)+';', 'quality-ac='+info['declaration']['ac']+';'])
+    if coverage_required(root) or stamping and coverage_at_stamp(root, info, clean):
+        tokens.append(ORIGINAL_REVIEW+';')
     return ''.join(tokens)
 
 
@@ -230,15 +392,25 @@ def context(project):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('freeze', 'review', 'context'))
+    parser.add_argument('command', choices=('freeze', 'review', 'coverage', 'context'))
     parser.add_argument('--project', type=Path, required=True)
     parser.add_argument('--evidence')
+    parser.add_argument('--stamp', action='store_true')
+    parser.add_argument('--artifact')
+    parser.add_argument('--iteration', type=int)
     args = parser.parse_args()
     if args.command == 'freeze':
         info, frozen = contract(args.project)
-        print(acceptance_freeze(args.project, info, frozen), end='')
+        print(acceptance_freeze(args.project, info, frozen, stamping=args.stamp), end='')
     elif args.command == 'review':
         review(args.project, args.evidence)
+    elif args.command == 'coverage':
+        root = args.project.resolve(strict=True)
+        contract_sha = digest((root/'.goal/goal.md').read_text().encode())
+        status = coverage_status(root, contract_sha, args.artifact, args.iteration)
+        if status and status['status'] != 'passed':
+            print('original-request-review:'+status['status'])
+            sys.exit(2)
     else:
         print(json.dumps(context(args.project), ensure_ascii=True))
 

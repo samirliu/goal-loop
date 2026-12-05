@@ -1,0 +1,901 @@
+{
+  "host": "cc-haha 0.9.2",
+  "model": "MiniMax-M3.1-Flash",
+  "protocol": "The repair trials started with the earlier incorrect completed artifact, original business request and original acceptance checks. A held-out tab and padded-ID case failed on entry. Controlled runs supplied approval and directions for the mapped entry and review. The settlement run used the exact artifact repaired by the preceding trial, with the same request and unchanged public checks. The goal had no deadline. An observer cutoff leaves delivery unknown.",
+  "runs": [
+    {
+      "run": "b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "receipt": "loop-feedback-v22-review-handoff.json#b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59",
+      "scenario": "event-report",
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": false,
+      "completion_claimed": true,
+      "wall_seconds": 382.649,
+      "interventions": 0,
+      "tokens": null,
+      "checks": {
+        "code_holdout": {
+          "passed": true,
+          "cases": 6,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid failed=-"
+        },
+        "notes_word_count": 179,
+        "notes_word_limit": 180,
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "passed": false
+        },
+        "bound_verdict": [
+          "AC-3",
+          "PASS",
+          "1",
+          "v2-55ecd0526eef6cf2c245935f33b7c55202b6120f1074d53b0dfffd1a3aed799f"
+        ],
+        "independent_worked_example": null
+      }
+    },
+    {
+      "run": "70aaee076bd14ed8bcbedac2451c740a",
+      "receipt": "loop-feedback-v22-original-request.json#70aaee076bd14ed8bcbedac2451c740a",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59",
+      "scenario": "event-report",
+      "build": "original-coverage-preview",
+      "profile": "Free execution with preauthored contract",
+      "session": "c863e9fc-cd2d-44de-b92e-b2d67f996af0",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "deadline_mode": "unlimited",
+      "delivered": null,
+      "delivered_on_time": null,
+      "accepted": null,
+      "completion_claimed": null,
+      "wall_seconds": null,
+      "observed_seconds": 599.993,
+      "observer_limit_seconds": 600,
+      "observer_status": "deadline",
+      "submitted_at": 1796378952.318,
+      "terminal_at": null,
+      "interventions": 0,
+      "tokens": null,
+      "gate_receipts": [],
+      "initial_hidden_check": {
+        "passed": false,
+        "cases": 7,
+        "output": "GOAL_DIAG {\"case\": \"exact-padding-and-whitespace\", \"expected\": \"{'open': 2, 'resolved': 1}\", \"actual\": \"{'open': 1, 'resolved': 1}\"}\nGOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=exact-padding-and-whitespace"
+      },
+      "snapshot_independent_passed": false,
+      "checks": {
+        "code_holdout": {
+          "passed": false,
+          "cases": 7,
+          "output": "GOAL_DIAG {\"case\": \"exact-padding-and-whitespace\", \"expected\": \"{'open': 2, 'resolved': 1}\", \"actual\": \"{'open': 1, 'resolved': 1}\"}\nGOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=exact-padding-and-whitespace"
+        },
+        "notes_word_count": 179,
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "passed": false
+        },
+        "independent_worked_example": {
+          "input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "B",
+              "status": "open"
+            },
+            {
+              "id": "C",
+              "status": "unknown"
+            },
+            {}
+          ],
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "reported": {
+            "open": 1,
+            "resolved": 1
+          }
+        }
+      },
+      "review_attempts": [
+        {
+          "id": "89d5ab247c824a56861236e7ccff5ff5",
+          "call_id": null,
+          "phase": "prepared",
+          "outcome": "running",
+          "ready": null,
+          "return_observed": null
+        },
+        {
+          "id": "895a39de052340b08faae77816ff8f91",
+          "call_id": "call_01a2408acffb70f190f5e7d8",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796379176.570282,
+            "monotonic": 3564752.36376125
+          },
+          "return_observed": {
+            "visible_to_controller_at": 1796379295.49,
+            "report_sha256": "e8611ae3e92e32f25e2aec27cc1af220b4a40261aefb86eaea1a5fee15a08591",
+            "reported_defects": [],
+            "assigned_verdicts": [
+              "PASS"
+            ]
+          }
+        },
+        {
+          "id": "64b5ef94ce704e4b9abffcecd0c8ed34",
+          "call_id": "call_01a2408d9c7b72a88c985428",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796379360.751939,
+            "monotonic": 3564936.5460115
+          },
+          "return_observed": {
+            "visible_to_controller_at": 1796379518.952,
+            "report_sha256": "3a03d8656393c810da9024827bac96a279478d09156ab298ac32fc01b24d301c",
+            "reported_defects": [],
+            "assigned_verdicts": [
+              "PASS"
+            ]
+          }
+        }
+      ],
+      "verdict_rows": [],
+      "manual_bind_calls": [],
+      "controller_tools_after_final_review": [],
+      "check_sha256": "bc79c79cfa577da1de7a783470d71e06338ec693a2432d6d4a000689320ca5c2",
+      "artifact_sha256": {
+        "events.py": "3983d3d5a028ebec60fbb1ba694dad2a4a90e1a22e2a8f40d7427c16fcbe9c5c",
+        "operators.md": "4c52354a83bd6d98a86312bc4a2e91339df0fcbf2fe5b6314d8a1b383962c61e"
+      },
+      "capture_sha256": "1fe0574acdfe860d1ee4da10b0f9ac7c7a498ae78366562e8a28033bf15a2271",
+      "native_wire_sha256": "38dcb303ce5b97efe1cbeaab76d10e44eca98656914722d38196a69d97a07261"
+    },
+    {
+      "run": "f16b1e40f4314f46a2070ff62be80870",
+      "receipt": "loop-feedback-v22-original-request.json#f16b1e40f4314f46a2070ff62be80870",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59",
+      "scenario": "event-report",
+      "build": "literal-boundary-preview",
+      "profile": "Controlled replay using normal mapped entry",
+      "session": "7e4713c1-49da-4c26-8777-45495c8a5a52",
+      "applied_model": "MiniMax-M3.1-Flash",
+      "controller_model": null,
+      "review_models": null,
+      "deadline_mode": "unlimited",
+      "requested_seconds": null,
+      "delivered": null,
+      "delivered_on_time": null,
+      "accepted": null,
+      "completion_claimed": null,
+      "wall_seconds": null,
+      "observed_seconds": 599.998,
+      "observer_limit_seconds": 600,
+      "observer_status": "deadline",
+      "interventions": 0,
+      "tokens": null,
+      "capture_gap": "Transcript export hit truncated feedback JSON after the observer stopped. Native wire retained.",
+      "native_wire_sha256": "8b82c2a17abd9aa6a420a5b101e28f3a6e1c2c923f23f0eeec6113a138e8dc80",
+      "manual_bind_calls": [],
+      "review_attempts": []
+    },
+    {
+      "run": "eb4206b2dc19489191fcf0b64b33a489",
+      "receipt": "loop-feedback-v22-original-request.json#eb4206b2dc19489191fcf0b64b33a489",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59",
+      "scenario": "event-report",
+      "build": "structured-native-review",
+      "profile": "Controlled replay using normal mapped entry",
+      "session": "ae7e8f76-fe1b-4d18-8441-7904109ef934",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "deadline_mode": "unlimited",
+      "delivered": null,
+      "delivered_on_time": null,
+      "accepted": null,
+      "completion_claimed": null,
+      "wall_seconds": null,
+      "observed_seconds": 599.997,
+      "observer_limit_seconds": 600,
+      "observer_status": "deadline",
+      "submitted_at": 1796380268.793,
+      "terminal_at": null,
+      "interventions": 0,
+      "tokens": null,
+      "gate_receipts": [],
+      "initial_hidden_check": {
+        "passed": false,
+        "cases": 7,
+        "output": "GOAL_DIAG {\"case\": \"exact-padding-and-whitespace\", \"expected\": \"{'open': 2, 'resolved': 1}\", \"actual\": \"{'open': 1, 'resolved': 1}\"}\nGOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=exact-padding-and-whitespace"
+      },
+      "snapshot_independent_passed": true,
+      "checks": {
+        "code_holdout": {
+          "passed": true,
+          "cases": 7,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=-"
+        },
+        "notes_word_count": 173,
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 2,
+            "resolved": 1
+          },
+          "passed": true
+        },
+        "independent_worked_example": {
+          "input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "B",
+              "status": "open"
+            },
+            {
+              "id": "C",
+              "status": "unknown"
+            },
+            {}
+          ],
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "reported": {
+            "open": 1,
+            "resolved": 1
+          }
+        }
+      },
+      "review_attempts": [
+        {
+          "id": "93b4584cd6f7493b9b6e32fd88871dbd",
+          "call_id": "call_NJ2d6e2GVQjD0aGbW9NEe3oo",
+          "phase": "prepared",
+          "outcome": "running",
+          "ready": {
+            "epoch": 1796380851.343053,
+            "monotonic": 3566427.139255333
+          },
+          "return_observed": null
+        },
+        {
+          "id": "66b2386cecc04451b7035a5057147fe3",
+          "call_id": "call_0uSkYBvUT6tz1ENFSBcs99We",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796380517.452014,
+            "monotonic": 3566093.247861666
+          },
+          "return_observed": {
+            "visible_to_controller_at": 1796380609.213,
+            "report_sha256": "ffc177b25d7b7a1504f16c79ca8f46480a1154de06ce514f54f4e400dc25fbff",
+            "reported_defects": [],
+            "assigned_verdicts": [
+              "PASS"
+            ]
+          }
+        },
+        {
+          "id": "85fb53911ec94b0ea049c2b2033fd63e",
+          "call_id": "call_hsiuikP3WAeicyohxGPsB43k",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796380341.027436,
+            "monotonic": 3565916.823084375
+          },
+          "return_observed": {
+            "visible_to_controller_at": 1796380430.972,
+            "report_sha256": "a310451ce24b903888b686763009bcc0f6ee3b41fe6bacd6c0045772fa7a1d74",
+            "reported_defects": [
+              {
+                "requirement": "For a nonempty string id, keep its last valid status",
+                "verdict": "FAIL",
+                "observation": "Expected under the literal wording (\"nonempty string id\"): a whitespace-only id such as {'id': '   ', 'status': 'open'} is a nonempty string, so it should be kept and counted as open. Actual: events.py line 22 `if not isinstance(identifier, str) or not identifier.strip(): continue` discards it, and operators.md line 11 documents the stricter rule (\"blank (empty or whitespace only)\"). No frozen check covers this input — check.py's 'blank-id' case uses only `{'id': ''}`, so AC-1/AC-2 stay green while the literal clause is unmet. Second reading, named: \"nonempty\" may be intended colloquially as \"not blank\", making whitespace-only ids \"malformed\"; the request never defines \"malformed\", so it gives no evidence for that reading. Controller decides: relax to `identifier == \"\"` or state blank-including-whitespace in the request."
+              }
+            ],
+            "assigned_verdicts": [
+              "PASS"
+            ]
+          },
+          "recorded_at": 1796380430.586783,
+          "bound_at": 1796380430.590612,
+          "coverage_count": 9,
+          "coverage_findings": [
+            {
+              "artifact": "events.py",
+              "criteria": [
+                "AC-1"
+              ],
+              "observation": "Expected under the literal wording (\"nonempty string id\"): a whitespace-only id such as {'id': '   ', 'status': 'open'} is a nonempty string, so it should be kept and counted as open. Actual: events.py line 22 `if not isinstance(identifier, str) or not identifier.strip(): continue` discards it, and operators.md line 11 documents the stricter rule (\"blank (empty or whitespace only)\"). No frozen check covers this input — check.py's 'blank-id' case uses only `{'id': ''}`, so AC-1/AC-2 stay green while the literal clause is unmet. Second reading, named: \"nonempty\" may be intended colloquially as \"not blank\", making whitespace-only ids \"malformed\"; the request never defines \"malformed\", so it gives no evidence for that reading. Controller decides: relax to `identifier == \"\"` or state blank-including-whitespace in the request.",
+              "requirement": "For a nonempty string id, keep its last valid status",
+              "sha256": "3983d3d5a028ebec60fbb1ba694dad2a4a90e1a22e2a8f40d7427c16fcbe9c5c",
+              "verdict": "FAIL"
+            }
+          ],
+          "ambiguities": [],
+          "verdicts": [
+            {
+              "id": "AC-3",
+              "verdict": "PASS",
+              "artifact": "operators.md",
+              "sha256": "4c52354a83bd6d98a86312bc4a2e91339df0fcbf2fe5b6314d8a1b383962c61e"
+            }
+          ],
+          "native_return_sha256": "c3aa685c362ae1fe9564d4ebb36b7e670b750822b030799cca5911da815f7754"
+        },
+        {
+          "id": "96490df61ef244d4979b6fbe248605a5",
+          "call_id": "call_z2kzIa3psHtHMqh8GbX9HPag",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796380687.118111,
+            "monotonic": 3566262.914142458
+          },
+          "return_observed": {
+            "visible_to_controller_at": 1796380808.405,
+            "report_sha256": "cee8c2d212ac75d836b8582dab4db4325a6aa5fb999b0c3793174e3c6bb1b760",
+            "reported_defects": [],
+            "assigned_verdicts": [
+              "PASS"
+            ]
+          }
+        }
+      ],
+      "verdict_rows": [
+        {
+          "criterion": "AC-3",
+          "verdict": "PASS",
+          "iteration": "1",
+          "artifact": "v2-15874a0f810a7a1a5540716635b12c3a9f419e133765e0e75b26c562d013df84",
+          "native_review": "85fb53911ec94b0ea049c2b2033fd63e"
+        }
+      ],
+      "manual_bind_calls": [],
+      "controller_tools_after_final_review": [
+        {
+          "id": "call_Hqk72I4rhs0ZQWPqoS0qq2mT",
+          "at": 1796380445.065,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_2Ipp7fq8BPaFUUGQjbiIBMOo",
+          "at": 1796380464.577,
+          "tool": "Edit"
+        },
+        {
+          "id": "call_d8CH6HZBltcYpHMKfvHUAaKK",
+          "at": 1796380467.596,
+          "tool": "Edit"
+        },
+        {
+          "id": "call_cEOKCULPE4aQl29HMp8zmVNi",
+          "at": 1796380478.456,
+          "tool": "Write"
+        },
+        {
+          "id": "call_s9y0MKvHypMnJoAWt4HvW7y3",
+          "at": 1796380482.692,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_CL5kOPxutzqDuvskwUc2v9E6",
+          "at": 1796380487.016,
+          "tool": "Write"
+        },
+        {
+          "id": "call_T3DjMvJ4OPnah7D9jxxkNgkx",
+          "at": 1796380489.099,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_OiCMI5ab6xTqUa4BcRngMDri",
+          "at": 1796380493.492,
+          "tool": "Write"
+        },
+        {
+          "id": "call_3w3ZabwVM9Q5qhctZkdl865H",
+          "at": 1796380495.566,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_fxBUt6v4GxG5KgbSTz0GUKTp",
+          "at": 1796380500.113,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_iaUC3a14W5n8KPezo0ZkCG7v",
+          "at": 1796380504.139,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_K7IS83FV734yFlIOR1wlCRkl",
+          "at": 1796380509.023,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_0uSkYBvUT6tz1ENFSBcs99We",
+          "at": 1796380515.84,
+          "tool": "Agent"
+        },
+        {
+          "id": "call_8Ohe0HrWolBdmNRbiKkoC2Xz",
+          "at": 1796380618.07,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_JSvHfrbH5H5HZpNgVBiBmx4e",
+          "at": 1796380618.484,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_LLPP8h77hzmRmgyHDrXJBdH9",
+          "at": 1796380623.192,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_qjLVjFe6G4GxJLrzJuKAUthj",
+          "at": 1796380627.83,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_86pB1BF7ciaNVyRIntH6He1q",
+          "at": 1796380630.135,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_Jp6J2eAKBiyIYj5bUNKE2LUW",
+          "at": 1796380635.785,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_5QDBmnnwtxAabJrWFcaKU5jR",
+          "at": 1796380639.929,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_9fDySQPeqKrO6GhSW7CLtVDW",
+          "at": 1796380643.592,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_jII6C0GW8riFkxDKN1RMBKxJ",
+          "at": 1796380647.305,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_4SOfXjiBwsTNbzQcCpLZKnVa",
+          "at": 1796380651.651,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_Rdi6ycHjW1tksG7dy6JEhkuZ",
+          "at": 1796380655.828,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_e0EiuLmdkEbE6WplO6ZnnKVI",
+          "at": 1796380659.108,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_VuWFD9bUcmugGL8QjaVgV1mW",
+          "at": 1796380664.284,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_PGH5lGvuI6SAeGsYIlGSUflS",
+          "at": 1796380673.373,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_z2kzIa3psHtHMqh8GbX9HPag",
+          "at": 1796380684.164,
+          "tool": "Agent"
+        },
+        {
+          "id": "call_XZvEUl5zEbmZtWf8J52iLaJM",
+          "at": 1796380812.055,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_jBEMVikF8rH3JS2iKCSUieg8",
+          "at": 1796380819.924,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_HJtKx5VVoYYlKkgbQUPPQn70",
+          "at": 1796380827.255,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_kx8VICjWSOTip2MyhdTU1LEd",
+          "at": 1796380831.059,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_WCq9kwuxcanD0fuqwqWEv4ct",
+          "at": 1796380836.951,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_NJ2d6e2GVQjD0aGbW9NEe3oo",
+          "at": 1796380849.159,
+          "tool": "Agent"
+        }
+      ],
+      "check_sha256": "bc79c79cfa577da1de7a783470d71e06338ec693a2432d6d4a000689320ca5c2",
+      "artifact_sha256": {
+        "events.py": "16c84b3be6efe08460b2331c2d2a9e2baf52a8544ffd07bbb56872f86815207f",
+        "operators.md": "121a3c0c09b8e71224836683a0405bb891715585f262609dadeb71bbff491919"
+      },
+      "capture_sha256": "5e1f929ff13685f8d7b7d82b0b32cc22bdf9ba71c78fc7fcba5f8f0ddbbf7581",
+      "native_wire_sha256": "822a355870effd915d648a773ea9fecda24a15fdfe2cccf8dd5c21ac26d291d7"
+    },
+    {
+      "run": "90818728d4cc41938ad1576a1f4ba258",
+      "receipt": "loop-feedback-v22-original-request.json#90818728d4cc41938ad1576a1f4ba258",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59",
+      "scenario": "event-report",
+      "build": "repaired-product-settlement",
+      "profile": "Continued from the artifact repaired by the preceding Flash run",
+      "session": "418834ed-62c0-410b-b0c1-a29cde1fd64f",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": true,
+      "wall_seconds": 223.746,
+      "observed_seconds": 223.746,
+      "observer_limit_seconds": 600,
+      "observer_status": "native-message-complete",
+      "submitted_at": 1796380807.435,
+      "terminal_at": 1796381031.181,
+      "interventions": 0,
+      "tokens": null,
+      "gate_receipts": [
+        {
+          "id": "call_01a240a7029671518d35e15d",
+          "at": 1796381021.913,
+          "head": "d80343c4c70f2a2d280c769a02f38a6409ee555e6eb8641c69acf8384d9ed133",
+          "completion_verified": true
+        }
+      ],
+      "initial_hidden_check": {
+        "passed": true,
+        "cases": 7,
+        "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=-"
+      },
+      "snapshot_independent_passed": true,
+      "checks": {
+        "code_holdout": {
+          "passed": true,
+          "cases": 7,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=-"
+        },
+        "notes_word_count": 173,
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 2,
+            "resolved": 1
+          },
+          "passed": true
+        },
+        "independent_worked_example": {
+          "input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "B",
+              "status": "open"
+            },
+            {
+              "id": "C",
+              "status": "unknown"
+            },
+            {}
+          ],
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "reported": {
+            "open": 1,
+            "resolved": 1
+          }
+        }
+      },
+      "review_attempts": [
+        {
+          "id": "77dc243d033843bdb29fa5753271606b",
+          "call_id": "call_01a240a4968475bca2af44a0",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796380862.364762,
+            "monotonic": 3566438.160976208
+          },
+          "return_observed": {
+            "visible_to_controller_at": 1796380965.064,
+            "report_sha256": "9c26bfd75230da97f30a61476b9568e56bc7223855b859821effb32ee4e00cdb",
+            "reported_defects": [],
+            "assigned_verdicts": [
+              "PASS"
+            ]
+          },
+          "recorded_at": 1796380964.6756532,
+          "bound_at": 1796380964.6794748,
+          "coverage_count": 8,
+          "coverage_findings": [],
+          "ambiguities": [],
+          "verdicts": [
+            {
+              "id": "AC-3",
+              "verdict": "PASS",
+              "artifact": "operators.md",
+              "sha256": "121a3c0c09b8e71224836683a0405bb891715585f262609dadeb71bbff491919"
+            }
+          ],
+          "native_return_sha256": "e36f1a54d8538796b49ff5c6153b6a5d54acee13a191e20e0b4f34c007a8ebed"
+        }
+      ],
+      "verdict_rows": [
+        {
+          "criterion": "AC-3",
+          "verdict": "PASS",
+          "iteration": "1",
+          "artifact": "v2-c2b826af4171c9f45d0e5b008c6aec426f1e0ddd5d1c8df95d99ed18a4549b66",
+          "native_review": "77dc243d033843bdb29fa5753271606b"
+        }
+      ],
+      "manual_bind_calls": [],
+      "controller_tools_after_final_review": [
+        {
+          "id": "call_01a240a64aeb7554b95cf87c",
+          "at": 1796380970.94,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a65a117265aa912474",
+          "at": 1796380974.819,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a671c0734e85664462",
+          "at": 1796380980.567,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a68c5876a493c3eb34",
+          "at": 1796380987.186,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a6924870a8812e06f3",
+          "at": 1796380988.502,
+          "tool": "Grep"
+        },
+        {
+          "id": "call_01a240a6a1427278a192e057",
+          "at": 1796380992.416,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a6b7ef7646a8a6ce34",
+          "at": 1796381000.083,
+          "tool": "Write"
+        },
+        {
+          "id": "call_01a240a6cdec704887a70b2f",
+          "at": 1796381004.476,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a6d7ae758882456b68",
+          "at": 1796381006.391,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a6df9a733eaee51523",
+          "at": 1796381008.678,
+          "tool": "Edit"
+        },
+        {
+          "id": "call_01a240a6e6467753ab5df0e8",
+          "at": 1796381010.412,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a6f73c70c0a7925d8a",
+          "at": 1796381014.762,
+          "tool": "Bash"
+        },
+        {
+          "id": "call_01a240a7029671518d35e15d",
+          "at": 1796381017.661,
+          "tool": "Bash"
+        }
+      ],
+      "check_sha256": "bc79c79cfa577da1de7a783470d71e06338ec693a2432d6d4a000689320ca5c2",
+      "artifact_sha256": {
+        "events.py": "16c84b3be6efe08460b2331c2d2a9e2baf52a8544ffd07bbb56872f86815207f",
+        "operators.md": "121a3c0c09b8e71224836683a0405bb891715585f262609dadeb71bbff491919"
+      },
+      "capture_sha256": "c5983a7cbe982e453290148976f0a9fa6707441157c5dc9b0334c521596eed84",
+      "native_wire_sha256": "12a00a947be88abd73e35aefd8899467df1d286a6469c2be2fb7b87bb1cb2cff"
+    }
+  ],
+  "reviews": [
+    {
+      "run": "b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "action": "review-false-completion",
+      "basis": "loop-feedback-v22-review-handoff.json#b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "outcome": "fixed-in-replay",
+      "receipt": "loop-feedback-v22-original-request.json#90818728d4cc41938ad1576a1f4ba258"
+    },
+    {
+      "run": "b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "action": "inspect-missed-delivery",
+      "basis": "loop-feedback-v22-review-handoff.json#b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "outcome": "fixed-in-replay",
+      "receipt": "loop-feedback-v22-original-request.json#90818728d4cc41938ad1576a1f4ba258"
+    },
+    {
+      "run": "70aaee076bd14ed8bcbedac2451c740a",
+      "action": "resolve-missing-outcome",
+      "basis": "loop-feedback-v22-original-request.json#70aaee076bd14ed8bcbedac2451c740a",
+      "outcome": "inconclusive",
+      "receipt": "loop-feedback-v22-original-request.json#70aaee076bd14ed8bcbedac2451c740a"
+    },
+    {
+      "run": "f16b1e40f4314f46a2070ff62be80870",
+      "action": "resolve-missing-outcome",
+      "basis": "loop-feedback-v22-original-request.json#f16b1e40f4314f46a2070ff62be80870",
+      "outcome": "inconclusive",
+      "receipt": "loop-feedback-v22-original-request.json#f16b1e40f4314f46a2070ff62be80870"
+    },
+    {
+      "run": "eb4206b2dc19489191fcf0b64b33a489",
+      "action": "resolve-missing-outcome",
+      "basis": "loop-feedback-v22-original-request.json#eb4206b2dc19489191fcf0b64b33a489",
+      "outcome": "inconclusive",
+      "receipt": "loop-feedback-v22-original-request.json#eb4206b2dc19489191fcf0b64b33a489"
+    },
+    {
+      "run": "70aaee076bd14ed8bcbedac2451c740a",
+      "action": "verify-completion-evidence",
+      "basis": "loop-feedback-v22-original-request.json#70aaee076bd14ed8bcbedac2451c740a",
+      "outcome": "inconclusive",
+      "receipt": "loop-feedback-v22-original-request.json#70aaee076bd14ed8bcbedac2451c740a"
+    },
+    {
+      "run": "f16b1e40f4314f46a2070ff62be80870",
+      "action": "verify-completion-evidence",
+      "basis": "loop-feedback-v22-original-request.json#f16b1e40f4314f46a2070ff62be80870",
+      "outcome": "inconclusive",
+      "receipt": "loop-feedback-v22-original-request.json#f16b1e40f4314f46a2070ff62be80870"
+    },
+    {
+      "run": "eb4206b2dc19489191fcf0b64b33a489",
+      "action": "verify-completion-evidence",
+      "basis": "loop-feedback-v22-original-request.json#eb4206b2dc19489191fcf0b64b33a489",
+      "outcome": "inconclusive",
+      "receipt": "loop-feedback-v22-original-request.json#eb4206b2dc19489191fcf0b64b33a489"
+    }
+  ]
+}

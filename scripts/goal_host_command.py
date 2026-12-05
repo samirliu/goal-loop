@@ -48,6 +48,7 @@ def main():
     host.require(bool(command) != args.check, 'supply either --check or one owned command')
     with read_ticket(args.project) as (root, path):
         _, row = host.get(path, args.ticket)
+        host.require(not row.get('review'), 'independent reviewer has read tools only')
         session = host.active(path, root, row['session'], row['backend'])
         host.require(row['phase'] == 'prepared' and row['run'] == session['run'], 'attempt is not active')
         host.require(row['boot'] == host.budget.boot_identity(), 'boot changed during host attempt')

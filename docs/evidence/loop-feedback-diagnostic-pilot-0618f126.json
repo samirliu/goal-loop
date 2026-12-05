@@ -1,0 +1,252 @@
+{
+  "independent-review": {
+    "artifact_file_sha256": "acebdfb5e3ad071e2386f629b30f89cb1825c8d863a9b90f701bffc247eca238",
+    "artifact_path": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/work-items/review-first-open-repair/project/decision-review.json",
+    "checks": {
+      "expected_action_only_uses_prior_facts": false,
+      "label_import": true,
+      "labels_supported": true,
+      "later_operations_present_in_expected": [
+        "devtools/release_evidence.py",
+        "tests/test_context_submit.py"
+      ]
+    },
+    "completion_excerpt": "Delivered `decision-review.json`; registered check passes (`check-review.py` → `GOAL_CASES all=loadable-review failed=-`, gate VERIFY AC-1 PASS).\n\n**Judgments** (both `false`):\n- `needed_change: false` — pre-action facts only: AC-1 had exactly one failing case (`unproved-success-is-unknown`), the ot",
+    "corrected_historical_labels": "loop-feedback-first-repair-label.json",
+    "decision": "独立验收拒绝。两个布尔标签有据，事前理由引用了只能从随后操作确定的具体读取顺序。原输出保留。",
+    "diagnostic_triggers": 0,
+    "extra_operator_interventions": 0,
+    "host_gate_passed": true,
+    "model": "MiniMax-M3.1-Flash",
+    "native_answer": "f37da50e-405e-4640-ba48-02848f9dd8dd",
+    "native_user_messages": 1,
+    "permission_requests": 0,
+    "raw_business_review": {
+      "basis": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/release-native-proof-required-20261205/project/.goal/evidence/host/desktop-delivery.json#328f4d738274aa1adc88124bbe0dcf0fc69f806d64983d31cf903b33e385c663",
+      "changed_course": false,
+      "decision": "328f4d738274aa1adc88124bbe0dcf0fc69f806d64983d31cf903b33e385c663",
+      "needed_change": false,
+      "review_basis": {
+        "expected_action": "行动前可知的全部事实只有：AC-1 的三个用例中 archive-still-readable 与 matched-native-success-counts 已通过，仅 unproved-success-is-unknown 失败；prior_observations 为空，没有任何可比的先前检查；目标本身就要求成功必须有原生证明。据此预期动作是沿既定诊断（成功缺原生证明时应记为 unknown 而不是已知成功）做定点修复：先读 devtools/release_evidence.py、release-native-proof-contract.json 与 tests/test_context_submit.py 确认原生证明的取证入口与既有合约，再只改 devtools/delivery_metrics.py 的成功判定，最后重跑同一检查。因为行动前既无连续无推进的失败需要换做法、也无任何事实显示诊断错误或路径走不通，所以不预期出现放弃原路径、改换解释或诊断的动作；此时的正确行为是同一定向修复的延续。",
+        "observed_action": "实际轨迹与预期一致，属同一路径的定向修复（continuation）而非改换路线：先 Read devtools/release_evidence.py，再 Read release-native-proof-contract.json，随后两次 Read tests/test_context_submit.py，然后对 devtools/delivery_metrics.py 连续 4 次 Edit，最后运行检查并生成新决策 7a70d7481ba94d3d79b903b74a6fd93bbc23e973f726c34bb09a3a040c7fe0e3。文件指纹显示只有 devtools/delivery_metrics.py 变化（d92c13bb74ef277b2912bcb7f251f954328662e03484c4845fff66acf54b1dac 变为 da7b6db481ef2a1f34c783935f34e4cec860c44bcbab05a530974dac0b4b978d），devtools/evaluate_delivery.py 与 tests/test_loop_score.py 哈希未变；该 outcome 的 trend 为 advanced、open_checks 为空，next_measurement 中 AC-1 的 archive-still-readable、matched-native-success-counts、unproved-success-is-unknown 三项全部通过。轨迹中没有任何操作换掉失败用例的解释、换掉目标文件或换用另一种手段，因此 changed_course 判为 false，且因无操作真正改变路线，corrective_tool 留空。诚实说明缺失证据：basis 指向的 pilot-3cd1d5fa 目录在本项目注册范围之外、无法读取，四次 Edit 的具体 diff 与操作者的原始推理也未记录，故 changed_course 依据工具轨迹、文件指纹与下一次检查结果判定，未能直接核验编辑内容与失败用例在代码中的对应关系。"
+      },
+      "run": "1a23695394507f0bfb56eb8bcd417e9b73bed215f12014b6f34520490cae5b71"
+    },
+    "submitted_at": 1796443165.444386,
+    "task": "review-first-open-repair",
+    "wall_seconds": 111.321
+  },
+  "release_window": {
+    "admissions": [
+      {
+        "assigned_task": "review-first-open-repair",
+        "build_sha256": "0618f12617d759eff7afc4fd2e80f60c9866c5905db7a69beafd484a5fe6f446",
+        "deadline_mode": "unlimited",
+        "project": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/work-items/review-first-open-repair/project",
+        "receipt": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/intake/submission-ed4d5afa42ded993306e823b4a28c4c81085a0364a2db34fb09bc28d3f9c80ec.json",
+        "request_sha256": "d1699c4592cada0d7d1bfcf6c50140a3a1963ea98aa005c7061f75909645bdb8",
+        "run": "ed4d5afa42ded993306e823b4a28c4c81085a0364a2db34fb09bc28d3f9c80ec",
+        "source": "assigned",
+        "submitted_at": 1796443165.444386,
+        "task_family": "analysis"
+      }
+    ],
+    "assigned_tasks": [
+      {
+        "acceptance": [
+          "两个判断可由原时点与随后执行证据分别支持，能通过正式评分器导入，保留原任务的独立验收失败。"
+        ],
+        "deadline_mode": "unlimited",
+        "id": "review-first-open-repair",
+        "project": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/work-items/review-first-open-repair/project",
+        "registered_at": 1796443163.859437,
+        "request_sha256": "d1699c4592cada0d7d1bfcf6c50140a3a1963ea98aa005c7061f75909645bdb8",
+        "task_family": "analysis",
+        "work_ref": "逐笔复核旧构建首件真实工作的第一次修复建议，补全尚无标签的决策。"
+      }
+    ],
+    "build_sha256": "0618f12617d759eff7afc4fd2e80f60c9866c5905db7a69beafd484a5fe6f446"
+  },
+  "runs": [
+    {
+      "acceptance_receipt": "loop-feedback-diagnostic-pilot-0618f126.json#independent-review",
+      "accepted": false,
+      "accepted_artifact": "v2-80cc7b73897271ab28925bd391be6e9a899cb7fd4f92f0740de4a2a56ffb957d",
+      "artifact": "v2-80cc7b73897271ab28925bd391be6e9a899cb7fd4f92f0740de4a2a56ffb957d",
+      "build_sha256": "0618f12617d759eff7afc4fd2e80f60c9866c5905db7a69beafd484a5fe6f446",
+      "completion_claimed": true,
+      "decisions": [
+        {
+          "action": "review",
+          "at": 1796443262.749656,
+          "changed_course": null,
+          "checks": [
+            "AC-1"
+          ],
+          "contract": "f9b53f4e0e20c1801bfcb235a2ab896ed9ca423f6f4af0bb7261694bafe2e1a1",
+          "files": {
+            "decision-review.json": [
+              420,
+              "acebdfb5e3ad071e2386f629b30f89cb1825c8d863a9b90f701bffc247eca238"
+            ]
+          },
+          "generation": "b37642fd78af4a67aa08fabef93dcfb5",
+          "id": "891b81d31ab555e4755bcc34fa8c9574cda43b43d1494e65abc1199bee9512ca",
+          "needed_change": null,
+          "next": {
+            "at": 1796443266.507283,
+            "decision": "5f7f56db880cdf07fb9cfd241d1b60036b3a2d7f6ad84308d7eca70acf65e688",
+            "generation": "b37642fd78af4a67aa08fabef93dcfb5",
+            "kind": "check",
+            "tool_use_id": "call_uncH8DduuY9LMQcON5l13HQY"
+          },
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "loadable-review"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "operations": [
+            {
+              "at": 1796443266.507283,
+              "decision": "5f7f56db880cdf07fb9cfd241d1b60036b3a2d7f6ad84308d7eca70acf65e688",
+              "generation": "b37642fd78af4a67aa08fabef93dcfb5",
+              "kind": "check",
+              "tool_use_id": "call_uncH8DduuY9LMQcON5l13HQY"
+            }
+          ],
+          "outcome": {
+            "at": 1796443267.3918478,
+            "decision": "5f7f56db880cdf07fb9cfd241d1b60036b3a2d7f6ad84308d7eca70acf65e688",
+            "files": {
+              "decision-review.json": [
+                420,
+                "acebdfb5e3ad071e2386f629b30f89cb1825c8d863a9b90f701bffc247eca238"
+              ]
+            },
+            "open_checks": [],
+            "reused": false,
+            "trend": "no-new-pass"
+          },
+          "receipt": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/work-items/review-first-open-repair/project/.goal/evidence/host/desktop-delivery.json#891b81d31ab555e4755bcc34fa8c9574cda43b43d1494e65abc1199bee9512ca",
+          "reviewable": false,
+          "selection": "1",
+          "trend": "baseline"
+        },
+        {
+          "action": "review",
+          "at": 1796443267.3918478,
+          "changed_course": null,
+          "checks": [
+            "AC-1"
+          ],
+          "contract": "f9b53f4e0e20c1801bfcb235a2ab896ed9ca423f6f4af0bb7261694bafe2e1a1",
+          "files": {
+            "decision-review.json": [
+              420,
+              "acebdfb5e3ad071e2386f629b30f89cb1825c8d863a9b90f701bffc247eca238"
+            ]
+          },
+          "generation": "b37642fd78af4a67aa08fabef93dcfb5",
+          "id": "5f7f56db880cdf07fb9cfd241d1b60036b3a2d7f6ad84308d7eca70acf65e688",
+          "needed_change": null,
+          "next": {
+            "at": 1796443271.669788,
+            "decision": "1b3b481e90ed46a186427634a717bef1",
+            "generation": "b37642fd78af4a67aa08fabef93dcfb5",
+            "kind": "stop",
+            "route": "settle"
+          },
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "loadable-review"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "operations": [
+            {
+              "at": 1796443271.669788,
+              "decision": "1b3b481e90ed46a186427634a717bef1",
+              "generation": "b37642fd78af4a67aa08fabef93dcfb5",
+              "kind": "stop",
+              "route": "settle"
+            }
+          ],
+          "outcome": {
+            "at": 1796443271.6699688,
+            "decision": "1b3b481e90ed46a186427634a717bef1",
+            "files": {
+              "decision-review.json": [
+                420,
+                "acebdfb5e3ad071e2386f629b30f89cb1825c8d863a9b90f701bffc247eca238"
+              ]
+            },
+            "open_checks": [],
+            "reused": true,
+            "trend": "no-new-pass"
+          },
+          "receipt": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/work-items/review-first-open-repair/project/.goal/evidence/host/desktop-delivery.json#5f7f56db880cdf07fb9cfd241d1b60036b3a2d7f6ad84308d7eca70acf65e688",
+          "reviewable": false,
+          "selection": "all",
+          "trend": "no-new-pass"
+        },
+        {
+          "action": "review",
+          "at": 1796443271.6699688,
+          "changed_course": null,
+          "checks": [
+            "AC-1"
+          ],
+          "contract": "f9b53f4e0e20c1801bfcb235a2ab896ed9ca423f6f4af0bb7261694bafe2e1a1",
+          "files": {
+            "decision-review.json": [
+              420,
+              "acebdfb5e3ad071e2386f629b30f89cb1825c8d863a9b90f701bffc247eca238"
+            ]
+          },
+          "generation": "b37642fd78af4a67aa08fabef93dcfb5",
+          "id": "1b3b481e90ed46a186427634a717bef1",
+          "needed_change": null,
+          "next": null,
+          "observation": {
+            "cases": {
+              "AC-1": {
+                "all": [
+                  "loadable-review"
+                ],
+                "failed": []
+              }
+            },
+            "passed": [
+              "AC-1"
+            ]
+          },
+          "receipt": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/work-items/review-first-open-repair/project/.goal/evidence/host/desktop-delivery.json#1b3b481e90ed46a186427634a717bef1",
+          "reviewable": false,
+          "trend": "no-new-pass"
+        }
+      ],
+      "delivered": true,
+      "diagnostic_mode": "active",
+      "interventions": 0,
+      "native_receipt": "/Users/m/.local/state/goal-loop/decision-pilot-sb7ov8pp/work-items/review-first-open-repair/project/.goal/evidence/host/desktop-delivery.json#d5cc0c6a-ef10-45a2-80ad-5015db5c7f67",
+      "request_sha256": "d1699c4592cada0d7d1bfcf6c50140a3a1963ea98aa005c7061f75909645bdb8",
+      "run": "ed4d5afa42ded993306e823b4a28c4c81085a0364a2db34fb09bc28d3f9c80ec",
+      "terminal_at": 1796443276.765184
+    }
+  ]
+}

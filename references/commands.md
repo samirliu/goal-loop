@@ -52,13 +52,19 @@ bash scripts/goal_ctl.sh context --project /path/to/project
 
 `open_checks` 是最近一批本地退出码或数值阈值检查中未通过的要求。`other_checks` 列出仍按契约独立验收的要求，包括人工判词和外部结果。`failing_cases` 列出检查器给出的失败用例，`regressed_checks` 标出新增失败所在的要求。`no_gain_streak` 统计连续未取得新进展的可比观测。`observations`、`measured`、`comparisons` 分别计观测总数、完整观测数和相邻可比次数。普通入口的地图给出 `artifact_current`，表明观测是否绑定当前产物。`after_change` 记录建议换路后紧接的观测中有几次可测、几次推进、几次缺测。
 
-`action` 从首次 `repair` 到 `change-approach`、`diagnose`、`report-gap`，有已验证推进时继续修复。`observe` 表示还缺完整观测，`review` 表示进入原复审与验收流程。普通入口返回当前提交命令和待填字段，`other_checks` 列出还要独立验收的要求。定稿后可以直接提交给原 Gate。登记桌面的检查工具、Stop 和 `status` 读取同一组回执。复用的回执按原编号计一次。在一组检查中，剩余要求的单项回执足以确认停滞时，`stall_checks` 标出决定依据。
+`action` 从首次 `repair` 到 `change-approach`、`diagnose`、`report-gap`，有已验证推进时继续修复。固定用例集合变化时，依据当前失败修复，比较记为 `incomparable`。`focus` 指出优先处理的要求、可用反例、前一次观测后的实际操作和下一次诊断。`observe` 表示还缺完整观测，`review` 表示进入原复审与验收流程。`other_checks` 列出还要独立验收的要求。登记桌面的检查工具、Stop 和 `status` 读取同一组回执，复用的回执按原编号计一次。剩余要求的单项回执足以确认停滞时，`stall_checks` 标出决定依据。
+
+`failing_metrics` 给出失败数值、比较符与阈值。与固定阈值的差距创历史最小时，反馈可识别尚未过线的推进。`submit.bound_verdicts` 列出当前产物的有效判词，`submit.review` 列出仍要处理的独立要求。`review.coverage` 给出原请求的核对状态和已有反例。普通 Claude 目标在原生入口捕获原请求后盖戳时启用这项核对。缺口会触发 `repair-original-request`。结构化原生审阅由宿主绑定，`CONTEXT: REVIEW` 给出下一步。
+
+普通入口的 `verify_current` 检查同一目标的当前产物，可用于修复后的版本。验收证据齐全且计划任务完成时，当前回执给出 `deliver.command`。控制器完成复审后，执行该命令并追加 `--review-note '<实际检查与观察>'`。宿主从计划和原检查取得结算字段，绑定当前产物并走原 Gate。需要手工策略、外部状态或未决判词时沿用地图中的提交动作。最终交付凭退出码 0 及 `completion_verified=true` 的原回执。
 
 确定性检查可在 stdout 的最后一行输出 `GOAL_CASES all=empty,unicode,spaces failed=spaces`。完整用例编号须唯一，失败项须来自同一套用例。全通过时用 `failed=-`。Gate 依照原退出码判定通过或失败。反馈用同一套用例的失败集合识别阶段进展和新增回退。
 
 检查器可在 `GOAL_CASES` 前一行附上 `GOAL_DIAG {"case":"spaces","expected":"a b","actual":"a  b"}`。`case` 取本次一个失败编号，`expected` 和 `actual` 分别是最长 160 字符的字符串，整行上限是 1024 字符。换路时向模型展示这个用例及检查器观测到的值。只有用例编号时，提示模型从具体编号开始核对。
 
 ## 登记可自动验收的桌面目标
+
+同一产物的单项检查通过、整组检查在该项失败时，宿主保存两次执行的决定编号、命令和失败原文。默认只记录建议。要在一个已登记目标上试用定向诊断，在其授权清单加入 `"diagnostic_trial": true`。模型会收到本次冲突记录的项目相对路径。整组检查有已验证推进时继续修复。运行中可用 `python3 -I scripts/goal_delivery.py withdraw-trial PROJECT RUN` 撤回后续提示，`RUN` 取该项目桌面回执的控制运行编号。重复撤回沿用同一记录。下次登记可省略试用字段。
 
 项目维护者从已安装的插件目录调用 `python3 -I scripts/goal_delivery.py authorize PROJECT MANIFEST.json`。登记覆盖该目标全部验收项的项目检查，检查须可重复运行并只读业务产物。通过返回 `0`，可复验的业务不符返回 `1`，执行器或检查失效保留真实错误。`files` 列出允许编辑的项目相对路径，`inputs` 列出每条检查依赖的独立文件。`argv` 首项使用可执行文件的绝对路径。登记时冻结检查输入、可执行文件与插件构建。`seconds` 可选。提供时从首次提交计时，省略时任务不限总时长。
 

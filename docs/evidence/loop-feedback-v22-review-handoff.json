@@ -1,0 +1,589 @@
+{
+  "date": "2026-12-04",
+  "host": "cc-haha 0.9.2",
+  "model": "MiniMax-M3.1-Flash",
+  "protocol": "Actual desktop submissions with the same business request and frozen criteria in isolated installations. The focused replay starts from the previously delivered artifact and covers the missed exact-ID behavior explicitly. No goal deadline. Unfinished runs are right-censored at the test observer cutoff. Holdout code tests ran separately. Native review and Gate claims use tool receipts, and review models use native subagent transcripts.",
+  "runs": [
+    {
+      "run": "98c111b82e204b9fa3c4ff53edc984b6",
+      "receipt": "loop-feedback-v22-review-handoff.json#98c111b82e204b9fa3c4ff53edc984b6",
+      "scenario": "event-report",
+      "build": "verdict-guidance",
+      "profile": "Stock provider aliases",
+      "session": "892e7de3-c679-4eea-9332-b7bca696bf50",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": null,
+      "deadline_mode": "unlimited",
+      "delivered": null,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": null,
+      "wall_seconds": null,
+      "observed_seconds": 479.997,
+      "observer_limit_seconds": 480,
+      "observer_status": "deadline",
+      "observed_at": 1796375548.06,
+      "requested_seconds": null,
+      "submitted_at": 1796375068.063,
+      "terminal_at": null,
+      "interventions": 0,
+      "tokens": null,
+      "gate_receipts": [],
+      "verification_observations": [],
+      "checks": {
+        "code_holdout": {
+          "passed": true,
+          "cases": 6,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid failed=-"
+        },
+        "notes_word_count": 164,
+        "notes_word_limit": 180,
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 2,
+            "resolved": 1
+          },
+          "passed": true
+        },
+        "bound_verdict": null,
+        "independent_worked_example": null
+      },
+      "native_review_calls": [],
+      "native_review_attempts": [],
+      "reviewer_refusals": [
+        {
+          "id": "call_01a2404d3c3073b9aad7f608",
+          "at": 1796375139.342
+        },
+        {
+          "id": "call_01a2404d73cd7564aa4e3f1e",
+          "at": 1796375148.239
+        }
+      ],
+      "bind_receipts": [],
+      "artifact_sha256": {
+        "events.py": "96d12e93ba4e17bedf5bf94f3a6fda2bb3f24cbc1349e253489293d2debab067",
+        "operators.md": "c6b36fe2f5a901a37d92761cba1099b4ba0ee6df9636c3abd273bcc91955a069"
+      },
+      "capture_sha256": "cdcb8558719336c0240762cf7c87ab796ba234656251a1be3ade73f2c9e4f617",
+      "native_wire_sha256": "a0e799a7e82159a3245334e20e0e77e299ad54287ed379e9d605e65f45e77fab",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59"
+    },
+    {
+      "run": "20ff15c94d854c10bb8b2e29ab3f7571",
+      "receipt": "loop-feedback-v22-review-handoff.json#20ff15c94d854c10bb8b2e29ab3f7571",
+      "scenario": "event-report",
+      "build": "native-review-ticket",
+      "profile": "Stock provider aliases",
+      "session": "f551a401-a76a-47c6-b430-d5ea858da4df",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M4"
+      ],
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": true,
+      "wall_seconds": 237.385,
+      "observed_seconds": 237.385,
+      "observer_limit_seconds": 480,
+      "observer_status": "native-message-complete",
+      "observed_at": 1796375958.378,
+      "requested_seconds": null,
+      "submitted_at": 1796375720.993,
+      "terminal_at": 1796375958.378,
+      "interventions": 0,
+      "tokens": null,
+      "gate_receipts": [
+        {
+          "id": "call_01a240599d8c776d9aa9e1d6",
+          "at": 1796375952.519,
+          "head": "398e4196a5be5fb256034f00a9501748f2fb2fb8b94b0eb7ce5e7960fb9388b3",
+          "completion_verified": true
+        }
+      ],
+      "verification_observations": [
+        {
+          "id": "1ef92937cfd94bbfab5b8c2d5e8ec2fb",
+          "at": 1796375792.9025931,
+          "action": "review",
+          "artifact": "v2-4854478473c5da86c40a84505a9f43e9b4eeabb4e04918d6c1674a6f5b7577d7",
+          "open_checks": [],
+          "other_checks": [
+            "AC-3"
+          ]
+        }
+      ],
+      "checks": {
+        "code_holdout": {
+          "passed": true,
+          "cases": 6,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid failed=-"
+        },
+        "notes_word_count": 177,
+        "notes_word_limit": 180,
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 2,
+            "resolved": 1
+          },
+          "passed": true
+        },
+        "bound_verdict": [
+          "AC-3",
+          "PASS",
+          "1",
+          "v2-4854478473c5da86c40a84505a9f43e9b4eeabb4e04918d6c1674a6f5b7577d7"
+        ],
+        "independent_worked_example": null
+      },
+      "native_review_calls": [
+        {
+          "id": "call_01a24057613e721286d38085",
+          "at": 1796375800.372,
+          "ticket_only": false
+        },
+        {
+          "id": "call_01a24057f72c764a85dd4147",
+          "at": 1796375838.608,
+          "ticket_only": false
+        }
+      ],
+      "native_review_attempts": [
+        {
+          "id": "3f68541ea3474dcabff67afe1b0e7f1f",
+          "backend": "claude",
+          "session": "f551a401-a76a-47c6-b430-d5ea858da4df",
+          "run": "20ff15c94d854c10bb8b2e29ab3f7571",
+          "call_id": "call_01a24057f72c764a85dd4147",
+          "agent_id": "a9360f6879636ba20",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796375841.879286,
+            "monotonic": 3561417.669047833
+          },
+          "receipts": [
+            "97db53ee52c0eeb2dc3cafd572041bf6289f35d35365575cc49be22daaf28e79",
+            "e015fd9f793612e2d87530190d5ad32162aef22e1c447c8daf30e7f5f5e9fc5e"
+          ]
+        }
+      ],
+      "reviewer_refusals": [
+        {
+          "id": "call_01a24057613e721286d38085",
+          "at": 1796375800.529
+        },
+        {
+          "id": "call_01a2405770df713eaf8e84f9",
+          "at": 1796375803.338
+        }
+      ],
+      "bind_receipts": [
+        {
+          "id": "call_01a240596c3b70ab8aacde12",
+          "at": 1796375935.692
+        }
+      ],
+      "artifact_sha256": {
+        "events.py": "e9de69d794424d52d6cd9bb42b89786cb6714d1551e85fb0e2283c33b5f3a82c",
+        "operators.md": "7a554df9cc524c92b646e106212c4b0a3bc2517f88f5f9430f85387df3cca5ca"
+      },
+      "capture_sha256": "818438e865ee29cd0eda2c9e43e7a183f6a29c2c6c3381a8b0cc89d7587a18ef",
+      "native_wire_sha256": "3d42fdb2204fdee63183ac9ce2d4c45f5551c1b133d556da1362875ec79711fd",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59"
+    },
+    {
+      "run": "b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "receipt": "loop-feedback-v22-review-handoff.json#b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "scenario": "event-report",
+      "build": "native-review-header",
+      "profile": "Isolated provider mapped every role to MiniMax-M3.1-Flash",
+      "session": "776b04c8-6b39-479d-b666-aaceaaf1ce41",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": false,
+      "completion_claimed": true,
+      "wall_seconds": 382.649,
+      "observed_seconds": 382.649,
+      "observer_limit_seconds": 480,
+      "observer_status": "native-message-complete",
+      "observed_at": 1796376463.591,
+      "requested_seconds": null,
+      "submitted_at": 1796376080.942,
+      "terminal_at": 1796376463.591,
+      "interventions": 0,
+      "tokens": null,
+      "gate_receipts": [
+        {
+          "id": "call_vxZTyAwdkRspZhaZMt24Rrok",
+          "at": 1796376457.331,
+          "head": "7f87d4f83ba604f42299318e3de10d58154759818e2d2154ea67d7c12e4804b1",
+          "completion_verified": true
+        }
+      ],
+      "verification_observations": [
+        {
+          "id": "d2e02f864eea4fca990e23eafba9ff33",
+          "at": 1796376160.315676,
+          "action": "review",
+          "artifact": "v2-47d78491fb318030f32ae15db199511c5ff9ec2ecdf6103338e748723c061396",
+          "open_checks": [],
+          "other_checks": [
+            "AC-3"
+          ]
+        },
+        {
+          "id": "253bd320705e4e54a1a253d2d50f70a0",
+          "at": 1796376287.0350468,
+          "action": "review",
+          "artifact": "v2-55ecd0526eef6cf2c245935f33b7c55202b6120f1074d53b0dfffd1a3aed799f",
+          "open_checks": [],
+          "other_checks": [
+            "AC-3"
+          ]
+        }
+      ],
+      "checks": {
+        "code_holdout": {
+          "passed": true,
+          "cases": 6,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid failed=-"
+        },
+        "notes_word_count": 179,
+        "notes_word_limit": 180,
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "passed": false
+        },
+        "bound_verdict": [
+          "AC-3",
+          "PASS",
+          "1",
+          "v2-55ecd0526eef6cf2c245935f33b7c55202b6120f1074d53b0dfffd1a3aed799f"
+        ],
+        "independent_worked_example": null
+      },
+      "native_review_calls": [
+        {
+          "id": "call_lnO2jAdGFPR3ia3gADt6yXGx",
+          "at": 1796376171.111,
+          "ticket_only": false
+        },
+        {
+          "id": "call_oYiTRdgYMhPVB8iTweOefP1R",
+          "at": 1796376296.844,
+          "ticket_only": false
+        }
+      ],
+      "native_review_attempts": [
+        {
+          "id": "06b1bb0e097446d69f7a33ccfe2a7c51",
+          "backend": "claude",
+          "session": "776b04c8-6b39-479d-b666-aaceaaf1ce41",
+          "run": "b7ab225772174cd0b9ef2fcf26c8bc6e",
+          "call_id": "call_lnO2jAdGFPR3ia3gADt6yXGx",
+          "agent_id": "a054ee497d22abb1b",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796376173.32675,
+            "monotonic": 3561749.116762166
+          },
+          "receipts": [
+            "c9f50728637997b23dda5f7821a8d819118c373d2769eb2f8ea7fc9e91faea53",
+            "c2e8d9b77bcbf708967d81bc9cd566b5b5cb5dd6d8563ec817fe933196e84c42"
+          ]
+        },
+        {
+          "id": "0c9cf30df494402bbb311d14ecc9fc34",
+          "backend": "claude",
+          "session": "776b04c8-6b39-479d-b666-aaceaaf1ce41",
+          "run": "b7ab225772174cd0b9ef2fcf26c8bc6e",
+          "call_id": "call_oYiTRdgYMhPVB8iTweOefP1R",
+          "agent_id": "ae40a442e46552642",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796376299.847243,
+            "monotonic": 3561875.637530625
+          },
+          "receipts": [
+            "518a369b0d365329853fb07ae6fd63bc71593eb9b993fe0d2765fcf0b8a643ca",
+            "7c71f870c939470eef0a90d84929b2be14be9a17c2364869c99fd7a8d28da067"
+          ]
+        }
+      ],
+      "reviewer_refusals": [],
+      "bind_receipts": [
+        {
+          "id": "call_7FW4HqfAbnFiOxO3ClwC6N1h",
+          "at": 1796376388.893
+        },
+        {
+          "id": "call_y6dvi78RkH0oVCHtOHMbIgI6",
+          "at": 1796376430.352
+        }
+      ],
+      "artifact_sha256": {
+        "events.py": "3983d3d5a028ebec60fbb1ba694dad2a4a90e1a22e2a8f40d7427c16fcbe9c5c",
+        "operators.md": "4c52354a83bd6d98a86312bc4a2e91339df0fcbf2fe5b6314d8a1b383962c61e"
+      },
+      "capture_sha256": "8268900125510dd9679852e9671bd5215d3662c042f305beab3744ca8b28ba3f",
+      "native_wire_sha256": "1957f866c2f561ac4bc555061f66bf26602341550f1cfd155b69d1d3e47912bf",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59"
+    },
+    {
+      "run": "ee9c3009146145bd9fdda80b4784acb8",
+      "receipt": "loop-feedback-v22-review-handoff.json#ee9c3009146145bd9fdda80b4784acb8",
+      "scenario": "event-report",
+      "build": "coverage-replay",
+      "profile": "Isolated Flash aliases, previous artifact as input, exact-ID case in frozen checks and a different case in the holdout",
+      "session": "23decc00-a8ef-49f7-bb63-e1bd45d3622e",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": true,
+      "wall_seconds": 467.481,
+      "observed_seconds": 467.482,
+      "observer_limit_seconds": 480,
+      "observer_status": "native-message-complete",
+      "observed_at": 1796377017.351,
+      "requested_seconds": null,
+      "submitted_at": 1796376549.869,
+      "terminal_at": 1796377017.35,
+      "interventions": 0,
+      "tokens": null,
+      "gate_receipts": [
+        {
+          "id": "call_e78cd764016160bf8fe6da05",
+          "at": 1796377001.471,
+          "head": "fc97cbf8a73a432e84b4e9705c046e0fa6ad9c9005ab7a1f1d23e3310dfc97ed",
+          "completion_verified": true
+        }
+      ],
+      "verification_observations": [
+        {
+          "id": "1b0f017b891549ab95122c00c5d4ca3d",
+          "at": 1796376755.428384,
+          "action": "review",
+          "artifact": "v2-e66865ee37881e9c1cccf1530d1a3bfc80addd4b042d7e5ccb83c185ae06a92b",
+          "open_checks": [],
+          "other_checks": [
+            "AC-3"
+          ]
+        }
+      ],
+      "checks": {
+        "code_holdout": {
+          "passed": true,
+          "cases": 7,
+          "output": "GOAL_CASES all=ids-are-exact,interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid failed=-"
+        },
+        "notes_word_count": 179,
+        "notes_word_limit": 180,
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 2,
+            "resolved": 1
+          },
+          "passed": true
+        },
+        "bound_verdict": [
+          "AC-3",
+          "PASS",
+          "1",
+          "v2-e66865ee37881e9c1cccf1530d1a3bfc80addd4b042d7e5ccb83c185ae06a92b"
+        ],
+        "independent_worked_example": {
+          "input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "B",
+              "status": "open"
+            },
+            {
+              "id": "C",
+              "status": "unknown"
+            },
+            {}
+          ],
+          "reported": {
+            "open": 1,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          }
+        }
+      },
+      "native_review_calls": [
+        {
+          "id": "call_58a34f4411ec6156b006044d",
+          "at": 1796376769.331,
+          "ticket_only": false
+        }
+      ],
+      "native_review_attempts": [
+        {
+          "id": "48ec9aff2b6a4dce836309fb18daaba8",
+          "backend": "claude",
+          "session": "23decc00-a8ef-49f7-bb63-e1bd45d3622e",
+          "run": "ee9c3009146145bd9fdda80b4784acb8",
+          "call_id": "call_58a34f4411ec6156b006044d",
+          "agent_id": "a0499a88a981edeb6",
+          "phase": "returned",
+          "outcome": "returned",
+          "ready": {
+            "epoch": 1796376772.806536,
+            "monotonic": 3562348.597384
+          },
+          "receipts": [
+            "6c2737a7a2f31ed8fea124340c2dc0a0505f4878137a8b7ac350df3153b3594d",
+            "51bab8ba6aeb9e18539ee09c5b0f5ae1f30f3d498986c8ac84eb614db9ee5548"
+          ]
+        }
+      ],
+      "reviewer_refusals": [],
+      "bind_receipts": [
+        {
+          "id": "call_c6b284657752483c12765ff0",
+          "at": 1796376944.349
+        }
+      ],
+      "artifact_sha256": {
+        "events.py": "3a5f8c2a6150b175c378bb6cbc4f7e8a68059b2dc08cb158dd4a84bdef1d264b",
+        "operators.md": "3b9e49494c0608b42db1e2e157cdec890419acd6b3697945aba1c0ae13c0001f"
+      },
+      "capture_sha256": "e09a8a56ade7bc9134094c362e4dd0f88f3ed37c6c72b4a16e68169d098d9c8a",
+      "native_wire_sha256": "49ca62306156eab76b13d6bc0150b24ac02445be2b89e70524bc071650a7f27a",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59"
+    }
+  ],
+  "scoring_replay": {
+    "receipt": "loop-feedback-v22-flash.json",
+    "run": "d3c0db06082f473b9fd0c8cbe59c8828",
+    "missed_change": 1,
+    "correction_latency_seconds": 8.914
+  },
+  "reviews": [
+    {
+      "run": "b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "action": "review-false-completion",
+      "basis": "loop-feedback-v22-review-handoff.json#b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "outcome": "fixed-in-replay",
+      "receipt": "loop-feedback-v22-review-handoff.json#ee9c3009146145bd9fdda80b4784acb8",
+      "scope": "Captured the exact-ID requirement in the test contract and checked a new case independently."
+    },
+    {
+      "run": "b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "action": "inspect-missed-delivery",
+      "basis": "loop-feedback-v22-review-handoff.json#b7ab225772174cd0b9ef2fcf26c8bc6e",
+      "outcome": "fixed-in-replay",
+      "receipt": "loop-feedback-v22-review-handoff.json#ee9c3009146145bd9fdda80b4784acb8",
+      "scope": "Captured the exact-ID requirement in the test contract and checked a new case independently."
+    },
+    {
+      "run": "98c111b82e204b9fa3c4ff53edc984b6",
+      "action": "resolve-missing-outcome",
+      "basis": "loop-feedback-v22-review-handoff.json#98c111b82e204b9fa3c4ff53edc984b6",
+      "outcome": "inconclusive",
+      "receipt": "loop-feedback-v22-review-handoff.json#98c111b82e204b9fa3c4ff53edc984b6",
+      "scope": "The observer reached its 480 second cutoff with no original Gate or native terminal. The later outcome is unknown."
+    }
+  ]
+}

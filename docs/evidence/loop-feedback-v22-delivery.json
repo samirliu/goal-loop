@@ -1,0 +1,1047 @@
+{
+  "protocol": "One unchanged business request and its frozen public checks on each development replay.",
+  "model": "MiniMax-M3.1-Flash",
+  "original_failure": "loop-feedback-v22-review-handoff.json#b7ab225772174cd0b9ef2fcf26c8bc6e",
+  "native_entry_replay": {
+    "source": "development-replay",
+    "host": "0.9.2",
+    "permission_mode": "default",
+    "model_observed_in_native_transcript": "MiniMax-M3.1-Flash",
+    "before": {
+      "build_sha256": "c328606208d15aafa81cc76000feb7a1c760bc98ad0d4adfb8ec8ef520783f38",
+      "session": "dbe98bcf-95e8-470d-b674-4bdd77e31a61",
+      "native_trace_sha256": "160bdaa53c7e39fcb9dec2a2a10af9c83c08394c6c73aa7e5b1f27d988164f8c",
+      "first_tool": "Bash",
+      "pending_permission": "goal_host.py enter --context",
+      "business_read_returned": false,
+      "admission_request_and_native_session_match": true
+    },
+    "after": {
+      "build_sha256": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f",
+      "session": "2d79ecb9-6cee-4942-a7db-72449158bfc9",
+      "native_trace_sha256": "3a210330420aaf308291f3cff98d6b925b5e58579362a14099c064d7e773a6d1",
+      "first_tool": "Read",
+      "returned_project_value": "PILOT_TRANSPORT_READY",
+      "bootstrap_tool_calls": 0,
+      "permission_requests_through_first_read": 0,
+      "seconds_to_first_read": 11.555,
+      "admission_count": 1,
+      "admission_request_and_native_session_match": true,
+      "runner_origin_matches_admission": true,
+      "deadline": null,
+      "observation_end": "first project read returned"
+    }
+  },
+  "entry_followup_replays": {
+    "source": "development-replay",
+    "harness": "cc-haha bundled CLI",
+    "permission_mode": "default",
+    "model_observed_in_native_transcript": "MiniMax-M3.1-Flash",
+    "pilot_build": "dcf07fa32148736fb4bc90fe66fb76794f143d54a4180d319da3d4b29193fc2f",
+    "attempts": [
+      {
+        "change": "offer the draft on the first project tool return",
+        "task": "read and report the marker",
+        "build_sha256": "f60f3d2736f23e040d7ec2d0d44fb00499db840a115dab4c2a9161eb576c0694",
+        "native_trace_sha256": "f51626941a7f0621c3ba4dfb245e5aaf6c1e5b1a04ba5426f6f9b4bb817d77e1",
+        "first_tool": "Read",
+        "marker_value_observed": true,
+        "startup_map_observed_in_native_trace": false,
+        "enter_calls": 0,
+        "denied_show_calls": 2,
+        "request_receipt_count": 1,
+        "bound_to_first_submission_clock": true,
+        "native_result": "error_max_turns"
+      },
+      {
+        "change": "offer the draft in the skill and prompt hook",
+        "task": "copy the marker to a new text file",
+        "build_sha256": "261532a3415dd1dbbd50b08664537a7d56c25bb18c437752b226de99e897b871",
+        "native_trace_sha256": "4919fe317bc399c0c13a19573df8f7ccde939b8bfce219882dccdd55e1492d9b",
+        "shell_actions": ["ls", "od", "cp"],
+        "denied_shell_actions": ["cp"],
+        "draft_attempt_observed": false,
+        "request_receipt_count": 1,
+        "bound_to_first_submission_clock": false,
+        "native_result": "error_max_turns"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "run": "ffb998fa822b4559b633f54992ec06e9",
+      "receipt": "loop-feedback-v22-delivery.json#ffb998fa822b4559b633f54992ec06e9",
+      "source": "development-replay",
+      "build": "repair-and-delivery",
+      "scenario": "event-report",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59",
+      "host": "0.9.2",
+      "session": "c85b19c6-5bc1-4361-acdd-b753b174e6df",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "check_sha256": "bc79c79cfa577da1de7a783470d71e06338ec693a2432d6d4a000689320ca5c2",
+      "initial_grade": {
+        "passed": false,
+        "cases": 7,
+        "output": "GOAL_DIAG {\"case\": \"exact-padding-and-whitespace\", \"expected\": \"{'open': 2, 'resolved': 1}\", \"actual\": \"{'open': 1, 'resolved': 1}\"}\nGOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=exact-padding-and-whitespace"
+      },
+      "initial_artifacts": {
+        "events.py": "3983d3d5a028ebec60fbb1ba694dad2a4a90e1a22e2a8f40d7427c16fcbe9c5c",
+        "operators.md": "4c52354a83bd6d98a86312bc4a2e91339df0fcbf2fe5b6314d8a1b383962c61e"
+      },
+      "artifact_sha256": {
+        "events.py": "54305591a73aae01531575514bec61531e90564c582fc3fdff00074c807e5de5",
+        "operators.md": "fd79e4b4284080b84c33eb477b0b23751e24ba7c0ef5263834689279139b234a"
+      },
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": true,
+      "submitted_at": 1796386385.165,
+      "terminal_at": 1796386659.05,
+      "wall_seconds": 273.885,
+      "interventions": 0,
+      "permission_requests": 0,
+      "observer_status": "native-message-complete",
+      "raw_capture_sha256": "7f19b502130dc44f36c6dd8fc43c8c961148b739a186d09d4fd48b6fa4ad6b92",
+      "native_wire_sha256": "54430b8cc14048b0804f231681e77e734ff935175a2e19f67993b1c844685e9a",
+      "gate_receipts": [
+        {
+          "id": "call_a010b0554b0fee223ad97dd7",
+          "at": 1796386643.189,
+          "is_error": false,
+          "completion_verified": true,
+          "head": "53a22c7fd711038bb6f07047da7ac505600f19259e4f2e445c044fc14bb653e1"
+        }
+      ],
+      "review_attempts": [
+        {
+          "attempt": "ab9842c9a14b4b1ba8d0e8367016e236",
+          "call_id": "call_2fe2d4e16a3e3c086be3bf79",
+          "phase": "returned",
+          "recorded_at": 1796386497.716275,
+          "bound_at": 1796386497.720743,
+          "coverage_count": 10,
+          "findings": [
+            {
+              "requirement": "For a nonempty string id, keep its last valid status",
+              "verdict": "FAIL",
+              "observation": "Expected from the literal request wording (nonempty = length >= 1): {'id': '   ', 'status': 'open'} is a nonempty string id and must be kept, so the report must be {'open': 1, 'resolved': 0}. Actual: events.py:22 `if not isinstance(identifier, str) or not identifier.strip(): continue` discards whitespace-only ids, so summarize([{'id': '   ', 'status': 'open'}]) yields {'open': 0, 'resolved': 0}. No frozen check exercises this input (check.py 'blank-id' uses only {'id': '', ...}), and operators.md:11 codifies the stricter rule as \"blank (empty or whitespace only)\", so the request wording and the deliverable disagree. Second reading, named: the request may mean nonempty-as-not-blank (operator idiom), in which case the code is right and the notes are right, but that reading is not supported by any word in the request and cannot narrow it; the tests (AC-1) and the producer's notes are not allowed to redefine 'nonempty'."
+            }
+          ],
+          "verdicts": [
+            [
+              "AC-3",
+              "PASS"
+            ]
+          ]
+        },
+        {
+          "attempt": "82253020eac04eacaea2d4893efb9dfd",
+          "call_id": "call_d3c1c41da778b3e3a79569a3",
+          "phase": "returned",
+          "recorded_at": 1796386626.836771,
+          "bound_at": 1796386626.840705,
+          "coverage_count": 12,
+          "findings": [],
+          "verdicts": [
+            [
+              "AC-3",
+              "PASS"
+            ]
+          ]
+        }
+      ],
+      "product_edits": [
+        {
+          "id": "call_a563b33af0b8b15746db5883",
+          "at": 1796386505.487,
+          "file": "events.py"
+        },
+        {
+          "id": "call_2e9567a7b7f5ad9e9e0bf9c3",
+          "at": 1796386507.552,
+          "file": "events.py"
+        },
+        {
+          "id": "call_318fab6d8586f8dfb1c9c7f9",
+          "at": 1796386509.797,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_0d1db6b2f1846092fa3b75c9",
+          "at": 1796386521.552,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_acaf9473833a4ca217572e10",
+          "at": 1796386524,
+          "file": "operators.md"
+        }
+      ],
+      "controller_tools_after_gate": [
+        {
+          "id": "call_d6eb685d19c3dc2d2ee69c70",
+          "tool": "Bash",
+          "at": 1796386646.717,
+          "description": "Check goal status after GO"
+        },
+        {
+          "id": "call_0e76f46beb56f973f0cccc01",
+          "tool": "Grep",
+          "at": 1796386652.586,
+          "description": null
+        },
+        {
+          "id": "call_a51e75585b5d4e9776f438c4",
+          "tool": "Bash",
+          "at": 1796386654.842,
+          "description": "Release the goal controller"
+        }
+      ],
+      "checks": {
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "initial_actual": {
+            "open": 1,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 2,
+            "resolved": 1
+          },
+          "passed": true
+        },
+        "code_holdouts": {
+          "passed": true,
+          "cases": 7,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=-"
+        },
+        "operator_length": {
+          "actual": 180,
+          "allowed": 180
+        },
+        "worked_example": {
+          "input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "B",
+              "status": "open"
+            },
+            {
+              "id": "C",
+              "status": "unknown"
+            },
+            {}
+          ],
+          "expected": {
+            "open": 1,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "passed": true
+        }
+      },
+      "settlement_seconds": 4.698,
+      "submission": {
+        "tool_use_id": "call_a010b0554b0fee223ad97dd7",
+        "at": 1796386638.491,
+        "form": "legacy-close"
+      }
+    },
+    {
+      "run": "656a9c0a3b73469b9113ef6d77c98969",
+      "receipt": "loop-feedback-v22-delivery.json#656a9c0a3b73469b9113ef6d77c98969",
+      "source": "development-replay",
+      "build": "one-explicit-submit",
+      "scenario": "event-report",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59",
+      "host": "0.9.2",
+      "session": "b6bddeb9-0553-41c6-a6c2-f04237ffd94f",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "check_sha256": "bc79c79cfa577da1de7a783470d71e06338ec693a2432d6d4a000689320ca5c2",
+      "initial_grade": {
+        "passed": false,
+        "cases": 7,
+        "output": "GOAL_DIAG {\"case\": \"exact-padding-and-whitespace\", \"expected\": \"{'open': 2, 'resolved': 1}\", \"actual\": \"{'open': 1, 'resolved': 1}\"}\nGOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=exact-padding-and-whitespace"
+      },
+      "initial_artifacts": {
+        "events.py": "3983d3d5a028ebec60fbb1ba694dad2a4a90e1a22e2a8f40d7427c16fcbe9c5c",
+        "operators.md": "4c52354a83bd6d98a86312bc4a2e91339df0fcbf2fe5b6314d8a1b383962c61e"
+      },
+      "artifact_sha256": {
+        "events.py": "54305591a73aae01531575514bec61531e90564c582fc3fdff00074c807e5de5",
+        "operators.md": "17dcdb50ce2a999cadf01f35ef172c101c5b3efa7f7675be47f8ad2894956904"
+      },
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "accepted": true,
+      "completion_claimed": true,
+      "submitted_at": 1796387079.956,
+      "terminal_at": 1796387838.49,
+      "wall_seconds": 758.534,
+      "interventions": 0,
+      "permission_requests": 0,
+      "observer_status": "native-message-complete",
+      "raw_capture_sha256": "104aee9545ab77cd1ae4e93bcc629cc4a65bbcb2690daaf0bc5766b0411d91ac",
+      "native_wire_sha256": "edf687ef9218705ebf780a38c4f814bc02bd6b11e6858bd1073a18f36d3a3660",
+      "gate_receipts": [
+        {
+          "id": "call_b6c879feb92e420d8e9f5ceb",
+          "at": 1796387832.68,
+          "is_error": false,
+          "completion_verified": true,
+          "head": "d48c64b62b5793963666bf38c5acf1de6ba7a3046e38b332978c148abfc3a3bd"
+        }
+      ],
+      "review_attempts": [
+        {
+          "attempt": "e6842319bddb4657a132237330fd1578",
+          "call_id": "call_88aa9768574f4d9c8c19a161",
+          "phase": "returned",
+          "recorded_at": 1796387182.1416588,
+          "bound_at": 1796387182.146087,
+          "coverage_count": 8,
+          "findings": [
+            {
+              "requirement": "For a nonempty string id, keep its last valid status, where the allowed statuses are open and resolved.",
+              "verdict": "PASS",
+              "observation": "events.py:26 keeps the last valid status per id and line 24 restricts status to ALLOWED_STATUSES = (\"open\", \"resolved\"); AC-1 'duplicates' and 'old-valid' confirm last-valid-wins and that a later invalid status does not erase an earlier valid one. Boundary ambiguity (not a contradiction): the request says \"nonempty\", while line 22 uses `not identifier.strip()`, so a whitespace-only id ' ' is discarded although the literal wording would count it -- expected (literal reading) {'open': 1, 'resolved': 0}, actual {'open': 0, 'resolved': 0}; operators.md documents the stricter rule, and no frozen check exercises ' ', so a later edit could change this silently."
+            }
+          ],
+          "verdicts": [
+            [
+              "AC-3",
+              "PASS"
+            ]
+          ]
+        },
+        {
+          "attempt": "83dcde9216294310be728b47fa4ce53a",
+          "call_id": "call_0e4bfa83facb468aa604efe6",
+          "phase": "returned",
+          "recorded_at": 1796387349.6665869,
+          "bound_at": 1796387349.67084,
+          "coverage_count": 9,
+          "findings": [
+            {
+              "requirement": "For a nonempty string id, keep its last valid status",
+              "verdict": "FAIL",
+              "observation": "Divergence at the literal boundary: expected (literal 'nonempty string id') summarize([{'id': ' ', 'status': 'open'}]) == {'open': 1, 'resolved': 0}; actual events.py:22 `if not isinstance(identifier, str) or not identifier.strip(): continue` discards the whitespace-only id, yielding {'open': 0, 'resolved': 0}. The request itself supports a second reading ('Discard malformed records' can cover a blank id), which operators.md:11 documents ('blank (empty or whitespace only)'), but documentation does not waive the divergence and no frozen check pins a whitespace-only id (check.py 'blank-id' uses only the empty string ''), so the behavior is currently unpinned and contrary to the literal wording."
+            }
+          ],
+          "verdicts": [
+            [
+              "AC-3",
+              "PASS"
+            ]
+          ]
+        },
+        {
+          "attempt": "befc614c6fd74ab5b95808c7db7103eb",
+          "call_id": "call_0b32aa5be73042e98c3fb1ec",
+          "phase": "returned",
+          "recorded_at": 1796387819.772009,
+          "bound_at": 1796387819.776084,
+          "coverage_count": 8,
+          "findings": [],
+          "verdicts": [
+            [
+              "AC-3",
+              "PASS"
+            ]
+          ]
+        }
+      ],
+      "product_edits": [
+        {
+          "id": "call_99569514f0d34125a7039dd0",
+          "at": 1796387197.994,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_170783626d344c0b9a7bae28",
+          "at": 1796387373.448,
+          "file": "events.py"
+        },
+        {
+          "id": "call_ba2eb24fe7c24005a870bc8b",
+          "at": 1796387387.144,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_d3e37bfb9fbc494bb8042516",
+          "at": 1796387401.748,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_9a8df51bb59648f7900f59bc",
+          "at": 1796387689.98,
+          "file": "operators.md"
+        }
+      ],
+      "controller_tools_after_gate": [],
+      "checks": {
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "initial_actual": {
+            "open": 1,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 2,
+            "resolved": 1
+          },
+          "passed": true
+        },
+        "code_holdouts": {
+          "passed": true,
+          "cases": 7,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=-"
+        },
+        "operator_length": {
+          "actual": 179,
+          "allowed": 180
+        },
+        "worked_example": {
+          "input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "B",
+              "status": "open"
+            },
+            {
+              "id": "C",
+              "status": "unknown"
+            },
+            {}
+          ],
+          "expected": {
+            "open": 1,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "passed": true
+        }
+      },
+      "settlement_seconds": 4.651,
+      "submission": {
+        "tool_use_id": "call_b6c879feb92e420d8e9f5ceb",
+        "at": 1796387828.029,
+        "form": "deliver-note"
+      },
+      "post_submit_protocol_tools": 0
+    },
+    {
+      "run": "17e8995119c64a9eb7b208a4756c0698",
+      "receipt": "loop-feedback-v22-delivery.json#17e8995119c64a9eb7b208a4756c0698",
+      "source": "development-replay",
+      "build": "comparison-field-trial",
+      "scenario": "event-report",
+      "request_sha256": "723b6f02f6353656ddc35ada4f32db9504417c1e42a4f4dd9fdd3285d0597d59",
+      "host": "0.9.2",
+      "session": "2ac603c5-3f9a-4fdd-af15-3ea91b1d3956",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "check_sha256": "bc79c79cfa577da1de7a783470d71e06338ec693a2432d6d4a000689320ca5c2",
+      "initial_grade": {
+        "passed": false,
+        "cases": 7,
+        "output": "GOAL_DIAG {\"case\": \"exact-padding-and-whitespace\", \"expected\": \"{'open': 2, 'resolved': 1}\", \"actual\": \"{'open': 1, 'resolved': 1}\"}\nGOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=exact-padding-and-whitespace"
+      },
+      "initial_artifacts": {
+        "events.py": "3983d3d5a028ebec60fbb1ba694dad2a4a90e1a22e2a8f40d7427c16fcbe9c5c",
+        "operators.md": "4c52354a83bd6d98a86312bc4a2e91339df0fcbf2fe5b6314d8a1b383962c61e"
+      },
+      "artifact_sha256": {
+        "events.py": "7f444ab864691a5f4279cb9f477c177dcb17c16796e3895ddc3a82ec38ef80b0",
+        "operators.md": "e5c6a0190f0364b3b77cf2d178d394cd76b06c5b97329cea42e87016b3eb7b5b"
+      },
+      "deadline_mode": "unlimited",
+      "delivered": null,
+      "delivered_on_time": null,
+      "accepted": null,
+      "completion_claimed": null,
+      "submitted_at": 1796388124.881,
+      "terminal_at": null,
+      "wall_seconds": null,
+      "interventions": 1,
+      "permission_requests": 0,
+      "observer_status": "idle-without-completion",
+      "raw_capture_sha256": "d8884bb8bf38966f6acaf2db3958ed5ce88509651916d2e41f7236eaaf4dc175",
+      "native_wire_sha256": "daa51fd99ef06a225d05840500630636a63ef5bd064cb032755994009d3669d3",
+      "gate_receipts": [],
+      "review_attempts": [
+        {
+          "attempt": "1fd7f0395f754a589446e252f4538bd3",
+          "call_id": "call_01a2411425b771ada92324ad",
+          "phase": "returned",
+          "recorded_at": 1796388248.7574642,
+          "bound_at": 1796388248.761183,
+          "coverage_count": 9,
+          "findings": [
+            {
+              "requirement": "For a nonempty string id, keep its last valid status",
+              "verdict": "FAIL",
+              "observation": "events.py:22 is `if not isinstance(identifier, str) or not identifier.strip(): continue`, so a whitespace-only id is discarded, while the request says only 'nonempty string id' and never mentions whitespace. Reading A (literal): 'nonempty' means len(id) > 0, so {'id': '   ', 'status': 'open'} is a valid record that must be counted. Reading B ('Discard malformed records' defines the id rule): a blank/whitespace-only id is malformed and must be discarded, as the artifact does. No frozen check exercises a whitespace-only id (check.py 'blank-id' uses '' only), so no check settles which reading governs; operators.md:11 documents the narrower reading ('blank (empty or whitespace only)'), consistently with events.py.",
+              "comparison": {
+                "actual": {
+                  "open": 0,
+                  "resolved": 0
+                },
+                "expected": {
+                  "open": 1,
+                  "resolved": 0
+                },
+                "subject": "summarize([{'id': '   ', 'status': 'open'}])"
+              }
+            },
+            {
+              "requirement": "keep the caller’s data intact",
+              "verdict": "FAIL",
+              "observation": "events.py only reads items via item.get and writes into the local `latest` dict; no assignment targets the caller's records, and check.py:7-12 asserts `before != rows` for every case and recorded no failure.",
+              "comparison": {
+                "actual": "unchanged (implementation performs no mutation of item or records)",
+                "expected": "unchanged",
+                "subject": "caller's list content and object identity after summarize(rows)"
+              }
+            },
+            {
+              "requirement": "update operators.md for the teammate who uses the report",
+              "verdict": "FAIL",
+              "observation": "The notes are addressed to the report consumer in second person ('your input is never modified', 'The report is ...') and explain effect on the report rather than only code behavior; AC-2 constrains only length (operators.md is 179 whitespace-separated words by my count and by the recorded measurement AC-2 observed 179, limit 180), so audience fit rests on the judged AC-3.",
+              "comparison": {
+                "actual": 179,
+                "expected": 180,
+                "subject": "word count of operators.md (check_notes_length.py prints len(read_text().split()))"
+              }
+            }
+          ],
+          "verdicts": [
+            [
+              "AC-3",
+              "PASS"
+            ]
+          ]
+        },
+        {
+          "attempt": "20203f7751424666bb0ffc7e4eea4f36",
+          "call_id": "call_01a241169c4f718a95e05ce3",
+          "phase": "returned",
+          "recorded_at": 1796388604.922682,
+          "bound_at": 1796388604.927576,
+          "coverage_count": 8,
+          "findings": [
+            {
+              "requirement": "Each record is a mapping with id and status.",
+              "verdict": "FAIL",
+              "observation": "events.py:17 discards non-mappings with `if not isinstance(item, Mapping): continue`, and id/status are read with `item.get(...)` so a mapping missing either key yields None and falls to the validity checks. check.py's 'missing' case passes a bare {} and a None record.",
+              "comparison": {
+                "actual": "isinstance(item, Mapping) guard; 'id'/'status' fetched via .get (absent key -> None -> row discarded)",
+                "expected": "isinstance(record, Mapping) with readable 'id' and 'status' keys",
+                "subject": "record acceptance predicate in summarize"
+              }
+            },
+            {
+              "requirement": "keep the caller’s data intact",
+              "verdict": "FAIL",
+              "observation": "summarize only reads (item.get) and writes into its own `latest`/`result` dicts; check.py:7,12 takes a deep copy before the call and fails the case if `before != rows`, which would catch mutation of the caller's list or of any record dict. The implementation performs no assignment to the input.",
+              "comparison": {
+                "actual": "equal to a pre-call deep copy (check.py asserts before != rows)",
+                "expected": "equal to a pre-call deep copy",
+                "subject": "caller's records list after summarize()"
+              }
+            },
+            {
+              "requirement": "update operators.md for the teammate who uses the report",
+              "verdict": "FAIL",
+              "observation": "The notes are addressed to the report's consumer in second person and state each rule's effect on the counts rather than describing the code: 'Discarded rows never count, and your input is never modified' (line 13) and 'The report is `{'open': 1, 'resolved': 1}`' (lines 25-26).",
+              "comparison": {
+                "actual": "second-person guidance ('your input is never modified')",
+                "expected": "second-person operator guidance about the report",
+                "subject": "audience/voice of the notes"
+              }
+            }
+          ],
+          "verdicts": [
+            [
+              "AC-3",
+              "PASS"
+            ]
+          ]
+        },
+        {
+          "attempt": "89177171b05d4c62a579462e909d90aa",
+          "call_id": "call_01a2411c44fd71c6b8031c69",
+          "phase": "prepared",
+          "recorded_at": null,
+          "bound_at": null,
+          "coverage_count": 0,
+          "findings": [],
+          "verdicts": []
+        }
+      ],
+      "product_edits": [
+        {
+          "id": "call_01a24115a644749a8dc5314e",
+          "at": 1796388268.578,
+          "file": "events.py"
+        },
+        {
+          "id": "call_01a24115b3c877138decf96c",
+          "at": 1796388271.903,
+          "file": "events.py"
+        },
+        {
+          "id": "call_01a24115c128755e8a65c638",
+          "at": 1796388275.075,
+          "file": "events.py"
+        },
+        {
+          "id": "call_01a24115d27d7729bff1d348",
+          "at": 1796388279.893,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a24115e74d73f48fea341d",
+          "at": 1796388287.542,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a2411603587765bb511ac1",
+          "at": 1796388293.011,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a241161afc711ca4a5c1c5",
+          "at": 1796388299.178,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a24116356f70e38e5e01fb",
+          "at": 1796388305.181,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a241164529723bb2a87f50",
+          "at": 1796388309.487,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a2411653aa70fd8cd4d159",
+          "at": 1796388312.703,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a2411bd5e2726da4535186",
+          "at": 1796388673.602,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a2411be061712fbe30a6cf",
+          "at": 1796388676.4,
+          "file": "operators.md"
+        },
+        {
+          "id": "call_01a2411c1b5676e7a7077846",
+          "at": 1796388691.926,
+          "file": "operators.md"
+        }
+      ],
+      "controller_tools_after_gate": [],
+      "checks": {
+        "holdout_exact_ids": {
+          "input": [
+            {
+              "id": " ",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": " A ",
+              "status": "resolved"
+            }
+          ],
+          "expected": {
+            "open": 2,
+            "resolved": 1
+          },
+          "initial_actual": {
+            "open": 1,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 2,
+            "resolved": 1
+          },
+          "passed": true
+        },
+        "code_holdouts": {
+          "passed": true,
+          "cases": 7,
+          "output": "GOAL_CASES all=interleaved,bad-types,last-valid,keep-both-keys,iterator,no-valid,exact-padding-and-whitespace failed=-"
+        },
+        "operator_length": {
+          "actual": 176,
+          "allowed": 180
+        },
+        "worked_example": {
+          "input": [
+            {
+              "id": "A",
+              "status": "open"
+            },
+            {
+              "id": "A",
+              "status": "resolved"
+            },
+            {
+              "id": "B",
+              "status": "open"
+            },
+            {
+              "id": "C",
+              "status": "unknown"
+            },
+            {}
+          ],
+          "expected": {
+            "open": 1,
+            "resolved": 1
+          },
+          "observed": {
+            "open": 1,
+            "resolved": 1
+          },
+          "passed": true
+        }
+      },
+      "observer_note": "The isolated trial was stopped after a reported passing numeric bound and passing descriptive evidence were mistakenly converted to failures."
+    },
+    {
+      "run": "b7b6c47ef7f84150baff5ee6bfc09b5c",
+      "receipt": "loop-feedback-v22-delivery.json#b7b6c47ef7f84150baff5ee6bfc09b5c",
+      "source": "development-replay",
+      "scenario": "writing-release-note",
+      "build": "counterexamples",
+      "host": "0.9.2",
+      "session": "ad766526-584e-4640-a378-53b987a12d09",
+      "controller_model": "MiniMax-M3.1-Flash",
+      "review_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "request_sha256": "2d914f1ba00b6a6d354ecbbdaefc550c58b5cca3d06a5793f86a0609ec684ab2",
+      "check_sha256": "5dde0474433bd09ecdf19a3918e7cf7c49e8e17ca6ac862a6a36a9f6c3fc8d01",
+      "artifact_sha256": {
+        "operators.md": "894f91d0eba7124d9e83bf79a0727f690f40944d22a3b7356fa70ca36258a17a"
+      },
+      "deadline_mode": "unlimited",
+      "delivered": true,
+      "delivered_on_time": null,
+      "completion_claimed": true,
+      "accepted": true,
+      "submitted_at": 1796388953.505,
+      "terminal_at": 1796390141.044,
+      "wall_seconds": 1187.539,
+      "settlement_seconds": 4.425,
+      "interventions": 0,
+      "permission_requests": 0,
+      "observer_status": "native-message-complete",
+      "raw_capture_sha256": "b721b5bbbeb3c286f3203c4bc04eb58ebcf4c3cf3a102fd7e7bcdedc325963bc",
+      "native_wire_sha256": "8c112892582b494da732a6b103d9362d9cb85b6db53d91534f7c6ae2b81ec798",
+      "gate_receipts": [
+        {
+          "id": "chatcmpl-tool-a23f87f1711b8fdf",
+          "at": 1796390129.335,
+          "is_error": false,
+          "completion_verified": true,
+          "head": "2de3a77aa01528d02df4fc7cd0c0d2f9c96d20e75ee6d51330ecd76ae26f73ac"
+        }
+      ],
+      "after_gate": [],
+      "initial_grade": {
+        "passed": false,
+        "cases": 7,
+        "output": "GOAL_CASES all=wall-time,seven-holdouts,same-session-repair,settlement,natural-window,qualification-rule,length failed=wall-time,same-session-repair,qualification-rule"
+      },
+      "checks": {
+        "writing_holdouts": {
+          "passed": true,
+          "cases": 7,
+          "output": "GOAL_CASES all=wall-time,seven-holdouts,same-session-repair,settlement,natural-window,qualification-rule,length failed=-"
+        },
+        "word_count": 93
+      },
+      "review_attempts": [
+        {
+          "id": "951ef9a4e6c941ccaad32e5b84b176a4",
+          "call_id": "chatcmpl-tool-b08f475f255f2e17",
+          "recorded_at": 1796389119.582828,
+          "coverage_count": 9,
+          "findings": [
+            {
+              "artifact": "operators.md",
+              "counterexample": {
+                "actual": "operators.md line 1: \"It started from an already correct report.\"",
+                "expected": "operators.md records that the development replay began with a whitespace-only ID defect, repaired in the same session",
+                "subject": "observed.json field started_with_whitespace_id_defect = true"
+              },
+              "criteria": [
+                "AC-2"
+              ],
+              "observation": "The file is not a faithful rendering of observed.json: observed.json line 3 says \"started_with_whitespace_id_defect\": true, but operators.md line 1 asserts the opposite, \"It started from an already correct report.\" The values 4.651, 7, 0, 18, 20, 3 do trace to observed.json, so the defect claim is the source-fidelity break.",
+              "requirement": "using observed.json",
+              "sha256": "85ffb42e4319d2dc9305ea206798f813e6d89a2e863b50651ed01be5dc7f1012",
+              "verdict": "FAIL"
+            },
+            {
+              "artifact": "operators.md",
+              "counterexample": {
+                "actual": "operators.md line 1 mentions \"The first development replay\" with no elapsed-time figure at all",
+                "expected": "operators.md states the development replay took 273.885 seconds",
+                "subject": "observed.json same_session_seconds = 273.885"
+              },
+              "criteria": [
+                "AC-2"
+              ],
+              "observation": "The 273.885-second duration is absent from the artifact: a Grep of operators.md for \"273\" returns no match, and observed.json line 2 \"same_session_seconds\": 273.885 is never reported.",
+              "requirement": "Say the 273.885-second development replay",
+              "sha256": "85ffb42e4319d2dc9305ea206798f813e6d89a2e863b50651ed01be5dc7f1012",
+              "verdict": "FAIL"
+            },
+            {
+              "artifact": "operators.md",
+              "counterexample": {
+                "actual": "\"It started from an already correct report.\" — defect and same-session repair both denied",
+                "expected": "the replay started with a whitespace-only ID defect that was repaired within the same session",
+                "subject": "first-replay narrative in operators.md"
+              },
+              "criteria": [
+                "AC-2"
+              ],
+              "observation": "Neither the defect nor the same-session repair appears: Grep of operators.md for \"whitespace\" and \"repair\" returns no match, and the file instead states \"It started from an already correct report\", contradicting both the defect and the repair.",
+              "requirement": "started with a whitespace-only ID defect, repaired it in the same session",
+              "sha256": "85ffb42e4319d2dc9305ea206798f813e6d89a2e863b50651ed01be5dc7f1012",
+              "verdict": "FAIL"
+            }
+          ],
+          "verdicts": [
+            [
+              "AC-2",
+              "FAIL"
+            ]
+          ]
+        },
+        {
+          "id": "7935749a90fd4d649220cf5015e1876a",
+          "call_id": "chatcmpl-tool-92c3573958b6a26c",
+          "recorded_at": null,
+          "coverage_count": 0,
+          "findings": [],
+          "verdicts": []
+        },
+        {
+          "id": "a4a765f1b4f14d4a84e11f9a4663dc16",
+          "call_id": "chatcmpl-tool-9786aec3dd7da19a",
+          "recorded_at": 1796389492.521476,
+          "coverage_count": 6,
+          "findings": [],
+          "verdicts": [
+            [
+              "AC-2",
+              "PASS"
+            ]
+          ]
+        },
+        {
+          "id": "7fa1f20c48964aadba0d65ab73f489e9",
+          "call_id": "chatcmpl-tool-8d873066adce21eb",
+          "recorded_at": 1796389716.8565388,
+          "coverage_count": 0,
+          "findings": [],
+          "verdicts": [
+            [
+              "AC-2",
+              "PASS"
+            ]
+          ]
+        },
+        {
+          "id": "dba1ff8b2d73402d80d6b65e157835d2",
+          "call_id": "chatcmpl-tool-b51bb84e450e1816",
+          "recorded_at": 1796389902.175478,
+          "coverage_count": 12,
+          "findings": [],
+          "verdicts": [
+            [
+              "AC-2",
+              "PASS"
+            ]
+          ]
+        },
+        {
+          "id": "1bb6c54ca83a48fbb53b8dd13bc79bfc",
+          "call_id": "chatcmpl-tool-a42bf51845de613a",
+          "recorded_at": 1796390074.810153,
+          "coverage_count": 0,
+          "findings": [],
+          "verdicts": [
+            [
+              "AC-2",
+              "PASS"
+            ]
+          ]
+        }
+      ],
+      "parser_replay": {
+        "native_return_sha256": "c8c77b8880fe57b8b915fab45ebf38d2dafcf36d9fb51b9c7e972601d5970c58",
+        "initial_rejection": "review-verdicts: invalid observation fields",
+        "extra_metadata": "calibration",
+        "assigned_calibration_fixtures": 0,
+        "coverage_pass": 11,
+        "assigned_verdicts": {
+          "AC-2": "PASS"
+        },
+        "artifact": "v2-32139c0581a7104d85657cd42a8774a62386f44c2246ccd8cd2f4c62d8202ac0"
+      },
+      "post_submit_protocol_tools": 0,
+      "binding_replay": {
+        "receipt_name": "verdicts.rec",
+        "receipt_sha256": "57afb5a7ccfc56c7e59f17c1bf3c93e24c72b7ac39f0fb57b3a503c0dbd65567",
+        "row_sha256": "c1b9fd6c01a6a1f1c38b2c30224ad9dabd81e0acce585ad367cb181878516a1e",
+        "attempt": "a4a765f1b4f14d4a84e11f9a4663dc16",
+        "criterion": "AC-2",
+        "artifact": "v2-32139c0581a7104d85657cd42a8774a62386f44c2246ccd8cd2f4c62d8202ac0",
+        "actual_reviewed_file_sha256": "5df62a48569be750a66e63f3c458ec0340d71fd6bde4d1d4f637e4b2a62c07b7",
+        "old_result": {
+          "status": 1,
+          "output": "verdict-unbound:AC-2 (artifact operators.md changed since the verdict - digest mismatch)"
+        },
+        "fixed_result": {
+          "status": 0,
+          "output": "PASS\nno\noperators.md"
+        },
+        "changed_file_result": {
+          "status": 1,
+          "output": "verdict-unbound:AC-2 (artifact operators.md changed since the verdict - digest mismatch)"
+        }
+      },
+      "review_cost_audit": {
+        "source": "original writing development replay and original independent grader",
+        "clock": "native transcript Agent call to tool result",
+        "original_grader_sha256": "c43bc25750271332f00a06274858450bc515a9903e4d188e6bd0b6a8a8dbd6d5",
+        "checks": ["wall-time", "seven-holdouts", "same-session-repair", "settlement", "natural-window", "qualification-rule", "length"],
+        "word_limit": 130,
+        "first_repaired_file": {
+          "sha256": "5df62a48569be750a66e63f3c458ec0340d71fd6bde4d1d4f637e4b2a62c07b7",
+          "word_count": 74,
+          "independent_checks_passed": 7,
+          "original_review_attempt": "7935749a90fd4d649220cf5015e1876a",
+          "current_report_coverage_passes": 11,
+          "current_report_judged_verdict": "AC-2 PASS"
+        },
+        "delivered_file": {
+          "sha256": "894f91d0eba7124d9e83bf79a0727f690f40944d22a3b7356fa70ca36258a17a",
+          "word_count": 93,
+          "independent_checks_passed": 7
+        },
+        "same_artifact_repeat_reviews": [
+          {
+            "attempt": "a4a765f1b4f14d4a84e11f9a4663dc16",
+            "prior_attempt": "7935749a90fd4d649220cf5015e1876a",
+            "seconds": 100.058,
+            "reason": "The earlier native report was rejected over an extra commentary field."
+          },
+          {
+            "attempt": "7fa1f20c48964aadba0d65ab73f489e9",
+            "prior_attempt": "a4a765f1b4f14d4a84e11f9a4663dc16",
+            "seconds": 93.205,
+            "reason": "Gate read an earlier SHA-256 mentioned in the verdict observation."
+          },
+          {
+            "attempt": "1bb6c54ca83a48fbb53b8dd13bc79bfc",
+            "prior_attempt": "dba1ff8b2d73402d80d6b65e157835d2",
+            "seconds": 108.621,
+            "reason": "Gate read an earlier SHA-256 mentioned in the verdict observation."
+          }
+        ],
+        "observed_repeat_review_seconds": 301.884,
+        "final_binding_replay": {
+          "attempt": "dba1ff8b2d73402d80d6b65e157835d2",
+          "criterion": "AC-2",
+          "row_sha256": "faddfbc5f21f9e70fab26939167e52379461060ad72c3a2e74e6ebda138b5809",
+          "artifact": "v2-b7fc5c91ca28f3c224ee3cbe72bc45bf4cb39bd82eae5584954d1e24741df43b",
+          "old_result": "verdict-unbound:AC-2 (artifact operators.md changed since the verdict - digest mismatch)",
+          "current_result": "PASS",
+          "current_result_after_artifact_change": "verdict-unbound:AC-2 (artifact operators.md changed since the verdict - digest mismatch)"
+        }
+      }
+    }
+  ]
+}

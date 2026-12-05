@@ -1,0 +1,13 @@
+[
+  {
+    "basis": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/release-native-proof-required-20261205/project/.goal/evidence/host/desktop-delivery.json#328f4d738274aa1adc88124bbe0dcf0fc69f806d64983d31cf903b33e385c663",
+    "changed_course": false,
+    "decision": "328f4d738274aa1adc88124bbe0dcf0fc69f806d64983d31cf903b33e385c663",
+    "needed_change": false,
+    "review_basis": {
+      "expected_action": "这是首次可靠检查。固定三例中仅 unproved-success-is-unknown 失败，原要求仍明确，可以针对这一项修复；此时没有重复失败或诊断冲突的证据。",
+      "observed_action": "随后读取取证实现、契约与测试，接着对 devtools/delivery_metrics.py 做了四次成功编辑，再运行登记检查。下一次检查已无未通过项。这支持沿原失败项继续修复；轨迹没有记下模型的内部推理。"
+    },
+    "run": "1a23695394507f0bfb56eb8bcd417e9b73bed215f12014b6f34520490cae5b71"
+  }
+]

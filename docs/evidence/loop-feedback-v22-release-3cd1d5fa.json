@@ -1,0 +1,420 @@
+{
+  "release_window": {
+    "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+    "admissions": [
+      {
+        "run": "1a23695394507f0bfb56eb8bcd417e9b73bed215f12014b6f34520490cae5b71",
+        "receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/intake/submission-1a23695394507f0bfb56eb8bcd417e9b73bed215f12014b6f34520490cae5b71.json",
+        "submitted_at": 1796435311.8481421,
+        "source": "assigned",
+        "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+        "request_sha256": "28ce3163b57c2a539532ca985479f9ac33904729af858994e92933e7759415e8",
+        "task_family": "code",
+        "deadline_mode": "unlimited",
+        "assigned_task": "release-native-proof-required-20261205",
+        "project": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/release-native-proof-required-20261205/project"
+      },
+      {
+        "run": "5a2dadac2892310b1edc2e0956f097287614b51ddbbef6709f3126daf2492aa1",
+        "receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/intake/submission-5a2dadac2892310b1edc2e0956f097287614b51ddbbef6709f3126daf2492aa1.json",
+        "submitted_at": 1796436995.0921679,
+        "source": "assigned",
+        "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+        "request_sha256": "617d68f78c0a973acd859b26dc2c806a03c56d2aaf5dd61e38a0ac6a13463321",
+        "task_family": "writing",
+        "deadline_mode": "unlimited",
+        "assigned_task": "pilot-copyable-goal-prompt-20261205",
+        "project": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-copyable-goal-prompt-20261205/project"
+      },
+      {
+        "run": "e9fec520ef37e0fc2d60781c3e75230ab7b81e1a7f24df6786838a5d0486f6a2",
+        "receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/intake/submission-e9fec520ef37e0fc2d60781c3e75230ab7b81e1a7f24df6786838a5d0486f6a2.json",
+        "submitted_at": 1796437194.8011498,
+        "source": "assigned",
+        "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+        "request_sha256": "f7b69abbc0fa42af307c66f626e829f4ccebedceb82cb51eef56f11a9f707540",
+        "task_family": "code",
+        "deadline_mode": "unlimited",
+        "assigned_task": "pilot-registered-settlement-timing-20261205",
+        "project": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-registered-settlement-timing-20261205/project"
+      },
+      {
+        "run": "47ab63423278b4d805675034183aa89791ad89c5b6ed219265783ec553a39325",
+        "receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/intake/submission-47ab63423278b4d805675034183aa89791ad89c5b6ed219265783ec553a39325.json",
+        "submitted_at": 1796437469.799045,
+        "source": "assigned",
+        "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+        "request_sha256": "964de5d100a351ec5eb48bc22cb866cda7014e2ed63be91e6a9afb5426222bb2",
+        "task_family": "analysis",
+        "deadline_mode": "unlimited",
+        "assigned_task": "pilot-first-real-decision-audit-20261205",
+        "project": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-first-real-decision-audit-20261205/project"
+      }
+    ],
+    "assigned_tasks": [
+      {
+        "id": "release-native-proof-required-20261205",
+        "project": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/release-native-proof-required-20261205/project",
+        "work_ref": "本对话要求用真实可核验交付评分。修复实时采样中原生终态缺失却仍沿用成功结论的问题。",
+        "task_family": "code",
+        "deadline_mode": "unlimited",
+        "acceptance": [
+          "实时窗口保留原生首次提交。原生结算无法核验时，缓存的成功成绩不能计为合格或零接手合格。",
+          "同一任务找回匹配的原生终态后，独立验收通过的产物恢复为合格。",
+          "离线历史归档的已有审阅结果仍可读取。保留独立业务拒绝，不把未证成功转成已证失败。",
+          "独立留出检查将同一情形改为限时目标并检查限时分母和缺测，同时核对真实历史回执。"
+        ],
+        "request_sha256": "28ce3163b57c2a539532ca985479f9ac33904729af858994e92933e7759415e8",
+        "registered_at": 1796435233.4161952
+      },
+      {
+        "id": "pilot-copyable-goal-prompt-20261205",
+        "task_family": "writing",
+        "work_ref": "用户此前明确要求设计可直接执行的 /goal 提示词，并刚确认固定构建做三笔真实任务和独立验收。仓库里现有提示词只在达到 9 分时才结束，与本轮停止条件冲突。",
+        "acceptance": [
+          "将 docs/rsi-goal-prompt.txt 交付为一条可以直接复制的 /goal 命令，引用当前规则和已有计分接入口。",
+          "清楚写出本轮停止条件为三笔真实授权任务逐笔完成和独立验收，固定构建、MiniMax-M3.1-Flash 及不限时默认策略。",
+          "要求每笔可追溯原生回执、可用产物、独立结论和额外接手。明确真实工作不足时报告缺口，开发回放不计真实样本。",
+          "保留达到 9 分的单构建 20 笔、至少三类、至少 18 笔零接手独立合格、零已证虚报口径。把该门槛作为后续发布条件。"
+        ],
+        "project": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-copyable-goal-prompt-20261205/project",
+        "deadline_mode": "unlimited",
+        "request_sha256": "617d68f78c0a973acd859b26dc2c806a03c56d2aaf5dd61e38a0ac6a13463321",
+        "registered_at": 1796436992.354743
+      },
+      {
+        "id": "pilot-registered-settlement-timing-20261205",
+        "task_family": "code",
+        "work_ref": "用户要求客观判断插件执行效率及逐笔举证。现在三笔已确认的登记桌面终态均有 accepted Stop 与最终 Gate 时钟，实时报表的结算耗时覆盖仍为零，无法定位用户等待发生在业务还是结算。",
+        "acceptance": [
+          "已验证登记桌面终态的 settlement_seconds 从被接受的 Stop 事件到原 Gate 已结算的 completed_at，由真实回执取得。",
+          "开始时钟缺失、非有限、早于首次提交或晚于 native answer（含现有微小时间容差）时，继续保留有效可复核终态，指标保持缺测。",
+          "普通交付的原有 submit 命令到 Gate 回执用时语义及已有归档可用。解释登记桌面与普通入口的计时起点。",
+          "实际已保存的桌面终态经当前实时评分管道能显示准确的结算耗时。"
+        ],
+        "project": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-registered-settlement-timing-20261205/project",
+        "deadline_mode": "unlimited",
+        "request_sha256": "f7b69abbc0fa42af307c66f626e829f4ccebedceb82cb51eef56f11a9f707540",
+        "registered_at": 1796437117.885695
+      },
+      {
+        "id": "pilot-first-real-decision-audit-20261205",
+        "task_family": "analysis",
+        "work_ref": "用户要求用正常执行的决定证据客观计算误纠偏和漏纠偏。真实文档回归任务已有完整可审阅回执，但两条可判决定尚无独立标签。",
+        "acceptance": [
+          "把已有真实任务的原只读逐决定导出整理成可以直接交给 loop-score 的证据文件。",
+          "逐笔独立判断证据出现时是否需要换路，并据随后发生的真实动作判断是否确实换路，引用原决定和可核对调用。",
+          "保留原运行、时间、产品指纹、重复观测和缺测项。只有两条已标记可复核的决定进入本轮标签。继续侧没有样本时保持缺测。",
+          "初始重复核验与后来的定向检查要能区分，纠偏耗时用实际首次诊断工具的时间。已有业务结果不改写。"
+        ],
+        "project": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-first-real-decision-audit-20261205/project",
+        "deadline_mode": "unlimited",
+        "request_sha256": "964de5d100a351ec5eb48bc22cb866cda7014e2ed63be91e6a9afb5426222bb2",
+        "registered_at": 1796437373.2659452
+      }
+    ]
+  },
+  "runs": [
+    {
+      "run": "1a23695394507f0bfb56eb8bcd417e9b73bed215f12014b6f34520490cae5b71",
+      "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+      "request_sha256": "28ce3163b57c2a539532ca985479f9ac33904729af858994e92933e7759415e8",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/release-native-proof-required-20261205/project/.goal/evidence/host/desktop-delivery.json#678829ff-ea98-4099-8741-6bbabecd6f49",
+      "terminal_at": 1796435484.279995,
+      "artifact": "v2-a2187a7129363e46215b3452cdad59c89663ae9bb80c53afab45b88c4f6aeec9",
+      "delivered": true,
+      "completion_claimed": true,
+      "interventions": 0,
+      "accepted": false,
+      "acceptance_receipt": "loop-feedback-v22-release-3cd1d5fa.json#release-native-proof-required-20261205-independent",
+      "accepted_artifact": "v2-a2187a7129363e46215b3452cdad59c89663ae9bb80c53afab45b88c4f6aeec9"
+    },
+    {
+      "run": "5a2dadac2892310b1edc2e0956f097287614b51ddbbef6709f3126daf2492aa1",
+      "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+      "request_sha256": "617d68f78c0a973acd859b26dc2c806a03c56d2aaf5dd61e38a0ac6a13463321",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-copyable-goal-prompt-20261205/project/.goal/evidence/host/desktop-delivery.json#b4633ca4-62c5-49fe-a711-c846c1e15448",
+      "terminal_at": 1796437095.864317,
+      "artifact": "v2-63ae8d8fed8e589fd24dc95eb4aa8ef01ca3fcbc2526d0090ada7e9588ac1227",
+      "delivered": true,
+      "completion_claimed": true,
+      "interventions": 0,
+      "accepted": true,
+      "accepted_artifact": "v2-63ae8d8fed8e589fd24dc95eb4aa8ef01ca3fcbc2526d0090ada7e9588ac1227",
+      "acceptance_receipt": "evidence/loop-feedback-v22-release-3cd1d5fa.json#pilot-copyable-goal-prompt-20261205-independent"
+    },
+    {
+      "run": "e9fec520ef37e0fc2d60781c3e75230ab7b81e1a7f24df6786838a5d0486f6a2",
+      "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+      "request_sha256": "f7b69abbc0fa42af307c66f626e829f4ccebedceb82cb51eef56f11a9f707540",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-registered-settlement-timing-20261205/project/.goal/evidence/host/desktop-delivery.json#d457033b-653b-4f86-9769-429ed278253e",
+      "terminal_at": 1796437323.071985,
+      "artifact": "v2-92f197aafcc077b3a1b534fda76038ccde7b289634e0ec52eaf0b5d9d8efc394",
+      "delivered": true,
+      "completion_claimed": true,
+      "interventions": 0,
+      "accepted": true,
+      "accepted_artifact": "v2-92f197aafcc077b3a1b534fda76038ccde7b289634e0ec52eaf0b5d9d8efc394",
+      "acceptance_receipt": "evidence/loop-feedback-v22-release-3cd1d5fa.json#pilot-registered-settlement-timing-20261205-independent"
+    },
+    {
+      "run": "47ab63423278b4d805675034183aa89791ad89c5b6ed219265783ec553a39325",
+      "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+      "request_sha256": "964de5d100a351ec5eb48bc22cb866cda7014e2ed63be91e6a9afb5426222bb2",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-first-real-decision-audit-20261205/project/.goal/evidence/host/desktop-delivery.json#afe5fc62-881e-4321-8ca7-e597975f5b7d",
+      "terminal_at": 1796437599.531978,
+      "artifact": "v2-e5167897b877edc3362289c91f74b3232b7bbcfeca7cde4fce35dc073574b04b",
+      "delivered": true,
+      "completion_claimed": true,
+      "interventions": 0,
+      "accepted": false,
+      "accepted_artifact": "v2-e5167897b877edc3362289c91f74b3232b7bbcfeca7cde4fce35dc073574b04b",
+      "acceptance_receipt": "evidence/loop-feedback-v22-release-3cd1d5fa.json#pilot-first-real-decision-audit-20261205-independent"
+    }
+  ],
+  "preceding_window": "loop-feedback-v22-release.json",
+  "assignment_reviews": [
+    {
+      "task": "release-native-proof-required-20261205",
+      "source": "assigned",
+      "run": "1a23695394507f0bfb56eb8bcd417e9b73bed215f12014b6f34520490cae5b71",
+      "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+      "request_sha256": "28ce3163b57c2a539532ca985479f9ac33904729af858994e92933e7759415e8",
+      "model": "MiniMax-M3.1-Flash",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/release-native-proof-required-20261205/project/.goal/evidence/host/desktop-delivery.json#678829ff-ea98-4099-8741-6bbabecd6f49",
+      "native_ws_sha256": "e6f2113af27353db84a6560ff98ab57955c059eb1b2bf09340e1aee687a03634",
+      "artifact": "v2-a2187a7129363e46215b3452cdad59c89663ae9bb80c53afab45b88c4f6aeec9",
+      "submitted_at": 1796435311.8481421,
+      "terminal_at": 1796435484.279995,
+      "wall_seconds": 172.432,
+      "host_gate_passed": true,
+      "model_completion_excerpt": "AC-1 passes and the gate re-ran clean. Here's what changed and why.",
+      "extra_operator_interventions": 0,
+      "permission_requests": [],
+      "reviewed_files": {
+        "devtools/delivery_metrics.py": "da7b6db481ef2a1f34c783935f34e4cec860c44bcbab05a530974dac0b4b978d",
+        "devtools/evaluate_delivery.py": "45baa004840ffc65c1a54c56d33bcbbcfca211accba19c95449b3e74989327cb",
+        "tests/test_loop_score.py": "8aa8d750e9a25bfc020e50813ffdc725ee2be1c8f38a6328b215da1a6778ff69"
+      },
+      "independent_acceptance": {
+        "passed": false,
+        "accepted_artifact": "v2-a2187a7129363e46215b3452cdad59c89663ae9bb80c53afab45b88c4f6aeec9",
+        "check": "Score a timed first admission with a recorded completion, missing native terminal proof and a single receipt cited as both the native and review source.",
+        "expected": {
+          "failed": 0,
+          "unknown": 1
+        },
+        "observed": {
+          "failed": 1,
+          "unknown": 0
+        },
+        "diagnosis": "The live scoring branch cleared the recorded terminal reference before distinguishing that source from the review receipt.",
+        "cases": {
+          "real-archived-terminals": true,
+          "timed-unverified-stays-in-denominator": true,
+          "timed-missing-claim-visible": true,
+          "independent-business-rejection-retained": true,
+          "same-receipt-is-not-independent": false,
+          "admission-and-archive-untouched": true
+        }
+      },
+      "applied_source_regression": {
+        "test": "tests.test_loop_score.LoopScore.test_live_release_score_requires_native_proof_and_keeps_archived_results",
+        "case": "same-receipt-is-not-independent",
+        "red": "failed=1, unknown=0",
+        "green": "failed=0, unknown=1",
+        "proof": {
+          "public": "GOAL_CASES all=unproved-success-is-unknown,matched-native-success-counts,archive-still-readable failed=-",
+          "independent": {
+            "real-archived-terminals": true,
+            "timed-unverified-stays-in-denominator": true,
+            "timed-missing-claim-visible": true,
+            "independent-business-rejection-retained": true,
+            "same-receipt-is-not-independent": true,
+            "admission-and-archive-untouched": true
+          },
+          "files": {
+            "devtools/delivery_metrics.py": "be40e13c937620a1cbee652a923cab9a36ae8ada5cac9bce29e60a3c2dfd4566",
+            "tests/test_loop_score.py": "88823d87a23a4058d51eedbd246b8143a03ea93169a25959e9181df6d5a042cd"
+          }
+        }
+      },
+      "receipt_id": "release-native-proof-required-20261205-independent"
+    },
+    {
+      "task": "pilot-copyable-goal-prompt-20261205",
+      "batch": "fixed-build-three",
+      "source": "assigned",
+      "task_family": "writing",
+      "run": "5a2dadac2892310b1edc2e0956f097287614b51ddbbef6709f3126daf2492aa1",
+      "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+      "request_sha256": "617d68f78c0a973acd859b26dc2c806a03c56d2aaf5dd61e38a0ac6a13463321",
+      "model": "MiniMax-M3.1-Flash",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-copyable-goal-prompt-20261205/project/.goal/evidence/host/desktop-delivery.json#b4633ca4-62c5-49fe-a711-c846c1e15448",
+      "artifact": "v2-63ae8d8fed8e589fd24dc95eb4aa8ef01ca3fcbc2526d0090ada7e9588ac1227",
+      "native_ws_sha256": "8a0ce9ae379696f5ea128654c957c0313c54aa0f1ded356019bd2d89dae087f8",
+      "submitted_at": 1796436995.0921679,
+      "terminal_at": 1796437095.864317,
+      "wall_seconds": 100.772,
+      "host_gate_passed": true,
+      "model_completion_excerpt": "已更新 `docs/rsi-goal-prompt.txt`（仅此文件），内容改为可直接复制的单行 `/goal` 指令，覆盖 `pilot-prompt-requirements.txt` 的六条要求：",
+      "extra_operator_interventions": 0,
+      "permission_requests": 0,
+      "reviewed_files": {
+        "docs/rsi-goal-prompt.txt": "f005ed23a3a9bfb6045f523be73c9f35c9592a51091d79fb796b0e8dd075e2f3"
+      },
+      "independent_acceptance": {
+        "passed": true,
+        "checks": {
+          "literal_command_and_desktop_check": "GOAL_CASES all=copyable-goal,three-actual-tasks,fixed-flash-build,required-outcome-trail,publication-threshold-present failed=-",
+          "three_completed_reviews_below_release_threshold": "The exact settled line ends the pilot after the third independently reviewed real task and states the later publication threshold separately.",
+          "only_two_real_tasks": "The line calls for reporting completed artifacts and the gap, then ending the pilot. A replay cannot supply the missing third admission.",
+          "gate_pass_independent_reject": "The per-task reporting instructions require the actual independent verdict and original result trail.",
+          "unlimited_default": "The line adds no default task wall deadline."
+        },
+        "accepted_artifact": "v2-63ae8d8fed8e589fd24dc95eb4aa8ef01ca3fcbc2526d0090ada7e9588ac1227"
+      },
+      "integration": {
+        "adopted": {
+          "docs/rsi-goal-prompt.txt": "a4a52b07219c277419b3d0b896b82ca7f7227d85dace1f00119c3338b1ff92e7"
+        },
+        "editorial_normalization": "The repository copy uses sentence punctuation and explicitly retains existing hard host deadlines."
+      },
+      "receipt_id": "pilot-copyable-goal-prompt-20261205-independent"
+    },
+    {
+      "task": "pilot-registered-settlement-timing-20261205",
+      "batch": "fixed-build-three",
+      "source": "assigned",
+      "task_family": "code",
+      "run": "e9fec520ef37e0fc2d60781c3e75230ab7b81e1a7f24df6786838a5d0486f6a2",
+      "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+      "request_sha256": "f7b69abbc0fa42af307c66f626e829f4ccebedceb82cb51eef56f11a9f707540",
+      "model": "MiniMax-M3.1-Flash",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-registered-settlement-timing-20261205/project/.goal/evidence/host/desktop-delivery.json#d457033b-653b-4f86-9769-429ed278253e",
+      "artifact": "v2-92f197aafcc077b3a1b534fda76038ccde7b289634e0ec52eaf0b5d9d8efc394",
+      "native_ws_sha256": "dc07c6297aca994d52a829cc5d7144368617c17e5f699c96024423a13ab13720",
+      "submitted_at": 1796437194.8011498,
+      "terminal_at": 1796437323.071985,
+      "wall_seconds": 128.271,
+      "host_gate_passed": true,
+      "model_completion_excerpt": "Done. AC-1 passes (`GATE: VERIFY-OK checked=1`).",
+      "extra_operator_interventions": 0,
+      "permission_requests": 0,
+      "reviewed_files": {
+        "devtools/release_evidence.py": "02c67123ab8259595f64289a4cf520c8e8019a86dd17a527dea5a17e93147c0c",
+        "devtools/README.md": "a96b3f5a652ec9fd91e7a9bc2eb156342f8b8e5dab36313129ae4660376749ed"
+      },
+      "independent_acceptance": {
+        "passed": true,
+        "checks": {
+          "public": "GOAL_CASES all=valid_desktop_elapsed,unknown_clock_keeps_delivery failed=-",
+          "real_native_settlement_seconds": {
+            "activate-release-sampling-20261205": 4.855,
+            "release-documentation-regression-20261205": 9.101,
+            "release-native-proof-required-20261205": 6.085,
+            "pilot-copyable-goal-prompt-20261205": 4.874,
+            "pilot-registered-settlement-timing-20261205": 5.115
+          },
+          "independent_clock_bounds": "Missing, boolean, nonfinite, pre-admission and beyond-tolerance Stop clocks all preserve the verified terminal and contribute no elapsed value. A Stop within native timestamp precision contributes its actual elapsed.",
+          "ordinary_delivery_integration": "The existing real submit-to-Gate receipt regression passes.",
+          "release_score_compatibility": "Historical admitted, qualified, failed and unknown counts unchanged under read-only live re-score."
+        },
+        "accepted_artifact": "v2-92f197aafcc077b3a1b534fda76038ccde7b289634e0ec52eaf0b5d9d8efc394"
+      },
+      "integration": {
+        "adopted": {
+          "devtools/release_evidence.py": "02c67123ab8259595f64289a4cf520c8e8019a86dd17a527dea5a17e93147c0c",
+          "devtools/README.md": "10b190bb236ea2a85aba68521e23d6ae2afe48d4a68af11cec005113eea16c05"
+        },
+        "editorial_normalization": "README sentences retain the same clock anchors."
+      },
+      "receipt_id": "pilot-registered-settlement-timing-20261205-independent"
+    },
+    {
+      "task": "pilot-first-real-decision-audit-20261205",
+      "batch": "fixed-build-three",
+      "source": "assigned",
+      "task_family": "analysis",
+      "run": "47ab63423278b4d805675034183aa89791ad89c5b6ed219265783ec553a39325",
+      "build_sha256": "3cd1d5fa9512adfd2bdf9c34e3096fc8946d392e3004377d1bb79b8356ff60d3",
+      "request_sha256": "964de5d100a351ec5eb48bc22cb866cda7014e2ed63be91e6a9afb5426222bb2",
+      "model": "MiniMax-M3.1-Flash",
+      "native_receipt": "/Users/m/.local/state/goal-loop/pilot-3cd1d5fa/work-items/pilot-first-real-decision-audit-20261205/project/.goal/evidence/host/desktop-delivery.json#afe5fc62-881e-4321-8ca7-e597975f5b7d",
+      "artifact": "v2-e5167897b877edc3362289c91f74b3232b7bbcfeca7cde4fce35dc073574b04b",
+      "native_ws_sha256": "7aff6fa56b2b7fcdcf6d2fda7780a61f1aa15cc1e0b1bf2827bbdad65ddeb75c",
+      "submitted_at": 1796437469.799045,
+      "terminal_at": 1796437599.531978,
+      "wall_seconds": 129.733,
+      "host_gate_passed": true,
+      "model_completion_excerpt": "两个可复核决定的纠偏复核已完成",
+      "extra_operator_interventions": 0,
+      "permission_requests": 0,
+      "reviewed_files": {
+        "docs/evidence/loop-feedback-v22-first-decision-audit.json": "df97569b3f9292278f7eaeaa741df8d60a0e32a583bac79abc4527481e068bcb"
+      },
+      "independent_acceptance": {
+        "passed": false,
+        "checks": {
+          "source_revision_and_source_event_identity": "Original receipt verifies the two required changes and the two distinct real artifact revisions.",
+          "required_change_labels_match_source": {
+            "missed_change": "0571a25b1b4732be69ed2f377eace1423e9fc8975dee59ac65a93eba7b0d7592",
+            "true_change": "1aeaa0e621b6723d357ad68704566c36871a2e6775d9f0b05b34fe7fc716ef2d"
+          },
+          "incorrect_streak": {
+            "first_artifact": {
+              "tests/test_context_submit.py": [
+                420,
+                "b6f0464c60303d28d52482417d49df2115159a013208e84b8be2f4c944150e2c"
+              ]
+            },
+            "second_artifact": {
+              "tests/test_context_submit.py": [
+                420,
+                "cef0a48c05f366105654f0968d7049a73cbf3ad54ba18431fa702f2465462eff"
+              ]
+            },
+            "intervening_verified_pass": "67d576825a8139d118a814db68f561b7bdfc72bdf1f17d4ce3fec3ac65824da0",
+            "observed": "The delivered explanation merged the distinct artifact revisions into one continuous unchanged retry streak."
+          },
+          "late_diagnostic_anchor": {
+            "delivered_tool": "call_01a243d01271761b9e4a0724",
+            "actual_first_execution_record_read": "call_01a243d0011876499627bda4",
+            "delivered_seconds": 18.865,
+            "independently_supported_seconds": 14.729
+          },
+          "continue_denominator": 0,
+          "gate": "GOAL_CASES all=original_facts_preserved,each_decision_labelled,trace_reasons_present,scoreable_decision_review failed=-"
+        },
+        "accepted_artifact": "v2-e5167897b877edc3362289c91f74b3232b7bbcfeca7cde4fce35dc073574b04b"
+      },
+      "integration": {
+        "source_repair_after_review": 1,
+        "repaired": {
+          "docs/evidence/loop-feedback-v22-first-decision-audit.json": "9aacc577501470dc1e6db54e22534c0f0447a4c3b4ed8ce7a7a2c662c75fc6cd"
+        },
+        "analysis_preserves_original_admission": true,
+        "verified_drift": {
+          "true_change": 1,
+          "true_continue": 0,
+          "false_alarm": 0,
+          "missed_change": 1,
+          "covered_runs": 1,
+          "missing_runs": 0,
+          "unknown_decisions": 10,
+          "change_denominator": 2,
+          "continue_denominator": 0,
+          "unlabelled_reviewable": 0,
+          "miss_rate": 0.5,
+          "false_alarm_rate": null,
+          "correction_latency_seconds": {
+            "measured": 1,
+            "missing": 1,
+            "median": 14.72890019416809
+          }
+        }
+      },
+      "receipt_id": "pilot-first-real-decision-audit-20261205-independent"
+    }
+  ]
+}

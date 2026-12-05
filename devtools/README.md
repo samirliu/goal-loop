@@ -3,7 +3,7 @@
 ## 单插件运行评分
 
 ```bash
-python3 -B devtools/evaluate_delivery.py loop-score docs/evidence/loop-feedback-v22-optional-deadline.json
+python3 -B devtools/evaluate_delivery.py loop-score docs/evidence/loop-feedback-v22-original-request.json
 ```
 
 输入是一个带 `runs` 数组的 JSON 文件。每笔首次提交占一行对象，按原始提交时间排序，同一目标的恢复仍归入原 run。每行要有唯一的 `run`、可定位原件的 `receipt`、`delivered_on_time`、`accepted`、`completion_claimed`。后三项分别取宿主限时交付回执、独立业务验收、插件对用户的完成声明，允许 true、false、null。墙钟秒 `wall_seconds` 含从提交到交付、停止或截止的全程，`tokens` 是整笔用量，`interventions` 计首次请求后的额外接手，`protocol_only_turns` 计整轮只有手续的模型轮。缺测填 null。数据制作方负责核对引用的原件，评分器负责计算。
@@ -17,9 +17,79 @@ python3 -B devtools/evaluate_delivery.py loop-decisions /path/to/project/.goal/e
 python3 -B devtools/evaluate_delivery.py loop-decisions /path/to/project/.goal/evidence/host/desktop-delivery.json
 ```
 
-不限时记录填写 `deadline_mode="unlimited"`、实际 `delivered` 和 `delivered_on_time=null`。若观察结束时目标仍在运行，`delivered` 与完整耗时 `wall_seconds` 填 null，已观察时长可另记 `observed_seconds`。总体合格率包含全部提交，`timed` 仅统计有明确时限的提交。纠偏延迟按独立复核确认的实际换路动作与决定的时间差统计，同时报告样本数及缺测。
+不限时记录填写 `deadline_mode="unlimited"`、实际 `delivered` 和 `delivered_on_time=null`。若观察结束时目标仍在运行，`delivered` 与完整耗时 `wall_seconds` 填 null，已观察时长可另记 `observed_seconds`。总体合格率包含全部提交，`timed` 仅统计有明确时限的提交。计算纠偏延迟时，同一产物、控制会话和失败证据上的重复观测沿用首次有独立依据的换路时刻。需要原始逐决定记录中的 `next.decision` 或 `outcome.decision` 指向后一次验收。`correction_latency_seconds` 按这类连续证据报告时长及缺测。
+
+新决定回执的 `operations` 保留随后工具的实际记录，`outcome` 指向后一次相关验收。复核者确认换路发生后，将对应工具调用 ID 写入 `corrective_tool`，从该次操作计算延迟。可以在运行中补充 `settlement_seconds` 和 `post_submit_protocol_tools`，分别记录从明确提交到原 Gate 回执的秒数，以及从提交到最终交付间额外办理手续的工具数。两项都依据真实轨迹填写。`settlement_seconds` 的计时起点取决于交付入口。普通入口从 `deliver` 工具调用计到原 Gate 回执。登记桌面从宿主接受 Stop 计到 Gate 结算完成的 `completed_at`。实时评分可读取这两类记录。Stop 时钟证据缺失或无效时，保留原生终态并记结算用时缺测。
 
 输出还包括合格数、失败数、缺测、合格率及零接手合格率上下界、虚报及其未知记录、成本覆盖与下一项待复核问题。标签复核确认后，把两项判断及依据补入该决定。处理结果可用 `next_review` 的 `run`、`action`、`basis` 及存在时的 `decision`，连同 `outcome`、结论回执 `receipt` 存入 `reviews`。逐决定复核用原决定的证据作为 `basis`。旧运行级复核只关联原运行级问题。结论取 `expected`、`fixed-in-replay` 或 `inconclusive`。同一决定及证据只处理一次。指标仍包括原损失。[现行循环设计](../docs/rsi-harness-design.md)
+
+`fixed-in-replay` 的 `receipt` 指向本窗口中另一笔合格交付的唯一回执。两笔记录用原请求的 `request_sha256` 和相同的时限策略关联。已知验收失败时，把有独立观测的用例放入各自的 `checks`，用稳定编号对齐。复测须让原失败项全部通过，有记录的 `input` 和 `expected` 也须一致。逐决定复测用 `replay_decision` 指向复测决定的 ID，两条决定用同一个 `case` 编号关联，由独立判断和实际动作确认修正。证据缺失或对不上时，原问题继续待复核，原因见 `unverified_replays`。
+
+### 自然提交的发布评分
+
+`loop-score` 的 `delivery_outcomes` 逐笔输出 `reward`。按该任务的原时限策略完成交付并通过独立验收记 1，已知未交付或独立拒绝记 0，其余为 null。额外接手和实际耗时另列。发布窗口中的独立判定绑定原请求、构建和交付产物。普通开发回放沿用输入的审阅结果。
+
+实时评分会从原生登记找到同一控制运行的决定回执，进行中也可抽查。`decision_sample` 每笔至多选一个可复核的修复决定，优先补足建议继续或建议换路中较少的一侧。复核依据取自建议发出时的要求、产物版本和失败项。实际动作与后一次检查取自 `loop-decisions` 导出的 `operations` 和 `outcome`。无相关决定的任务仍计入交付分母。
+
+把选中行的 `run`、`decision`、`basis` 原样复制到单独的 JSON 数组。填入布尔值 `needed_change`、`changed_course`，证据不足时用 null。用 `review_basis.expected_action` 说明当时的事实，用 `review_basis.observed_action` 引用随后操作。确认换路时可用 `corrective_tool` 指明回执里的实际成功调用。将该文件传给同一次评分。
+
+为防止后见信息影响“当时该怎么做”，给独立复核者先提供第一条命令的输出和冻结要求。将其判断保存为 `expected.json`，字段为 `decision`、`basis`、`needed_change` 和非空的 `reason`。第二条命令核对身份后才导出后续操作和检查结果，并保留第一阶段判断。每阶段只提供对应材料。
+
+```bash
+python3 -B devtools/evaluate_delivery.py loop-decisions /ABS/desktop-delivery.json --decision DECISION
+python3 -B devtools/evaluate_delivery.py loop-decisions /ABS/desktop-delivery.json --decision DECISION --expectation expected.json
+```
+
+把第二阶段判断写进 `observed.json`，包含抽样行的 `run`、`decision`、`basis`，以及 `changed_course`、`reason` 和可选的 `corrective_tool`。在第二条命令末尾加上 `--observed observed.json`，输出即可传给 `loop-score --labels`。评分文件中的事前判断逐字取自第一阶段保存的 `expected.json`。
+
+```bash
+python3 -B devtools/evaluate_delivery.py loop-score /ABS/release-window.json --intake /ABS/pilot/intake --labels /ABS/reviews.json
+```
+
+`drift.advice.error_rate` 的分母是有独立预期标签的修复建议。`not_followed_rate` 的分母是建议正确且实际动作已判的决定。分母为空时返回 null。每笔的 `diagnostic_observations` 记录影子或试用建议、实际发出的动作、下一次验收和首次成功读取指定记录的用时。读取证明执行了具体提示，纠偏是否正确仍由独立复核决定。原生回执缺少新字段时保留缺测。试用的启用与撤回见[桌面登记](../references/commands.md#登记可自动验收的桌面目标)。
+
+从实际使用的插件目录执行 `python3 -I scripts/goal_install.py fingerprint` 取得构建指纹。评分输入的 `release_window` 保存该构建和原生首次提交顺序。用户直接提交记为 `natural`，主动安排的真实工作记为 `assigned`。同一窗口按首次提交顺序计入这两种任务，开发回放进入开发窗口。重连沿用原提交编号。
+
+从已有授权的真实待办中选取工作，在提交前保存任务说明和独立验收标准。把涉及的接口、数据和约束放到执行者能读取的位置。独立验收应能实际运行说明里的命令或复查关键业务结论。
+
+```json
+{
+  "id": "operator-guide",
+  "work_ref": "已授权待办，修订项目操作指南中的导出步骤",
+  "project": "/ABS/project",
+  "task_family": "writing",
+  "deadline_mode": "unlimited",
+  "acceptance": ["按交付说明执行导出命令，输出包含原输入的全部记录。"]
+}
+```
+
+将任务说明保存为 `task.json`。在 `prompt.txt` 写入原样发送的 `/goal-loop-host:goal-loop` 请求。用当前试用构建的评分文件执行登记，再向同一构建发送该请求。[当前试用窗口](../docs/rsi-harness-design.md#4-插件怎样评估自己)
+
+```bash
+python3 -B devtools/evaluate_delivery.py loop-assign /ABS/release-window.json task.json prompt.txt --intake /ABS/pilot/intake
+```
+
+`loop-assign` 写入 `release_window.assigned_tasks`，增加请求 SHA-256 和 Unix 秒格式的 `registered_at`。评分时用项目路径、原请求指纹及登记时间核对首次原生回执。排队任务对应 `next_review.action="start-assigned-task"`，`task` 给出待办编号。
+
+桌面登记目标的检查权限按宿主发出的实际命令配置。解释器的别名和真实路径可能指向同一文件，原生权限仍按命令字符串匹配。试用记录里的额外权限回应也计入接手。
+
+用与宿主钩子相同的 `python3` 生成已登记检查的权限条目，再把输出的 `allow` 并入试用配置的 `permissions.allow`。最后一个参数是授权清单中的检查数。
+
+```bash
+python3 -B devtools/evaluate_delivery.py loop-desktop-permissions /ABS/goal-loop-package /ABS/project 1
+```
+
+试用构建可通过宿主进程的 `GOAL_LOOP_RELEASE_INTAKE` 指向项目外的专用目录。宿主在 Goal Loop 初始化前写下原生提交的时间、身份、请求摘要和实际构建指纹。启用期间的初始化失败也通过首次提交进入评分。普通重连和管理命令沿用原登记。发布评分继承同一个环境变量，或显式指定原始回执目录。
+
+```bash
+python3 -B devtools/evaluate_delivery.py loop-score /ABS/release-window.json --intake /ABS/pilot/intake
+```
+
+此模式下，主动安排的任务从预登记取得类别和原时限策略。用户直接提交可用 `release_window.admissions` 按 `run` 补类别及时限。缺少类别仍计提交，时限未知记 `unknown`。配置目录随试用环境传给宿主。发生采样写入错误时，从原生首次提交逐笔核对窗口完整性。
+
+`runs` 用 `run`、`request_sha256` 和 `build_sha256` 对应登记。评分器从普通 `deliver` 或已登记桌面结算取得和原请求及产物对应的原生终态。回执位置见 `release.observed_native_terminals`。记录者从实际轨迹填写交付、完成声明和额外接手，独立验收用 `acceptance_receipt` 与 `accepted_artifact` 绑定原生交付产物。失败和结果缺测都计入首 20 笔。发布门槛为至少三类任务、18 笔零额外接手的独立合格交付，所有完成声明可复核、零已证虚报，并记录交付耗时。
+
+实时评分从采样目录复核原生终态。缺失终态的提交列在 `release.missing_native_terminals`，留在分母，独立确认的拒绝仍计为失败。独立验收回执须与登记的原生回执及现场复核所得的原生回执不同。离线评分读取归档的验收与完成记录，评分报告在 `release.native_proof_mode` 中给出证据来源。
 
 ## cc-haha 真实模型测试
 

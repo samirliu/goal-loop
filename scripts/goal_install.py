@@ -5,6 +5,7 @@ try:
     import fcntl
 except ImportError:
     fcntl = None
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -59,6 +60,11 @@ def inventory(with_history=False):
         require(not set(names).intersection(historical), 'runtime and history inventories overlap')
         names += historical
     return names
+
+
+def fingerprint():
+    entries = [(name, hashlib.sha256((ROOT/name).read_bytes()).hexdigest()) for name in sorted(inventory())]
+    return dict(sha256=hashlib.sha256(json.dumps(entries, separators=(',', ':')).encode()).hexdigest())
 
 
 def doctor():
@@ -155,7 +161,7 @@ def install(kind, destination, companion=False, with_history=False):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest='command',required=True)
-    commands.add_parser('doctor');commands.add_parser('sync-entry')
+    commands.add_parser('doctor');commands.add_parser('sync-entry');commands.add_parser('fingerprint')
     build=commands.add_parser('plugin');build.add_argument('--output',required=True)
     build.add_argument('--with-history',action='store_true',help='include frozen historical evidence for offline research')
     skill=commands.add_parser('skill');skill.add_argument('--config-dir',required=True);skill.add_argument('--with-companion',action='store_true')
@@ -164,9 +170,13 @@ def main():
     args=parser.parse_args()
     if args.command=='sync-entry':
         target=ROOT/'skills/goal-loop/SKILL.md';target.parent.mkdir(parents=True,exist_ok=True);target.write_text(plugin_entry());return
-    result=doctor() if args.command=='doctor' else install(args.command,
-        args.output if args.command in ('plugin','history') else args.config_dir,
-        getattr(args,'with_companion',False),getattr(args,'with_history',False))
+    if args.command == 'fingerprint':
+        result = fingerprint()
+    elif args.command == 'doctor':
+        result = doctor()
+    else:
+        result = install(args.command, args.output if args.command in ('plugin', 'history') else args.config_dir,
+                         getattr(args, 'with_companion', False), getattr(args, 'with_history', False))
     print(json.dumps(result,ensure_ascii=False,indent=2))
 
 

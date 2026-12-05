@@ -1,4 +1,5 @@
 """Consume only emitted maps through the real controller, recovery and Gate."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -110,6 +111,58 @@ class ContextActions(unittest.TestCase):
         self.assertTrue(review['requirements'][0]['criterion'].startswith('- AC-3 '))
         self.assertIn('independent verdict', review['requirements'][0]['action'])
         self.assertFalse(final['claim_current'])
+
+    def test_current_review_goes_to_the_original_gate_and_changed_artifact_needs_fresh_review(self):
+        self.initialize(checker='from pathlib import Path\nassert Path("answer").read_text().startswith("answer")\n',
+                        answer=b'answer one',
+                        extra_checks='- AC-2 | verify the phrasing | check: `cat answer` | expected: judged\n')
+        (self.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer\n')
+
+        def verify():
+            result = self.execute(self.view(), 'verify')
+            return json.loads(result.stdout.split('CONTEXT: FEEDBACK ')[1])
+
+        def bind(review):
+            digest = hashlib.sha256((self.project/'answer').read_bytes()).hexdigest()
+            row = review['bind']['rows']['AC-2'].replace('<PASS or FAIL>', 'PASS').replace(
+                '<observation>', 'Read answer and confirmed its phrasing.').replace(
+                '<project-relative file>', 'answer').replace('<sha256>', digest)
+            reply = subprocess.run(shlex.split(review['bind']['command']), input=row+'\n',
+                                   capture_output=True, text=True, timeout=20)
+            self.assertEqual(reply.returncode, 0, reply.stderr)
+
+        review = verify()['submit']['review']
+        self.assertEqual(review['requirements'][0]['status'], 'missing')
+        bind(review)
+        self.assertEqual(self.view()['next'], 'review-and-submit-close')
+        self.assertNotIn('review', verify()['submit'])
+
+        (self.project/'answer').write_text('answer two')
+        review = verify()['submit']['review']
+        self.assertEqual(review['requirements'][0]['status'], 'stale')
+        bind(review)
+        ready = verify()
+        self.assertEqual(ready['next'], 'review-and-submit-close')
+        reply = subprocess.run(shlex.split(ready['submit']['command']), input=json.dumps(dict(
+            checks_pass=2, checks_fail=0, checks_unverifiable=0, progress='yes', exit_signal='yes',
+            adversarial='clear', adversarial_note='Verified the complete answer against the goal.')),
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(reply.returncode, 0, reply.stdout+reply.stderr)
+        self.assertTrue(json.loads(reply.stdout.splitlines()[-1])['completion_verified'])
+
+    def test_a_shrinking_metric_gap_allows_repair_while_a_flat_gap_stalls(self):
+        self.initialize(checker='from pathlib import Path\nassert Path("answer").read_text().isdigit()\n',
+                        answer=b'0',
+                        extra_checks='- AC-2 | At most one unmatched item | check: `cat answer` | expected: <=1\n')
+        observed = []
+        for value in (12, 8, 4, 2, 2, 2, 2, 1):
+            (self.project/'answer').write_text(str(value))
+            result = self.execute(self.view(), 'verify', expected=0 if value == 1 else 2)
+            report = json.loads(result.stdout.split('CONTEXT: FEEDBACK ')[1])
+            observed.append(report['action'])
+            if value > 1:
+                self.assertEqual(report['open_checks'], ['AC-2'])
+        self.assertEqual(observed, ['repair']*4 + ['change-approach', 'diagnose', 'report-gap', 'review'])
 
     def request(self, *, claim='yes', correct=True):
         (self.project/'answer').write_bytes(b'correct' if correct else b'wrong')

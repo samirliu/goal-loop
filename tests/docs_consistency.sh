@@ -130,7 +130,8 @@ scripts/goal_ctl.sh|obj_dir
 SKILL.md|盖戳时绑定
 scripts/goal_ctl.sh|BIND at stamp
 scripts/goal_gate.sh|hint=fix-AC
-scripts/goal_gate.sh|verdict-unbound
+scripts/goal_gate.sh|gp_judged_verdict
+scripts/goal_parse.sh|verdict-unbound
 scripts/goal_gate.sh|contract-malformed
 scripts/goal_ctl.sh|false-complete-counted
 scripts/goal_gate.sh|calibration-missing

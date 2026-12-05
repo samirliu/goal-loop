@@ -1,5 +1,6 @@
 """The installed hook and original Gate meet at the durable native result."""
 from datetime import datetime, timezone
+from fnmatch import fnmatchcase
 import importlib.util
 import json
 import os
@@ -76,7 +77,8 @@ class DesktopDelivery(unittest.TestCase):
         other = str(uuid.uuid4())
         self.set_member(other, 'running')
         extra = self.prompt+' Also visually inspect the UI.'
-        self.assertEqual(self.hook('UserPromptSubmit', session=other, prompt=extra), {})
+        ordinary = self.hook('UserPromptSubmit', session=other, prompt=extra)
+        self.assertIn('Ordinary Goal Loop entry', ordinary['hookSpecificOutput']['additionalContext'])
         self.assertFalse((self.root/'.goal/runner.json').exists())
         accepted = self.hook('UserPromptSubmit', prompt=self.prompt)
         instructions = accepted['hookSpecificOutput']['additionalContext']
@@ -202,6 +204,37 @@ class DesktopDelivery(unittest.TestCase):
         argv = shlex.split(hook.get('updatedInput', payload['tool_input'])['command'])
         return subprocess.run(argv, cwd=self.root, env=self.env, capture_output=True, text=True, timeout=20)
 
+    def test_registered_permissions_match_the_native_rewritten_check(self):
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        evaluator = SCRIPTS.parent/'devtools/evaluate_delivery.py'
+        response = self.command(evaluator, 'loop-desktop-permissions', SCRIPTS.parent, self.root, '1')
+        self.assertEqual(response.returncode, 0, response.stderr)
+        rules = json.loads(response.stdout)['allow']
+        self.assertEqual(len(rules), 4)
+        approved = delivery.approved(self.root, self.objective)['checks'][0]
+        for command in (shlex.join(approved['argv']), shlex.join(delivery.observe_argv(self.root))):
+            hook = self.hook('PreToolUse', tool_name='Bash', tool_input=dict(command=command), tool_use_id='native-test')
+            argv = hook['hookSpecificOutput']['updatedInput']['command']
+            self.assertEqual(shlex.split(argv)[0], sys.executable)
+            self.assertTrue(any(fnmatchcase(argv, rule[5:-1]) for rule in rules))
+        self.assertNotIn('Bash(*)', rules)
+
+    def test_registered_check_can_initialize_its_own_project_under_the_gate(self):
+        (self.root/'check.py').write_text('from pathlib import Path\n'
+            'import subprocess, sys, tempfile\n'
+            'with tempfile.TemporaryDirectory() as project:\n'
+            '    subprocess.run(["bash", sys.argv[1], "init", "--project", project], check=True)\n'
+            '    assert (Path(project)/".goal/state.rec").is_file()\n')
+        argv = [sys.executable, '-I', 'check.py', str(SCRIPTS/'goal_ctl.sh')]
+        delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[
+            dict(name='Initialize an independent test workspace', argv=argv, inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        check = delivery.approved(self.root, self.objective)['checks'][0]
+        direct = self.run_check_tool(shlex.join(check['argv']))
+        self.assertEqual(direct.returncode, 0, direct.stdout+direct.stderr)
+        whole = delivery.gate(self.root, '--verify', 15)
+        self.assertTrue(delivery.report_pass(whole), whole)
+
     def test_repeated_check_returns_guidance_before_stop_and_records_the_next_edit(self):
         self.hook('UserPromptSubmit', prompt=self.prompt)
         rule = delivery.approved(self.root, self.objective)
@@ -224,10 +257,51 @@ class DesktopDelivery(unittest.TestCase):
         exported = self.command(evaluator, 'loop-decisions', self.root/delivery.RECEIPT)
         self.assertEqual(exported.returncode, 0, exported.stderr)
         first, second = json.loads(exported.stdout)['decisions']
-        self.assertFalse(first['reviewable'])
+        self.assertTrue(first['reviewable'])
         self.assertTrue(second['reviewable'])
         self.assertEqual((second['id'], second['next']['kind']), (decisions[-1]['id'], 'Edit'))
         self.assertEqual((second['changed_course'], second['needed_change']), (None, None))
+
+    def test_conflict_trial_uses_actual_direct_pass_and_can_be_withdrawn_in_turn(self):
+        (self.root/'check.py').write_text(
+            'import os, sys\n'
+            'print("different group result" if os.getenv("GOAL_TRACE_PARENT") else "direct pass")\n'
+            'sys.exit(int(bool(os.getenv("GOAL_TRACE_PARENT"))))\n')
+        rule = dict(objective=self.objective, files=['cli.py'], diagnostic_trial=True,
+            checks=[dict(name='Explicit value', argv=[sys.executable, '-I', 'check.py'], inputs=['check.py'])])
+        delivery.authorize(self.root, rule)
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        single = shlex.join(delivery.approved(self.root, self.objective)['checks'][0]['argv'])
+        group = shlex.join(delivery.observe_argv(self.root))
+        def conflict():
+            self.assertEqual(self.run_check_tool(single).returncode, 0)
+            return self.run_check_tool(group)
+
+        response = conflict()
+        live = delivery.current(self.root)
+        passed, failed = live['decisions'][-2:]
+        trial = failed['diagnostic_trial']
+        self.assertEqual((trial['mode'], failed['action']), ('active', 'diagnose'))
+        self.assertIn(trial['record'], response.stdout)
+        receipt = delivery.host.load(self.root/trial['record'])
+        self.assertEqual((receipt['files'], receipt['direct_decision'], receipt['group_decision']),
+                         (failed['files'], passed['id'], failed['id']))
+        self.assertIn('AC-1|FAIL|exit=1', receipt['gate_row'])
+        self.hook('PostToolUse', tool_name='Read', tool_input=dict(file_path=str(self.root/trial['record'])),
+                  tool_use_id='trace-read')
+        self.assertTrue(delivery.current(self.root)['decisions'][-1]['operations'][-1]['ok'])
+        for _ in range(2):
+            withdrawal = self.command('goal_delivery.py', 'withdraw-trial', self.root, live['run'])
+            self.assertEqual(withdrawal.returncode, 0, withdrawal.stderr)
+        shadow = conflict()
+        latest = delivery.current(self.root)['decisions'][-1]
+        self.assertEqual(latest['diagnostic_trial']['mode'], 'shadow')
+        self.assertNotIn(latest['diagnostic_trial']['record'], shadow.stdout)
+        self.assertNotIn('baseline_action', latest)
+        self.assertEqual(self.run_check_tool(single).returncode, 0)
+        self.artifact.write_text('another revision\n')
+        self.run_check_tool(group)
+        self.assertNotIn('diagnostic_trial', delivery.current(self.root)['decisions'][-1])
 
     def test_stop_keeps_the_in_turn_stall_decision_without_recounting_the_check(self):
         self.hook('UserPromptSubmit', prompt=self.prompt)
@@ -247,6 +321,28 @@ class DesktopDelivery(unittest.TestCase):
         launch.assert_called_once()
         status = json.loads(self.command('goal_commands.py', 'status', '--project', self.root).stdout)
         self.assertEqual(status['loop_feedback']['comparisons'], 3)
+
+    def test_group_progress_continues_through_conflicting_direct_pass(self):
+        (self.root/'check.py').write_text('import os, sys\nfrom pathlib import Path\n'
+            'cases = list("abcd")\n'
+            'fail = cases[:int(Path("cli.py").read_text())] if os.getenv("GOAL_TRACE_PARENT") else []\n'
+            'print("GOAL_CASES all=a,b,c,d failed=" + (",".join(fail) or "-"))\n'
+            'sys.exit(bool(fail))\n')
+        self.artifact.write_text('4')
+        delivery.authorize(self.root, dict(objective=self.objective, files=['cli.py'], diagnostic_trial=True,
+            checks=[dict(name='Fixed suite', argv=[sys.executable, '-I', 'check.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        single = shlex.join(delivery.approved(self.root, self.objective)['checks'][0]['argv'])
+        group = shlex.join(delivery.observe_argv(self.root))
+        self.run_check_tool(group)
+        for failures in (2, 1):
+            self.artifact.write_text(str(failures))
+            self.assertEqual(self.run_check_tool(single).returncode, 0)
+            response = self.run_check_tool(group)
+            event = delivery.current(self.root)['decisions'][-1]
+            self.assertEqual((event['action'], event['diagnostic_trial']['recommendation']), ('repair', 'repair'))
+            self.assertIn('Verified progress', response.stdout)
+            self.assertNotIn(event['diagnostic_trial']['record'], response.stdout)
 
     def test_stop_keeps_the_stall_on_the_only_open_criterion_of_a_larger_contract(self):
         (self.root/'guard.py').write_text('import sys\nsys.exit(0)\n')
@@ -277,8 +373,8 @@ class DesktopDelivery(unittest.TestCase):
                            'print("GOAL_CASES all=" + ",".join(cases) + " failed=" + ",".join(fails))\n'
                            'sys.exit(bool(fails))\n')
         self.artifact.write_text('8')
-        delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], checks=[
-            dict(name='Fixed suite', argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        delivery.authorize(self.root, dict(objective=self.objective, seconds=90, files=['cli.py'], diagnostic_trial=True,
+            checks=[dict(name='Fixed suite', argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
         self.hook('UserPromptSubmit', prompt=self.prompt)
         command = shlex.join(delivery.observe_argv(self.root))
         for _ in range(4):

@@ -86,6 +86,13 @@ t "artifact simple" "img.png" "$(gp_ev_artifact 'looks good artifact: img.png di
 t "artifact with spaces" "out/my artifact v2.png" "$(gp_ev_artifact 'great artifact: out/my artifact v2.png digest: abcd1234abcd1234')"
 t "digest hex"   "abcd1234abcd1234" "$(gp_ev_digest 'x artifact: y digest: sha256:abcd1234abcd1234 z')"
 t "no artifact"  "" "$(gp_ev_artifact 'no binding at all')"
+native_review='-|native-review: 0123456789abcdef0123456789abcdef Prior evidence artifact: old.md digest: abcd1234abcd1234 was rejected.'
+native_digest='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+native_binding="$native_review artifact: out/current file.md digest: $native_digest"
+t "native artifact from host binding" 'out/current file.md' "$(gp_ev_artifact "$native_binding")"
+t "native digest from host binding" "$native_digest" "$(gp_ev_digest "$native_binding")"
+t "native observation cannot supply artifact" "" "$(gp_ev_artifact "$native_review")"
+t "native observation cannot supply digest" "" "$(gp_ev_digest "$native_review")"
 
 # --- task ids ----------------------------------------------------------------
 gp_task_ok "T1[crew:3]" && ok "task crew ok" || no "task crew ok"

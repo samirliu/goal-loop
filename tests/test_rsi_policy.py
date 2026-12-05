@@ -1311,7 +1311,7 @@ class Registry(unittest.TestCase):
 
         subprocess.check_output([*command, 'enter', str(self.project), '45', '--context'])
         reentered = observed(result)
-        self.assertLess(reentered['goal']['deadline'], earlier['goal']['deadline'])
+        self.assertEqual(reentered['goal']['deadline'], earlier['goal']['deadline'])
         self.assertEqual(reentered['ticket'], earlier['ticket'])
         self.assertEqual(reentered['stage'], 'entry-return-observed')
         subprocess.check_output([*command, 'end', str(self.project), '--session', session, '--backend', 'claude'])

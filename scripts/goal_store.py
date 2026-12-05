@@ -521,7 +521,7 @@ def _close_request(args):
                    '--checks-fail', '--checks-unverifiable', '--progress', '--exit-signal',
                    '--error-signature', '--false-complete', '--dry', '--score', '--judge-score',
                    '--strategy-delta', '--strategy', '--adversarial', '--adversarial-note',
-                   '--fault', '--fault-outcome', '--fault-note'}
+                   '--fault', '--fault-outcome', '--fault-note', '--expect-artifact'}
     operation, request, i = None, [], 0
     while i < len(args):
         flag = args[i]

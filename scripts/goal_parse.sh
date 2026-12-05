@@ -453,14 +453,27 @@ gp_extract_metric(){                                     # $1 text $2 regex-or-e
 # `artifact: <path> digest: <sha256>` in the evidence string. Greedy to the
 # digest: token - artifact paths with spaces are legal file names; stopping at
 # whitespace silently loses the path (probe-campaign D4).
+gp_native_ev_field(){
+  local ev="$1" field="$2"
+  local binding='^native-review: [a-f0-9]{32} .* artifact: (.+) digest: ([a-f0-9]{64})$'
+  # The host appends this pair after the independent reviewer's observation.
+  if [[ "$ev" =~ $binding ]]; then printf '%s' "${BASH_REMATCH[$field]}"; fi
+}
 gp_ev_artifact(){
-  local ev="$1" a=""
+  local ev="${1#-|}" a=""
+  case "$ev" in
+    'native-review: '*) gp_native_ev_field "$ev" 1; return ;;
+  esac
   a=$(printf '%s' "$ev" | sed -nE 's/^.*artifact:[[:space:]]*(.*[^[:space:]])[[:space:]]+digest:.*/\1/p' | head -1)
   [ -n "$a" ] || a=$(printf '%s' "$ev" | grep -oE 'artifact:[[:space:]]*[^[:space:]]+' | head -1 | sed -E 's/^artifact:[[:space:]]*//')
   printf '%s' "$a"
 }
 gp_ev_digest(){
-  printf '%s' "$1" | grep -oE 'digest:[[:space:]]*(sha256:)?[a-f0-9]{8,64}' | head -1 | sed -E 's/^digest:[[:space:]]*(sha256:)?//'
+  local ev="${1#-|}"
+  case "$ev" in
+    'native-review: '*) gp_native_ev_field "$ev" 2; return ;;
+  esac
+  printf '%s' "$ev" | grep -oE 'digest:[[:space:]]*(sha256:)?[a-f0-9]{8,64}' | head -1 | sed -E 's/^digest:[[:space:]]*(sha256:)?//'
 }
 
 # ---- verdicts.rec grammar ---------------------------------------------------
@@ -494,6 +507,113 @@ gp_verdict_conflict(){                                 # $1 project $2 id $3 ite
     { sub(/\r$/,"",$2)
       if ($1==id && $3+0==it+0 && $4==d) seen[$2]=1 }
     END { n=0; for (v in seen) n++; print (n>1) ? "yes" : "no" }'
+}
+
+# One judgment check for the Gate and the controller's upcoming iteration.
+# Success prints the verdict, calibration flag, and reviewed file (for PASS).
+# Failure prints the original Gate reason. No checks or reviewers are run here.
+gp_judged_verdict()(
+  reject(){ printf '%s\n' "$1"; exit 1; }
+  local project="$1" id="$2" iter="$3" digest="$4" lv="$5" quality_ac="$6"
+  local rec v vi vd ev art dig now cg cb g_rec b_rec gv gvi gvd bv bvi bvd
+  local gve bve side fixture grade_evidence grade_artifact grade_digest calibrated=no
+  # Judged AC: the stored seat verdict must be fresh (R7) and evidenced (R5).
+  # Contradiction gate (v2.7): two seat rows bound to the SAME (iter,digest)
+  # that disagree mean the judge plane contradicts itself on unchanged tree
+  # state (R2 makes re-judging illegal here) - mechanically a conflict.
+  [ "$(gp_verdict_conflict "$project" "$id" "$iter" "$digest")" = yes ] \
+    && reject "verdict-conflict:$id (two verdicts bound to iter=$iter digest=$digest disagree - resolve the seats and rebind)"
+  rec=$(printf '%s\n' "$lv" | gawk -F'|' -v want="$id" '$1==want{print}')
+  v=$(printf '%s' "$rec" | cut -d'|' -f2)
+  vi=$(printf '%s' "$rec" | cut -d'|' -f3)
+  vd=$(printf '%s' "$rec" | cut -d'|' -f4)
+  ev=$(printf '%s' "$rec" | cut -d'|' -f5-)
+  [ -n "$v" ] || reject "not-covered:$id"
+  if [[ "$digest" == v2-* ]] && printf '%s' "$vd" | grep -qE '^[0-9a-f]{1,12}$'; then
+    reject "digest-version-mismatch:$id (rebind judged evidence against current content)"
+  fi
+  [ "$vi" = "$iter" ] && [ "$vd" = "$digest" ] || reject "not-covered:$id (verdict bound to iter=$vi digest=$vd)"
+  [ "$v" != FAIL ] || reject "open-FAIL:$id"
+  [ "$id" != "$quality_ac" ] || [ "$v" = PASS ] || reject "quality-judgment-required:$id (visual quality cannot be waived as unverifiable)"
+  if [ "$v" = PASS ]; then
+    [ -n "$ev" ] || reject "evidence-missing:$id"
+    # Mechanical binding (v2.5): the evidence must cite the exact artifact it
+    # saw - `artifact: <path>` and `digest: <sha256-hex>`. The gate recomputes
+    # and compares. A verdict that does not name what it examined, or names a
+    # file whose bytes changed since, is worthless: verdict-unbound.
+    # greedy match to the digest: token - artifact paths with spaces are
+    # legal file names; stopping at whitespace silently loses the path.
+    art=$(gp_ev_artifact "$ev"); dig=$(gp_ev_digest "$ev")
+    [ -n "$art" ] && [ -n "$dig" ] || reject "verdict-unbound:$id (PASS evidence must cite artifact: <path> and digest: <sha256> - the seat must say WHAT it judged)"
+    if [ -f "$project/$art" ]; then
+      now=$(gp_sha256_std "$project/$art")
+      case "$now" in "$dig"*) : ;; *) reject "verdict-unbound:$id (artifact $art changed since the verdict - digest mismatch)" ;; esac
+    else
+      reject "verdict-unbound:$id (artifact file $art not found)"
+    fi
+    # Calibration gate (v2.6, R9 applied to the judgment plane): if the AC
+    # declared fixtures, the seat owed correct grades on both. A declared
+    # fixture that never exists is a BROKEN instrument (fail-loud), never a
+    # silent exemption - same fail-closed rule as metric probes.
+    cg=$(gp_ac_calib_good "$project" "$id"); cb=$(gp_ac_calib_bad "$project" "$id")
+    if [ -n "$cg" ] || [ -n "$cb" ]; then
+      [ -n "$cg" ] && [ -n "$cb" ] || reject "calibration-malformed:$id (calib: needs BOTH good= and bad= fixtures)"
+      [ -f "$project/$cg" ] || reject "calibration-broken:$id (good fixture $cg not found - instrument, not artifact)"
+      [ -f "$project/$cb" ] || reject "calibration-broken:$id (bad fixture $cb not found - instrument, not artifact)"
+      # fixtures are TREE state: their bytes must match the binding - reuse
+      # the same verdict-unbound machinery per fixture via the ledger rule.
+      g_rec=$(printf '%s\n' "$lv" | gawk -F'|' -v want="$id#good" '$1==want{print}')
+      b_rec=$(printf '%s\n' "$lv" | gawk -F'|' -v want="$id#bad"  '$1==want{print}')
+      gv=$(printf '%s' "$g_rec" | cut -d'|' -f2); gvi=$(printf '%s' "$g_rec" | cut -d'|' -f3); gvd=$(printf '%s' "$g_rec" | cut -d'|' -f4)
+      bv=$(printf '%s' "$b_rec" | cut -d'|' -f2); bvi=$(printf '%s' "$b_rec" | cut -d'|' -f3); bvd=$(printf '%s' "$b_rec" | cut -d'|' -f4)
+      # Each grade binds exactly its own fixture below. Substring citations
+      # cannot establish identity and fail for overlapping fixture names.
+      gve=$(printf '%s' "$g_rec" | cut -d'|' -f5-)
+      bve=$(printf '%s' "$b_rec" | cut -d'|' -f5-)
+      { [ "$gv" = PASS ] && [ "$gvi" = "$iter" ] && [ "$gvd" = "$digest" ]; } \
+        || reject "calibration-missing:$id/good (needs a fresh PASS verdict for fixture $cg)"
+      { [ "$bv" = FAIL ] && [ "$bvi" = "$iter" ] && [ "$bvd" = "$digest" ]; } \
+        || reject "calibration-missing:$id/bad (known-bad fixture $cb needs a fresh FAIL verdict)"
+      for side in good bad; do
+        [ "$(gp_verdict_conflict "$project" "$id#$side" "$iter" "$digest")" != yes ] \
+          || reject "verdict-conflict:$id#$side (calibration grades disagree on unchanged evidence)"
+        fixture="$cg"; grade_evidence="$gve"
+        [ "$side" = good ] || { fixture="$cb"; grade_evidence="$bve"; }
+        grade_artifact=$(gp_ev_artifact "$grade_evidence"); grade_digest=$(gp_ev_digest "$grade_evidence")
+        [ "$grade_artifact" = "$fixture" ] && [ "${#grade_digest}" -eq 64 ] \
+          || reject "calibration-unbound:$id/$side (grade must bind the actual fixture path and full SHA-256)"
+        [ "$(gp_sha256_std "$project/$fixture")" = "$grade_digest" ] \
+          || reject "calibration-unbound:$id/$side (fixture digest mismatch)"
+      done
+      calibrated=yes
+    fi
+    printf 'PASS\n%s\n%s\n' "$calibrated" "$art"
+  elif [ "$v" = UNVERIFIABLE ]; then
+    case "$ev" in
+      *PROBE=*REASON=*) printf 'UNVERIFIABLE\n' ;;
+      *) reject "evidence-missing:$id (PROBE/REASON required)" ;;
+    esac
+  else
+    reject "bad-verdict:$id=$v"
+  fi
+)
+
+# The controller checks the upcoming iteration without rerunning checks.
+gp_review_status(){
+  local project="$1" iteration="$2" digest="$3" quality_ac="$4"
+  local id verdict status latest
+  latest=$(gp_latest_verdicts "$project")
+  for id in $(gp_all_ac_ids "$project"); do
+    [ "$(gp_classify_expected "$(gp_ac_expected "$project" "$id")")" = judged ] || continue
+    if verdict=$(gp_judged_verdict "$project" "$id" "$iteration" "$digest" "$latest" "$quality_ac"); then
+      status=${verdict%%$'\n'*}
+      verdict=
+    else
+      status=REJECTED
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$status" \
+      "$(gp_ac_calib_good "$project" "$id")" "$(gp_ac_calib_bad "$project" "$id")" "$verdict"
+  done
 }
 
 # ---- task= id grammar (R12/A1: ledger law, enforced by the writer) ----------

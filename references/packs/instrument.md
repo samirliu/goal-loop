@@ -54,6 +54,16 @@ Legacy aliases: `R5 R9 R14 R15 R17a` → PROVE / BIND.
 - PASS → bind the verdict and deliver; FAIL → fix and come back.
 - A verdict without observation is void.
 
+The ordinary controller lists current verdicts and outstanding requirements in `submissions.close`. When `review.prepare_command` is present, run it and pass the returned header and role to a foreground Agent call. With `review.native_binding`, the host binds valid observations from that exact native return and emits `CONTEXT: REVIEW`. Follow its current submission, repair, or verification action. Otherwise fill `review.bind.rows` from actual independent observations, submit the rows on stdin to `bind.command`, then run `bind.after`. Use the crew review flow for evidence that needs rendering or other authoring tools.
+
+For original-request coverage, record concrete violations in the ticket's counterexample field. A bound counterexample blocks a PASS for its clause. Passing readings, including values inside an allowed range, belong in the observations.
+
+For a newly stamped ordinary Claude goal with a captured request, the same
+review traces the original requirements to decisive observations. A failed
+observation includes the exact request excerpt and a concrete counterexample.
+Repair the deliverable or close the evidence gap, then review the new version.
+Original-request observations also apply when all named checks are deterministic.
+
 ### Binding (BIND)
 
 - Judged PASS evidence must cite `artifact: <path>` + `digest: <sha256>`.

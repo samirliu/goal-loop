@@ -75,8 +75,9 @@ def single_line(value):
 
 def authorize(root, manifest):
     fields = {'objective', 'files', 'checks'}
-    require(isinstance(manifest, dict) and fields <= manifest.keys() <= fields | {'seconds'},
-            'expected objective, files, checks and optional seconds')
+    require(isinstance(manifest, dict) and fields <= manifest.keys() <= fields | {'seconds', 'diagnostic_trial'},
+            'expected objective, files, checks and optional seconds or diagnostic_trial')
+    require(type(manifest.get('diagnostic_trial', False)) is bool, 'diagnostic_trial must be boolean')
     objective, files, checks = (manifest[k] for k in ('objective', 'files', 'checks'))
     seconds = manifest.get('seconds')
     require(single_line(objective) and not objective.startswith(('-', '#', '/')) and len(objective) <= 2000
@@ -113,6 +114,8 @@ def authorize(root, manifest):
         approved.append(entry)
     receipt = dict(version=1, project=str(root), objective=objective, seconds=seconds, files=files, checks=approved,
                    inputs=pinned, implementation=implementation(), authorized_at=time.time())
+    if manifest.get('diagnostic_trial'):
+        receipt['diagnostic_trial'] = True
     path = approval_path(root, objective)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     host.save(path, receipt)
@@ -217,6 +220,7 @@ def start(root, backend, session, origin, prompt, payload):
     binding = checksum(rule)
     active = host.begin(root, backend, session, rule['seconds'], origin, request=prompt, exclusive=True)
     record = dict(version=1, project=str(root), run=active['run'], objective=rule['objective'],
+                  diagnostic_mode='active' if rule.get('diagnostic_trial') else 'shadow',
                   authorization=binding, state='preparing', turn=turn(session, transcript, prompt, member),
                   entered=origin['epoch'], deadline=active['deadline_epoch'], empty=0, rounds=0,
                   initial_plan=file_hash(state/'work-plan.md'), last_files=host.crew.scope_digest(root, rule['files']))
@@ -367,6 +371,13 @@ def policy_after_read(root, record, payload):
     return dict(hookSpecificOutput=dict(hookEventName='PostToolUse', additionalContext=adapter.read_policy_text(delivery['frame'])))
 
 
+def checker_env():
+    # Gate retains its ledger lock while measuring, but closes the descriptor
+    # in the checker. Independent projects must acquire their own locks.
+    return {key: value for key, value in os.environ.items()
+            if not key.startswith(('GOAL_ACCESS_', 'GOAL_CLOSE_', 'GOAL_WRITER_', 'GOAL_GATE_'))}
+
+
 def check(root, index):
     record = current(root)
     require(record and record['project'] == str(root) and 1 <= index, 'unregistered delivery check')
@@ -374,7 +385,7 @@ def check(root, index):
     require(index <= len(rule['checks']), 'unknown delivery check')
     check_argv = rule['checks'][index-1]['argv']
     os.chdir(root)
-    os.execv(check_argv[0], check_argv)
+    os.execve(check_argv[0], check_argv, checker_env())
 
 
 def native_rows(transcript):
@@ -482,16 +493,18 @@ def check_ids(rule):
     return [f'AC-{i}' for i in range(1, len(rule['checks'])+1)]
 
 
-def next_action(record, event):
+def next_action(record, event, outcome=None):
     for decision in reversed(record.get('decisions', [])):
         if decision['generation'] != event['generation']:
             break
-        if decision.get('action') and decision['at'] <= event['at']:
-            if 'next' not in decision:
-                decision['next'] = event
-                return True
-            break
-    return False
+        if decision.get('action') and decision['at'] <= event['at'] and decision['id'] != event.get('decision'):
+            decision.setdefault('operations', []).append(event)
+            decision.setdefault('next', event)
+            if outcome and set(decision['checks']).issubset(outcome['checks']):
+                decision.setdefault('outcome', dict(decision=outcome['id'], at=outcome['at'], files=outcome['files'],
+                    trend=outcome['trend'], open_checks=outcome['open_checks'], reused=bool(outcome.get('evidence'))))
+            return decision
+    return None
 
 
 def tool_return(root, record, payload):
@@ -509,13 +522,14 @@ def tool_return(root, record, payload):
                 or (host.goal_control(root) or {}).get('mode') == 'paused'):
             return
         decisions = live.get('decisions', [])
-        if not decisions or any(d.get('next', {}).get('tool_use_id') == call for d in decisions):
+        if not decisions or any(step.get('tool_use_id') == call
+            for d in decisions for step in [d.get('next', {}), *d.get('operations', [])]):
             return
         path = (root/target).resolve()
         if not path.is_relative_to(root):
             return
         event = dict(generation=live['turn']['generation'], at=time.time(), kind=name, tool_use_id=call,
-                     path=path.relative_to(root).as_posix())
+                     path=path.relative_to(root).as_posix(), ok=payload['hook_event_name'] == 'PostToolUse')
         if next_action(live, event):
             host.save(root/RECEIPT, live)
 
@@ -529,7 +543,7 @@ REPAIR_GUIDANCE = {
 STALLED_ACTIONS = {'change-approach', 'diagnose', 'report-gap'}
 
 
-def repair_guidance(feedback, details):
+def repair_guidance(feedback, details, focus=None):
     text = 'The registered checks still fail: '+', '.join(feedback['open_checks'])+'.'
     for key, cases in feedback['failing_cases'].items():
         text += ' '+key+' failing cases: '+', '.join(cases[:8])+'.'
@@ -538,6 +552,17 @@ def repair_guidance(feedback, details):
     if feedback['trend'] == 'advanced':
         text += ' Verified progress. Continue from the remaining failures.'
     action = feedback['action']
+    if focus and focus.get('diagnostic_record'):
+        return (text+f" Read {focus['diagnostic_record']} now. The direct check passed and the group "
+                "failed on the same criterion and saved files. Compare the commands and failure output "
+                "before choosing the next repair.")
+    if focus and focus.get('prior'):
+        prior = focus['prior']
+        if prior['same_artifact']:
+            text += ' The previous observation covered the same saved files.'
+        actions = [step.get('path', step['kind']) for step in prior['actions']]
+        if actions:
+            text += ' Recorded actions before this result include '+', '.join(actions)+'.'
     if action in ('change-approach', 'diagnose') and feedback['failing_cases']:
         for key, cases in feedback['failing_cases'].items():
             example = details.get(key, {}).get('example')
@@ -547,39 +572,26 @@ def repair_guidance(feedback, details):
                         f' The check expected {expected} and got {actual}.')
         key, cases = next(iter(feedback['failing_cases'].items()))
         return text+f' {REPAIR_GUIDANCE[action]} Start with {key} case {cases[0]}.'
-    return text+' '+REPAIR_GUIDANCE[action]
+    text += ' '+REPAIR_GUIDANCE[action]
+    if focus and action in ('change-approach', 'diagnose'):
+        text += ' '+focus['probe']
+    return text
 
 
 def check_details(report, observed, ids, selection, code):
     """Capture exit status and one short, structured example from the verifier."""
     if observed is None:
         return {}
-    raw = {}
     if selection == 'all':
-        for line in report['stdout'].splitlines():
-            match = re.match(r'^GATE: VERIFY (AC-[0-9]+)\|(?:PASS|FAIL)\|exit=([0-9]+)(?:[ |]|$)', line)
-            if match and match[1] in ids:
-                prefix = line.rpartition('|GOAL_CASES ')[0]
-                raw[match[1]] = (int(match[2]), prefix.partition('|GOAL_DIAG ')[2])
-    else:
-        lines = report['stdout'].splitlines()
-        marker = lines[-2].removeprefix('GOAL_DIAG ') if len(lines) > 1 and lines[-2].startswith('GOAL_DIAG ') else ''
-        raw[ids[0]] = (code, marker)
-    cases = context.feedback.case_results(observed)
-    details = {}
-    for key, (exit_code, marker) in raw.items():
-        detail = details[key] = dict(exit=exit_code)
-        if not marker or len(marker) > 1024 or key not in cases or not cases[key]['failed']:
-            continue
-        try:
-            example = json.loads(marker)
-        except ValueError:
-            continue
-        if (isinstance(example, dict) and example.keys() == {'case', 'expected', 'actual'}
-                and example['case'] in cases[key]['failed']
-                and all(isinstance(example[field], str) and len(example[field]) <= 160 for field in ('expected', 'actual'))):
-            detail['example'] = example
-    return details
+        return context.feedback.verifier_details(report['stdout'], observed, ids)
+    lines = report['stdout'].splitlines()
+    marker = lines[-2].removeprefix('GOAL_DIAG ') if len(lines) > 1 and lines[-2].startswith('GOAL_DIAG ') else ''
+    key = ids[0]
+    detail = dict(exit=code)
+    failures = context.feedback.case_results(observed).get(key, {}).get('failed')
+    if example := context.feedback.failure_example(marker, failures):
+        detail['example'] = example
+    return {key: detail}
 
 
 def run_observation(root, rule, selection, ids, seconds, deadline):
@@ -594,12 +606,66 @@ def run_observation(root, rule, selection, ids, seconds, deadline):
     limit = ['--deadline-epoch', str(deadline)] if deadline is not None else []
     command = [sys.executable, '-I', str(HERE/'goal_bounded.py'), '--owner', str(os.getpid()),
                '--seconds', str(timeout), *limit, '--', *argv]
-    result = subprocess.run(command, cwd=root, capture_output=True, text=True, errors='replace')
+    result = subprocess.run(command, cwd=root, env=checker_env(), capture_output=True, text=True, errors='replace')
     observed = None
     if 0 <= result.returncode <= 128 and result.returncode not in (124, 127) and not result.stderr.startswith('BOUNDED: ERROR'):
         lines = result.stdout.splitlines()
         observed = context.feedback.check_result(ids[0], result.returncode == 0, lines[-1] if lines else '')
     return dict(stdout=result.stdout, stderr=result.stderr), observed, result.returncode
+
+
+def direct_pass_before(record, event, key):
+    """The most recent measurement of this criterion must be an actual direct pass."""
+    preceding = [row for row in completed_observations(record) if row['id'] != event['id'] and key in row['checks']]
+    if not preceding:
+        return None
+    prior = preceding[-1]
+    if (prior.get('selection') == key[3:] and prior['files'] == event['files']
+            and prior['at'] <= event['started'] and not prior.get('evidence')
+            and prior['observation'] is not None and key in context.feedback.passed_checks(prior['observation'])):
+        return prior
+
+
+def conflict_advice(root, rule, record, event, feedback, report):
+    if (event['selection'] != 'all' or event.get('evidence') or feedback['trend'] == 'advanced'
+            or feedback['action'] not in ('repair', 'change-approach', 'diagnose')):
+        return None
+    for key in feedback['open_checks']:
+        prior = direct_pass_before(record, event, key)
+        if prior is None:
+            continue
+        mode = 'active' if rule.get('diagnostic_trial') and not record.get('trial_withdrawn') else 'shadow'
+        relative = RECEIPT.parent/('check-conflict-'+event['id']+'.json')
+        check = rule['checks'][int(key[3:])-1]
+        groups = [row for row in completed_observations(record) if row.get('selection') == 'all'
+                  and not row.get('evidence') and row['at'] <= event['at']]
+        trend = context.feedback.evaluate(event['checks'], [row['observation'] for row in groups])['trend']
+        receipt = dict(version=1, run=record['run'], contract=record['contract'], files=event['files'],
+                       criterion=key, requirement=check['name'], direct_decision=prior['id'],
+                       direct_argv=check['argv'], direct_exit=prior['details'][key]['exit'],
+                       group_decision=event['id'], group_trend=trend,
+                       group_argv=['bash', str(HERE/'goal_gate.sh'), '--verify', '--project', str(root)],
+                       gate_row=next(line for line in report['stdout'].splitlines()
+                                     if line.startswith('GATE: VERIFY '+key+'|FAIL|')))
+        try:
+            host.save(root/relative, receipt)
+        except (ValueError, OSError) as exc:
+            print(f'Goal Loop diagnostic record unavailable: {exc}', file=sys.stderr)
+            return None
+        return dict(policy='direct-pass-group-fail-v1', mode=mode, criterion=key,
+                    direct_decision=prior['id'], record=relative.as_posix(),
+                    recommendation='repair' if trend == 'advanced' else 'diagnose')
+    return None
+
+
+def withdraw_trial(root, run):
+    with host.locked(root):
+        record = current(root)
+        require(record and record['run'] == run, 'trial run mismatch')
+        if not record.get('trial_withdrawn'):
+            record['trial_withdrawn'] = time.time()
+            host.save(root/RECEIPT, record)
+    return dict(run=run, trial='withdrawn')
 
 
 def observe(root, selection, generation, call):
@@ -618,7 +684,7 @@ def observe(root, selection, generation, call):
             ids = [ids[int(selection)-1]]
         decisions = record.setdefault('decisions', [])
         require(all(d['id'] != identity for d in decisions), 'this tool call already has an observation')
-        event = dict(id=identity, generation=generation, source='tool', checks=ids, action=None,
+        event = dict(id=identity, generation=generation, source='tool', selection=selection, checks=ids, action=None,
                      tool_use_id=call, started=time.time(), files=host.crew.scope_digest(root, rule['files']))
         reused = reuse_check(record, rule, ids, event['files'], selection)
         decisions.append(event)
@@ -648,20 +714,36 @@ def observe(root, selection, generation, call):
         if record['deadline'] is not None and finished > record['deadline']:
             observed, code = None, 124
             evidence, details = {}, {}
-        next_action(live, dict(generation=generation, at=event['started'], kind='check', decision=identity,
-                               tool_use_id=call))
         event.update(at=finished, observation=observed)
         if evidence:
             event['evidence'] = evidence
         if details:
             event['details'] = details
         feedback = desktop_feedback(live, ids)
-        event.update(action=feedback['action'], trend=feedback['trend'])
+        event.update(action=feedback['action'], trend=feedback['trend'], open_checks=feedback['open_checks'])
+        prior = next_action(live, dict(generation=generation, at=event['started'], kind='check', decision=identity,
+                                      tool_use_id=call), event)
+        focus = context.feedback.repair_focus(feedback, details)
+        trial = conflict_advice(root, rule, live, event, feedback, report)
+        if trial:
+            event['diagnostic_trial'] = trial
+            if trial['mode'] == 'active':
+                event['baseline_action'] = event['action']
+                event['action'] = feedback['action'] = trial['recommendation']
+                if trial['recommendation'] == 'diagnose':
+                    focus = dict(criterion=trial['criterion'], diagnostic_record=trial['record'],
+                                 probe='Compare the direct and group check results on the same files.')
+                else:
+                    feedback.update(trend='advanced', regressed_checks=[])
+        if focus:
+            if prior:
+                focus['prior'] = context.feedback.prior_attempt(prior, prior['files'] == event['files'])
+            event['focus'] = focus
         host.save(root/RECEIPT, live)
     sys.stdout.write(report['stdout'])
     sys.stderr.write(report['stderr'])
     if feedback['action'] in REPAIR_GUIDANCE:
-        print('Goal Loop '+identity[:12]+'. '+repair_guidance(feedback, details))
+        print('Goal Loop '+identity[:12]+'. '+repair_guidance(feedback, details, focus))
     return code
 
 
@@ -830,7 +912,21 @@ def stop(root, record, payload):
         record['empty'] = feedback['no_gain_streak']
         record['last_files'] = files
         action = 'verify' if timed_out else feedback['action']
+        focus = None
+        if len(set(evidence.values())) == 1 and not record.get('trial_withdrawn'):
+            source_id = next(iter(evidence.values()))
+            source = next((row for row in reversed(record['decisions'][:-1]) if row['id'] == source_id), {})
+            trial = source.get('diagnostic_trial') or {}
+            if (trial.get('mode') == 'active' and source['files'] == files
+                    and source['generation'] == attempt['generation'] and source['checks'] == ids):
+                focus = source['focus']
+                decision['baseline_action'] = action
+                decision['advice_from'] = source_id
+                feedback['action'] = action = trial['recommendation']
+                if action == 'repair':
+                    feedback.update(trend='advanced', regressed_checks=[])
         decision['trend'] = feedback['trend']
+        decision['open_checks'] = feedback['open_checks']
         stop_result = dict(at=started, reply=reply, preflight=report, files=files, observation=observed)
         if evidence:
             stop_result['evidence'] = evidence
@@ -842,17 +938,17 @@ def stop(root, record, payload):
                           +shlex.join(observe_argv(root))+'\nUse its result to repair any confirmed failures before reporting.')
                 stop_result['verification_requested'] = True
             else:
-                detail = repair_guidance(feedback, details)
+                detail = repair_guidance(feedback, details, focus)
             reason = MARKER+token+'\n'+detail
             next_action(record, dict(generation=attempt['generation'], at=started, kind='stop', decision=token,
-                                     route='continue'))
+                                     route='continue'), decision)
             decision.update(action=action, route='continue')
             record.update(state='continuing', stop=dict(stop_result, reason=reason),
                           continue_token=token, rounds=record['rounds']+1)
             host.save(root/RECEIPT, record)
             return dict(decision='block', reason=reason)
         next_action(record, dict(generation=attempt['generation'], at=started, kind='stop', decision=token,
-                                 route='settle'))
+                                 route='settle'), decision)
         decision.update(action=action, route='settle')
         record.update(state='awaiting-terminal', stop=stop_result, continue_token=None)
         host.save(root/RECEIPT, record)
@@ -874,6 +970,8 @@ def dashboard(root, record, head, expired):
     view = dict(state=state, run=record['run'], objective=record['objective'], deadline_epoch=record['deadline'],
                 native=record.get('native'), automatic_rounds=record['rounds'], empty_rounds=record['empty'],
                 artifact=record.get('artifact'), completion_verified=False, next=RESUME)
+    if 'diagnostic_mode' in record:
+        view['diagnostic_mode'] = 'withdrawn' if record.get('trial_withdrawn') else record['diagnostic_mode']
     if record.get('contract') and record['contract'] == file_hash(root/'.goal/goal.md'):
         ids = context.feedback.exit_checks((root/'.goal/goal.md').read_text())
         if ids:
@@ -1073,7 +1171,7 @@ def settle_owned(root, run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('authorize', 'settle', 'commit', 'check', 'observe'))
+    parser.add_argument('action', choices=('authorize', 'settle', 'commit', 'check', 'observe', 'withdraw-trial'))
     parser.add_argument('project', type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument('input')
     parser.add_argument('--tool', nargs=2, metavar=('GENERATION', 'CALL'))
@@ -1085,6 +1183,8 @@ def main():
     elif args.action == 'observe':
         require(args.tool, 'run this check through the registered desktop Bash tool')
         sys.exit(observe(args.project, args.input, *args.tool))
+    elif args.action == 'withdraw-trial':
+        print(json.dumps(withdraw_trial(args.project, args.input)))
     else:
         require(re.fullmatch(r'[0-9a-f]{32}', args.input), 'invalid run identity')
         globals()[args.action](args.project, args.input)
