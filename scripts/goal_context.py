@@ -568,6 +568,17 @@ def review_requirements(root, fd, cap, acceptance, tracked, iteration, artifact,
     return bound, outstanding, templates
 
 
+def author_contract(state):
+    return dict(path=str(state/'goal.md'), already_initialized=True,
+                template='# Goal\n\n## Objective\n\n<outcome>\n\n## Acceptance criteria\n\n'
+                         '- AC-1 | <yes/no statement> | check: `<command>` | expected: exit=0\n\n'
+                         '## Approval\n\napproved: PENDING\n',
+                work_plan=str(state/'work-plan.md'),
+                task_line='- [ ] T1 <deliverable> | owner=controller | files=<project-relative files>',
+                next='Write the original objective and its acceptance checks, then the work-plan task line. '
+                     'Use the stamp command returned by the edit, or refresh the map after both saves.')
+
+
 def compile_view(root, state, fd, auto=False):
     crew.require(not (state/store.CLEAR_PENDING).exists(), 'clear-recovery-required: run goal_commands.py recover')
     if (state/'store/pending').exists():
@@ -803,11 +814,7 @@ def compile_view(root, state, fd, auto=False):
     if exec_input:
         value['execution_input'] = exec_input
     if not authored and not expired:
-        value['author_contract'] = dict(path=str(contract_path), already_initialized=True,
-            next='Write this small contract, run its named check as a smoke test, then regenerate context; do not re-init or inspect implementation files for syntax.',
-            template='# Goal\n\n## Objective\n\n<outcome>\n\n## Acceptance criteria\n\n'
-                     '- AC-1 | <yes/no statement> | check: `<command>` | expected: exit=0\n\n'
-                     '## Approval\n\napproved: PENDING\n')
+        value['author_contract'] = author_contract(state)
     # Submission consumes the observed revision before writing the supplied
     # intent. The caller need not write a proposal and acquire a second map.
     # Existing mapped actions remain available for compatibility and recovery.
@@ -865,6 +872,12 @@ def compile_view(root, state, fd, auto=False):
         submissions['deliver'] = dict(command=shlex.join(command+(['--auto'] if auto else [])),
             scope=dict(task=planned[-1][0], files=','.join(paths)),
             review='When the actual final review finds the artifact ready, append --review-note with the check and its observation as one quoted argument.')
+        if coverage and coverage['status'] == 'passed':
+            receipt = coverage['receipts'][0]
+            note = (f'Independent original-request review {receipt} passed '
+                    f'{len(coverage["observations"])} recorded obligations on {artifact}.')
+            submissions['deliver']['ready_command'] = shlex.join(
+                [*command, *(['--auto'] if auto else []), '--review-note', note])
     if submissions:
         value['submissions'] = submissions
     return value, commands
@@ -896,6 +909,13 @@ def brief_view(value):
         result['close_input'] = {k: v for k, v in result['close_input'].items()
                                  if k != 'sources'}
     return result
+
+
+def entry_view(value):
+    if (value.get('next') != 'author-contract-and-smoke' or 'author_contract' not in value
+            or value.get('accepted') or value.get('pending') or value.get('quality', {}).get('required')):
+        return brief_view(value)
+    return {key: value[key] for key in ('project', 'next', 'author_contract', 'deadline_monotonic', 'expired')}
 
 
 def verification_handoff(root, state, fd, summary, auto):

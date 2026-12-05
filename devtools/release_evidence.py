@@ -175,10 +175,25 @@ def unchanged_since_gate(native, project, artifact, head, settled):
     return True
 
 
+def parallel_result(native, call, tool_id, replies, answer):
+    if len(replies) != 1 or replies[0].get('parentUuid') != call['uuid']:
+        return False
+    reply = replies[0]
+    blocks = reply['message']['content']
+    return (isinstance(blocks, list) and len(blocks) == 1 and blocks[0].get('type') == 'tool_result'
+            and blocks[0].get('tool_use_id') == tool_id
+            and native.timestamp(call['timestamp']) <= native.timestamp(reply['timestamp']) <= native.timestamp(answer['timestamp']))
+
+
 def submitted_gate(native, answer, original, nodes, project):
     """Walk this answer's native parent chain and account for every intervening tool call."""
     current = answer
     visited, returned = set(), set()
+    returned_messages = set()
+    by_call = {}
+    for node in nodes.values():
+        if node['type'] == 'user' and (source := node.get('sourceToolAssistantUUID')):
+            by_call.setdefault(source, []).append(node)
     later_tools = False
     while current['uuid'] != original['uuid'] and current['uuid'] not in visited:
         visited.add(current['uuid'])
@@ -193,6 +208,8 @@ def submitted_gate(native, answer, original, nodes, project):
                     return None
                 tool = requested[reply['tool_use_id']]
                 returned.add(tool['id'])
+                if call['message'].get('id'):
+                    returned_messages.add(call['message']['id'])
                 if tool.get('name') == 'Bash':
                     command = tool['input']['command']
                     package = submit_package(command, project) if 'goal_context.py' in command and 'deliver' in command else None
@@ -205,7 +222,11 @@ def submitted_gate(native, answer, original, nodes, project):
             for block in blocks:
                 if block.get('type') == 'tool_use':
                     if block['id'] not in returned:
-                        return None
+                        # cc-haha can return tools from one assistant message on sibling branches.
+                        # The bound call and its unique direct reply must both precede this answer.
+                        if (current['message'].get('id') not in returned_messages
+                                or not parallel_result(native, current, block['id'], by_call.get(current['uuid'], []), answer)):
+                            return None
                     later_tools = True
         elif current['type'] == 'user' and not current.get('isMeta'):
             return None

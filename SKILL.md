@@ -52,11 +52,12 @@ description: |-
 
 默认串行完成实际业务；多个文件不等于需要 crew。普通确定性任务只走下面四步，不额外填策略表、抄检查数或自行拼 CLI 参数。
 
-1. **进入并取图**。宿主提示首个项目工具会绑定时，直接用原生 Read、Glob、Grep、Write 或 Edit 开始第一项业务动作。用户明确给了时限时，先按宿主提示传总秒数。手工入口用 `python3 -I "<skill>/scripts/goal_host.py" enter "<project>" --context` 绑定并取图。`<skill>` 是实施目录的绝对路径，路径加引号以支持空格。重复取图和续跑沿用原请求与时限，宿主已有硬截止继续生效。首次手动绑定才加 `--request-stdin` 传用户原文。无唯一真实回执时，用实际 backend/session 调用 `begin … --request-stdin --context`。已有自动执行授权才加 `--auto`。
+1. **进入并取图**。宿主提示首个项目工具会绑定时，直接用原生 Read、Glob、Grep、Write 或 Edit 开始第一项业务动作。用户明确给了时限时，先按宿主提示传总秒数。普通任务的手工入口用 `python3 -I "<skill>/scripts/goal_host.py" enter "<project>" --context --brief`。首次回执给出契约模板和工作计划行，两份都可直接填写。限时或带策略绑定的入口沿用宿主给出的命令。`<skill>` 是实施目录的绝对路径，路径加引号以支持空格。重复取图和续跑沿用原请求与时限，宿主已有硬截止继续生效。首次手动绑定才加 `--request-stdin` 传用户原文。无唯一真实回执时，用实际 backend/session 调用 `begin … --request-stdin --context`。已有自动执行授权才加 `--auto`。
+   检查文件用 Read、Grep、Glob。每条已授权的验收命令单独原样运行，退出码由 Bash 工具返回。
    若入口返回 `_rsi.bundle.items`，在本目标中按适用项检查交付。原用户意图、权限、截止和 Gate 优先。
-2. **作者契约并盖戳**。Objective 保留用户原文。让每条影响交付的明确要求对应一项业务检查或可观察的判据，写入 AC 与 work-plan。先按请求加载相应能力说明。写好后取新地图，运行 `submissions.stamp.command` 来冒烟、冻结检查并盖戳。初始业务 FAIL 可成为修复起点。BROKEN、树或账本变更、检查不完整会拒绝盖戳。用户明确限时才填写 `wallclock`，其值在盖戳时绑定。
-3. **实现并实际复审**。完成业务、检查反例并更新 work-plan，再执行 `verify_current`。检查命令可用于修复后的当前产物。根据 `CONTEXT: FEEDBACK` 的失败项行动。出现 `review.prepare_command` 时，执行它，再以前台 Agent 调用，把 `header` 填入 `prompt`，把 `role` 填入 `subagent_type`。`CONTEXT: REVIEW` 给出当前动作。有发现时按原要求修复，再验当前产物。结构化结果由宿主绑定。手工审阅按 [审阅与绑定](references/packs/instrument.md#2-judgment-instruments) 执行。产物或计划变化后用当前检查取得新的提交命令。
-4. **提交已复审的产物**。实际复审确认可以交付时，运行最新回执的 `deliver.command`，追加一个 `--review-note '<实际检查和观察结果>'`。只有 `submit.command` 时提交其中要求的判断字段。宿主运行 `goal_audit.sh` 和 Gate。收到 `completion_verified=true` 且退出码为 0 后直接向用户交付。业务缺口继续修复，普通续跑的 `progress=no` 附真实 `strategy_delta`。
+2. **作者契约并盖戳**。Objective 保留用户原文。让每条影响交付的明确要求对应一项业务检查或可观察的判据，写入 AC 与 work-plan。先按请求加载相应能力说明。两份文件写好后运行编辑回执中的盖戳命令。回执缺失时取新地图的 `submissions.stamp.command`。盖戳会冒烟并冻结检查。初始业务 FAIL 可成为修复起点。BROKEN、树或账本变更、检查不完整会拒绝盖戳。用户明确限时才填写 `wallclock`，其值在盖戳时绑定。
+3. **实现并实际复审**。完成业务、检查反例并更新 work-plan，再执行回执或地图中的 `verify_current`。检查命令可用于修复后的当前产物。根据 `CONTEXT: FEEDBACK` 的失败项行动。出现 `review.prepare_command` 时，执行它，再以前台 Agent 调用，把 `header` 填入 `prompt`，把 `role` 填入 `subagent_type`。`CONTEXT: REVIEW` 给出当前动作。有发现时按原要求修复，再验当前产物。结构化结果由宿主绑定。手工审阅按 [审阅与绑定](references/packs/instrument.md#2-judgment-instruments) 执行。产物或计划变化后用当前检查取得新的提交命令。
+4. **提交已复审的产物**。独立审阅返回 `CONTEXT: REVIEW` 并给出 `next_command` 时，下一次 Bash 直接原样执行该命令。它已带本次审阅回执。手工复审确认可以交付且只有 `deliver.command` 时，追加一个 `--review-note '<实际检查和观察结果>'`。只有 `submit.command` 时提交其中要求的判断字段。宿主运行 `goal_audit.sh` 和 Gate。收到 `completion_verified=true` 且退出码为 0 后直接向用户交付。业务缺口继续修复，普通续跑的 `progress=no` 附真实 `strategy_delta`。
 
 出现 `loop_feedback` 时，按当前产物的 `next` 和失败项行动。已验证推进时继续，一次可比检查无推进时换做法，连续两次时诊断一个失败实例，连续三次时交代停滞的要求。对 `other_checks` 继续按契约完成原验收。若已有阶段产物或工作仍在途，指出证据或原句柄。用户控制、原截止和当前终验优先。[查看循环反馈](references/commands.md#查看循环反馈)
 

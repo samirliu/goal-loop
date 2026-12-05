@@ -107,6 +107,28 @@ bun devtools/rsi_desktop_turn.ts "ws://127.0.0.1:$port" "$session" "$turn_dir" "
 
 驱动收到供应商和模型均匹配的 `runtime_config_applied` 后才提交任务。`native-turn.json` 记录请求及宿主确认的模型。业务结果以该轮原生会话中真实助手回复的 `message.model` 核对。参与业务的子代理按各自回复记录模型，缺少回复时标为未核实。用真实任务评估循环判断，确定性单元测试和固定回放在本地执行。
 
+### 核对普通任务的实际接手次数
+
+普通任务的接手次数只统计首次用户请求之后的实际介入，初始请求本身不算接手。归档 `docs/evidence/loop-feedback-ordinary-ci-a67a673d.json` 的 `ordinary_session.operator_responses` 是逐条实际介入回执：`allowed` 为真表示许可通过，为假表示拒绝并纠偏，操作者同时给出纠正方向。
+
+在仓库根目录运行下面这条只读命令核对：
+
+```bash
+python3 -c 'import json;s=json.load(open("docs/evidence/loop-feedback-ordinary-ci-a67a673d.json"))["ordinary_session"];o=s["operator_responses"];a=sum(1 for x in o if x["allowed"]);print("allowed=%d rejected=%d total=%d | permission_requests=%d extra_operator_interventions=%d initial_user_request=%d"%(a,len(o)-a,len(o),s["permission_requests"],s["extra_operator_interventions"],s["user_messages_sent"]))'
+```
+
+该命令输出 `allowed=18 rejected=2 total=20 | permission_requests=20 extra_operator_interventions=20 initial_user_request=1`，三项实数为：
+
+- 许可通过：18，操作者批准放行的工具请求。
+- 拒绝并纠偏：2，操作者拒绝执行并同时给出纠正方向。
+- 合计：20，首次请求之后的实际接手次数。
+
+计数规则：
+
+- 初始用户请求计 1 次，是任务的提交本身，不计入接手，归档的 `user_messages_sent=1` 记录了它。
+- 额外接手计首次请求之后的每次实际介入，许可通过与拒绝并纠偏各计 1 次，因此 18+2=20，与归档的 `extra_operator_interventions=20` 和 `permission_requests=20` 一致。
+- 把初始请求一并计入时，本任务的人工介入共 21 次。
+
 ## 历史配对评测
 
 `evaluate_delivery.py cohort` 冻结新的 v3 配对批次；旧 v2 回执仍由 `verify_delivery.py`

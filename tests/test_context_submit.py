@@ -178,6 +178,26 @@ class ContextSubmit(unittest.TestCase):
             record(user, call, returned, read, read_result, dict(reply, parentUuid=read_result['uuid']))
             trailing, = evaluation.release_intake(window, intake)['observed_native_terminals']
             self.assertEqual((trailing['artifact'], trailing['terminal_binding']), (proof['artifact'], 'unchanged-since-gate'))
+            # cc-haha splits a parallel message into assistant blocks, each with its own child reply.
+            read['message']['id'] = 'parallel-message'
+            sibling = row('assistant', 11.55, [dict(type='tool_use', id='other_read', name='Read')], read)
+            sibling['message']['id'] = 'parallel-message'
+            sibling_reply = row('user', 11.7, [dict(type='tool_result', tool_use_id='other_read', content='ok')],
+                                sibling, sourceToolAssistantUUID=sibling['uuid'])
+            end = dict(reply, parentUuid=sibling_reply['uuid'])
+            def parallel(*first_results):
+                record(user, call, returned, read, sibling, *first_results, sibling_reply, end)
+                return evaluation.release_intake(window, intake)['observed_native_terminals']
+
+            self.assertEqual(parallel(read_result)[0]['gate_result'], trailing['gate_result'])
+            self.assertEqual(parallel(), [])
+            self.assertEqual(parallel(dict(read_result, parentUuid=sibling['uuid'])), [])
+            self.assertEqual(parallel(read_result, dict(read_result, uuid=str(uuid.uuid4()))), [])
+            self.assertEqual(parallel(dict(read_result, timestamp=row('user', 14, '')['timestamp'])), [])
+            read['message']['id'] = 'another-message'
+            self.assertEqual(parallel(read_result), [])
+            read['message']['id'] = 'parallel-message'
+            self.assertTrue(parallel(read_result))
             evidence = evaluation.load(ROOT/'devtools/release_evidence.py')
             native = evaluation.load(ROOT/'scripts/goal_delivery.py')
             settled = time.time()
@@ -344,6 +364,24 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(self.native_hook('PreToolUse', **args, tool_input={'file_path': 'answer'}), {})
         self.assertEqual(json.loads(runner.read_text()), established)
 
+    def test_brief_native_entry_supplies_both_templates_and_preserves_the_full_map(self):
+        prompt = '/goal-loop Deliver answer with the specified wording.'
+        notice = self.native_hook('UserPromptSubmit', prompt=prompt)['hookSpecificOutput']['additionalContext']
+        cmd = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'enter', str(self.f.project), '--context']
+        full = json.loads(subprocess.check_output(cmd))
+        short = json.loads(subprocess.check_output([*cmd, '--brief']))
+        self.assertEqual(short['host'], full['host'])
+        author = short['context']['author_contract']
+        self.assertEqual(author, full['context']['author_contract'])
+        for key in ('template', 'task_line', 'path', 'work_plan'):
+            self.assertIn(author[key], notice)
+        self.assertNotIn('binding', short['context'])
+        self.assertIn('binding', full['context'])
+        self.author(full)
+        current = json.loads(subprocess.check_output([*cmd, '--brief']))['context']
+        self.assertIn('stamp', current['submissions'])
+        self.assertIn('pending', current)
+
     def test_native_goal_with_deadline_can_bind_it_before_project_tools(self):
         entry = self.native_hook('UserPromptSubmit', prompt='/goal-loop Report the answer within 120 seconds.')
         self.assertIn('TOTAL_SECONDS --context', entry['hookSpecificOutput']['additionalContext'])
@@ -498,6 +536,33 @@ class ContextEntry(unittest.TestCase):
         return self.native_hook('PostToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call,
                                 tool_response=dict(agentId=call+'-agent', status='completed', content=content))
 
+    def test_controller_edits_and_stamp_return_mapped_standalone_commands(self):
+        self.begin_review_session('Deliver the exact word correct in answer.')
+        self.author(dict(context=self.f.view()))
+
+        def post(name, tool, **extra):
+            return self.native_hook('PostToolUse', tool_name=name, tool_input=tool, **extra)
+
+        plan = dict(file_path=str(self.f.state/'work-plan.md'))
+        self.assertEqual(post('Edit', dict(file_path=str(self.f.project/'answer'))), {})
+        self.assertEqual(post('Edit', plan, agent_id='worker'), {})
+        output = post('Edit', plan)['hookSpecificOutput']
+        stamp = output['additionalContext'].splitlines()[-1]
+        self.assertNotIn('permissionDecision', output)
+        def current_view():
+            return json.loads(subprocess.check_output([sys.executable, '-I', str(SCRIPT), 'show', str(self.f.project)], timeout=15))
+
+        self.assertEqual(stamp, current_view()['submissions']['stamp']['command'])
+        self.assertEqual(post('Bash', dict(command=stamp)), {})
+        subprocess.run(shlex.split(stamp), capture_output=True, check=True, timeout=20)
+        self.assertEqual(post('Bash', dict(command=stamp+' && echo done')), {})
+        verify = post('Bash', dict(command=stamp))['hookSpecificOutput']['additionalContext'].splitlines()[-1]
+        self.assertEqual(verify, current_view()['verify_current'])
+        self.assertEqual(subprocess.run(shlex.split(verify), capture_output=True, timeout=20).returncode, 0)
+        subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'pause',
+                        '--project', str(self.f.project)], capture_output=True, check=True, timeout=20)
+        self.assertEqual(post('Edit', plan), {})
+
     def test_original_request_can_block_an_all_green_contract_and_route_to_repair(self):
         requirement = 'Keep the caller’s nonempty string ID exactly as supplied.'
         self.begin_review_session(requirement)
@@ -530,7 +595,8 @@ class ContextEntry(unittest.TestCase):
                             observation='Input " " is nonempty. Expected " ", observed None in the strip() branch.')
         redundant = dict(observations, counterexample=None,
                          observation='The ID A is returned unchanged.')
-        self.native_review(review, dict(coverage=[redundant, observations], notes='Common cases pass.'), 'review-bad-ids')
+        captured = self.native_review(review, dict(coverage=[redundant, observations], notes='Common cases pass.'), 'review-bad-ids')
+        self.assertNotIn('next_command', json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW ')))
         blocked = self.f.view()
         self.assertEqual(blocked['next'], 'repair-original-request')
         self.assertIn('strip()', json.dumps(blocked['submissions']['close']['review']['coverage']))
@@ -596,8 +662,10 @@ class ContextEntry(unittest.TestCase):
         ready = self.f.view()['submissions']['close']
         self.assertNotIn('review', ready)
         self.assertEqual(ready['bound_verdicts'], ['AC-2'])
-        command = shlex.split(handoff['deliver']['command']) + [
-            '--review-note', 'Checked the current file has exactly the word correct with no trailing text.']
+        command = shlex.split(handoff['next_command'])
+        self.assertEqual(handoff['next_command'], handoff['deliver']['ready_command'])
+        self.assertIn(handoff['receipt'], command[-1])
+        self.assertEqual(command.count('--review-note'), 1)
         product.write_text('stale')
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 4, result.stdout+result.stderr)
@@ -632,7 +700,7 @@ class ContextEntry(unittest.TestCase):
             dict(id='AC-1', artifact='answer', verdict='PASS', observation='The file holds exactly "correct".')])
         captured = self.native_review(feedback['submit']['review'], report, 'writing-review')
         handoff = json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
-        command = shlex.split(handoff['deliver']['command']) + ['--review-note', 'Checked the full saved answer.']
+        command = shlex.split(handoff['next_command'])
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('"completion_verified": true', result.stdout)

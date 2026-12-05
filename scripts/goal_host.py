@@ -629,6 +629,9 @@ def review_handoff(root, scope, attempt, context):
     if view['next'] == 'review-and-submit-close' and not view['pending']:
         if 'deliver' in view['submissions']:
             result['deliver'] = view['submissions']['deliver']
+            if scope['artifact'] == view['binding']['artifact'] and (command := result['deliver'].get('ready_command')):
+                result.update(next_command=command, instruction='Run next_command as one Bash call now. '
+                              'On exit 0 with completion_verified=true, report the delivery to the user.')
         else:
             result['submit'] = close
     elif 'review' in close:
@@ -636,6 +639,51 @@ def review_handoff(root, scope, attempt, context):
     if 'verify_current' in view and 'deliver' not in result and 'submit' not in result:
         result['verify'] = view['verify_current']
     return result
+
+
+def ordinary_handoff(root, current, payload):
+    """Project the existing map at a controller edit or stamp, under normal host permissions."""
+    tool = payload.get('tool_input') or {}
+    name = payload.get('tool_name')
+    auto = False
+    if name in ('Write', 'Edit'):
+        target = tool.get('file_path')
+        if not isinstance(target, str) or (root/target).resolve() not in (root/'.goal/goal.md', root/'.goal/work-plan.md'):
+            return None
+    elif name == 'Bash':
+        command = tool.get('command') or ''
+        if 'goal_context.py' not in command or ' stamp' not in command:
+            return None
+        argv = shlex.split(command)
+        prefix = [sys.executable, '-I', str(Path(__file__).with_name('goal_context.py').resolve()), 'submit', str(root)]
+        if (argv[:5] != prefix or len(argv) < 7 or not re.fullmatch('[0-9a-f]{64}', argv[5])
+                or argv[6:] not in (['stamp'], ['stamp', '--auto']) or shlex.join(argv) != command):
+            return None
+        auto = argv[-1] == '--auto'
+    else:
+        return None
+    context = module('goal_context')
+    try:
+        view = context.show(root, auto)
+    except context.store.StoreError:
+        return None
+    if view.get('paused') or view.get('expired') or view.get('binding', {}).get('verification_scope') != current['run']:
+        return None
+    if (name in ('Write', 'Edit') and view['next'] == 'author-contract-and-smoke'
+            and view.get('acceptance') and (view['pending'] or view['accepted'])):
+        command = view.get('submissions', {}).get('stamp', {}).get('command')
+        instruction = 'Use this stamp command once the contract and work plan reflect the original request.'
+    elif view['next'] in ('implement-or-dispatch', 'review-and-close-iteration'):
+        command = view.get('verify_current')
+        instruction = 'Finish the planned work, then run this verification command on the saved deliverable.'
+    elif view['next'] == 'review-and-submit-close':
+        command = view.get('submissions', {}).get('deliver', {}).get('ready_command')
+        instruction = 'The independent review passed for this revision. Submit it to the final Gate.'
+    else:
+        return None
+    if command:
+        return {'hookSpecificOutput': {'hookEventName': 'PostToolUse', 'additionalContext':
+                instruction+' Run the command on its own in Bash.\n'+command}}
 
 
 def prepare(project, wave, task, session=None, call_id=None):
@@ -1200,13 +1248,18 @@ def hook(payload, backend, project=None):
             enter = shlex.join([*entry, '--context'])
             if bind_on_first_tool:
                 timed_enter = shlex.join([*entry, 'TOTAL_SECONDS', '--context'])
+                author = module('goal_context').author_contract(root/'.goal')
                 return delivery.context_message(
                     'Ordinary Goal Loop entry. The host has recorded the original request and start time. '
                     'If the user gave a time limit, bind it before starting by replacing TOTAL_SECONDS with the requested duration in seconds.\n'
                     +timed_enter+'\nOtherwise start with the first useful project Read, Glob, Grep, Write, or Edit. '
-                    'The host binds the session at that tool call with no overall time limit. Then follow the skill '
-                    'to author the contract and take its current map. If the task must start with another tool, '
-                    'bind with '+enter+' first.')
+                    'The host binds the session at that tool call with no overall time limit. '
+                    'Use Read, Grep and Glob for inspection. After reading the business inputs, '
+                    'write the original objective and its checks to '+author['path']+' using this template:\n'
+                    +author['template']+'Add the deliverable to '+author['work_plan']+' using '+author['task_line']+'.\n'
+                    'Run each requested acceptance command verbatim as its own Bash call; the tool reports its exit status. '
+                    'Plan edits and stamping return the next mapped command. If the task must start with another tool, '
+                    'bind with '+enter+' --brief first.')
             return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext':
                 'Ordinary Goal Loop entry. Start with the installed controller command:\n'+enter+
                 '\nUse the execution map it returns. Include the overall seconds at entry only if the user gave a time limit.'}}
@@ -1307,6 +1360,11 @@ def hook(payload, backend, project=None):
                     _cancel(path, path / ('attempt-' + row['id'] + '.json'), row)
         return {}
     if event in ('PostToolUse', 'PostToolUseFailure'):
+        if (event == 'PostToolUse' and backend == 'claude' and not desktop and current.get('active')
+                and not payload.get('agent_id')):
+            with contextlib.suppress(*ERRORS):
+                if handoff := ordinary_handoff(root, current, payload):
+                    return handoff
         rows = [r for r in attempts(path) if r['call_id'] == payload.get('tool_use_id') and r['session'] == session
                 and r['backend'] == backend and r['call_id'] is not None]
         if not rows:
@@ -1381,6 +1439,7 @@ def main():
     p = commands.add_parser('enter')
     p.add_argument('project'); p.add_argument('seconds', nargs='?', type=float, help='optional time limit for first entry')
     p.add_argument('--backend'); p.add_argument('--session')
+    p.add_argument('--brief', action='store_true', help='context: show the authoring task for a fresh ordinary goal')
     p.add_argument('--request-stdin', action='store_true', help='capture the verbatim original user request from stdin')
     p.add_argument('--context', action='store_true', help='return the current action map with the bound host entry')
     p.add_argument('--auto', action='store_true', help='context: only with existing automatic approval authorization')
@@ -1400,6 +1459,8 @@ def main():
     args = parser.parse_args()
     if args.command in ('begin', 'enter') and args.auto and not args.context:
         parser.error('--auto requires --context')
+    if args.command == 'enter' and args.brief and not args.context:
+        parser.error('--brief requires --context')
     if args.command == 'hook':
         payload = json.load(sys.stdin)
         try:
@@ -1435,7 +1496,7 @@ def main():
             view = context.show(args.project, args.auto)
         except context.store.StoreError as exc:
             raise ValueError(str(exc)) from exc
-        result = dict(host=result, context=view)
+        result = dict(host=result, context=context.entry_view(view) if getattr(args, 'brief', False) else view)
         frame = rsi_frame(result['host'], view)
         if frame is not None:
             result['_rsi'] = frame
