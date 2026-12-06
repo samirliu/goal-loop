@@ -12,7 +12,8 @@
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
       "provider": "github",
-      "revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
+      "revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d",
+      "link_mode": "local-only"
     },
     "parentHref": "goal-loop.html",
     "legend": {
@@ -39,20 +40,26 @@
       "id": "bind",
       "type": "frontend",
       "label": "绑定原请求",
-      "sublabel": "会话 · 原文 · 起钟",
-      "explanation": "原请求和最早时钟随原生会话保存。普通新目标默认不限总时长，以首个项目文件工具或显式 enter 绑定。发布采样启用时在目标初始化之前保存首次提交。",
+      "sublabel": "首工具 / 显式 enter",
+      "explanation": "启用采样时，首次提交先落账。普通新目标由首个项目文件工具绑定，默认不限时。已登记项目在该工具成功返回时附带适用规则。原会话重投同一回执复用原票。显式 enter --context 也是选版入口。",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 142,
-          "end_line": 178,
-          "label": "可选先登记原生首次提交"
+          "line": 347,
+          "end_line": 380,
+          "label": "首个文件工具直接绑定"
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 1469,
-          "end_line": 1488,
-          "label": "原生首个工具绑定或显式入口"
+          "line": 1788,
+          "end_line": 1798,
+          "label": "显式上下文入口尝试携带策略"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 1668,
+          "end_line": 1694,
+          "label": "原调用的成功回执携带策略"
         }
       ],
       "lane": "process",
@@ -67,8 +74,8 @@
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 770,
-          "end_line": 800,
+          "line": 779,
+          "end_line": 809,
           "label": "按文件回执提示"
         },
         {
@@ -142,8 +149,8 @@
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 651,
-          "end_line": 704,
+          "line": 660,
+          "end_line": 713,
           "label": "绑定原生审阅"
         },
         {
@@ -178,14 +185,14 @@
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 837,
-          "end_line": 864,
+          "line": 846,
+          "end_line": 873,
           "label": "终验后只读"
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 1401,
-          "end_line": 1406,
+          "line": 1410,
+          "end_line": 1415,
           "label": "新用户请求开放操作"
         }
       ],
@@ -198,7 +205,7 @@
       "type": "messagebus",
       "label": "按证据纠偏",
       "sublabel": "推进 · 换路 · 诊断",
-      "explanation": "固定用例失败进一步减少、通过数增多且未丢原通过项，或同阈值差距创最小值，可视为推进。连续 1/2/3 次可比无进展或退化，提示换路、诊断一例、报告缺口。缺测中断连续计数。具体审阅反例则回到对应的原要求。",
+      "explanation": "失败数、通过项数、同阈值距离与各自历史最佳比较。新增失败项或丢失已通过项目优先判回退。普通路径连续 1、2、3 次可比无新进展时分别提示换路、定向诊断、报告缺口。缺测重置连续次数，先前最佳值继续参与后续比较。",
       "sources": [
         {
           "path": "scripts/goal_feedback.py",
@@ -214,8 +221,8 @@
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 714,
-          "end_line": 726,
+          "line": 723,
+          "end_line": 735,
           "label": "失效审阅重试命令"
         }
       ],
@@ -256,14 +263,14 @@
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 816,
-          "end_line": 864,
+          "line": 825,
+          "end_line": 873,
           "label": "关联并校验原生回执"
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 1401,
-          "end_line": 1406,
+          "line": 1410,
+          "end_line": 1415,
           "label": "清除只读收尾标记"
         }
       ]
@@ -374,7 +381,7 @@
       "dot": "emerald",
       "title": "原生回执接入评估",
       "items": [
-        "控制 run 关联首次提交，每次决定有 before_sha256。复核可以在没有后续工具时完成事实判断。",
+        "普通首个项目工具建立控制 run。已登记项目由其成功回执或显式入口投递适用策略。每个决定有 before_sha256，独立者在没有后继工具时也能检查已冻结的事前事实。",
         "原 Gate 成功后保留当前产物指纹。结束回复发生在 Gate 前或交付后发生业务改动时，需从原生轨迹确认用户实际收到的版本。"
       ]
     }

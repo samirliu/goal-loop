@@ -108,7 +108,7 @@
       "type": "security",
       "label": "选择当轮动作",
       "sublabel": "修复 → 换路 → 诊断",
-      "explanation": "仍失败时，有进展继续修复。连续一次、两次、三次可比停滞或回退分别对应换路、诊断、报告缺口。没有待修检查则进入审阅。所选动作属于当前产物的工作图。",
+      "explanation": "共享规则在取得新进展时建议继续修复，连续 1、2、3 次可比停滞或回退分别建议换路、诊断、报告缺口。桌面适配器还会处理缺少新诊断的同产物重复检查。没有待修检查时，转入复审或交付条件核对。",
       "sources": [
         {
           "path": "scripts/goal_feedback.py",
@@ -137,7 +137,7 @@
       "type": "database",
       "label": "首次提交分母",
       "sublabel": "固定安装构建",
-      "explanation": "以固定构建的前 20 笔真实首次提交为发布样本。原生终态缺失或独立验收缺失保留为未知。限时任务按原截止，无限时任务按是否实际交付。",
+      "explanation": "同构建按首次提交排序，直接自然提交或来源已证的授权待办占正式名额。待核来源暂占原位，已证试验单列并依序递补。发布要求登记覆盖齐全。缺终态、缺交付或独立裁决时按原事实保留失败或未知。",
       "sources": [
         {
           "path": "devtools/delivery_metrics.py",
@@ -207,7 +207,7 @@
       "type": "backend",
       "label": "成本与接手",
       "sublabel": "耗时 · Token · 动作",
-      "explanation": "记录提交、首个有效业务动作、原生答复、Gate、可用交付。总耗时只在窗口覆盖齐备且存在合格交付时除以 Q。许可、纠正、恢复和主动暂停各自记证据。收尾工具数按原生工具 ID 对账。",
+      "explanation": "记录提交、首次有效业务动作、原生答复、Gate、可用交付及接手原因。仅当该成本字段覆盖全窗、交付结果均可判且有合格交付时，才报告每笔合格成本。登记桌面的实测另按原生工具 ID 计算全组通过后的额外调用。",
       "sources": [
         {
           "path": "devtools/release_evidence.py",
@@ -318,17 +318,23 @@
     {
       "id": "benefit",
       "lane": "learning",
-      "col": 1,
+      "col": 3,
       "type": "security",
-      "label": "处置已证损失",
-      "sublabel": "有范围的策略试用",
-      "explanation": "收尾后的额外工具、早停和重复派工都可以成为有具体原件的损失。只修可核实的程序缺陷，或在授权范围内冻结行为计划并验证下一笔的实际效果。",
+      "label": "见证方签署反馈",
+      "sublabel": "已审损失 · 原业务票",
+      "explanation": "当前复核项提供 next_review.loss 时，独立见证方使用评分报告、原决定回执和已结算业务票签署反馈并投递。程序故障可回到对应实现修复。已获准的行为试用须独立验证触发、行动、收益、近邻和交付。",
       "sources": [
         {
           "path": "devtools/delivery_metrics.py",
           "line": 721,
           "end_line": 768,
           "label": "从分项指标定位一处可验证损失"
+        },
+        {
+          "path": "devtools/capture_rsi_feedback.py",
+          "line": 347,
+          "end_line": 401,
+          "label": "见证方从已审损失生成签名反馈"
         },
         {
           "path": "scripts/goal_policy_learning.py",
@@ -433,6 +439,14 @@
       "to": "follow",
       "label": "定位缺口",
       "variant": "emphasis"
+    },
+    {
+      "id": "follow-to-benefit",
+      "from": "follow",
+      "to": "benefit",
+      "label": "有损失及原票",
+      "variant": "dashed",
+      "role": "async"
     }
   ],
   "mainPath": [

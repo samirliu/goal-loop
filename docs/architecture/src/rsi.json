@@ -8,7 +8,8 @@
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
       "provider": "github",
-      "revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
+      "revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d",
+      "link_mode": "local-only"
     },
     "locale": "zh-CN",
     "visual_preset": "blueprint",
@@ -73,26 +74,26 @@
       "col": 1,
       "type": "backend",
       "label": "任务选版一次",
-      "sublabel": "H / P / E 与原 run",
-      "explanation": "enter --context 或登记桌面首次项目 Read 触发选版。新运行锁定作用域、H 及有关 P，常规业务同时锁定开发检查 E。发过执行票的同一 run 沿用其证据和原截止。",
+      "sublabel": "普通首工具 / 显式 / 桌面",
+      "explanation": "普通新目标可用显式 enter --context 选版，也可由绑定目标的首个原生文件工具在成功回执上携带规则。登记桌面 active 主会话首次成功 Read 登记文件且文件仍与登记版本相符时，可经该回执选版。空清单仍可出票，非空清单才作为策略帧返回。一笔 run 最多一张执行票。",
       "sources": [
         {
-          "path": "references/rsi.md",
-          "line": 21,
-          "end_line": 34,
-          "label": "项目与注册"
+          "path": "scripts/goal_delivery.py",
+          "line": 355,
+          "end_line": 387,
+          "label": "登记文件的原生读取"
         },
         {
           "path": "scripts/goal_policy.py",
-          "line": 826,
-          "end_line": 905,
-          "label": "已登记任务复用原票并钉住版本"
+          "line": 800,
+          "end_line": 897,
+          "label": "一笔只出票一次及非空规则送达"
         },
         {
-          "path": "scripts/goal_policy_host.py",
-          "line": 134,
-          "end_line": 179,
-          "label": "宿主送达并发布证据"
+          "path": "scripts/goal_host.py",
+          "line": 1668,
+          "end_line": 1694,
+          "label": "原调用的成功回执携带策略"
         }
       ]
     },
@@ -195,8 +196,8 @@
         },
         {
           "path": "scripts/goal_policy.py",
-          "line": 819,
-          "end_line": 879,
+          "line": 832,
+          "end_line": 892,
           "label": "一次合格试用"
         },
         {
@@ -259,8 +260,8 @@
         },
         {
           "path": "scripts/goal_policy.py",
-          "line": 836,
-          "end_line": 879,
+          "line": 849,
+          "end_line": 892,
           "label": "原生入口固定该版"
         }
       ]
@@ -340,8 +341,8 @@
         },
         {
           "path": "scripts/goal_policy.py",
-          "line": 849,
-          "end_line": 864,
+          "line": 862,
+          "end_line": 877,
           "label": "后续任务绑定 E"
         }
       ],
@@ -364,8 +365,8 @@
         },
         {
           "path": "scripts/goal_policy.py",
-          "line": 840,
-          "end_line": 864,
+          "line": 853,
+          "end_line": 877,
           "label": "冻结时用合格祖先"
         },
         {
@@ -393,8 +394,8 @@
         },
         {
           "path": "scripts/goal_policy.py",
-          "line": 840,
-          "end_line": 864,
+          "line": 853,
+          "end_line": 877,
           "label": "后继任务的数据来源"
         }
       ]
@@ -410,8 +411,8 @@
       "sources": [
         {
           "path": "scripts/goal_policy.py",
-          "line": 849,
-          "end_line": 864,
+          "line": 862,
+          "end_line": 877,
           "label": "新业务绑定 E"
         },
         {

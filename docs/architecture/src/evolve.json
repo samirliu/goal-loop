@@ -8,7 +8,8 @@
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
       "provider": "github",
-      "revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
+      "revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d",
+      "link_mode": "local-only"
     },
     "locale": "zh-CN",
     "visual_preset": "blueprint",
@@ -49,8 +50,8 @@
       "lane": "test",
       "col": 0,
       "type": "database",
-      "label": "定位策略损失",
-      "sublabel": "独立标签 · 原生票",
+      "label": "签署已审损失",
+      "sublabel": "外部见证 · 已结算业务票",
       "width": 136,
       "sources": [
         {
@@ -64,9 +65,15 @@
           "line": 75,
           "end_line": 132,
           "label": "按原要求和结算去重入账"
+        },
+        {
+          "path": "devtools/capture_rsi_feedback.py",
+          "line": 418,
+          "end_line": 442,
+          "label": "独立命令输出签名包"
         }
       ],
-      "explanation": "从已结算任务中取一处能连回真实工具动作和后果的损失。独立见证绑定原提交、决策、before_sha256 和原试用票。程序故障沿对应模块复现修复；经验规则进入已获准的行为试用。"
+      "explanation": "外部见证方使用评分报告的 next_review.loss、原决定回执和已结算的业务执行票，校验 control_run 与 before_sha256 后签名投递。评分 CLI 只输出报告。后台服务消费已投递的材料。"
     },
     {
       "id": "shadow",
@@ -74,7 +81,7 @@
       "col": 1,
       "type": "security",
       "label": "影子观察",
-      "sublabel": "父策略实际执行",
+      "sublabel": "父版已执行 · 比较文本",
       "width": 136,
       "sources": [
         {
@@ -90,7 +97,7 @@
           "label": "授权资格评估范围"
         }
       ],
-      "explanation": "围绕一项改变冻结原损失、父版及候选建议。两种建议必须来自同一事前事实且有实质区别。影子时真实执行沿用父策略，候选实际试用次数为零。"
+      "explanation": "独立见证把同一原损失的父版与候选输出写入计划。登记时核对原反馈、父版票以及去掉首尾空白后两段文本确有差异。差异是否改变可执行业务动作由见证方判断。仅改标点也能通过文本检查，正式试用另需资格和效果证据。"
     },
     {
       "id": "qualify",
@@ -127,8 +134,8 @@
       "sources": [
         {
           "path": "scripts/goal_policy.py",
-          "line": 826,
-          "end_line": 905,
+          "line": 839,
+          "end_line": 918,
           "label": "真实任务固定版本及试用票"
         },
         {
@@ -138,7 +145,7 @@
           "label": "原生请求核对实际载入和效果"
         }
       ],
-      "explanation": "匹配注册、任务和运行设置时选择资格版本，入票时固定父版与行为计划。恢复沿用原绑定。实际执行工具动作和通过 Gate 的交付另外取证。"
+      "explanation": "登记配置、能力、入口、父版及资格条件满足时，试用票固定运行和行为计划。普通首工具的成功回执、显式上下文入口和登记桌面的合格读取都可携带策略。一个 run 只发一次执行票，送达及后续动作分别核实。"
     },
     {
       "id": "effect",
@@ -187,24 +194,30 @@
       "lane": "live",
       "col": 5,
       "type": "frontend",
-      "label": "下次任务选版",
-      "sublabel": "核对原生实际消费",
+      "label": "后继请求核版",
+      "sublabel": "普通首工具 / 显式 / 桌面",
       "width": 136,
       "sources": [
         {
-          "path": "scripts/goal_policy.py",
-          "line": 826,
-          "end_line": 905,
-          "label": "后继请求重新固定当前版本"
+          "path": "scripts/goal_delivery.py",
+          "line": 355,
+          "end_line": 387,
+          "label": "登记桌面读取返回策略"
         },
         {
-          "path": "devtools/release_evidence.py",
-          "line": 156,
-          "end_line": 218,
-          "label": "用原生轨迹对账策略使用"
+          "path": "scripts/goal_policy_host.py",
+          "line": 307,
+          "end_line": 341,
+          "label": "核对主模型业务请求"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 1668,
+          "end_line": 1694,
+          "label": "原调用的成功回执携带策略"
         }
       ],
-      "explanation": "后继任务选取合格活动版本并固定到原生控制会话。已绑定的普通目标继续沿用原版本。只有后继实际请求或试用动作的原件能证明新指针产生了真实影响。",
+      "explanation": "已登记项目的普通首工具成功回执、显式 enter --context 和桌面主会话对当前登记文件的成功 Read 均可携带非空策略。实际载入需核对后继模型业务请求与原工具 ID。空清单父版可在恢复后出票，消息中没有规则帧。",
       "href": "rsi.html"
     },
     {
@@ -323,7 +336,7 @@
       "from": "adopt",
       "to": "next",
       "variant": "default",
-      "label": "载入新版本"
+      "label": "适用时载入"
     },
     {
       "id": "effect-to-pending",
@@ -359,7 +372,8 @@
       "dot": "cyan",
       "title": "采用资格",
       "items": [
-        "trigger、action、gain、control 与独立交付同时成立，且实际加载的版本、父版和有效期符合原票。"
+        "trigger、action、gain、control 与独立交付同时成立，且实际加载的版本、父版和有效期符合原票。",
+        "影子登记先核对签名和文本差异。能否改变实际行为，要到独立资格对照与试用回执中验证。"
       ]
     },
     {

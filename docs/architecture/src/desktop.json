@@ -155,21 +155,21 @@
     {
       "id": "settle",
       "type": "security",
-      "label": "独立检查并结算",
-      "sublabel": "原 Gate · 一次记账",
-      "explanation": "等到原生终态后，宿主核对 Stop 看到的业务文件版本并实际复跑注册检查及所需审阅，然后用原 audit / Gate 提交一次。结算的摘要必须等于当前文件与账本认可的摘要。",
+      "label": "原 Gate 结算",
+      "sublabel": "复跑检查 · 核对复审",
+      "explanation": "原生终态确认后，宿主核对 Stop 看到的文件版本，复跑登记检查。需要复审时重新核对绑定到当前产物的已有覆盖回执。Stop 在缺少所需判词时发起模型复审。随后用原 audit 和 Gate 提交并核对最终摘要。产品评分另取独立业务裁决。",
       "sources": [
         {
           "path": "scripts/goal_delivery.py",
-          "line": 1322,
-          "end_line": 1352,
-          "label": "复核文件、全量检查与原审阅"
+          "line": 995,
+          "end_line": 1005,
+          "label": "原请求复审核对当版覆盖回执"
         },
         {
           "path": "scripts/goal_delivery.py",
-          "line": 1353,
-          "end_line": 1373,
-          "label": "原 Gate 和最终产物摘要"
+          "line": 1322,
+          "end_line": 1366,
+          "label": "终态后复跑检查并提交原 Gate"
         },
         {
           "path": "scripts/goal_delivery.py",
@@ -200,6 +200,12 @@
           "line": 1102,
           "end_line": 1132,
           "label": "仍可测时回同一原生会话"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 882,
+          "end_line": 934,
+          "label": "登记桌面重复失败和新检查线索"
         }
       ],
       "lane": "exceptions",
@@ -311,7 +317,7 @@
       "dot": "amber",
       "title": "Stop 的三个主要分支",
       "items": [
-        "可修缺口或慢预检 → 同一会话完整检查、修复或补审。",
+        "可修缺口或慢预检可在原会话继续。相同产物、相同失败且重复检查期间没有新诊断线索时，可提前提示报告缺口。",
         "可结算 → 等真实原生终态，然后走原终验。",
         "原终验仍失败 → 按缺口与停滞状态保留现场，显式恢复沿用原 run。"
       ]
