@@ -1,0 +1,150 @@
+{
+  "runtime_sha256": "046da134d0ad4b120a30793c74e6d02b7d84204ebd39f9452a0ceeaa37582e31",
+  "original_bundle": {
+    "path": "docs/evidence/v23-metrics-replay.zip",
+    "sha256": "6bf178c7fc7a4bb57811daa4bc4003517db83f4bb6a79a0f25070a34f26b90bc"
+  },
+  "scorer_before": "f0e14a777bba978ae344e34cab65e09156782f7b0496f8b6f41c112eb9108c24",
+  "scorer_after": "f129d2f3f2058919056531d2a1626748ba5585f80d6b30f26047bf213a82fcb4",
+  "cli_sha256": "2482dcc44f0af873184581cdd233a0d1f6e461e8d044b17a69e3b995d3320ad5",
+  "cases": {
+    "pending": {
+      "source_sha256": null,
+      "before": {
+        "first_origin": "unknown",
+        "confirmed_business": 19,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      },
+      "after": {
+        "first_origin": "unknown",
+        "confirmed_business": 19,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      }
+    },
+    "proved_experiment": {
+      "source_sha256": "c3f5dab64d567a85c57d3aac328641d1545731bbfd017fb3f4f302559b0349a0",
+      "before": {
+        "first_origin": "experiment",
+        "confirmed_business": 20,
+        "formal_false_claims": [],
+        "experiment_false_claims": [
+          "run-0"
+        ],
+        "last_position": 20,
+        "ready_for_nine": true
+      },
+      "after": {
+        "first_origin": "experiment",
+        "confirmed_business": 20,
+        "formal_false_claims": [],
+        "experiment_false_claims": [
+          "run-0"
+        ],
+        "last_position": 20,
+        "ready_for_nine": true
+      }
+    },
+    "proved_backlog": {
+      "source_sha256": "bf22ca14eeeb3c444cce175304ddb06d86ae29987d7ec75a06e55c4e3b1cb54b",
+      "before": {
+        "first_origin": "authorized-backlog",
+        "confirmed_business": 20,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      },
+      "after": {
+        "first_origin": "authorized-backlog",
+        "confirmed_business": 20,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      }
+    },
+    "empty_experiment_source": {
+      "source_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "before": {
+        "first_origin": "experiment",
+        "confirmed_business": 20,
+        "formal_false_claims": [],
+        "experiment_false_claims": [
+          "run-0"
+        ],
+        "last_position": 20,
+        "ready_for_nine": true
+      },
+      "after": {
+        "first_origin": "unknown",
+        "confirmed_business": 19,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      }
+    },
+    "backlog_without_identity": {
+      "source_sha256": "18f246f464bcba0fd7971c012d4c3650b316d3bb303e1ef98cb233bde3bc2823",
+      "before": {
+        "first_origin": "authorized-backlog",
+        "confirmed_business": 20,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      },
+      "after": {
+        "first_origin": "unknown",
+        "confirmed_business": 19,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      }
+    },
+    "backlog_without_date": {
+      "source_sha256": "f250764a2ddb80939c316a23b117bb74279e857f7f7d6c2faa9d226cf579d847",
+      "before": {
+        "first_origin": "authorized-backlog",
+        "confirmed_business": 20,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      },
+      "after": {
+        "first_origin": "unknown",
+        "confirmed_business": 19,
+        "formal_false_claims": [
+          "run-0"
+        ],
+        "experiment_false_claims": [],
+        "last_position": null,
+        "ready_for_nine": false
+      }
+    }
+  }
+}

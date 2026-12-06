@@ -339,6 +339,8 @@ def register_gate(project, packet):
         keys = 'proposal parent protocol sources groups reference' if meta else 'proposal parent protocol sources'
         if isinstance(body, dict) and 'cost' in body:
             keys += ' cost'
+        if isinstance(body, dict) and 'behavior' in body:
+            keys += ' behavior shadow'
         plan = judge_body(packet, config, 'gate-plan', keys)
         r.identity(plan['protocol'], r.SHA, 'frozen gate protocol')
         sources = plan['sources']
@@ -356,9 +358,29 @@ def register_gate(project, packet):
             rule = r.fields(plan['cost'], 'primary', 'cost qualification')
             need(item['slot'] == 'H' and isinstance(rule['primary'], str) and rule['primary'] in COST_AXES,
                  'cost qualification requires an executor candidate and a registered primary metric')
+        if 'behavior' in plan:
+            checks = r.fields(plan['behavior'], 'trigger action gain control', 'trial behavior')
+            need(item['slot'] == 'H' and len(set(checks.values())) == len(checks),
+                 'a behavior trial needs four distinct executor checks')
+            for key in checks.values():
+                r.identity(key, r.SHA, 'frozen behavior check')
         source_roles = search.source_roles(plan) if meta else dict.fromkeys(sources, 'gate')
         need(item['evidence'] is not None, 'qualification has no proposal evidence')
         origin = evidence.trace_lineage(db, item['id'])
+        if 'behavior' in plan:
+            # The judge compares instructions on a read-only replay of the
+            # original loss. Only the parent's historical ticket was dispatched.
+            shadow = r.fields(plan['shadow'], 'feedback parent_output candidate_output', 'shadow observation')
+            proposal_ticket = r.ticket(db, origin[0]['ticket'])
+            source = proposal_ticket['binding']['feedback']
+            loss = evidence.read(db, source, scope)['body']
+            prior = r.ticket(db, loss['ticket'])
+            need(shadow['feedback'] == source and loss['run'] == prior['run']
+                 and prior['frame']['proposal_id'] == plan['parent'], 'shadow observation differs from the parent run')
+            for key in ('parent_output', 'candidate_output'):
+                r.text(shadow[key], key, 4096)
+            need(shadow['parent_output'].strip() != shadow['candidate_output'].strip(),
+                 'shadow observation has no difference on the original facts')
         need(all(step['kind'] != 'qualification-draft' for step in origin), 'isolated search cannot qualify a production policy')
         need(config['mode'] == 'calibration' or all(step['kind'] in ('seed', 'proposed') for step in origin),
              'live qualification requires live proposal provenance')
@@ -592,6 +614,60 @@ def qualify(project, packet):
             return outcome
 
 
+def record_trial_effect(project, packet):
+    """Accept an independent effect supplement without replacing the business settlement."""
+    reg = project_registry(project, packet['body'].get('profile'))
+    with r.catalog(reg['id']) as db, r.write(db):
+        trial = for_project(db, reg, packet['body']['ticket'])
+        config = r.descriptor(db, trial['scope'])
+        body = evidence.trial_effect(packet, config, trial)
+        plan = evidence.read(db, body['plan'], trial['scope'])['body']
+        need(set(body['behavior_checks']) <= set(plan['behavior'].values()), 'trial effect check is not in the plan')
+        ref = evidence.save(db, packet, trial['scope'], trial['id'])
+        settled = db.execute('SELECT 1 FROM settlement WHERE ticket=?', (trial['id'],)).fetchone()
+    result = dict(evidence=ref)
+    if settled:
+        result['adoption'] = activate(project, trial['id'])
+    return result
+
+
+def behavior_trial(db, trial, qualification, verified, config):
+    plan_id = trial['binding']['behavior_plan']
+    scope = trial['scope']
+    result = evidence.read(db, qualification['evidence'], scope)['body']
+    plan = evidence.read(db, plan_id, scope)['body']
+    need(result['plan'] == plan_id and plan['proposal'] == trial['frame']['proposal_id']
+         and plan['parent'] == trial['binding']['active_h'], 'trial behavior qualification changed')
+    business = verified['business']
+    if business is not None and business['critical']:
+        return 'critical-regression'
+    if verified['outcome'] is False:
+        return 'delivery-failed'
+    if verified['outcome'] is not True or not verified['complete_evidence'] or business is None:
+        return 'pending'
+    observed = dict(business.get('behavior_checks', {}))
+    supplements = db.execute("SELECT digest FROM evidence WHERE ticket=? AND json_extract(body, '$.kind')='trial-effect'",
+                             (trial['id'],)).fetchall()
+    for row in supplements:
+        body = evidence.trial_effect(evidence.read(db, row['digest'], scope), config, trial)
+        if body['artifact'] != business['artifact']:
+            continue
+        for key, value in body['behavior_checks'].items():
+            if key in observed and observed[key] is not value:
+                return 'conflicting'
+            observed[key] = value
+    trigger, action, gain, control = (observed.get(plan['behavior'][key]) for key in ('trigger', 'action', 'gain', 'control'))
+    if control is False or trigger is False and action is True:
+        return 'control-regression'
+    if trigger is False and action is False and control is True:
+        return 'not-triggered'
+    if trigger is True and action is False:
+        return 'not-executed'
+    if trigger is True and action is True and gain is False:
+        return 'no-gain'
+    return 'proved' if all(value is True for value in (trigger, action, gain, control)) else 'pending'
+
+
 def activate(project, ticket_id):
     reg = project_registry(project)
     with r.catalog(reg['id']) as db:
@@ -627,6 +703,17 @@ def activate(project, ticket_id):
             row = db.execute('SELECT * FROM qualification WHERE scope=? AND proposal=?', (scope, method)).fetchone()
             passed &= bool(p['trial'] == method and p['active'] == creator['binding']['active_p'] and not p['frozen']
                            and row and row['state'] == 'generating' and row['expires'] > time.time())
+        behavior = None
+        if trial['binding'].get('behavior_plan'):
+            behavior = behavior_trial(db, trial, qual, verified, config)
+            live = (evidence.current(db, trial) and h['trial'] == item['id'] and h['active'] == item['parent']
+                    and qual['state'] == 'trial' and qual['expires'] > time.time()
+                    and ('pilot' not in config or time.time() < config['pilot']['until']))
+            if behavior in ('pending', 'conflicting') and live:
+                return dict(scope=scope, ticket=ticket_id, adopted=False, behavior=behavior)
+            if not live:
+                behavior = 'unproved' if qual['expires'] <= time.time() else 'stale'
+            passed &= live and behavior == 'proved'
         if h['trial'] == item['id']:
             db.execute('UPDATE head SET trial=NULL WHERE scope=? AND slot=\'H\'', (scope,))
         if joint and p['trial'] == method:
@@ -639,6 +726,8 @@ def activate(project, ticket_id):
         outcome = dict(scope=scope, ticket=ticket_id, H=item['id'] if passed else None, P=method if passed and joint else None,
                        adopted=passed, summary=dict(outcome=verified['outcome'], artifact=verified['business']['artifact']
                                                     if verified['business'] else None, tokens=verified['tokens']))
+        if behavior is not None:
+            outcome['behavior'] = behavior
         event_id = 'activate-'+ticket_id
         r.event(db, event_id, 'activate', outcome)
         if passed and 'pilot' in config:
@@ -766,7 +855,8 @@ def rollback(project, packet):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
-    with_evidence = ('feedback', 'plan', 'grant', 'qualify', 'search-seal', 'regression-plan', 'rollback', 'finish', 'metric')
+    with_evidence = ('feedback', 'plan', 'grant', 'qualify', 'search-seal', 'regression-plan', 'rollback', 'finish',
+                     'metric', 'trial-effect')
     for action in (*with_evidence, 'reserve', 'activate', 'allow'):
         command = commands.add_parser(action)
         command.add_argument('project')
@@ -783,7 +873,7 @@ def main():
     args = parser.parse_args()
     actions = {'feedback': record_feedback, 'plan': register_gate, 'grant': authorize_gate, 'qualify': qualify, 'search-seal': seal_search,
                'regression-plan': register_regression, 'rollback': rollback, 'finish': finish, 'reserve': reserve,
-               'metric': metric_receipt,
+               'metric': metric_receipt, 'trial-effect': record_trial_effect,
                'activate': activate, 'allow': allow_learning}
     call = [args.project]
     if hasattr(args, 'ticket'):

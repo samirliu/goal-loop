@@ -6,6 +6,8 @@
 
 默认循环从原验收判断进展。相同要求持续失败时，插件会引导换一种修法、诊断具体实例或报告缺口。运行中的状态可查看对应要求、证据覆盖和退化记录。递归策略研究仍可按已有授权显式启用。[查看循环反馈](references/commands.md#查看循环反馈) · [递归策略研究](references/packs/improvement.md)
 
+源码仓库提供 Loop、Evals、Metrics 和 Evolve 的交互图，以及与各自构建绑定的验收原件。[交互架构](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) · [v23 设计与实证记录](https://github.com/samirliu/goal-loop/blob/main/docs/agentic-loop-v23.md)
+
 ## Install / 安装
 
 推荐完整插件，适用于 Claude Code 和提供相同插件接口的 cc-haha。下文用 `claude-haha`；如果你的别名叫 `cc-haha`，替换命令名即可。官方 Claude Code 使用 `claude`。
@@ -95,6 +97,8 @@ check 实际执行原 audit/Gate，recover 不重放外部工具。管理调用�
 
 实际检查和独立审阅齐备时，宿主返回当前版本的交付命令。执行后凭原 audit 和 Gate 回执向用户报告。普通 Claude 会话通过此路径完成终验后进入只读收尾，下一条用户请求可恢复写入。计划仍有待办、检查失败或产物版本变化时，按当前地图修复并复验。[普通入口的审阅与交付](references/commands.md#普通入口的审阅与交付)
 
+cc-haha 已登记任务的验收和可写文件由原授权绑定。全组检查在当前文件上通过，且复审与在途工作均已结清时，工具回执会提示结束当前回复。宿主根据 Stop 和原生终态运行原终验，再结算交付。[登记桌面目标与恢复](references/commands.md#登记可自动验收的桌面目标)
+
 独立入口使用安装根的绝对路径，包含空格时引用完整路径：
 
 ```bash
@@ -170,4 +174,4 @@ python3 devtools/check_claude_install.py --harness-root /ABS/claude-code-haha --
 
 门控能验证声明和证据是否一致，需求覆盖仍依赖可靠复审；共享用户权限也不构成 OS 沙箱。预算和取消只覆盖已观察的本机入口与所属进程组，不证明服务端计算已取消。未采集的 tokens/费用保持 unknown。
 
-已有局部工具策略的成本收益证据，不支持相对原生 `/goal` 的通用优势、默认 crew 更快或跨任务自动进化。比较需固定模型、输入、验收和总预算，并保留失败、取消及完整成本；历史数据与适用范围见 [历史评估入口](docs/history.md)。
+局部策略的资格、采用和撤回已有隔离回放。正式发布评分取同一构建最早的真实业务和独立验收，保留失败、缺测、接手及耗时。截至 v23 的最新实测记录，正式业务验收进度为 0/20。[实机验收和发布口径](docs/history.md)

@@ -1,0 +1,342 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "验收与交付 · Gate 的证据分支",
+    "subtitle": "每条验收条件都有证据来源。完成回执还要证明版本一致、工作计划结清和对抗复审通过。",
+    "output": "docs/architecture/acceptance.html",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "visual_preset": "blueprint",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/samirliu/goal-loop.git",
+      "provider": "github",
+      "revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
+    },
+    "parentHref": "goal-loop.html",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "label": "完成判定"
+    },
+    {
+      "id": "reviewer",
+      "label": "独立判断"
+    },
+    {
+      "id": "external",
+      "label": "外部事实"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "claim",
+      "type": "backend",
+      "label": "当前提交",
+      "sublabel": "revision 与 operation_id",
+      "explanation": "控制器在持锁的当前执行地图上消费已经观察过的版本。原收账写入实际检查和 claim，再沿原 audit / Gate 取得完成回执。",
+      "sources": [
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1143,
+          "end_line": 1150,
+          "label": "拒绝旧 revision"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1167,
+          "end_line": 1222,
+          "label": "收账及最终回执"
+        }
+      ],
+      "lane": "main",
+      "col": 0
+    },
+    {
+      "id": "freeze",
+      "type": "security",
+      "label": "核对冻结状态",
+      "sublabel": "契约 · 工具 · 产物",
+      "explanation": "核对账本视图、当前指纹和验收仪器冻结。breaker OPEN 或虚报达到门槛会阻塞。当期限存在，按原有结算语义处理。",
+      "sources": [
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 570,
+          "end_line": 601,
+          "label": "冻结与熔断"
+        },
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 639,
+          "end_line": 668,
+          "label": "当前声明与产物摘要"
+        },
+        {
+          "path": "scripts/goal_store.py",
+          "line": 818,
+          "end_line": 833,
+          "label": "受管理视图一致性"
+        }
+      ],
+      "lane": "main",
+      "col": 1
+    },
+    {
+      "id": "criteria",
+      "type": "backend",
+      "label": "按 AC 类型取证",
+      "sublabel": "逐项与原要求对应",
+      "explanation": "Gate 为确定性项运行原命令，为 judged 项读取版本绑定判词。外部声明的证据可能尚未结算。业务工序状态与验收结果分别核对。",
+      "sources": [
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 679,
+          "end_line": 721,
+          "label": "逐项判断分支"
+        }
+      ],
+      "lane": "main",
+      "col": 2
+    },
+    {
+      "id": "local",
+      "type": "security",
+      "label": "运行原检查",
+      "sublabel": "退出码 · 阈值 · 探针",
+      "explanation": "运行冻结的命令。数值检查可用 probe 证明仪器工作，按实际读数和阈值比较。检查前后比对业务树和受管理账本。",
+      "sources": [
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 301,
+          "end_line": 323,
+          "label": "命令与数值探针"
+        },
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 689,
+          "end_line": 713,
+          "label": "本地检查结果"
+        },
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 765,
+          "end_line": 774,
+          "label": "双重写入保护"
+        }
+      ],
+      "lane": "main",
+      "col": 3
+    },
+    {
+      "id": "judged",
+      "type": "backend",
+      "label": "验证独立判词",
+      "sublabel": "视觉 · 内容 · 校准",
+      "explanation": "判词绑定当前迭代、产物和证据。视觉要求冻结机位和好坏样本，再核对全部图像、哈希和未解决发现。机器校验确认图像身份，审阅员根据原要求看图判断。",
+      "sources": [
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 715,
+          "end_line": 721,
+          "label": "判词参与合格计算"
+        },
+        {
+          "path": "scripts/goal_quality.py",
+          "line": 118,
+          "end_line": 140,
+          "label": "冻结视觉验收"
+        },
+        {
+          "path": "scripts/goal_quality.py",
+          "line": 368,
+          "end_line": 393,
+          "label": "证据结构与图像摘要"
+        }
+      ],
+      "lane": "reviewer",
+      "col": 3
+    },
+    {
+      "id": "outside",
+      "type": "cloud",
+      "label": "外部结果检查",
+      "sublabel": "等待回执或结算窗口",
+      "explanation": "外部条件尚未返回时是待结算，Gate 输出 DEFERRED 对应的原因。需最新事实时沿该外部检查规则核验并缓存规定的结果。",
+      "sources": [
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 252,
+          "end_line": 299,
+          "label": "外部检查与缓存"
+        },
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 703,
+          "end_line": 713,
+          "label": "DEFERRED 分支"
+        }
+      ],
+      "lane": "external",
+      "col": 3
+    },
+    {
+      "id": "evidence",
+      "type": "database",
+      "label": "核对交付证据",
+      "sublabel": "计划 · 对抗审阅 · 原件",
+      "explanation": "要求清空欠项、存在当前产物的对抗审阅和实际输出。冻有 original-review 的普通或登记目标还须通过原请求覆盖检查。forge 额外核对探测覆盖与 dry 条件。",
+      "sources": [
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 915,
+          "end_line": 931,
+          "label": "计划欠项围栏"
+        },
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 928,
+          "end_line": 969,
+          "label": "原始输出与原请求"
+        },
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 776,
+          "end_line": 779,
+          "label": "forge 的 dry 条件"
+        }
+      ],
+      "lane": "main",
+      "col": 4
+    },
+    {
+      "id": "result",
+      "type": "security",
+      "label": "给出最终结果",
+      "sublabel": "GO / NO-GO / BLOCKED",
+      "explanation": "Gate 输出事实和首个不合格原因，只有 audit、Gate 均返回 0 且账本头仍一致才有 completion_verified。缺项继续、外部待决等待、到达围栏时报告阻塞。",
+      "sources": [
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 159,
+          "end_line": 181,
+          "label": "失败、阻塞与状态错误"
+        },
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 970,
+          "end_line": 984,
+          "label": "门控输出"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1206,
+          "end_line": 1222,
+          "label": "最终结果校验"
+        }
+      ],
+      "lane": "main",
+      "col": 5
+    }
+  ],
+  "edges": [
+    {
+      "id": "claim-to-freeze",
+      "from": "claim",
+      "to": "freeze",
+      "label": "申请交付",
+      "variant": "emphasis"
+    },
+    {
+      "id": "freeze-to-criteria",
+      "from": "freeze",
+      "to": "criteria",
+      "label": "同版可验",
+      "variant": "emphasis"
+    },
+    {
+      "id": "criteria-to-local",
+      "from": "criteria",
+      "to": "local",
+      "label": "确定性",
+      "variant": "emphasis"
+    },
+    {
+      "id": "local-to-evidence",
+      "from": "local",
+      "to": "evidence",
+      "label": "实际观察",
+      "variant": "emphasis"
+    },
+    {
+      "id": "evidence-to-result",
+      "from": "evidence",
+      "to": "result",
+      "label": "条件满足",
+      "variant": "emphasis"
+    },
+    {
+      "id": "criteria-to-judged",
+      "from": "criteria",
+      "to": "judged",
+      "label": "需判断",
+      "role": "branch"
+    },
+    {
+      "id": "criteria-to-outside",
+      "from": "criteria",
+      "to": "outside",
+      "label": "外部声明",
+      "role": "branch"
+    },
+    {
+      "id": "judged-to-evidence",
+      "from": "judged",
+      "to": "evidence",
+      "label": "独立证据"
+    },
+    {
+      "id": "outside-to-evidence",
+      "from": "outside",
+      "to": "evidence",
+      "label": "已结算"
+    }
+  ],
+  "mainPath": [
+    "claim",
+    "freeze",
+    "criteria",
+    "local",
+    "evidence",
+    "result"
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "像斗兽场这样的视觉任务",
+      "items": [
+        "固定每个承诺机位和真实参考。坏样本优先选择尺寸正确、空间错误等近似反例。",
+        "缺失机位、复用同一张图、图像改动或开放发现都会阻止质量通过。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "数值目标多一步资格检查",
+      "items": [
+        "最大化或最小化先守质量地板和校准 horizon，再比较通过资格的历史读数。",
+        "forge 在地板之外还核对实际探测覆盖和连续 dry。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "登记桌面的终验",
+      "items": [
+        "全组检查通过时的收尾提示仅推进原生 Stop。真正完成仍由独立复验、必要审阅、原 Gate 和交付文件摘要决定。"
+      ]
+    }
+  ]
+}

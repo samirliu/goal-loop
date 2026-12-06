@@ -1,0 +1,573 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "项目策略登记、用量、后台研究与回退",
+    "subtitle": "显式绑定项目、构建与见证角色。业务锁定策略，后台在已授权范围内接收独立材料。",
+    "output": "docs/architecture/rsi.html",
+    "repository": {
+      "url": "https://github.com/samirliu/goal-loop.git",
+      "provider": "github",
+      "revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
+    },
+    "locale": "zh-CN",
+    "visual_preset": "blueprint",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "legend": {
+      "mode": "hidden"
+    },
+    "parentHref": "evolve.html"
+  },
+  "lanes": [
+    {
+      "id": "runtime",
+      "label": "绑定到真实目标与宿主"
+    },
+    {
+      "id": "adoption",
+      "label": "H / P 资格、实际试用和采用"
+    },
+    {
+      "id": "metric",
+      "label": "E 开发检查的独立资格"
+    },
+    {
+      "id": "exceptions",
+      "label": "后续目标与生产回退"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "profile",
+      "lane": "runtime",
+      "col": 0,
+      "type": "security",
+      "label": "项目注册授权",
+      "sublabel": "构建 · 模型 · 路由 · 见证",
+      "explanation": "将项目注册到当前构建、适配器、模型、路由、权限和独立见证公钥。运维另登记研究秒数、Token、尝试数及截止，并按需配置签名收件箱和后台服务。",
+      "sources": [
+        {
+          "path": "references/rsi.md",
+          "line": 21,
+          "end_line": 34,
+          "label": "项目 profile 和账本"
+        },
+        {
+          "path": "references/rsi.md",
+          "line": 62,
+          "end_line": 79,
+          "label": "研究额度和安装入口"
+        },
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 469,
+          "end_line": 514,
+          "label": "注册与封存身份"
+        }
+      ]
+    },
+    {
+      "id": "pin",
+      "lane": "runtime",
+      "col": 1,
+      "type": "backend",
+      "label": "任务选版一次",
+      "sublabel": "H / P / E 与原 run",
+      "explanation": "enter --context 或登记桌面首次项目 Read 触发选版。新运行锁定作用域、H 及有关 P，常规业务同时锁定开发检查 E。发过执行票的同一 run 沿用其证据和原截止。",
+      "sources": [
+        {
+          "path": "references/rsi.md",
+          "line": 21,
+          "end_line": 34,
+          "label": "项目与注册"
+        },
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 826,
+          "end_line": 905,
+          "label": "已登记任务复用原票并钉住版本"
+        },
+        {
+          "path": "scripts/goal_policy_host.py",
+          "line": 134,
+          "end_line": 179,
+          "label": "宿主送达并发布证据"
+        }
+      ]
+    },
+    {
+      "id": "business",
+      "lane": "runtime",
+      "col": 2,
+      "type": "security",
+      "label": "真实业务结算",
+      "sublabel": "交付 · 原 Gate · 独立验收",
+      "explanation": "原生宿主执行原任务。宿主与独立业务见证分别提供原生证据和验收，试用版本也必须完成同一业务交付检查。收件箱等齐两份证据，再按票据结算。",
+      "sources": [
+        {
+          "path": "references/rsi.md",
+          "line": 62,
+          "end_line": 79,
+          "label": "独立见证与作用域"
+        },
+        {
+          "path": "scripts/goal_policy_service.py",
+          "line": 46,
+          "end_line": 75,
+          "label": "绑定见证、结算与试用采用"
+        }
+      ],
+      "href": "acceptance.html"
+    },
+    {
+      "id": "feedback",
+      "lane": "runtime",
+      "col": 3,
+      "type": "database",
+      "label": "签名反馈入账",
+      "sublabel": "实际失败 · 后续正式结算",
+      "explanation": "独立观察者发布 host、business 和 feedback 签名材料。真实反馈有原 run、产物、原检查、预期与实测失败，以及同一目标的正式结算。在用户级项目账本验证签名、去重并记录证据。仅单轮结束或暂停时继续等待正式结算。",
+      "sources": [
+        {
+          "path": "references/rsi.md",
+          "line": 83,
+          "end_line": 102,
+          "label": "真实终态与证据收件箱"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 75,
+          "end_line": 116,
+          "label": "核对签名与失败归档"
+        },
+        {
+          "path": "scripts/goal_policy_service.py",
+          "line": 77,
+          "end_line": 119,
+          "label": "等待依赖并去重"
+        }
+      ]
+    },
+    {
+      "id": "reserve",
+      "lane": "runtime",
+      "col": 4,
+      "type": "backend",
+      "label": "有额度才提案",
+      "sublabel": "受限工作者 · 冻结父版",
+      "explanation": "后台对同一项目先检查前台工作、研究余额、可用能力和策略是否冻结，再按票预扣秒数与 Token。无工具提案使用当前合格 P 或受试 P，明确产出 H、P 或 E，签名原生回执用于核验实际作者与实耗。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 185,
+          "end_line": 272,
+          "label": "预扣并绑定提案票"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 273,
+          "end_line": 316,
+          "label": "核验提案终态"
+        },
+        {
+          "path": "scripts/goal_policy_service.py",
+          "line": 232,
+          "end_line": 250,
+          "label": "受控后台派发"
+        }
+      ]
+    },
+    {
+      "id": "qualification",
+      "lane": "adoption",
+      "col": 4,
+      "type": "security",
+      "label": "独立资格与试用",
+      "sublabel": "冻结方案 · 新真实任务",
+      "explanation": "裁判基于签名资格计划比较父版与候选，核对正确性或预登记的成本规则。资格通过才向一笔有资格的新运行发试用票。若验证的是新的 P，则核对它确实生成被试的 H，以及后继真实交付。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 554,
+          "end_line": 615,
+          "label": "配对资格与试用指针"
+        },
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 819,
+          "end_line": 879,
+          "label": "一次合格试用"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 686,
+          "end_line": 731,
+          "label": "H 与 P 联合试用"
+        }
+      ]
+    },
+    {
+      "id": "activate",
+      "lane": "adoption",
+      "col": 5,
+      "type": "database",
+      "label": "原子采用 H / P",
+      "sublabel": "试用通过 · 父版未变",
+      "explanation": "只有试用交付、完整证据、作用域、仍有效的资格和当前父版齐备才更新策略。联合试用 H 和 P 同一事务采用。后续同配置任务读生产指针，历史运行保存其票据及原版。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 634,
+          "end_line": 668,
+          "label": "同票行为条件及未触发分支"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 671,
+          "end_line": 738,
+          "label": "独立交付和原子采用"
+        },
+        {
+          "path": "scripts/goal_policy_service.py",
+          "line": 46,
+          "end_line": 115,
+          "label": "按证据收件"
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "lane": "exceptions",
+      "col": 0,
+      "type": "frontend",
+      "label": "后续真实目标",
+      "sublabel": "读取有效版本",
+      "explanation": "同注册且匹配作用域的新任务取当前生效的策略，原任务 Gate 仍负责交付。下一次真实失败仍随该笔任务形成新一轮反馈。",
+      "sources": [
+        {
+          "path": "references/rsi.md",
+          "line": 1,
+          "end_line": 4,
+          "label": "新目标选择"
+        },
+        {
+          "path": "references/rsi.md",
+          "line": 58,
+          "end_line": 60,
+          "label": "生产使用"
+        },
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 836,
+          "end_line": 879,
+          "label": "原生入口固定该版"
+        }
+      ]
+    },
+    {
+      "id": "miss",
+      "lane": "metric",
+      "col": 3,
+      "type": "database",
+      "label": "测出 E 漏报",
+      "sublabel": "实测失败却判为通过",
+      "explanation": "签名 observation 描述用例角色、编译、退出码、标准输出及预期值。用该笔业务固定的 E 重新计算。等值规则字段不存在就记缺测。存在 E 把实际失败误作通过时，可用于独立的开发检查改进。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_metrics.py",
+          "line": 71,
+          "end_line": 127,
+          "label": "重算业务开发观测及漏报"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 103,
+          "end_line": 112,
+          "label": "签名反馈中算 E"
+        }
+      ]
+    },
+    {
+      "id": "eplan",
+      "lane": "metric",
+      "col": 4,
+      "type": "security",
+      "label": "冻结 E 对照与提案",
+      "sublabel": "metric-plan · 另一批真值",
+      "explanation": "独立裁判预先锁定正确和有缺陷的多组素材、父版、成本上限和截止。当前 E 漏报且有独立未用计划时，获准的 P 为 E 提议 development.check。私有原始对照留在裁判侧。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_metrics.py",
+          "line": 135,
+          "end_line": 177,
+          "label": "固定真值对照并匹配漏报"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 220,
+          "end_line": 245,
+          "label": "按授权将计划绑定提案"
+        },
+        {
+          "path": "references/rsi.md",
+          "line": 104,
+          "end_line": 112,
+          "label": "规则候选与保密对照"
+        }
+      ]
+    },
+    {
+      "id": "epublish",
+      "lane": "metric",
+      "col": 5,
+      "type": "database",
+      "label": "采用开发检查 E",
+      "sublabel": "metric-result · 原阈值",
+      "explanation": "裁判签署新旧 E 在封存材料上的结果。找回漏报、正确对照保持、无回退或新增缺测、耗时合规、父 E 仍生效时，才原子更新 E。后续业务记录使用的版本及实测值给下一笔提案。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_metrics.py",
+          "line": 179,
+          "end_line": 212,
+          "label": "验签、计分并条件写入"
+        },
+        {
+          "path": "scripts/goal_policy_metrics.py",
+          "line": 215,
+          "end_line": 238,
+          "label": "漏报、回退与缺测规则"
+        },
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 849,
+          "end_line": 864,
+          "label": "后续任务绑定 E"
+        }
+      ],
+      "href": "metrics.html"
+    },
+    {
+      "id": "regression",
+      "lane": "exceptions",
+      "col": 3,
+      "type": "security",
+      "label": "生产反例冻结",
+      "sublabel": "保留原始票据",
+      "explanation": "已采用 H 遭遇真实反例时，核对它正是该票实际使用的版本并冻结相关指针。冻结之后，新目标可读合格祖先。正式撤回还需独立监测计划和同组父版与候选证据。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 113,
+          "end_line": 130,
+          "label": "实际活跃版本触发冻结"
+        },
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 840,
+          "end_line": 864,
+          "label": "冻结时用合格祖先"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 797,
+          "end_line": 831,
+          "label": "真实撤回需要监测对照"
+        }
+      ]
+    },
+    {
+      "id": "rollback",
+      "lane": "exceptions",
+      "col": 1,
+      "type": "security",
+      "label": "回退合格祖先",
+      "sublabel": "监测证实后更新指针",
+      "explanation": "独立见证证明旧版通过、新版失败后，核对同一生产指针和版本号，事务内写回合格祖先、归档撤回并将该反例重新入队。后续目标取经核对的合格版本。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 797,
+          "end_line": 852,
+          "label": "核验对照后原子撤回"
+        },
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 840,
+          "end_line": 864,
+          "label": "后继任务的数据来源"
+        }
+      ]
+    },
+    {
+      "id": "loaded",
+      "type": "backend",
+      "lane": "exceptions",
+      "col": 5,
+      "label": "新业务锁定 E",
+      "sublabel": "实测值进入下一代",
+      "explanation": "同作用域后续业务选取当前 E。新的真实失败保留此次版本及其测量。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 849,
+          "end_line": 864,
+          "label": "新业务绑定 E"
+        },
+        {
+          "path": "references/rsi.md",
+          "line": 104,
+          "end_line": 112,
+          "label": "后续观测进入提案"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "profile-to-pin",
+      "from": "profile",
+      "to": "pin",
+      "label": "匹配项目配置",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pin-to-business",
+      "from": "pin",
+      "to": "business",
+      "label": "原任务和策略",
+      "variant": "emphasis"
+    },
+    {
+      "id": "business-to-feedback",
+      "from": "business",
+      "to": "feedback",
+      "label": "真实结算",
+      "variant": "emphasis"
+    },
+    {
+      "id": "feedback-to-reserve",
+      "from": "feedback",
+      "to": "reserve",
+      "label": "验签与额度",
+      "variant": "emphasis"
+    },
+    {
+      "id": "reserve-to-qualification",
+      "from": "reserve",
+      "to": "qualification",
+      "label": "H 或 P 候选",
+      "variant": "emphasis"
+    },
+    {
+      "id": "qualification-to-activate",
+      "from": "qualification",
+      "to": "activate",
+      "label": "试用独立通过",
+      "variant": "emphasis"
+    },
+    {
+      "id": "activate-to-next",
+      "from": "activate",
+      "to": "next",
+      "label": "同配置生效",
+      "variant": "emphasis",
+      "role": "return",
+      "fromSide": "right"
+    },
+    {
+      "id": "next-to-pin",
+      "from": "next",
+      "to": "pin",
+      "label": "新 run",
+      "variant": "emphasis",
+      "role": "return",
+      "fromSide": "left",
+      "toSide": "bottom"
+    },
+    {
+      "id": "feedback-to-miss",
+      "from": "feedback",
+      "to": "miss",
+      "label": "产物观测",
+      "role": "branch"
+    },
+    {
+      "id": "miss-to-eplan",
+      "from": "miss",
+      "to": "eplan",
+      "label": "确有漏报",
+      "variant": "emphasis"
+    },
+    {
+      "id": "eplan-to-epublish",
+      "from": "eplan",
+      "to": "epublish",
+      "label": "独立新旧验证",
+      "variant": "emphasis"
+    },
+    {
+      "id": "feedback-to-regression",
+      "from": "feedback",
+      "to": "regression",
+      "label": "确认生产异常",
+      "role": "error"
+    },
+    {
+      "id": "regression-to-rollback",
+      "from": "regression",
+      "to": "rollback",
+      "label": "新反例监测",
+      "role": "error"
+    },
+    {
+      "id": "rollback-to-next",
+      "from": "rollback",
+      "to": "next",
+      "label": "恢复旧版",
+      "role": "return"
+    },
+    {
+      "id": "epublish-to-loaded",
+      "from": "epublish",
+      "to": "loaded",
+      "label": "后续任务锁定 E",
+      "role": "return"
+    }
+  ],
+  "mainPath": [
+    "profile",
+    "pin",
+    "business",
+    "feedback",
+    "reserve",
+    "qualification",
+    "activate"
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "授权范围",
+      "items": [
+        "后台研究通过登记的预算和签名材料派发。新任务锁版本，试用结果与业务终验分别核验。",
+        "真实业务有自己的正常执行优先级。换构建、路由或权限需匹配相应 profile。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "可学习的对象",
+      "items": [
+        "H 是执行策略，P 是生成候选的方法，E 是等值规则开发检查。P 的收益用它生成的 H 的真实后续任务衡量。",
+        "E 的对照与采用独立核验，业务 Gate 与独立验收继续使用原登记版本。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "v23 行为试用",
+      "items": [
+        "准备新行为候选时先记录影子差异，再过资格。签名的 host、business 和 trial-effect 可以乱序入箱，按原票及同一交付产物补证。",
+        "采用和撤回分别写入事件和版本指针。后台评估与策略试验不进入未登记项目的前台执行路径。"
+      ]
+    }
+  ]
+}

@@ -344,6 +344,63 @@ def recover(project, outbox, inbox, key):
     return dict(published=published, pending=pending)
 
 
+def decision_feedback_body(project, ticket, report, receipt):
+    """The independent witness can turn a scored decision loss into scoped feedback."""
+    _, item, catalog = business_ticket(project, ticket)
+    finding = report.get('next_review', {}).get('loss')
+    r.need(isinstance(finding, dict) and finding.get('control_run') == item['run']
+           and finding.get('cause') in ('advice', 'execution'), 'no independently reviewed loss for this ticket')
+    metrics = module('delivery_metrics', 'devtools')
+    path = Path(finding['basis'].rsplit('#', 1)[0]).resolve(strict=True)
+    r.need(path == receipt.resolve(strict=True) and path.is_relative_to(Path(project).resolve()/'.goal'),
+           'decision receipt is outside the original project evidence')
+    raw = r.decode(path.read_bytes())
+    record = (context.verification_receipt(path.read_bytes(), strict=True) if raw.get('payload', raw).get('source') == 'ordinary-verify'
+              else host.load(path))
+    directory = path.parent if path.name == 'desktop-delivery.json' else path.parent/'host'
+    expected_receipt = (directory/'desktop-delivery.json' if path.name == 'desktop-delivery.json'
+                        else directory.parent/'verification-feedback.json')
+    r.need(directory.name == 'host' and directory.parent.name == 'evidence' and expected_receipt == path,
+           'expected the original decision receipt')
+    prompt = host.load(host.session_path(directory, item['binding']['backend'], item['session'], 'prompt'))
+    r.need(prompt.get('release_submission') == finding.get('run')
+           or prompt.get('release_submission') is None and finding.get('run') == item['run'],
+           'scored loss belongs to another original submission')
+    allowed = metrics.allowed_actions(finding['allowed_actions'])
+    actual = finding['advised_action'] if finding['cause'] == 'advice' else finding['actual_action']
+    r.need(allowed and actual in metrics.ACTIONS and actual not in allowed, 'scored decision has no observed loss')
+    extracted = metrics.decision_evidence(record, path)
+    label = dict(run=extracted['run'], control_run=finding['control_run'], decision=finding['decision'],
+                 basis=finding['basis'], before_sha256=finding['before_sha256'], review_basis=finding['judgement'],
+                 allowed_actions=allowed, actual_action=finding.get('actual_action'),
+                 action_receipt=finding.get('action_receipt'))
+    verified = metrics.apply_decision_labels([extracted], [label])[0]
+    decision, = [row for row in verified['decisions'] if row['id'] == label['decision']]
+    r.need(decision['advised_action'] == finding['advised_action'], 'scored advice differs from the original')
+    with r.catalog(catalog) as db:
+        config = r.descriptor(db, item['scope'])
+        settled, native, _ = evidence.verify_settlement(db, item, config)
+    r.need(settled['business'] is not None and native['body']['terminal'] is not None,
+           'take the decision from a settled business ticket')
+    artifact = decision.get('artifact') or r.digest(decision['files'])
+    artifact = r.identity(artifact.removeprefix('v2-'), r.SHA, 'decision artifact')
+    source = r.digest([item['scope'], item['run'], decision['id'], decision['before_sha256']])
+    body = dict(v=1, kind='feedback', profile=item['scope'], ticket=item['id'], run=item['run'], source=source,
+                artifact=artifact, check=finding['cause'], contract=decision['contract'],
+                input=r.encode(dict(decision=decision['id'], before_sha256=decision['before_sha256'])),
+                expected=r.encode(allowed), actual=r.encode(actual), failed=decision['at'],
+                ended=native['body']['terminal']['observed'], closure='delivered' if settled['outcome'] else 'ended',
+                regression=False)
+    return body, config
+
+
+def decision_feedback(project, ticket, report, receipt, key):
+    body, config = decision_feedback_body(project, ticket, report, receipt)
+    packet = signer.sign(body, key)
+    evidence.trusted(packet, config['witnesses']['judge'], calibration=False)
+    return packet
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest='action', required=True)
@@ -362,6 +419,12 @@ def main():
     scan.add_argument('outbox', type=Path)
     scan.add_argument('inbox', type=Path)
     scan.add_argument('--key', type=Path, required=True)
+    verdict = actions.add_parser('decision')
+    verdict.add_argument('project')
+    verdict.add_argument('ticket')
+    verdict.add_argument('report', type=Path)
+    verdict.add_argument('receipt', type=Path)
+    verdict.add_argument('--key', type=Path, required=True)
     args = parser.parse_args()
     if args.action == 'capture':
         case = r.decode(args.case.read_bytes())
@@ -372,6 +435,8 @@ def main():
                   capture(args.project, args.ticket, case))
     elif args.action == 'recover':
         result = recover(args.project, args.outbox, args.inbox, args.key)
+    elif args.action == 'decision':
+        result = decision_feedback(args.project, args.ticket, r.decode(args.report.read_bytes()), args.receipt, args.key)
     else:
         result = finalize(args.project, r.decode(args.snapshot.read_bytes()))
     print(r.encode(result))

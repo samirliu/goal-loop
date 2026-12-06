@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 import uuid
@@ -101,6 +102,26 @@ class DesktopDelivery(unittest.TestCase):
             dict(name='Explicit value', covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
         self.check_native_settlement(unlimited=True)
 
+    def test_pause_refuses_dispatch_of_a_prepared_review(self):
+        objective = self.objective + ' Review the wording independently.'
+        manifest = dict(objective=objective, files=['cli.py'], checks=[dict(name='Explicit value',
+            covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])])
+        delivery.authorize(self.root, manifest)
+        self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop ' + objective)
+        self.artifact.write_text('print("fixed")\n')
+        stop = self.hook('Stop', last_assistant_message='Saved.', stop_hook_active=False)
+        self.assertEqual(stop.get('decision'), 'block', stop)
+        prepared = self.run_check_tool(delivery.current(self.root)['stop']['prepare_review'])
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        ticket = json.loads(prepared.stdout)
+        pause = self.command('goal_commands.py', 'pause', '--project', self.root)
+        self.assertEqual(json.loads(pause.stdout)['state'], 'paused')
+        dispatch = self.hook('PreToolUse', tool_name='Agent', tool_use_id='late-review',
+                             tool_input=dict(prompt=ticket['header'], subagent_type=ticket['role']))
+        self.assertEqual(dispatch.get('hookSpecificOutput', {}).get('permissionDecision'), 'deny', dispatch)
+        attempt = delivery.host.get(self.root / '.goal/evidence/host', ticket['ticket'])[1]
+        self.assertIsNone(attempt['call_id'])
+
     def test_uncovered_request_uses_native_review_then_repairs_before_settlement(self):
         evidence = SCRIPTS.parent/'docs/evidence'
         archive = json.loads((evidence/'loop-feedback-diagnostic-pilot-0618f126.json').read_text())
@@ -156,10 +177,15 @@ class DesktopDelivery(unittest.TestCase):
             handoff = json.loads(message.removeprefix('CONTEXT: REVIEW '))
             return handoff['reviewed_artifact']
 
+        group = shlex.join(delivery.observe_argv(self.root))
         with patch.object(delivery, 'launch') as launch:
+            pending = self.run_check_tool(group)
+            self.assertIn('GATE: VERIFY-OK checked=1', pending.stdout)
+            self.assertNotIn('Finish this turn', pending.stdout)
             self.assertIn('foreground Agent', stop()['reason'])
             bad = review('bad', 'FAIL', dict(subject='expected_action', expected='prior facts only',
                                              actual='names the subsequent read of devtools/release_evidence.py'))
+            self.assertNotIn('Finish this turn', self.run_check_tool(group).stdout)
             reason = stop()['reason']
             self.assertIn(bad, reason)
             self.assertIn('devtools/release_evidence.py', reason)
@@ -167,6 +193,10 @@ class DesktopDelivery(unittest.TestCase):
             self.assertIn('foreground Agent', stop()['reason'])
             good = review('good', 'PASS', None)
             self.assertNotEqual(bad, good)
+            self.assertIn('Finish this turn', self.run_check_tool(group).stdout)
+            before = delivery.current(self.root)['decisions'][-1]['before']
+            self.assertEqual(before['control']['original_review']['status'], 'passed')
+            self.assertEqual(before['control']['original_review']['artifact'], good)
             self.assertEqual(stop(), {})
             launch.assert_called_once()
         answer = self.append(self.session, 'assistant', dict(content='Saved.', stop_reason='end_turn'), parentUuid=user['uuid'])
@@ -218,15 +248,29 @@ class DesktopDelivery(unittest.TestCase):
             rule = delivery.approved(self.root, self.objective)
             observed = self.run_check_tool(shlex.join(rule['checks'][0]['argv']))
             self.assertEqual(observed.returncode, 1, observed.stdout+observed.stderr)
+            self.assertIn('repair the saved artifact', observed.stdout)
+            self.assertNotIn('Finish this turn', observed.stdout)
         user = self.append(self.session, 'user', dict(content=self.prompt))
         self.artifact.write_text('print("fixed")\n')
+        group = shlex.join(delivery.observe_argv(self.root))
+        verified = self.run_check_tool(group, 'saved-group-pass')
+        self.assertEqual(verified.returncode, 0, verified.stdout+verified.stderr)
+        self.assertIn('GATE: VERIFY-OK checked=1', verified.stdout)
+        self.assertIn('Finish this turn with your final reply', verified.stdout)
+        observation = delivery.current(self.root)
+        self.assertEqual(observation['decisions'][-1]['action'], 'submit')
+        self.assertEqual(observation['decisions'][-1]['before']['pending'], [])
+        self.assertEqual(observation['state'], 'active')
+        self.assertIn('Finish this turn', self.run_check_tool(group, 'saved-group-pass').stdout)
+        self.assertEqual(delivery.current(self.root), observation)
         payload = dict(session_id=self.session, transcript_path=str(self.transcript(self.session)),
                        last_assistant_message='The repair is saved.', stop_hook_active=False)
         with patch.object(delivery, 'launch') as launch:
-            delivery.stop(self.root, delivery.current(self.root), payload)
-            delivery.stop(self.root, delivery.current(self.root), payload)
+            self.assertEqual(delivery.stop(self.root, delivery.current(self.root), payload), {})
+            self.assertEqual(delivery.stop(self.root, delivery.current(self.root), payload), {})
             self.assertEqual(launch.call_count, 1)
         pending = delivery.current(self.root)
+        self.assertEqual(pending['rounds'], 0)
         self.assertEqual(pending['state'], 'awaiting-terminal')
         self.assertIsNone(delivery.terminal(self.root, pending))
         answer = self.append(self.session, 'assistant', dict(content=[dict(type='text', text=payload['last_assistant_message'])],
@@ -354,8 +398,10 @@ class DesktopDelivery(unittest.TestCase):
         self.assertEqual((first.returncode, second.returncode), (1, 1))
         self.assertIn('Change approach', second.stdout + second.stderr)
         self.assertEqual(delivery.current(self.root)['rounds'], 0)
-        duplicate = self.run_check_tool(command, 'native-check-2')
-        self.assertIn('already has an observation', duplicate.stderr)
+        for _ in range(10):
+            duplicate = self.run_check_tool(command, 'native-check-2')
+            self.assertEqual(duplicate.returncode, second.returncode)
+            self.assertIn('Change approach', duplicate.stdout)
         self.artifact.write_text('print("fixed")\n')
         self.hook('PostToolUse', tool_name='Edit', tool_input=dict(file_path=str(self.artifact)),
                   tool_use_id='native-edit-1', tool_response=dict(filePath=str(self.artifact)))
@@ -371,6 +417,51 @@ class DesktopDelivery(unittest.TestCase):
         self.assertTrue(second['reviewable'])
         self.assertEqual((second['id'], second['next']['kind']), (decisions[-1]['id'], 'Edit'))
         self.assertEqual((second['changed_course'], second['needed_change']), (None, None))
+
+    def test_equivalent_concurrent_checks_share_the_in_flight_observation(self):
+        started = self.base/'checks-started'
+        release = self.base/'release-check'
+        (self.root/'check.py').write_text(
+            'from pathlib import Path\nimport os, time\n'
+            'if os.getenv("GOAL_TRACE_PARENT"): raise SystemExit(0)\n'
+            f'with Path({str(started)!r}).open("a") as stream: stream.write("started\\n")\n'
+            f'while not Path({str(release)!r}).exists(): time.sleep(.02)\n'
+            'raise SystemExit(1)\n')
+        delivery.authorize(self.root, dict(objective=self.objective, files=['cli.py'], checks=[
+            dict(name='Explicit value', covers=[self.objective],
+                 argv=[sys.executable, '-I', 'check.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        command = shlex.join(delivery.approved(self.root, self.objective)['checks'][0]['argv'])
+        group = shlex.join(delivery.observe_argv(self.root))
+        hook = self.hook('PreToolUse', tool_name='Bash', tool_input={'command': command}, tool_use_id='first-check')
+        argv = shlex.split(hook['hookSpecificOutput']['updatedInput']['command'])
+        with subprocess.Popen(argv, cwd=self.root, env=self.env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True) as first:
+            try:
+                until = time.monotonic() + 5
+                while not started.exists() and first.poll() is None and time.monotonic() < until:
+                    time.sleep(.02)
+                self.assertTrue(started.exists())
+                second = self.run_check_tool(command, 'another-check')
+                self.assertEqual(second.returncode, 75, second.stdout + second.stderr)
+                self.assertIn('in flight', second.stdout)
+                open_check, = delivery.current(self.root)['decisions']
+                verified = self.run_check_tool(group)
+                self.assertIn('GATE: VERIFY-OK checked=1', verified.stdout)
+                self.assertNotIn('Finish this turn', verified.stdout)
+                self.assertEqual(delivery.current(self.root)['decisions'][-1]['before']['pending'],
+                                 [dict(kind='check', id=open_check['id'])])
+            finally:
+                release.touch()
+                first.communicate(timeout=10)
+        self.assertEqual(first.returncode, 1)
+        self.assertEqual(started.read_text().splitlines(), ['started'])
+        ready = self.run_check_tool(group, 'new-group-pass')
+        self.assertIn('Finish this turn', ready.stdout)
+        failure = self.run_check_tool(command)
+        self.assertEqual(failure.returncode, 1)
+        stale = self.run_check_tool(group, 'new-group-pass')
+        self.assertNotIn('Finish this turn', stale.stdout)
 
     def test_conflict_trial_uses_actual_direct_pass_and_can_be_withdrawn_in_turn(self):
         (self.root/'check.py').write_text(

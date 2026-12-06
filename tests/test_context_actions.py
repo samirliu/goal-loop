@@ -79,6 +79,54 @@ class ContextActions(unittest.TestCase):
         self.assertEqual(current['loop_feedback']['observations'], 2)
         self.assertEqual(current['iteration'], '0')
 
+    def test_pending_external_result_preserves_an_independent_local_repair(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        queries = Path(directory.name)/'status-queries'
+        (self.project/'status.py').write_text(
+            'import sys\nfrom pathlib import Path\n'
+            f'with Path({str(queries)!r}).open("a") as log: print(sys.argv[1], file=log)\n'
+            'raise SystemExit(75)\n')
+        extra = ('- AC-2 | registered response | check: `true` | external: `python3 status.py ticket-47` | '
+                 'window: 600 | expected: exit=0\n')
+        self.initialize(extra_checks=extra)
+        (self.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer\n')
+        (self.project/'answer').write_text('wrong')
+        failed = self.execute(self.view(), 'verify', expected=2)
+        fixing = json.loads(failed.stdout.split('CONTEXT: FEEDBACK ')[1])
+        self.assertEqual((fixing['action'], fixing['open_checks']), ('repair', ['AC-1']))
+        (self.project/'answer').write_text('correct')
+        checked = self.execute(self.view(), 'verify')
+        pending = json.loads(checked.stdout.split('CONTEXT: FEEDBACK ')[1])
+        self.assertEqual(pending['next'], 'wait-for-external-result')
+        self.assertIn('AC-2', pending['external_pending'])
+        self.assertNotIn('deliver', pending)
+        lookups = queries.read_text().splitlines()
+        self.assertTrue(lookups)
+        self.assertEqual(set(lookups), {'ticket-47'})
+        self.execute(self.view(), 'verify')
+        self.assertEqual(queries.read_text().splitlines(), lookups)
+
+    def test_overlapping_verify_waits_for_the_one_running_checker(self):
+        # The counter is outside the scoped artifact and protected ledger.
+        with tempfile.TemporaryDirectory() as directory:
+            count = Path(directory)/'calls'
+            checker = (f'from pathlib import Path\nimport time\np=Path({str(count)!r})\n'
+                       'p.open("a").write("one\\n")\ntime.sleep(.45)\n')
+            self.initialize(checker=checker)
+            count.unlink(missing_ok=True)
+            command = shlex.split(self.view()['verify_current'])
+            with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as active:
+                for _ in range(400):
+                    if count.exists() or active.poll() is not None:
+                        break
+                    time.sleep(.01)
+                concurrent = subprocess.run(command, capture_output=True, text=True)
+                output, error = active.communicate(timeout=15)
+            self.assertEqual(active.returncode, 0, output+error)
+            self.assertEqual((concurrent.returncode, count.read_text().splitlines()), (75, ['one']))
+            self.assertIn('in flight', concurrent.stdout)
+
     def test_verify_tracks_local_progress_and_keeps_judged_criteria_in_a_mixed_contract(self):
         checker = ('from pathlib import Path\n'
                    'cases = list("abcdefgh")\n'

@@ -13,5 +13,7 @@ __pycache__/
 
 # Machine-local analysis state and derived evaluation replay workspaces.
 .archify/
+/docs/architecture/*.delivery.json
+/docs/architecture/.archify-*
 .orphaned_at
 docs/evals/**/verification-*/

@@ -1,5 +1,11 @@
 # 插件执行循环与交付评测
 
+下一版的实施顺序、通用决策表和逐笔验收口径见 [v23 执行与自主改进设计](../docs/agentic-loop-v23.md)。
+
+## 在 cc-haha 上实跑当前工作树
+
+在装有 cc-haha、Bun 且已配置 MiniMax-M3.1-Flash 的 macOS 上运行 `python3 -B devtools/cc_haha_live_task.py run 题目目录 新的输出目录`。题目目录含 `project/` 原始材料、`task.json` 的委托 `objective`、交付文件 `files` 与登记检查 `checks`，以及独立的 `grade.py`。检查的 `argv` 首项可用 `PYTHON` 指代本次解释器，`inputs` 列出要冻结的检查材料。验收器接收交付项目目录为唯一参数，退出码 0 表示通过。输出目录放在仓库和题目目录之外。每次执行安装当前源码构建，通过原生桌面会话提交一笔试验。可用 `status` 查看运行中的会话，`collect` 复核已结束的交付。收尾工具数通过登记工具 ID 与原生返回对账。[可运行题目与复验](../docs/evidence/v23-desktop-settlement.md)
+
 ## 单插件运行评分
 
 在源码仓库根目录运行。将 `--plugin` 指向实际运行的安装目录，或传入冻结窗口文件以复查指定历史构建。
@@ -13,9 +19,9 @@ python3 -B devtools/evaluate_delivery.py loop-score docs/evidence/loop-feedback-
 
 输入是一个带 `runs` 数组的 JSON 文件。每笔首次提交占一行对象，按原始提交时间排序，同一目标的恢复仍归入原 run。每行要有唯一的 `run`、可定位原件的 `receipt`、`delivered_on_time`、`accepted`、`completion_claimed`。后三项分别取宿主限时交付回执、独立业务验收、插件对用户的完成声明，允许 true、false、null。墙钟秒 `wall_seconds` 含从提交到交付、停止或截止的全程，`tokens` 是整笔用量，`interventions` 计首次请求后的额外接手，`protocol_only_turns` 计整轮只有手续的模型轮。缺测填 null。数据制作方负责核对引用的原件，评分器负责计算。
 
-有逐决定回执的运行可附 `decisions` 数组，逐项含唯一 `id`、证据 `receipt`、后续实际采取的 `changed_course`、按当时可见事实判定的 `needed_change`。两个判断为布尔值或 null。改变执行路径、转入定向诊断或停止无效重试计换路。未观察这类决策时省略数组，观察后确认没有决策记为空数组。评分器同时输出误纠偏率、漏纠偏率、各自有独立依据及实际动作的分母，以及未判数。
+有逐决定回执的运行可附 `decisions` 数组，逐项含唯一 `id` 和证据 `receipt`。导出同时含有 `before_sha256` 的决定时，第一阶段复核按下文的 `allowed_actions` 格式填写。旧格式使用 `needed_change` 和 `changed_course` 两个布尔值或 null。改变执行路径、转入定向诊断或停止无效重试计换路。未观察这类决策时省略数组，观察后确认没有决策记为空数组。评分器同时输出误纠偏率、漏纠偏率、各自有独立依据及实际动作的分母，以及未判数。
 
-普通入口和登记桌面都可从实际回执导出决定字段，放入同一个 run 的评分窗口。导出为只读操作。验收仍有失败项、存在可比的观测且能看到后续动作时，导出标记 `reviewable`。两个独立判断留给复核者填写。评分器在处理完已有损失后，通过 `label-unreviewed-decision` 选择一条待判的回执。应继续的分母为空时，优先看已有进展的轨迹。应换路的分母为空时，优先看停滞或回退。
+普通入口和登记桌面都可从实际回执导出决定字段，放入同一个 run 的评分窗口。导出为只读操作。对于有 `before_sha256` 的决定，冻结的事前事实含目标和验收要求即可盲审。旧格式用可比观测和后续动作判断复核资格。评分器在处理完已有损失后，通过 `label-unreviewed-decision` 选择一条待判的回执。应继续的分母为空时，优先看已有进展的轨迹。应换路的分母为空时，优先看停滞或回退。
 
 ```bash
 python3 -B devtools/evaluate_delivery.py loop-decisions /path/to/project/.goal/evidence/verification-feedback.json
@@ -24,7 +30,7 @@ python3 -B devtools/evaluate_delivery.py loop-decisions /path/to/project/.goal/e
 
 不限时记录填写 `deadline_mode="unlimited"`、实际 `delivered` 和 `delivered_on_time=null`。若观察结束时目标仍在运行，`delivered` 与完整耗时 `wall_seconds` 填 null，已观察时长可另记 `observed_seconds`。总体合格率包含全部提交，`timed` 仅统计有明确时限的提交。计算纠偏延迟时，同一产物、控制会话和失败证据上的重复观测沿用首次有独立依据的换路时刻。需要原始逐决定记录中的 `next.decision` 或 `outcome.decision` 指向后一次验收。`correction_latency_seconds` 按这类连续证据报告时长及缺测。
 
-新决定回执的 `operations` 保留随后工具的实际记录，`outcome` 指向后一次相关验收。复核者确认换路发生后，将对应工具调用 ID 写入 `corrective_tool`，从该次操作计算延迟。可以在运行中补充 `settlement_seconds` 和 `post_submit_protocol_tools`，分别记录从明确提交到原 Gate 回执的秒数，以及从提交到最终交付间额外办理手续的工具数。两项都依据真实轨迹填写。`settlement_seconds` 的计时起点取决于交付入口。普通入口从 `deliver` 工具调用计到原 Gate 回执。登记桌面从宿主接受 Stop 计到 Gate 结算完成的 `completed_at`。实时评分可读取这两类记录。Stop 时钟证据缺失或无效时，保留原生终态并记结算用时缺测。
+新决定回执的 `operations` 保留随后工具的实际记录，`outcome` 指向后一次相关验收。复核者确认换路发生后，现代格式把实际调用 ID 写入 `action_receipt`，旧二元标签可用 `corrective_tool`。据此从原件定位换路时刻。可以在运行中补充 `settlement_seconds` 和 `post_submit_protocol_tools`，分别记录从明确提交到原 Gate 回执的秒数，以及从提交到最终交付间额外办理手续的工具数。两项都依据真实轨迹填写。`settlement_seconds` 的计时起点取决于交付入口。普通入口从 `deliver` 工具调用计到原 Gate 回执。登记桌面从宿主接受 Stop 计到 Gate 结算完成的 `completed_at`。实时评分可读取这两类记录。Stop 时钟证据缺失或无效时，保留原生终态并记结算用时缺测。
 
 输出还包括合格数、失败数、缺测、合格率及零接手合格率上下界、虚报及其未知记录、成本覆盖与下一项待复核问题。标签复核确认后，把两项判断及依据补入该决定。处理结果可用 `next_review` 的 `run`、`action`、`basis` 及存在时的 `decision`，连同 `outcome`、结论回执 `receipt` 存入 `reviews`。逐决定复核用原决定的证据作为 `basis`。旧运行级复核只关联原运行级问题。结论取 `expected`、`fixed-in-replay` 或 `inconclusive`。同一决定及证据只处理一次。指标仍包括原损失。[现行循环设计](../docs/rsi-harness-design.md)
 
@@ -34,18 +40,20 @@ python3 -B devtools/evaluate_delivery.py loop-decisions /path/to/project/.goal/e
 
 `loop-score` 的 `delivery_outcomes` 逐笔输出 `reward`。按该任务的原时限策略完成交付并通过独立验收记 1，已知未交付或独立拒绝记 0，其余为 null。额外接手和实际耗时另列。发布窗口中的独立判定绑定原请求、构建和交付产物。普通开发回放沿用输入的审阅结果。
 
-实时评分会从原生登记找到同一控制运行的决定回执，进行中也可抽查。`decision_sample` 每笔至多选一个可复核的修复决定，优先补足建议继续或建议换路中较少的一侧。复核依据取自建议发出时的要求、产物版本和失败项。实际动作与后一次检查取自 `loop-decisions` 导出的 `operations` 和 `outcome`。无相关决定的任务仍计入交付分母。
+首次提交的 `run` 用于发布窗口，控制器的 `control_run` 用于查原件。新决定在工具返回时冻结原要求、检查范围、产物及已观察的失败。常规样本取每笔第一个事前可审决定，定向复核另列。同一笔可复核多次。重送同一标签只计一次，冲突标签进入缺测。改变事前事实会使旧标签失效。
 
-把选中行的 `run`、`decision`、`basis` 原样复制到单独的 JSON 数组。填入布尔值 `needed_change`、`changed_course`，证据不足时用 null。用 `review_basis.expected_action` 说明当时的事实，用 `review_basis.observed_action` 引用随后操作。确认换路时可用 `corrective_tool` 指明回执里的实际成功调用。将该文件传给同一次评分。
-
-为防止后见信息影响“当时该怎么做”，给独立复核者先提供第一条命令的输出和冻结要求。将其判断保存为 `expected.json`，字段为 `decision`、`basis`、`needed_change` 和非空的 `reason`。第二条命令核对身份后才导出后续操作和检查结果，并保留第一阶段判断。每阶段只提供对应材料。
+1. 从 `decision_sample` 取决定编号和原件路径，导出事前材料。普通入口的原件是 `.goal/evidence/verification-feedback.json`，登记桌面入口是 `.goal/evidence/host/desktop-delivery.json`。
+2. 审阅者在 `expected.json` 写入命令输出的 `control_run`、`decision`、`basis`、`before_sha256`，并填写 `allowed_actions` 与非空 `reason`。允许动作是 `continue`、`change`、`verify`、`wait`、`submit`、`handoff` 的非空子集。无法裁决填 JSON 的 `null`。
+3. 第二条命令才显示建议、实际工具及后继观测。把上一步四个身份字段复制到 `observed.json`，加上首次提交 `run`、`actual_action`、`action_receipt` 和判断理由 `reason`。有动作时填写原生调用或终止事件 ID，缺证时动作和回执均填 `null`。
 
 ```bash
-python3 -B devtools/evaluate_delivery.py loop-decisions /ABS/desktop-delivery.json --decision DECISION
-python3 -B devtools/evaluate_delivery.py loop-decisions /ABS/desktop-delivery.json --decision DECISION --expectation expected.json
+python3 -B devtools/evaluate_delivery.py loop-decisions "$receipt" --decision "$decision"
+python3 -B devtools/evaluate_delivery.py loop-decisions "$receipt" --decision "$decision" --expectation expected.json
+python3 -B devtools/evaluate_delivery.py loop-decisions "$receipt" --decision "$decision" --expectation expected.json --observed observed.json > labels.json
+python3 -B devtools/evaluate_delivery.py loop-score "$window" --intake "$intake" --labels labels.json
 ```
 
-把第二阶段判断写进 `observed.json`，包含抽样行的 `run`、`decision`、`basis`，以及 `changed_course`、`reason` 和可选的 `corrective_tool`。在第二条命令末尾加上 `--observed observed.json`，输出即可传给 `loop-score --labels`。评分文件中的事前判断逐字取自第一阶段保存的 `expected.json`。
+`decision_quality` 分别给出常规样本和定向样本的建议错误率、执行偏离率、分母和缺测。`work` 按原生调用编号统计实际检查和独立审阅，并保留重复派工对应的证据。`delivery_outcomes` 逐笔保留业务结果、成本和阶段用时。缺少原件的数值保持 null。旧归档没有 `before_sha256` 时，沿用原来的 `needed_change`、`changed_course` 和可选的 `corrective_tool`。
 
 ```bash
 python3 -B devtools/evaluate_delivery.py loop-score /ABS/release-window.json --intake /ABS/pilot/intake --labels /ABS/reviews.json
@@ -53,9 +61,9 @@ python3 -B devtools/evaluate_delivery.py loop-score /ABS/release-window.json --i
 
 `drift.advice.error_rate` 的分母是有独立预期标签的修复建议。`not_followed_rate` 的分母是建议正确且实际动作已判的决定。分母为空时返回 null。每笔的 `diagnostic_observations` 记录影子或试用建议、实际发出的动作、下一次验收和首次成功读取指定记录的用时。读取证明执行了具体提示，纠偏是否正确仍由独立复核决定。原生回执缺少新字段时保留缺测。试用的启用与撤回见[桌面登记](../references/commands.md#登记可自动验收的桌面目标)。
 
-从实际使用的插件目录执行 `python3 -I scripts/goal_install.py fingerprint` 取得构建指纹。评分输入的 `release_window` 保存该构建和原生首次提交顺序。用户直接提交记为 `natural`，主动安排的真实工作记为 `assigned`。同一窗口按首次提交顺序计入这两种任务，开发回放进入开发窗口。重连沿用原提交编号。
+从实际使用的插件目录执行 `python3 -I scripts/goal_install.py fingerprint` 取得构建指纹。`release_window` 保存该构建和原生首次提交顺序。用户直接提交记为 `natural`，预登记的安排任务记为 `assigned`。正式窗口按首次提交排序，已核实自然业务及既有待办占位，来源待核的提交原位保留。已证试验单列后由下一笔递补。重连沿用原提交编号。
 
-从已有授权的真实待办中选取工作，在提交前保存任务说明和独立验收标准。把涉及的接口、数据和约束放到执行者能读取的位置。独立验收应能实际运行说明里的命令或复查关键业务结论。
+从已有授权的真实待办中选取工作，在提交前保存任务说明和独立验收标准。另保留试验前的原请求或工单、未完成状态和授权范围，以供核对来源。脚本新建的例题可保留原生运行记录，单列为试验。把涉及的接口、数据和约束放到执行者能读取的位置。独立验收应能实际运行说明里的命令或复查关键业务结论。
 
 ```json
 {
@@ -76,7 +84,18 @@ python3 -B devtools/evaluate_delivery.py loop-assign /ABS/release-window.json ta
 
 `loop-assign` 写入 `release_window.assigned_tasks`，增加请求 SHA-256 和 Unix 秒格式的 `registered_at`。评分时用项目路径、原请求指纹及登记时间核对首次原生回执。排队任务对应 `next_review.action="start-assigned-task"`，`task` 给出待办编号。
 
-桌面登记清单的每个检查可用 `covers` 数组引用该检查实际验证的目标原文。未覆盖的原文在脚本通过后交由同会话只读审阅。反例绑定当前产物，修订后重新审阅。持续缩小固定失败集可继续执行，重复测量相同产物保留原始工具回执，只计一次重复比较。
+来源可在评估侧补核。任务的可选字段 `origin_review` 保存 `{"path":"review.json","sha256":"<该文件字节的 SHA-256>"}`。登记时相对路径以任务说明文件为准。事后在窗口副本的对应任务或原生提交上补录时，相对路径以窗口为准。多个复核可用数组提供。每份复核包含 `task`（登记编号）、`project`、`work_ref`、`request_sha256`、`build_sha256`、`verdict`、`reason`、`source` 及 `source_sha256`。原件路径相对于复核文件。
+
+评分器逐次读取原件。结构化原件通过原样 `prompt`、`request_sha256`，或同一组 `project` 和 `work_ref` 绑定委托。出现的身份字段及原请求须彼此吻合。文本原件须能定位原 `work_ref`。
+
+- 对 `experiment`，结构化原件应记有 `verdict: "experiment"` 及出题者 `author` 或 `created_by`。文本来源在独立复核的 `experiment_quote` 中逐字引用指出该委托由试验拟定的原文，并包含对应 `work_ref`。旧调查引用 `observed_request_generator` 时，评分器重读生成文件、复算 `generator_sha256` 并查证该委托原文。
+- 对 `authorized-backlog`，复核中的 Unix 秒 `source_at` 须早于 `native_scope.started_at` 和任务登记时间。结构化原件记录同一 `source_at` 及 `open: true`、`authorized: true`。文本原件通过 `source_at_quote` 引用带时区的 ISO 日期时间，通过 `open_quote` 和 `authorized_quote` 引用原文中尚待交付及授权的依据。
+
+重算结果的 `release.origin_evidence_version` 为 2。旧记录仍可读取，证据不足的提交在原位保留成绩和待核理由。补充与同一委托匹配的原件后可重新评分。[来源反例和 CLI 回归](../tests/test_loop_score.py)
+
+`loop-score` 的顶层是正式窗口，`experiment` 给出试验窗口的同口径指标。`release.provisional` 标明名额或覆盖尚待核实。策略实际使用可随原生登记从本机已有登记库复核，也可用 `--intake /ABS/intake --policy-registry /ABS/registry` 指向配套归档。`policy_usage` 按范围区分业务试用和校准，逐笔原票与签名证据摘要在 `delivery_outcomes[].policy_trial`。[21 笔评分和手算示例](../docs/evidence/v23-metrics.md)
+
+桌面登记清单的每个检查可用 `covers` 数组引用该检查实际验证的目标原文。若要求「样例可运行」，检查应从交付的手册提取样例，在同版本 CLI 和固定回执上执行，并核对输出。仅搜索字段名的检查只能声明覆盖字段出现这一项。未覆盖的原文在脚本通过后交由同会话只读审阅。反例绑定当前产物，修订后重新审阅。持续缩小固定失败集可继续执行，重复测量相同产物保留原始工具回执，只计一次重复比较。[手册错误完成的可运行反例](../docs/evidence/v23-operator-guide/verify.py)
 
 桌面登记目标的检查权限按宿主发出的实际命令配置。解释器的别名和真实路径可能指向同一文件，原生权限仍按命令字符串匹配。试用记录里的额外权限回应也计入接手。
 
@@ -86,7 +105,7 @@ python3 -B devtools/evaluate_delivery.py loop-assign /ABS/release-window.json ta
 python3 -B devtools/evaluate_delivery.py loop-desktop-permissions /ABS/goal-loop-package /ABS/project 1
 ```
 
-试用构建可通过宿主进程的 `GOAL_LOOP_RELEASE_INTAKE` 指向项目外的专用目录。宿主在 Goal Loop 初始化前写下原生提交的时间、身份、请求摘要和实际构建指纹。启用期间的初始化失败也通过首次提交进入评分。普通重连和管理命令沿用原登记。发布评分继承同一个环境变量，或显式指定原始回执目录。
+在宿主的 `CLAUDE_CONFIG_DIR`（默认 `~/.claude`）保存 `goal-loop-release-intake.json`，内容为 `{"version":1,"intake":"/ABS/pilot/intake"}`，指向已创建的项目外目录。提交 hook 和评分器共用该设置。显式环境变量 `GOAL_LOOP_RELEASE_INTAKE` 优先。宿主在 Goal Loop 初始化前写下原生提交的时间、身份、请求摘要和实际构建指纹。启用期间的初始化失败也通过首次提交进入评分。普通重连和管理命令沿用原登记。发布评分继承同一个环境变量，或显式指定原始回执目录。
 
 ```bash
 python3 -B devtools/evaluate_delivery.py loop-score /ABS/release-window.json --intake /ABS/pilot/intake
@@ -270,3 +289,18 @@ python3 -B devtools/evaluate_delivery.py rsi-score PLAN.json RESULT.json --judge
 v21 新登记的产品比较还要逐组统计两边主任务同时满足 `qualified=true`、`interventions=0` 的件数。单独报告这项对照，并与 `rsi-score` 的原有 `decision` 一起用于发布判断。
 
 登记同等正确率的 H 成本资格时，在签名 `gate-plan` 中加入 `cost.primary`，从 `wall_seconds`、`interventions` 和 `worker_seconds` 选一个主指标。两臂绑定相同的运行设置，并在 `business` 签名回执中保存 `delivery_cost`，包含观察到的 `worker_seconds`、`interventions` 及其原票摘要 `receipt`。挂钟由原资格票的提交、宿主终态和独立验收时间计算。次要指标以 §4 的最小差异为退化阈值。旧登记继续按原正确性规则结算。[原 H 资格与试用协议](../docs/rsi-harness-design-v20.md#6-策略如何从一张失败票进入正常业务)
+
+
+### 从已复核的策略损失到试用
+
+评分报告的 `next_review.loss` 引用具体决定、原件、允许动作和实际偏离。已登记项目的独立见证方可以把这一条损失连回已结算的业务票，签署后交给既有收件箱。
+
+```bash
+python3 -B devtools/capture_rsi_feedback.py decision "$project" "$ticket" score.json "$receipt" --key "$judge_key" > "$inbox/decision-feedback.json"
+```
+
+新行为试用的 `gate-plan.shadow` 保存原损失的 `feedback` 和在同一事前证据上的 `parent_output`、`candidate_output`。两者须有可审的差异。影子回放保留父版本实际派发。`gate-plan.behavior` 钉住触发、动作、收益和近邻检查四个摘要。收件箱处理原生宿主包、独立 `business` 包及迟到的 `trial-effect`。同一原票可补证和重送。采用之后，从后续业务调用的实际载入回执核对策略 ID。普通任务沿用原有时限设置。用以下命令复查两个入口、原 Gate、评分、试用、采用与撤回。指定一个已存在的目录可以保留这次隔离回放的原件。
+
+```bash
+GOAL_LOOP_REPLAY_EVIDENCE="$directory" python3 -B -m unittest discover -s tests -p test_v23_loop.py
+```

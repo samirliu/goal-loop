@@ -93,6 +93,19 @@ def business(packet, ticket, config):
     return result
 
 
+def trial_effect(packet, config, ticket):
+    body = judge_body(packet, config, 'trial-effect', 'plan ticket run session artifact behavior_checks receipt')
+    need(ticket['purpose'] == 'trial' and body['plan'] == ticket['binding'].get('behavior_plan')
+         and body['ticket'] == ticket['id'] and body['run'] == ticket['run'] and body['session'] == ticket['session'],
+         'trial effect does not match original ticket and plan')
+    registry.identity(body['artifact'], registry.SHA, 'trial artifact')
+    registry.identity(body['receipt'], registry.SHA, 'independent effect evidence')
+    checks = body['behavior_checks']
+    need(isinstance(checks, dict) and 0 < len(checks) <= 4 and all(type(value) is bool for value in checks.values()),
+         'invalid trial effect checks')
+    return body
+
+
 def current(db, ticket):
     if ticket['purpose'] == 'evaluation':
         return False

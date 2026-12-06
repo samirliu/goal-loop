@@ -134,38 +134,42 @@ def records(project):
     for path in sorted(folder.iterdir()):
         if path.name.startswith('.trace-'):
             continue  # uncommitted temporary, never a completed observation
-        if path.is_symlink() or not IDENTITY.fullmatch(path.stem) or path.suffix != '.json':
-            raise ValueError('unknown runtime record')
-        value = json.loads(path.read_bytes())
-        if (not isinstance(value, dict) or set(value) != {'payload', 'sha256'}
-                or value['sha256'] != checksum(encoded(value['payload']))):
-            raise ValueError('runtime record checksum mismatch')
-        row = value['payload']
-        fields = {'version', 'id', 'parent', 'run', 'kind', 'label', 'command', 'command_sha256',
-                  'artifact', 'contract_sha256', 'check_freeze_sha256', 'instruments', 'input_coverage',
-                  'started', 'start_monotonic', 'finished', 'elapsed', 'result', 'state', 'tokens', 'money'}
-        if isinstance(row, dict) and row.get('version') == 2:
-            fields.add('host')
-            host_metadata(row.get('host'))
-        if (not isinstance(row, dict) or set(row) != fields or type(row.get('version')) is not int
-                or row['version'] not in (1, 2) or row.get('id') != path.stem
-                or row.get('kind') not in KINDS or row.get('state') not in ('running', 'complete')
-                or row.get('tokens') is not None or row.get('money') is not None
-                or not isinstance(row['command'], list) or not all(isinstance(s, str) for s in row['command'])
-                or row['command_sha256'] != checksum(encoded(row['command']))
-                or not isinstance(row['label'], str)
-                or row['parent'] is not None and (not isinstance(row['parent'], str) or not IDENTITY.fullmatch(row['parent']))
-                or any(type(row[k]) not in (int, float) or not math.isfinite(row[k]) or row[k] < 0
-                       for k in ('started', 'start_monotonic'))):
-            raise ValueError('invalid runtime observation')
-        if row['state'] == 'complete' and (type(row.get('elapsed')) not in (int, float)
-                or not math.isfinite(row['elapsed']) or row['elapsed'] < 0
-                or type(row.get('result')) is not int or not 0 <= row['result'] <= 255):
-            raise ValueError('invalid completed runtime observation')
-        if row['state'] == 'running' and any(row[k] is not None for k in ('result', 'elapsed', 'finished')):
-            raise ValueError('unfinished runtime observation claims a result')
-        found.append(row)
+        found.append(read_record(path))
     return found
+
+
+def read_record(path):
+    if path.is_symlink() or not IDENTITY.fullmatch(path.stem) or path.suffix != '.json':
+        raise ValueError('unknown runtime record')
+    value = json.loads(path.read_bytes())
+    if (not isinstance(value, dict) or set(value) != {'payload', 'sha256'}
+            or value['sha256'] != checksum(encoded(value['payload']))):
+        raise ValueError('runtime record checksum mismatch')
+    row = value['payload']
+    fields = {'version', 'id', 'parent', 'run', 'kind', 'label', 'command', 'command_sha256',
+              'artifact', 'contract_sha256', 'check_freeze_sha256', 'instruments', 'input_coverage',
+              'started', 'start_monotonic', 'finished', 'elapsed', 'result', 'state', 'tokens', 'money'}
+    if isinstance(row, dict) and row.get('version') == 2:
+        fields.add('host')
+        host_metadata(row.get('host'))
+    if (not isinstance(row, dict) or set(row) != fields or type(row.get('version')) is not int
+            or row['version'] not in (1, 2) or row.get('id') != path.stem
+            or row.get('kind') not in KINDS or row.get('state') not in ('running', 'complete')
+            or row.get('tokens') is not None or row.get('money') is not None
+            or not isinstance(row['command'], list) or not all(isinstance(s, str) for s in row['command'])
+            or row['command_sha256'] != checksum(encoded(row['command']))
+            or not isinstance(row['label'], str)
+            or row['parent'] is not None and (not isinstance(row['parent'], str) or not IDENTITY.fullmatch(row['parent']))
+            or any(type(row[k]) not in (int, float) or not math.isfinite(row[k]) or row[k] < 0
+                   for k in ('started', 'start_monotonic'))):
+        raise ValueError('invalid runtime observation')
+    if row['state'] == 'complete' and (type(row.get('elapsed')) not in (int, float)
+            or not math.isfinite(row['elapsed']) or row['elapsed'] < 0
+            or type(row.get('result')) is not int or not 0 <= row['result'] <= 255):
+        raise ValueError('invalid completed runtime observation')
+    if row['state'] == 'running' and any(row[k] is not None for k in ('result', 'elapsed', 'finished')):
+        raise ValueError('unfinished runtime observation claims a result')
+    return row
 
 
 def summary(project):

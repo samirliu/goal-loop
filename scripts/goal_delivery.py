@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Registered deterministic delivery through the stock cc-haha desktop hooks."""
 import argparse
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from datetime import datetime
 import hashlib
 from http.client import HTTPConnection, HTTPException
@@ -376,12 +376,11 @@ def policy_after_read(root, record, payload):
             original = host.load(host.session_path(receipts, 'claude', session, 'prompt'))['origin']
             bound = host.active(receipts, root, session=session, backend='claude')
             deadline, cap = host.limits(root)
-            if cap is None or deadline is None:
-                return None
             with host.crew.read_ledger(root) as (state, _):
                 ledger = store.verify_views(state)
             live = dict(bound, deadline_epoch=deadline, deadline_monotonic=cap, scope='host-prompt-entry')
-            frame = adapter.bind_read(live, ledger, original, call, str(path), local_deadline=min(cap, time.monotonic()+.05))
+            frame = adapter.bind_read(live, ledger, original, call, str(path),
+                                      local_deadline=budget.earliest(cap, time.monotonic()+.05))
             delivery = dict(tool_use_id=call, frame=frame)
             host.save(root/RECEIPT, dict(record, policy=delivery))
     if delivery['tool_use_id'] != call or delivery['frame'] is None:
@@ -511,6 +510,18 @@ def check_ids(rule):
     return [f'AC-{i}' for i in range(1, len(rule['checks'])+1)]
 
 
+def freeze_check_decision(root, record, rule, event, *, pending=(), review=None):
+    contract = (root/'.goal/goal.md').read_text()
+    requirements = [line for line in contract.splitlines() if line.startswith('- AC-')]
+    control = dict(authorization=record['authorization'], deadline=record['deadline'], files=rule['files'],
+                   review_phrases=record.get('review_phrases', []))
+    if review is not None:
+        control['original_review'] = review
+    context.feedback.freeze_decision(
+        event, run=record['run'], contract=record['contract'], objective=record['objective'],
+        requirements=requirements, previous=record.get('decisions', ()), pending=pending, control=control)
+
+
 def next_action(record, event, outcome=None):
     for decision in reversed(record.get('decisions', [])):
         if decision['generation'] != event['generation']:
@@ -560,6 +571,11 @@ REPAIR_GUIDANCE = {
     'diagnose': 'Isolate one failing example. Inspect its expected and actual result before making another edit.',
     'report-gap': 'Report the remaining gap and its evidence.',
 }
+SUBMIT_GUIDANCE = (
+    'All registered checks passed on the current files. Finish this turn with your final reply '
+    'summarizing the saved files and the checks that passed. The desktop Stop hook runs the original '
+    'final verification and records its outcome.'
+)
 STALLED_ACTIONS = {'change-approach', 'diagnose', 'report-gap'}
 
 
@@ -689,9 +705,47 @@ def withdraw_trial(root, run):
 
 
 def observe(root, selection, generation, call):
+    with ExitStack() as execution:
+        return observe_check(root, selection, generation, call, execution)
+
+
+def claimed_observation(path, key, execution):
+    fd = os.open(path/('check-'+key+'.lock'), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    execution.callback(os.close, fd)
+    try:
+        host.store.fcntl.flock(fd, host.store.fcntl.LOCK_EX | host.store.fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def submission_readiness(root, path, record, event):
+    """Check remaining obligations on the verified files under the host lock."""
+    pending = [dict(kind='check', id=row['id']) for row in record['decisions']
+               if row['generation'] == event['generation'] and 'observation' not in row]
+    review = dict(status='pending') if record.get('review_phrases') else None
+    try:
+        attempts = [row for row in host.attempts(path) if row['run'] == record['run']]
+        pending.extend(dict(kind='attempt', id=row['id']) for row in attempts
+                       if row['phase'] not in ('returned', 'failed', 'cancelled'))
+        if (root/'.goal/store/pending').exists():
+            pending.append(dict(kind='ledger-transaction'))
+        remaining = None if record['deadline'] is None else record['deadline']-time.time()
+        if review is not None and not pending and (remaining is None or remaining > 0) and any(
+                (row.get('review_result') or {}).get('coverage') for row in attempts):
+            original = original_review(root, remaining)
+            review = {key: original[key] for key in ('status', 'artifact', 'receipts') if key in original}
+    except ERRORS:
+        pending.append(dict(kind='controller-evidence', status='unavailable'))
+    ready = (not pending and (review is None or review['status'] == 'passed')
+             and (record['deadline'] is None or time.time() < record['deadline']))
+    return ready, pending, review
+
+
+def observe_check(root, selection, generation, call, execution):
     identity = checksum([generation, host.identity(call)])
     deadline, cap = host.limits(root)
-    with host.locked(root):
+    with host.locked(root) as (_, path):
         record = current(root)
         require(record and record['turn']['generation'] == generation and record['state'] in ('active', 'continuing')
                 and (host.goal_control(root) or {}).get('mode') != 'paused',
@@ -703,9 +757,28 @@ def observe(root, selection, generation, call):
             require(selection.isdigit() and 1 <= int(selection) <= len(ids), 'unknown registered check')
             ids = [ids[int(selection)-1]]
         decisions = record.setdefault('decisions', [])
-        require(all(d['id'] != identity for d in decisions), 'this tool call already has an observation')
+        files = host.crew.scope_digest(root, rule['files'])
+        prior = next((d for d in decisions if d['id'] == identity), None)
+        if prior is not None:
+            if prior['files'] == files and 'code' in prior:
+                if prior['action'] == 'submit' and (completed_observations(record)[-1] is not prior
+                        or not submission_readiness(root, path, record, prior)[0]):
+                    print('Goal Loop check '+identity[:12]+' was already recorded. Use the latest registered evidence.')
+                else:
+                    emit_observation(prior)
+                return prior['code']
+            print('Goal Loop check '+identity[:12]+' already recorded. Await the original result or inspect its status.')
+            return 75
+        key = checksum([record['run'], generation, record['contract'], record['authorization'], files, selection])
+        if not claimed_observation(path, key, execution):
+            in_flight = next((d['id'] for d in reversed(decisions) if d.get('work_key') == key), None)
+            if in_flight:
+                print('Goal Loop check '+in_flight[:12]+' is already in flight. Use its original result.')
+            else:
+                print('An equivalent Goal Loop check is already in flight.')
+            return 75
         event = dict(id=identity, generation=generation, source='tool', selection=selection, checks=ids, action=None,
-                     tool_use_id=call, started=time.time(), files=host.crew.scope_digest(root, rule['files']))
+                     tool_use_id=call, started=time.time(), files=files, work_key=key)
         reused = reuse_check(record, rule, ids, event['files'], selection)
         decisions.append(event)
         host.save(root/RECEIPT, record)
@@ -720,7 +793,7 @@ def observe(root, selection, generation, call):
             report = dict(stdout='', stderr='Registered verification reached the original deadline.\n')
             observed, code = None, 124
         details = check_details(report, observed, ids, selection, code)
-    with host.locked(root):
+    with host.locked(root) as (_, path):
         live = current(root)
         require(live and live['turn'] == record['turn'] and live['state'] in ('active', 'continuing')
                 and (host.goal_control(root) or {}).get('mode') != 'paused', 'registered tool turn ended during verification')
@@ -734,7 +807,7 @@ def observe(root, selection, generation, call):
         if record['deadline'] is not None and finished > record['deadline']:
             observed, code = None, 124
             evidence, details = {}, {}
-        event.update(at=finished, observation=observed)
+        event.update(at=finished, observation=observed, code=code)
         if evidence:
             event['evidence'] = evidence
         if details:
@@ -742,7 +815,7 @@ def observe(root, selection, generation, call):
         feedback = desktop_feedback(live, ids)
         event.update(action=feedback['action'], trend=feedback['trend'], open_checks=feedback['open_checks'])
         prior = next_action(live, dict(generation=generation, at=event['started'], kind='check', decision=identity,
-                                      tool_use_id=call), event)
+                                      tool_use_id=call, ok=observed is not None), event)
         focus = context.feedback.repair_focus(feedback, details)
         trial = conflict_advice(root, rule, live, event, feedback, report)
         if trial:
@@ -759,12 +832,26 @@ def observe(root, selection, generation, call):
             if prior:
                 focus['prior'] = context.feedback.prior_attempt(prior, prior['files'] == event['files'])
             event['focus'] = focus
+        if feedback['action'] in REPAIR_GUIDANCE:
+            event['guidance'] = repair_guidance(feedback, details, focus)
+        pending, review = (), None
+        if (selection == 'all' and code == 0 and all(event['files'].values())
+                and report_pass(report) and context.feedback.passed_checks(observed) == ids):
+            ready, pending, review = submission_readiness(root, path, live, event)
+            if ready:
+                event.update(action='submit', guidance=SUBMIT_GUIDANCE)
+        freeze_check_decision(root, live, rule, event, pending=pending, review=review)
         host.save(root/RECEIPT, live)
     sys.stdout.write(report['stdout'])
     sys.stderr.write(report['stderr'])
-    if feedback['action'] in REPAIR_GUIDANCE:
-        print('Goal Loop '+identity[:12]+'. '+repair_guidance(feedback, details, focus))
+    if 'guidance' in event:
+        emit_observation(event)
     return code
+
+
+def emit_observation(event):
+    message = event.get('guidance') or f"Registered observation recorded with route {event['action']}."
+    print('Goal Loop '+event['id'][:12]+'. '+message)
 
 
 def completed_observations(record):
@@ -972,6 +1059,7 @@ def stop(root, record, payload):
             details = check_details(report, observed, ids, 'all', report.get('result'))
         if details:
             decision['details'] = details
+        freeze_check_decision(root, record, rule, decision)
         record.setdefault('decisions', []).append(decision)
         feedback = desktop_feedback(record, ids)
         record['empty'] = feedback['no_gain_streak']
@@ -992,7 +1080,8 @@ def stop(root, record, payload):
                     feedback.update(trend='advanced', regressed_checks=[])
         decision['trend'] = feedback['trend']
         decision['open_checks'] = feedback['open_checks']
-        stop_result = dict(at=started, reply=reply, preflight=report, files=files, observation=observed)
+        stop_result = dict(at=started, reply=reply, preflight=report, files=files, observation=observed,
+                           decision=token)
         if evidence:
             stop_result['evidence'] = evidence
         detail = None
@@ -1055,6 +1144,14 @@ def update(root, before, **changes):
         if current(root) != before:
             return None
         record = dict(before, **changes)
+        receipt = record.get('native')
+        stop = record.get('stop') or {}
+        if receipt and stop.get('decision') and record['state'] in ('completed', 'blocked', 'needs-resume', 'expired'):
+            decision = next((d for d in record.get('decisions', ()) if d['id'] == stop['decision']), None)
+            if decision is not None and receipt['at'] >= record['entered']:
+                outcome = dict(id=receipt['result'], at=receipt['at'], state=record['state'],
+                               action='submit' if record['state'] == 'completed' else 'handoff')
+                record['decisions'] = [dict(d, terminal=outcome) if d is decision else d for d in record['decisions']]
         host.save(root/RECEIPT, record)
         return record
 

@@ -154,6 +154,17 @@ class Host(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'native agentId'):
             host.attach(self.project, first['ticket'], {'message': '/root/w5/T1 completed'})
 
+    def test_pause_refuses_dispatch_of_a_prepared_ticket(self):
+        ticket = self.prepare()
+        subprocess.run([sys.executable, '-I', str(SCRIPT.with_name('goal_commands.py')), 'pause',
+                        '--project', str(self.project)], capture_output=True, check=True)
+        dispatch = self.payload('PreToolUse', tool_name='spawn_agent', tool_use_id='late-call',
+                                tool_input={'message': ticket['worker_prefix'] + 'Complete the original work.'})
+        decision = self.cli_hook(dispatch)
+        self.assertEqual(decision.get('hookSpecificOutput', {}).get('permissionDecision'), 'deny', decision)
+        self.assertIsNone(self.attempt(ticket)['call_id'])
+        self.assertEqual(self.cli_hook(dict(dispatch, tool_input={'message': 'Independent conversation task.'})), {})
+
     def test_native_hooks_correlate_only_nonce_call_and_native_agent_id(self):
         item = self.prepare()
         bad = self.payload('PreToolUse', tool_name='spawn_agent', tool_use_id='call-one', tool_input={'message': 'implement T1'})

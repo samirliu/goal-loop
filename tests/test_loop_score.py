@@ -1,8 +1,13 @@
 import importlib.util
+import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
+import zipfile
 
 
 spec = importlib.util.spec_from_file_location('metrics', Path(__file__).resolve().parents[1]/'devtools/delivery_metrics.py')
@@ -16,7 +21,348 @@ def run_row(name, **fields):
     return dict(row, **fields)
 
 
+def complete_coverage(count):
+    return dict(complete=True, observed=count, matched=count, rate=1, missing=[], unmatched=[])
+
+
 class LoopScore(unittest.TestCase):
+    def test_first_twenty_preserve_unknown_work_and_separate_proven_experiments(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            records = root/'window.json'
+            source = root/'original.json'
+            original_issue = dict(project='/work', work_ref='issue 7', source_at=1, open=True, authorized=True)
+            source.write_text(json.dumps(original_issue))
+            build, request = 'a'*64, 'b'*64
+            base = dict(project='/work', task_family='code', deadline_mode='unlimited', request_sha256=request)
+            task = dict(base, id='case', registered_at=4, acceptance=['independent check'], work_ref='issue 7')
+            first = dict(base, run='run-0', receipt='host#0', submitted_at=5, source='assigned',
+                         assigned_task='case', build_sha256=build)
+            others = [dict(base, run=f'run-{i}', receipt=f'host#{i}', submitted_at=5+i,
+                           task_family=['writing','code','data'][i%3], source='natural', build_sha256=build)
+                      for i in range(1, 21)]
+            rows = [first, *others]
+            window = dict(release_window=dict(build_sha256=build, admissions=rows, assigned_tasks=[task],
+                                               intake_coverage=complete_coverage(21), native_scope=dict(started_at=3)), runs=[])
+            for row in rows:
+                run = row['run']
+                artifact = 'v2-'+'d'*64
+                known = dict(run=run, build_sha256=build, request_sha256=request, artifact=artifact)
+                window[run] = dict(known, passed=run!='run-0')
+                window['runs'].append(dict(known, completion_claimed=True, accepted_artifact=artifact,
+                    acceptance_receipt='#'+run, delivered=True, interventions=0, native_receipt='terminal#'+run,
+                    terminal_at=50))
+            def score():
+                records.write_text(json.dumps(window))
+                cmd = [sys.executable, '-B', str(Path(__file__).resolve().parents[1]/'devtools/evaluate_delivery.py'),
+                       'loop-score', str(records)]
+                return json.loads(subprocess.check_output(cmd))
+
+            unverified = score()
+            self.assertEqual(unverified['release']['unknown_work_origin'], ['run-0'])
+            self.assertEqual(unverified['release']['business_submitted'], 19)
+            self.assertFalse(unverified['release']['ready_for_nine'])
+            self.assertEqual(unverified['false_completions'], ['run-0'])
+            self.assertEqual(unverified['release']['native_submitted'], 21)
+            self.assertTrue(unverified['release']['provisional'])
+            self.assertEqual(unverified['release']['members'][-1]['cohort'], 'outside')
+            generator = root/'generator.txt'
+            generator.write_text('The pilot created issue 7 in /work for this experiment.')
+            review = dict(task='case', project='/work', work_ref='issue 7', build_sha256=build,
+                          request_sha256=request, verdict='experiment', reason='The pilot authored this request.',
+                          experiment_quote=generator.read_text(),
+                          source=generator.name, source_sha256=hashlib.sha256(generator.read_bytes()).hexdigest())
+            receipt = root/'origin.json'
+            def publish():
+                receipt.write_text(json.dumps(review))
+                task['origin_review'] = dict(path='origin.json', sha256=hashlib.sha256(receipt.read_bytes()).hexdigest())
+            publish()
+            checked = score()
+            self.assertEqual(checked['release']['business_submitted'], 20)
+            self.assertTrue(checked['release']['ready_for_nine'])
+            self.assertEqual(checked['experiment']['false_completions'], ['run-0'])
+            self.assertEqual(checked['experiment']['failed'], 1)
+            self.assertEqual(checked['release']['members'][-1]['position'], 20)
+            self.assertEqual(checked['false_completions'], [])
+            self.assertEqual((checked['release']['native_terminals'], checked['release']['independent_verdicts']), (20, 20))
+            window['run-0']['passed'] = True
+            changed = score()
+            self.assertEqual(changed['release']['members'], checked['release']['members'])
+            self.assertEqual(changed['experiment']['qualified'], 1)
+            window['run-0']['passed'] = False
+            experiment_ref = dict(task['origin_review'], path='experiment.json')
+            (root/'experiment.json').write_bytes(receipt.read_bytes())
+            review.update(verdict='authorized-backlog', source_at=1, reason='Open and authorized by the original request.',
+                          source=source.name, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest())
+            publish()
+            business = score()
+            self.assertEqual(business['release']['business_submitted'], 20)
+            self.assertEqual(business['false_completions'], ['run-0'])
+            self.assertFalse(business['release']['ready_for_nine'])
+            self.assertEqual(business['release']['members'][-1]['cohort'], 'outside')
+            first['origin_review'] = experiment_ref
+            self.assertIn('conflict', score()['release']['members'][0]['reason'])
+            del first['origin_review']
+            for field in ('task', 'project', 'work_ref', 'build_sha256', 'request_sha256'):
+                with self.subTest(field=field):
+                    original = review[field]
+                    review[field] = 'other'
+                    publish()
+                    self.assertEqual(score()['release']['unknown_work_origin'], ['run-0'])
+                    review[field] = original
+            review['source_at'] = 3.5
+            publish()
+            self.assertEqual(score()['release']['unknown_work_origin'], ['run-0'])
+            review['source_at'] = 1
+            publish()
+            source.write_text('{"different": true}')
+            self.assertEqual(score()['release']['unknown_work_origin'], ['run-0'])
+            source.write_text(json.dumps(original_issue))
+            receipt.write_text(receipt.read_text()+' ')
+            self.assertEqual(score()['release']['unknown_work_origin'], ['run-0'])
+            publish()
+            source.unlink()
+            self.assertEqual(score()['release']['unknown_work_origin'], ['run-0'])
+            receipt.unlink()
+            self.assertEqual(score()['release']['unknown_work_origin'], ['run-0'])
+            for original in (dict(original_issue, project='/wrong'), dict(original_issue, open=False),
+                             dict(original_issue, authorized=False), dict(original_issue, source_at=4),
+                             dict(original_issue, verdict='experiment'), window['run-0'],
+                             dict(open=True, authorized=True, source_at=1),
+                             {k: v for k, v in original_issue.items() if k != 'source_at'}):
+                with self.subTest(original=original):
+                    source.write_text(json.dumps(original))
+                    review['source_sha256'] = hashlib.sha256(source.read_bytes()).hexdigest()
+                    publish()
+                    self.assertEqual(score()['release']['unknown_work_origin'], ['run-0'])
+
+            message = root/'request.txt'
+            stamp = '1970-01-01T00:00:01Z'
+            message.write_text(f'{stamp} [issue 7] 待交付。已授权修改本项目。')
+            review.update(source=message.name, source_sha256=hashlib.sha256(message.read_bytes()).hexdigest(),
+                          source_at_quote=stamp, open_quote='待交付。', authorized_quote='已授权修改本项目。')
+            publish()
+            self.assertEqual(score()['release']['members'][0]['origin'], 'authorized-backlog')
+            for field, invalid in [('source_at_quote', '1970-01-01T00:00:02Z'), ('source_at_quote', '7'),
+                                   ('open_quote', 'still pending'), ('authorized_quote', 'permission missing')]:
+                with self.subTest(field=field, invalid=invalid):
+                    previous = review[field]
+                    review[field] = invalid
+                    publish()
+                    self.assertEqual(score()['release']['unknown_work_origin'], ['run-0'])
+                    review[field] = previous
+
+    def test_experiment_seat_requires_original_evidence_for_this_assignment(self):
+        repo = Path(metrics.__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with zipfile.ZipFile(repo/'docs/evidence/v23-metrics-replay.zip') as archive:
+                window = json.loads(archive.read('experiment-window.json'))
+                review = json.loads(archive.read('experiment-review.json'))
+                original = json.loads(archive.read('generated-request.json'))
+            task = window['release_window']['assigned_tasks'][0]
+            def score(source):
+                review['source_sha256'] = hashlib.sha256(source).hexdigest()
+                (root/review['source']).write_bytes(source)
+                reviewed = json.dumps(review).encode()
+                (root/'experiment-review.json').write_bytes(reviewed)
+                task['origin_review']['sha256'] = hashlib.sha256(reviewed).hexdigest()
+                records = root/'window.json'
+                records.write_text(json.dumps(window))
+                return json.loads(subprocess.check_output([sys.executable, '-B', repo/'devtools/evaluate_delivery.py',
+                                                          'loop-score', records]))
+
+            def check(source, proved):
+                report = score(source)
+                release = report['release']
+                self.assertEqual(release['ready_for_nine'], proved)
+                self.assertEqual(release['members'][0]['origin'], 'experiment' if proved else 'unknown')
+                self.assertEqual(release['members'][-1]['position'], 20 if proved else None)
+                self.assertEqual(release['business_submitted'], 20 if proved else 19)
+                self.assertEqual(report['false_completions'], [] if proved else ['run-0'])
+                self.assertEqual(report['experiment']['false_completions'], ['run-0'] if proved else [])
+
+            check(json.dumps(original).encode(), True)
+            for item in ({}, [], {'verdict': 'experiment'}, dict(original, prompt='another request'),
+                         dict(original, work_ref='issue 70'), dict(original, created_by=''),
+                         {k: v for k, v in original.items() if k != 'verdict'}):
+                with self.subTest(source=item):
+                    check(json.dumps(item).encode(), False)
+
+            generator = root/'generator.py'
+            generator.write_text("commission('issue 7')")
+            investigation = dict(observed_request_generator=generator.name,
+                                 generator_sha256=hashlib.sha256(generator.read_bytes()).hexdigest())
+            check(json.dumps(investigation).encode(), False)
+            investigation.update(project=task['project'], work_ref=task['work_ref'])
+            check(json.dumps(investigation).encode(), True)
+            generator.write_text("commission('issue 70')")
+            check(json.dumps(investigation).encode(), False)
+            investigation['generator_sha256'] = hashlib.sha256(generator.read_bytes()).hexdigest()
+            check(json.dumps(investigation).encode(), False)
+            generator.unlink()
+            check(json.dumps(investigation).encode(), False)
+
+    def test_live_intake_reads_promoted_submission_and_unions_its_waits(self):
+        evaluator = Path(metrics.__file__).with_name('evaluate_delivery.py')
+        spec = importlib.util.spec_from_file_location('evaluator', evaluator)
+        api = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(api)
+        host = api.load(api.ROOT/'scripts/goal_host.py')
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            intake, originals = root/'intake', root/'originals'
+            intake.mkdir()
+            originals.mkdir()
+            records, trace = root/'window.json', root/'native.jsonl'
+            build = 'a'*64
+            initial = '/goal-loop Request 0'
+            task = dict(id='generated', work_ref='issue 7', task_family='code', project=str(root),
+                        deadline_mode='unlimited', acceptance=['saved output'])
+            source = originals/'generator.txt'
+            source.write_text('The experiment generated issue 7. ' + initial)
+            review = originals/'review.json'
+            review.write_text(json.dumps(dict(task='generated', project=str(root), work_ref='issue 7',
+                request_sha256=hashlib.sha256(initial.encode()).hexdigest(), build_sha256=build,
+                verdict='experiment', reason='The generator created issue 7.', source=source.name,
+                experiment_quote='The experiment generated issue 7.',
+                source_sha256=hashlib.sha256(source.read_bytes()).hexdigest())))
+            ref = dict(path=review.name, sha256=hashlib.sha256(review.read_bytes()).hexdigest())
+            (originals/'task.json').write_text(json.dumps(dict(task, origin_review=ref)))
+            (originals/'prompt.txt').write_text(initial)
+            records.write_text(json.dumps(dict(release_window=dict(build_sha256=build, admissions=[]), runs=[])))
+            cli = [sys.executable, '-B', str(evaluator)]
+            assigned = json.loads(subprocess.check_output([*cli, 'loop-assign', records, originals/'task.json',
+                                                           originals/'prompt.txt', '--intake', intake]))
+            self.assertEqual((root/assigned['origin_review']['path']).resolve(), review)
+            start = int(assigned['registered_at']) + 1
+            window = json.loads(records.read_bytes())
+            window['release_window']['native_scope'] = dict(transcripts=[str(trace)], projects=[str(root)],
+                                                           started_at=start, observed_through=start+40)
+            records.write_text(json.dumps(window))
+            events = []
+            def append(kind, at, content):
+                event = dict(type=kind, timestamp=datetime.fromtimestamp(at, timezone.utc).isoformat(),
+                             cwd=str(root), isSidechain=False, uuid='event-'+str(len(events)),
+                             sessionId='session', message=dict(content=content))
+                events.append(event)
+                return event['uuid']
+            for i in range(21):
+                run = f'{i:064x}'
+                prompt = f'/goal-loop Request {i}'
+                event = append('user', start+i, prompt)
+                host.save(intake/('submission-'+run+'.json'), dict(version=1, submission=run, project=str(root),
+                    build_sha256=build, native_event=dict(turn_id=event), native_transcript=str(trace),
+                    request_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
+                    origin=dict(backend='claude', kind='prompt', session='session', boot='a'*64,
+                                epoch=start+i, monotonic=i)))
+            for i, at in [('a',22), ('b',24)]:
+                append('assistant', start+at, [dict(type='tool_use', name='TaskOutput', id=i,
+                                                    input=dict(block=True, task_id=i))])
+            for i, at in [('a',27), ('b',30)]:
+                append('user', start+at, [dict(type='tool_result', tool_use_id=i, content='done')])
+            def score():
+                trace.write_text(''.join(json.dumps(row)+'\n' for row in events))
+                return json.loads(subprocess.check_output([*cli, 'loop-score', records, '--intake', intake]))
+            report = score()
+            self.assertEqual(report['release']['intake_coverage'], complete_coverage(21))
+            self.assertEqual(report['experiment']['submitted'], 1)
+            last = report['delivery_outcomes'][-1]
+            self.assertEqual(last['run'], run)
+            self.assertEqual(last['phases']['waiting_seconds'], 8)
+            self.assertEqual(len(last['phase_receipts']['waiting']), 2)
+            events.pop()
+            self.assertIsNone(score()['delivery_outcomes'][-1]['phases']['waiting_seconds'])
+            review.unlink()
+            pending = score()
+            self.assertTrue(pending['release']['provisional'])
+            self.assertEqual(pending['release']['business_submitted'], 19)
+            self.assertNotIn(run, [row['run'] for row in pending['delivery_outcomes']])
+
+    def test_score_cli_accepts_two_reviews_of_one_run_and_replays_an_identical_label(self):
+        events = [
+            dict(id=identifier, action='diagnose', receipt='native.json#'+identifier, reviewable=True,
+                 changed_course=None, needed_change=None)
+            for identifier in ('first', 'second')
+        ]
+        labels = [
+            dict(run='single', decision=event['id'], basis=event['receipt'],
+                 needed_change=True, changed_course=False,
+                 review_basis=dict(expected_action='Diagnose the open requirement.', observed_action='Repeated the check.'))
+            for event in events
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            records, reviews = Path(folder)/'window.json', Path(folder)/'labels.json'
+            records.write_text(json.dumps(dict(runs=[run_row('single', decisions=events)])))
+            reviews.write_text(json.dumps([*labels, labels[0]]))
+            result = subprocess.run(
+                [sys.executable, '-B', str(Path(metrics.__file__).with_name('evaluate_delivery.py')),
+                 'loop-score', str(records), '--labels', str(reviews)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        score = json.loads(result.stdout)
+        self.assertEqual(score['submitted'], 1)
+        self.assertEqual((score['drift']['change_denominator'], score['drift']['missed_change']), (2, 2))
+
+    def test_blind_review_of_a_decision_without_an_action_and_changed_evidence(self):
+        objective = 'Preserve empty values.'
+        event = dict(id='d', at=10, source='stop', action='report-gap', observation=['empty'], operations=[])
+        record = dict(version=1, run='controller', contract='stamp', objective=objective, decisions=[event])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            journal, expectation, observed = root/'native.json', root/'expected.json', root/'observed.json'
+
+            def freeze(path):
+                metrics.decision_receipt.freeze_decision(
+                    event, run='controller', contract='stamp', objective=objective, requirements=['Keep empty fields'])
+                packet = dict(payload=record, sha256=metrics.decision_receipt.decision_digest(record))
+                path.write_text(json.dumps(packet))
+
+            def cli(path, *args):
+                return subprocess.run(
+                    [sys.executable, '-B', str(Path(metrics.__file__).with_name('evaluate_delivery.py')),
+                     'loop-decisions', str(path), *map(str, args)], capture_output=True, text=True)
+
+            freeze(journal)
+            export = cli(journal)
+            self.assertEqual(export.returncode, 0, export.stderr)
+            exported = json.loads(export.stdout)
+            self.assertTrue(exported['decisions'][0]['reviewable'])
+            first = json.loads(cli(journal, '--decision', 'd').stdout)
+            identity = {key: first[key] for key in ('control_run', 'decision', 'before_sha256', 'basis')}
+            self.assertNotIn('advised_action', first)
+            self.assertNotIn('operations', first['current'])
+            expectation.write_text(json.dumps(dict(identity, allowed_actions=['continue'], reason='A repair is possible.')))
+            observed.write_text(json.dumps(dict(identity, run='submitted', actual_action=None, action_receipt=None,
+                                               reason='The host has no terminal or action yet.')))
+            labels = root/'labels.json'
+            unknown = cli(journal, '--decision', 'd', '--expectation', expectation, '--observed', observed)
+            self.assertEqual(unknown.returncode, 0, unknown.stderr)
+            labels.write_text(unknown.stdout)
+            window = root/'window.json'
+
+            def score(path):
+                decisions = json.loads(cli(path).stdout)['decisions']
+                window.write_text(json.dumps(dict(runs=[run_row('submitted', decisions=decisions)])))
+                return subprocess.run([sys.executable, '-B', str(Path(metrics.__file__).with_name('evaluate_delivery.py')),
+                                       'loop-score', str(window), '--labels', str(labels)], capture_output=True, text=True)
+
+            sample = json.loads(score(journal).stdout)['decision_quality']['sample']
+            self.assertEqual((sample['expected_known'], sample['fully_judged'], sample['unknown']), (1, 0, 1))
+            moved = root/'moved.json'
+            event['operations'].append(dict(kind='Edit', tool_use_id='tool', ok=True))
+            freeze(moved)
+            reviewed = cli(moved, '--decision', 'd', '--expectation', expectation, '--observed', observed)
+            self.assertEqual(reviewed.returncode, 0, reviewed.stderr)
+            self.assertEqual(json.loads(reviewed.stdout)[0]['before_sha256'], first['before_sha256'])
+            event['observation'] = ['different']
+            freeze(moved)
+            stale = cli(moved, '--decision', 'd', '--expectation', expectation)
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn('before_sha256', stale.stderr)
+            stale_score = score(moved)
+            self.assertNotEqual(stale_score.returncode, 0)
+            self.assertIn('before_sha256', stale_score.stderr)
+
     def test_default_window_follows_installed_bytes_and_never_borrows_another_build(self):
         devtools = Path(metrics.__file__).parent
         spec = importlib.util.spec_from_file_location('release_evaluator', devtools/'evaluate_delivery.py')
@@ -96,8 +442,8 @@ class LoopScore(unittest.TestCase):
         self.assertEqual(scored['drift']['missed_change'], 2)
         with self.assertRaisesRegex(ValueError, 'native evidence'):
             metrics.apply_decision_labels(rows, [dict(labels[0], basis='different receipt')])
-        with self.assertRaisesRegex(ValueError, 'duplicate'):
-            metrics.apply_decision_labels(rows, [labels[0], labels[0]])
+        self.assertEqual(metrics.apply_decision_labels(rows, labels[:1]),
+                         metrics.apply_decision_labels(rows, [labels[0], labels[0]]))
         with self.assertRaisesRegex(ValueError, 'corrective tool'):
             metrics.apply_decision_labels(rows, [dict(labels[0], changed_course=True, corrective_tool='invented')])
 
@@ -124,13 +470,18 @@ class LoopScore(unittest.TestCase):
         outcomes += [dict(run=row['run'], request_sha256=request, build_sha256=build, interventions=0,
                           delivered=False, completion_claimed=False, native_receipt='native#'+row['run'])
                      for row in admitted[18:]]
-        window = dict(release_window=dict(build_sha256=build, admissions=admitted), runs=outcomes)
+        window = dict(release_window=dict(build_sha256=build, admissions=admitted,
+                                          intake_coverage=complete_coverage(20)), runs=outcomes)
         for row in outcomes[:18]:
             window[row['run']] = {key: row[key] for key in ('run', 'request_sha256', 'build_sha256', 'artifact')}
             window[row['run']]['passed'] = True
         score = metrics.release_score(window)
         self.assertEqual((score['submitted'], score['zero_touch_qualified']), (20, 18))
         self.assertTrue(score['release']['ready_for_nine'])
+        for insufficient in (None, dict(complete=True), dict(complete_coverage(20), observed=21)):
+            with self.subTest(coverage=insufficient):
+                release = dict(window['release_window'], intake_coverage=insufficient)
+                self.assertFalse(metrics.release_score(dict(window, release_window=release))['release']['ready_for_nine'])
 
         missing = metrics.release_score(dict(window, runs=outcomes[:17]))
         self.assertEqual((missing['submitted'], missing['qualified'], missing['unknown']), (20, 17, 3))
@@ -293,6 +644,15 @@ class LoopScore(unittest.TestCase):
         self.assertEqual((score['failed'], score['unknown']), (1, 0))
         self.assertEqual(score['unknown_false_completions'], ['late'])
         self.assertIsNone(score['costs']['wall_seconds']['per_qualified'])
+
+    def test_late_accepted_delivery_and_unverified_policy_claim_are_separate(self):
+        claimed = dict(calibration=False, in_scope=True, loaded=True)
+        score = metrics.loop_score([run_row('late', delivered=True, delivered_on_time=False, policy_trial=claimed),
+                                    run_row('unhanded', delivered=False, delivered_on_time=False)])
+        self.assertEqual((score['failed'], score['late_accepted']), (2, ['late']))
+        self.assertEqual(score['policy_usage']['scope_unknown'], 2)
+        self.assertEqual(score['policy_usage']['live']['loaded']['judged'], 0)
+        self.assertIsNone(score['delivery_outcomes'][0]['policy_trial'])
 
     def test_replay_must_resolve_and_independently_pass_the_previously_failed_requirement(self):
         same_request, other_request = 'a'*64, 'b'*64

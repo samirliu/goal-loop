@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -415,11 +416,14 @@ class ContextEntry(unittest.TestCase):
 
             first = prompt(self.f.project, self.review_session, 'first', submitted)
             self.assertEqual(first.returncode, 0, first.stderr)
-            again = prompt(self.f.project, self.review_session, 'reattach', submitted)
+            again = prompt(self.f.project, self.review_session, 'first', submitted)
             self.assertEqual(again.returncode, 0, again.stderr)
             status = prompt(self.f.project, self.review_session, 'status', '/goal-loop status')
             self.assertEqual(status.returncode, 0, status.stderr)
             self.assertEqual(len(list(intake.glob('submission-*.json'))), 1)
+            reissued = prompt(self.f.project, self.review_session, 'new-native-turn', submitted)
+            self.assertEqual(reissued.returncode, 0, reissued.stderr)
+            self.assertEqual(len(list(intake.glob('submission-*.json'))), 2)
 
             blocked = pilot/'blocked'
             (blocked/'.goal').mkdir(parents=True)
@@ -429,7 +433,7 @@ class ContextEntry(unittest.TestCase):
             self.assertIn('clear-recovery-required', error.stderr)
             self.assertFalse((blocked/'.goal/runner.json').exists())
             receipts = list(intake.glob('submission-*.json'))
-            self.assertEqual(len(receipts), 2)
+            self.assertEqual(len(receipts), 3)
             self.assertTrue(all(submitted not in path.read_text() for path in receipts))
             build = json.loads(receipts[0].read_bytes())['payload']['build_sha256']
             window = pilot/'release.json'
@@ -437,9 +441,19 @@ class ContextEntry(unittest.TestCase):
             score = [sys.executable, '-B', str(ROOT/'devtools/evaluate_delivery.py'),
                      'loop-score', str(window), '--intake', str(intake)]
             result = json.loads(subprocess.check_output(score, text=True, timeout=15))
-            self.assertEqual((result['submitted'], result['unknown'], result['unknown_deadline_submitted']), (2, 2, 2))
+            self.assertEqual((result['submitted'], result['unknown'], result['unknown_deadline_submitted']), (3, 3, 3))
             self.assertFalse(result['release']['ready_for_nine'])
             self.assertEqual(json.loads(subprocess.check_output(score[:-2], env=env, text=True, timeout=15)), result)
+            env.pop('GOAL_LOOP_RELEASE_INTAKE')
+            profile = pilot/'config'
+            profile.mkdir(exist_ok=True)
+            (profile/'goal-loop-release-intake.json').write_text(json.dumps(dict(version=1, intake=str(intake))))
+            new_submission = prompt(self.f.project, self.review_session, 'configured-intake', submitted)
+            self.assertEqual(new_submission.returncode, 0, new_submission.stderr)
+            self.assertEqual(len(list(intake.glob('submission-*.json'))), 4)
+            by_profile = json.loads(subprocess.check_output([
+                *score[:3], 'loop-score', '--plugin', str(ROOT)], env=env, text=True, timeout=15))
+            self.assertEqual(by_profile['submitted'], 4)
 
     def release_task_example(self):
         guide = (ROOT/'devtools/README.md').read_text()
@@ -524,7 +538,7 @@ class ContextEntry(unittest.TestCase):
         subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'enter', str(self.f.project)],
                        capture_output=True, check=True, timeout=15)
 
-    def native_review(self, review, report, call, before_return=None):
+    def native_review(self, review, report, call, before_return=None, *, interrupt_binding=False):
         ticket = json.loads(subprocess.check_output(shlex.split(review['prepare_command']), timeout=20))
         agent = dict(prompt=ticket['header'], subagent_type=ticket['role'])
         self.native_hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call)
@@ -537,8 +551,18 @@ class ContextEntry(unittest.TestCase):
             before_return()
         content = [{'type':'text', 'text':json.dumps(report)},
                    {'type':'text', 'text':f'agentId: {call}-agent (native metadata)\n<usage>tokens: 10</usage>'}]
-        return self.native_hook('PostToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call,
-                                tool_response=dict(agentId=call+'-agent', status='completed', content=content))
+        event = dict(tool_name='Agent', tool_input=agent, tool_use_id=call,
+                     tool_response=dict(agentId=call+'-agent', status='completed', content=content))
+        if interrupt_binding:
+            spec = importlib.util.spec_from_file_location('interrupted_review', ROOT/'scripts/goal_host.py')
+            host = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(host)
+            with patch.object(host, 'capture_review', side_effect=OSError('interrupted before binding')):
+                host.hook(dict(event, hook_event_name='PostToolUse', session_id=self.review_session,
+                               cwd=str(self.f.project)), 'claude')
+            outstanding = self.f.view()['submissions']['close']['review']
+            return json.loads(subprocess.check_output(shlex.split(outstanding['prepare_command']), timeout=20))
+        return self.native_hook('PostToolUse', **event)
 
     def test_controller_edits_and_stamp_return_mapped_standalone_commands(self):
         self.begin_review_session('Deliver the exact word correct in answer.')
@@ -677,9 +701,10 @@ class ContextEntry(unittest.TestCase):
         product.write_text('correct')
         self.f.execute(self.f.view(), 'verify')
         offer = self.f.view()['submissions']['close']['review']
-        captured = self.native_review(offer, report, 'current-review')
-        handoff = json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
+        handoff = self.native_review(offer, report, 'current-review', interrupt_binding=True)
         self.assertEqual(handoff['next'], 'review-and-submit-close')
+        attempts = list((self.f.state/'evidence/host').glob('attempt-*.json'))
+        self.assertEqual(len(attempts), 2)  # stale and current, including the recovered return
         self.native_hook('PostToolUse', tool_name='Agent', tool_use_id='current-review',
                          tool_response=dict(agentId='current-review-agent', status='completed',
                                             content=[{'type':'text', 'text':json.dumps(report)},
@@ -837,6 +862,35 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(result['host']['request'], 'Original with newline.\n')
         self.assertEqual(result['host']['deadline_epoch'], bound['deadline_epoch'])
         self.assertLessEqual(result['context']['deadline_monotonic'], inherited+.01)
+
+    def test_native_end_before_repair_and_user_pause_have_separate_review_receipts(self):
+        with tempfile.TemporaryDirectory() as config, patch.dict(os.environ, CLAUDE_CONFIG_DIR=config):
+            request = 'Deliver the exact word correct in answer.'
+            self.begin_review_session(request)
+            self.author(dict(context=self.f.view()))
+            self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+            (self.f.project/'answer').write_text('wrong')
+            failed = self.f.execute(self.f.view(), 'verify', expected=2)
+            decision = json.loads(failed.stdout.split('CONTEXT: FEEDBACK ')[1])['decision']
+            transcript = Path(config).resolve()/'projects/goal-loop-fixture'/(self.review_session+'.jsonl')
+            transcript.parent.mkdir(parents=True, exist_ok=True)
+            final = dict(type='assistant', cwd=str(self.f.project.resolve()), sessionId=self.review_session,
+                         isSidechain=False, uuid=str(uuid.uuid4()), timestamp=datetime.now(timezone.utc).isoformat(),
+                         message=dict(stop_reason='end_turn', content=[dict(type='text', text='Handing this back.')]))
+            transcript.write_text(json.dumps(final)+'\n')
+            self.native_hook('Stop', transcript_path=str(transcript), last_assistant_message='Handing this back.')
+            ordinary = self.f.state/'evidence/verification-feedback.json'
+            fact, = [r for r in json.loads(ordinary.read_text())['observations'] if r['id'] == decision]
+            self.assertEqual((fact['terminal']['action'], fact['terminal']['id']), ('handoff', final['uuid']))
+            command = [sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'pause', '--project', str(self.f.project)]
+            for _ in range(2):
+                self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            pause, = (self.f.state/'evidence/host').glob('control-decision-*.json')
+            exported = json.loads(subprocess.check_output([sys.executable, '-B', str(ROOT/'devtools/evaluate_delivery.py'),
+                                                           'loop-decisions', str(pause)]))['decisions'][0]
+            self.assertTrue(exported['reviewable'])
+            self.assertEqual(exported['before']['control']['mode'], 'paused')
+            self.assertEqual((exported['advised_action'], exported['terminal']['action']), ('wait', 'wait'))
 
     def test_ordinary_decision_links_tool_and_next_measurement_for_review(self):
         entry = self.entry(seconds=None)

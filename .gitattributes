@@ -3,3 +3,5 @@
 # Markdown/JSON can follow platform checkout; content is EOL-tolerant in tooling.
 *.md text
 *.json text
+# Preserve rendered Archify bytes. Review changes in the JSON sources.
+docs/architecture/*.html -text -diff linguist-generated=true

@@ -52,7 +52,7 @@ def assign_release_task(records, task_file, prompt_file, intake=None):
     """Register an authorized outstanding task before its native submission."""
     task = read(task_file)
     required = {'id', 'work_ref', 'project', 'task_family', 'deadline_mode', 'acceptance'}
-    if not isinstance(task, dict) or set(task) != required:
+    if not isinstance(task, dict) or set(task) - {'origin_review'} != required:
         raise ValueError('task file needs id, work_ref, project, task_family, deadline_mode, acceptance')
     prompt = prompt_file.read_text().removesuffix('\n')
     commands = load(ROOT/'scripts/goal_commands.py')
@@ -70,12 +70,19 @@ def assign_release_task(records, task_file, prompt_file, intake=None):
         window = read(records)
         assignment = dict(task, project=str(project), request_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
                           registered_at=time.time())
+        if 'origin_review' in task:
+            def window_reference(ref):
+                if isinstance(ref, dict) and isinstance(ref.get('path'), str) and ref['path'].strip():
+                    return dict(ref, path=os.path.relpath((task_file.parent/ref['path']).resolve(), records.parent))
+                return ref
+            ref = task['origin_review']
+            assignment['origin_review'] = [window_reference(r) for r in ref] if isinstance(ref, list) else window_reference(ref)
         release = window['release_window']
         release['assigned_tasks'] = [*release.get('assigned_tasks', []), assignment]
         metrics = load(Path(__file__).with_name('delivery_metrics.py'))
         metrics.release_assignments(release)
         if intake is not None:
-            release_intake(window, intake)
+            release_intake(window, intake, records=records)
         host = load(ROOT/'scripts/goal_host.py')
         host.store._atomic(records, (json.dumps(window, ensure_ascii=False, indent=2)+'\n').encode(),
                            mode=records.stat().st_mode & 0o777)
@@ -139,7 +146,7 @@ def current_window(plugin, intake=None, archive=None):
     return matches[0] if matches else (None, dict(release_window=dict(build_sha256=build, admissions=[]), runs=[]))
 
 
-def release_intake(window, directory, *, current_build_only=False):
+def release_intake(window, directory, *, records=None, policy_registry=None, current_build_only=False):
     """Join the admission journal, native terminal evidence and review labels."""
     directory = directory.resolve(strict=True)
     if not directory.is_dir():
@@ -165,6 +172,13 @@ def release_intake(window, directory, *, current_build_only=False):
                 or origin['backend'] != 'claude' or origin['kind'] != 'prompt'
                 or receipt['build_sha256'] != release['build_sha256']):
             raise ValueError('release admission identity or build differs: '+str(path))
+        binding_file = directory/('binding-'+run+'.json')
+        if binding_file.exists():
+            binding = host.load(binding_file)
+            if (binding['submission'] != run or binding['native_transcript'] != receipt['native_transcript']
+                    or not re.fullmatch(r'[0-9a-f]{32}', binding['control_run'])):
+                raise ValueError('release project binding differs: '+str(binding_file))
+            receipt = dict(receipt, project=binding['project'], control_run=binding['control_run'])
         note = annotations.pop(run, {})
         entry = dict(run=run, receipt=str(path), submitted_at=origin['epoch'], source='natural',
                      build_sha256=receipt['build_sha256'], request_sha256=receipt['request_sha256'],
@@ -177,49 +191,87 @@ def release_intake(window, directory, *, current_build_only=False):
                          task_family=ticket['task_family'], deadline_mode=ticket['deadline_mode'])
         if any(key in entry and entry[key] != value for key, value in note.items()):
             raise ValueError('annotation disagrees with host admission: '+run)
+        if 'origin_review' in note:
+            entry['origin_review'] = note['origin_review']
         admitted.append(entry)
         receipts[run] = receipt
     if annotations:
         raise ValueError('admission annotation has no host receipt: '+next(iter(annotations)))
     admitted.sort(key=lambda row: (row['submitted_at'], row['run']))
     outcomes = {}
-    for outcome in window.get('runs', []):
+    for index, outcome in enumerate(window.get('runs', [])):
         run = outcome['run']
         if run in outcomes:
             raise ValueError('duplicate release outcome: '+run)
-        outcomes[run] = outcome
+        outcomes[run] = dict(outcome, accounting_receipt=f'{records}#/runs/{index}') if records else outcome
     observed = []
-    if admitted:
+    policy_trials = {}
+    if admitted or 'native_scope' in release:
         evidence = load(Path(__file__).with_name('release_evidence.py'))
         native = load(ROOT/'scripts/goal_delivery.py')
+        if any('native_event' in item for item in receipts.values()) or 'native_scope' in release:
+            release = dict(release, intake_coverage=evidence.intake_coverage(release.get('native_scope'), receipts, native))
+    if admitted:
         runtime_names = read(ROOT/'assets/install-files.json')
-        for entry in admitted[:20]:
+        members = metrics.release_members(release, admitted, metrics.release_assignments(release), records)
+        for entry in admitted:
+            if members[entry['run']]['cohort'] == 'outside':
+                continue
             run = entry['run']
             identity = {key: entry[key] for key in ('run', 'request_sha256', 'build_sha256')}
-            outcome = outcomes.get(run, identity)
+            trial = evidence.observed_policy_trial(receipts[run], native, policy_registry)
+            if trial is not None:
+                policy_trials[run] = trial
+            outcome = outcomes.setdefault(run, identity)
+            first_work = evidence.native_first_work(receipts[run], native, outcome.get('terminal_at'))
+            if first_work:
+                outcome = outcomes[run] = dict(outcome, **first_work)
             facts = evidence.admitted_decisions(receipts[run], native, metrics)
             if facts:
-                # Independent labels belong to the individual native event, never to a whole run.
-                labels = {(d['id'], d['receipt']): d for d in outcome.get('decisions') or ()}
-                for decision in facts.get('decisions', ()):
-                    label = labels.get((decision['id'], decision['receipt']), {})
-                    decision.update({k: label[k] for k in ('needed_change', 'changed_course', 'review_basis',
-                                                            'corrective_tool', 'case') if k in label})
+                decisions = {decision['id']: decision for decision in facts.get('decisions', ())}
+                detached = []
+                for saved in outcome.get('decisions') or ():
+                    decision = decisions.get(saved['id'])
+                    if decision is None or not decision.get('reviewable'):
+                        continue
+                    if decision.get('before_sha256'):
+                        review_identity = {key: saved.get(key) for key in ('before_sha256', 'control_run')}
+                        for review in saved.get('review_conflicts') or [saved]:
+                            if 'review_basis' not in review:
+                                continue
+                            try:
+                                decision = metrics.attach_decision_review(decision, dict(review, **review_identity))
+                            except ValueError:
+                                detached.append(saved['id'])
+                        decisions[saved['id']] = decision
+                    elif not saved.get('before_sha256') and decision['receipt'] == saved['receipt']:
+                        # Archived input used path and decision identities before digests were available.
+                        decision.update({k: saved[k] for k in (*metrics.REVIEW_FIELDS, 'case') if k in saved})
+                if detached:
+                    facts['detached_decision_reviews'] = sorted(set(detached))
+                if 'decisions' in facts:
+                    facts['decisions'] = list(decisions.values())
                 outcome = outcomes[run] = dict(outcome, **facts)
+            elif any(d.get('before_sha256') for d in outcome.get('decisions') or ()):
+                detached = [d['id'] for d in outcome['decisions'] if d.get('review_basis')]
+                outcome = outcomes[run] = dict(outcome, decisions=None, detached_decision_reviews=detached)
             terminal = (evidence.registered_terminal(receipts[run], native)
-                        or evidence.ordinary_terminal(receipts[run], native, runtime_names))
+                        or evidence.ordinary_terminal(receipts[run], native, runtime_names)
+                        or evidence.interrupted_terminal(receipts[run], native))
             if terminal is None:
                 continue
             if (any(outcome.get(key) != value for key, value in identity.items())
-                    or outcome.get('artifact') not in (None, terminal['artifact'])):
+                    or 'artifact' in terminal and outcome.get('artifact') not in (None, terminal['artifact'])):
                 raise ValueError('release outcome disagrees with native delivery: '+run)
             outcome = dict(outcome, **{key: terminal[key] for key in (
                 'terminal_at', 'artifact', 'settlement_seconds') if key in terminal})
+            if terminal.get('status') == 'interrupted':
+                outcome.update(delivered=False, delivered_on_time=False if entry['deadline_mode'] == 'limited' else None)
             outcome.setdefault('native_receipt', terminal['native_receipt'])
             outcomes[run] = outcome
             observed.append(dict(run=run, **terminal))
     return dict(window, release_window=dict(release, admissions=admitted),
-                runs=list(outcomes.values()), observed_native_terminals=observed)
+                runs=list(outcomes.values()), observed_native_terminals=observed, observed_policy_trials=policy_trials)
 
 
 def copy_source(source, target, exclude_evaluation=False):
@@ -572,6 +624,7 @@ def main():
     loop.add_argument('records',type=Path,nargs='?',help='explicit historical window')
     loop.add_argument('--plugin',type=Path,help='installed plugin directory to fingerprint for the current window')
     loop.add_argument('--intake',type=Path,help='read enrolled submissions from the native host journal')
+    loop.add_argument('--policy-registry',type=Path,help='read trial tickets from an archived registry with the native intake')
     loop.add_argument('--labels',type=Path,help='independent decision reviews keyed by run, decision and basis')
     assigned=sub.add_parser('loop-assign',help='register authorized real work before sending its native prompt')
     assigned.add_argument('records',type=Path); assigned.add_argument('task',type=Path); assigned.add_argument('prompt',type=Path)
@@ -596,9 +649,7 @@ def main():
     if a.action=='loop-desktop-permissions':
         result=registered_check_permissions(a.plugin,a.project,a.check_count)
     elif a.action=='loop-assign':
-        intake=a.intake
-        if intake is None and (configured:=os.environ.get('GOAL_LOOP_RELEASE_INTAKE')):
-            intake=Path(configured)
+        intake=load(ROOT/'scripts/goal_host_config.py').release_intake(a.intake)
         result=assign_release_task(a.records,a.task,a.prompt,intake)
     elif a.action=='loop-score':
         intake=a.intake
@@ -606,20 +657,23 @@ def main():
         if records and a.plugin:
             p.error('select an explicit archive or a plugin installation')
         window=read(records) if records else {}
-        if intake is None and (not records or 'release_window' in window) and os.environ.get('GOAL_LOOP_RELEASE_INTAKE'):
-            intake=Path(os.environ['GOAL_LOOP_RELEASE_INTAKE'])
+        if not records or intake is not None or ('release_window' in window and os.environ.get('GOAL_LOOP_RELEASE_INTAKE')):
+            intake=load(ROOT/'scripts/goal_host_config.py').release_intake(intake)
         if not a.records:
             plugin=score_plugin(a.plugin)
             records,window=current_window(plugin,intake)
+        if a.policy_registry is not None and intake is None:
+            p.error('--policy-registry requires a native intake')
         if intake is not None:
-            window=release_intake(window,intake,current_build_only=not a.records)
+            window=release_intake(window,intake,records=records,policy_registry=a.policy_registry,current_build_only=not a.records)
         metrics=load(Path(__file__).with_name('delivery_metrics.py'))
         if a.labels is not None:
             labels = read(a.labels)
             if not isinstance(labels, list):
                 raise ValueError('expected an array of independent reviews')
             window['runs'] = metrics.apply_decision_labels(window.get('runs', []), labels)
-        result=(metrics.release_score(window, records) if 'release_window' in window else
+        result=(metrics.release_score(window, records, trials=window['observed_policy_trials'] if intake else None)
+                if 'release_window' in window else
                 metrics.loop_score(window['runs'], window.get('reviews', [])))
         if not a.records:
             result['release'].update(plugin_root=str(plugin), records=str(records) if records else None)
@@ -646,13 +700,20 @@ def main():
             result = metrics.review_packet(record, a.receipt.absolute(), a.decision, expectation)
             if a.observed is not None:
                 observed = read(a.observed)
-                if (not isinstance(observed, dict) or not {'run', 'decision', 'basis', 'changed_course', 'reason'}
-                        <= observed.keys() <= {'run', 'decision', 'basis', 'changed_course', 'reason', 'corrective_tool'}
-                        or observed['decision'] != a.decision or observed['basis'] != result['basis']
+                common = {'run', 'decision', 'basis', 'reason'}
+                modern = 'before_sha256' in result
+                if modern:
+                    required = permitted = common | {'before_sha256', 'control_run', 'actual_action', 'action_receipt'}
+                else:
+                    required = common | {'changed_course'}
+                    permitted = required | {'corrective_tool'}
+                if (not isinstance(observed, dict) or not required <= observed.keys() <= permitted
+                        or observed['decision'] != a.decision or (not modern and observed['basis'] != result['basis'])
                         or not isinstance(observed['run'], str) or not observed['run'].strip()):
                     p.error('observed review must identify the sampled run, decision, receipt and observed action')
-                label = {k: observed[k] for k in ('run', 'decision', 'basis', 'changed_course', 'corrective_tool') if k in observed}
-                label.update(needed_change=expectation['needed_change'], review_basis=dict(
+                label = {key: value for key, value in observed.items() if key != 'reason'}
+                field = 'allowed_actions' if modern else 'needed_change'
+                label.update({field: expectation[field]}, review_basis=dict(
                     expected_action=expectation['reason'], observed_action=observed['reason']))
                 facts = metrics.decision_evidence(record, a.receipt.absolute())
                 metrics.apply_decision_labels([dict(facts, run=observed['run'])], [label])

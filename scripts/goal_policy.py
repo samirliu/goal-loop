@@ -679,7 +679,7 @@ def bound_evaluation(db, reg, entry, now):
     need(grant['project'] == reg['project'] and grant['profile'] == reg['scope']
          and entry.get('request_sha') == grant['request']
          and permit['created'] <= origin <= now < grant['until'], 'evaluation goal or deadline differs')
-    need(entry['deadline_epoch'] <= min(origin+grant['seconds'], grant['until']),
+    need(entry['deadline_epoch'] is not None and entry['deadline_epoch'] <= min(origin+grant['seconds'], grant['until']),
          'original host deadline exceeds evaluation allowance')
     require_dispatch(db, grant['plan'])
     need(not db.execute('SELECT 1 FROM event WHERE id=?', ('evaluation-run-'+position,)).fetchone(),
@@ -735,7 +735,7 @@ def pilot_origin(db, config, scope, entry, now):
     origin = number(entry.get('origin_epoch'), 'pilot entry time')
     opened = row(db, 'SELECT created FROM event WHERE id=?', ('pilot-'+scope,), 'pilot registration')['created']
     limit = config['pilot']['limits'][position['stage']]
-    if (not opened <= origin <= now
+    if (not opened <= origin <= now or entry['deadline_epoch'] is None
             or entry['deadline_epoch'] > origin+limit['seconds']):
         return None
     return position
@@ -788,7 +788,9 @@ def bind(project, resolve_entry, *, local_deadline=None):
             file = Path(text(carrier['file'], 'registered file', 4096))
             need(not entry['argv'] and entry['adapter'] == 'cc-haha-messages' and file.is_absolute()
                  and Path(reg['project']) in file.parents, 'invalid registered tool result scope')
-        expires = number(entry['deadline_epoch'], 'deadline')
+        # The ticket field also serves as an upper bound for evidence. Keep
+        # the business deadline absent in the binding for untimed goals.
+        expires = 253402300799 if entry['deadline_epoch'] is None else number(entry['deadline_epoch'], 'deadline')
         now = time.time()
         if not entry['fresh'] or expires <= now or local_deadline is not None and time.monotonic() >= local_deadline:
             return None
@@ -837,8 +839,8 @@ def bind(project, resolve_entry, *, local_deadline=None):
                     if pilot_use is not None and pilot_use['stage'] == 'trial' and not eligible:
                         pilot_use = pilot_event = None
                     expires = min(expires, pilot['until'])
-                    if eligible:
-                        expires = min(expires, trial['expires'])
+                if eligible:
+                    expires = min(expires, trial['expires'])
                 if chosen['frozen']:
                     proposal = qualified_ancestor(db, scope, 'H', chosen['active'])
                 else:
@@ -851,6 +853,14 @@ def bind(project, resolve_entry, *, local_deadline=None):
                            active_h=chosen['active'], active_p=proposer['active'], p_epoch=proposer['epoch'])
             if purpose in ('active', 'calibration'):
                 binding['development_check'] = head(db, scope, 'E')['active']
+            if purpose == 'trial':
+                gate_result = decode(row(db, 'SELECT body FROM evidence WHERE digest=?',
+                                         (trial['evidence'],), 'trial qualification result')['body'])
+                plan_id = gate_result['plan']
+                gate_plan = decode(row(db, 'SELECT body FROM evidence WHERE digest=?',
+                                       (plan_id,), 'trial qualification plan')['body'])
+                if 'behavior' in gate_plan:
+                    binding['behavior_plan'] = plan_id
             if position is not None:
                 binding['evaluation'] = reg['evaluation']
                 if settings is not None:

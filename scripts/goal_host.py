@@ -126,36 +126,82 @@ def capture(backend, session, kind):
                 epoch=time.time(), monotonic=time.monotonic(), boot=budget.boot_identity())
 
 
-def record_release_submission(directory, root, native, origin, prompt, turn_id):
+def publish_release_receipt(intake, name, value):
+    """Publish one immutable first receipt even if two hook processes replay the event."""
+    target = safe(intake/name)
+    if not target.exists():
+        with tempfile.TemporaryDirectory(prefix='.intake-', dir=intake) as pending:
+            staged = Path(pending)/'receipt.json'
+            save(staged, value)
+            with contextlib.suppress(FileExistsError):
+                os.link(staged, target)
+                store._fsync_dir(intake)
+    return load(target)
+
+
+def record_release_submission(directory, root, native, origin, prompt, turn_id, *, launcher=None):
     """Record an enrolled native submission before goal initialization can fail."""
     intake = Path(directory).resolve(strict=True)
-    require(intake.is_dir() and not intake.is_relative_to(root),
-            'release intake must be a directory outside the project')
-    cached = session_path(root/'.goal/evidence/host', origin['backend'], origin['session'], 'prompt')
-    if cached.is_file():
-        with contextlib.suppress(*ERRORS):
-            previous = load(cached)
-            if previous.get('request') == prompt and previous.get('release_submission'):
-                return previous['release_submission']
+    require(intake.is_dir() and not intake.is_relative_to(root), 'release intake must be outside the project')
     request = store._hash(prompt.encode())
     try:
         transcript_position = native.stat().st_size
     except FileNotFoundError:
         transcript_position = 0
-    position = turn_id if isinstance(turn_id, str) and turn_id else transcript_position
-    submission = store._hash(store._encode([str(root), str(native), position, request]))
-    target = intake/('submission-'+submission+'.json')
-    if not target.exists():
+    event = dict(turn_id=turn_id) if isinstance(turn_id, str) and turn_id else dict(offset=transcript_position)
+    submission = store._hash(store._encode([origin['session'], str(native), event, request]))
+    name = 'submission-'+submission+'.json'
+    if not safe(intake/name).is_file():
         build = module('goal_install').fingerprint()['sha256']
-        receipt = dict(version=1, submission=submission, project=str(root), native_transcript=str(native),
-                       origin=origin, request_sha256=request, build_sha256=build)
-        with tempfile.TemporaryDirectory(prefix='.submission-', dir=intake) as pending:
-            staged = Path(pending)/'receipt.json'
-            save(staged, receipt)
-            with contextlib.suppress(FileExistsError):
-                os.link(staged, target)
-                store._fsync_dir(intake)
+        receipt = dict(version=1, submission=submission, project=str(root), launcher=str(launcher or root),
+                       native_transcript=str(native), native_event=event, origin=origin,
+                       request_sha256=request, build_sha256=build)
+        publish_release_receipt(intake, name, receipt)
     return submission
+
+
+def release_binding(root, prompt, bound):
+    submission = prompt.get('release_submission')
+    if submission is None:
+        return
+    require(re.fullmatch(r'[0-9a-f]{64}', submission), 'invalid release submission')
+    intake = module('goal_host_config').release_intake()
+    if intake is None:
+        return
+    original = load(intake/('submission-'+submission+'.json'))
+    require(original['origin'] == prompt['origin'] and original['native_transcript'] == prompt['native_transcript']
+            and original['request_sha256'] == store._hash(prompt['request'].encode()),
+            'release binding does not match the first prompt')
+    binding = dict(version=1, submission=submission, project=str(root), control_run=bound['run'],
+                   native_transcript=original['native_transcript'])
+    require(publish_release_receipt(intake, 'binding-'+submission+'.json', binding) == binding,
+            'conflicting release project binding')
+
+
+def relocated_prompt(root, backend, session, request):
+    """Recover an opted-in prompt from its launcher when the controller enters its project."""
+    if backend != 'claude':
+        return None
+    intake = module('goal_host_config').release_intake()
+    if intake is None:
+        return None
+    matches = []
+    for path in intake.glob('submission-*.json'):
+        with contextlib.suppress(*ERRORS):
+            receipt = load(path)
+            launcher = Path(receipt['project'])
+            submission = receipt['submission']
+            if (receipt['origin']['session'] != session or launcher == root
+                    or (intake/('binding-'+submission+'.json')).exists()):
+                continue
+            prompt = load(session_path(launcher/'.goal/evidence/host', backend, session, 'prompt'))
+            wanted = request or prompt['request']
+            if ((root.is_relative_to(launcher) or request is not None)
+                    and prompt['release_submission'] == submission and prompt['request'] == wanted
+                    and prompt['origin'] == receipt['origin']
+                    and store._hash(wanted.encode()) == receipt['request_sha256']):
+                matches.append(dict(prompt, project=str(root), bind_on_first_tool=False))
+    return matches[0] if len(matches) == 1 else None
 
 
 def request_stdin(seconds):
@@ -205,6 +251,14 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
                     'registered desktop goal is bound to another session; use resume')
         cached = session_path(path, backend, session, 'prompt')
         captured_request = None
+        receipt = None
+        if not cached.exists():
+            try:
+                moved = relocated_prompt(root, backend, session, request)
+                if moved is not None:
+                    save(cached, moved)
+            except ERRORS as exc:
+                print('GOAL_HOST: release prompt relocation unavailable: '+str(exc), file=sys.stderr)
         if cached.exists():
             receipt = load(cached)
             require(receipt.get('project') == str(root), 'prompt target mismatch')
@@ -242,6 +296,11 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
             value['request'] = original_request
         if value != previous:
             save(target, value)
+        if receipt is not None:
+            try:
+                release_binding(root, receipt, value)
+            except ERRORS as exc:
+                print('GOAL_HOST: release binding unavailable: '+str(exc), file=sys.stderr)
         return dict(value, scope=adopted['scope'], deadline_epoch=adopted['deadline'],
                     deadline_monotonic=adopted['monotonic']['deadline'])
 
@@ -486,6 +545,18 @@ def response(row):
 
 def prepare_review(project, revision, auto=False):
     """Register an independent reader under the existing session and worker lifecycle."""
+    result = find_or_prepare_review(project, revision, auto)
+    if 'saved_return' in result:
+        try:
+            return capture_review(Path(project).resolve(), result['ticket'], result['saved_return'])
+        except ERRORS:
+            # An invalid or obsolete native return cannot satisfy this review.
+            # Recheck the current map before dispatching its replacement.
+            return find_or_prepare_review(project, revision, auto, recover=False)
+    return result
+
+
+def find_or_prepare_review(project, revision, auto, recover=True):
     with locked(project) as (root, path):
         current = active(path, root)
         require(current['backend'] == 'claude', 'this host needs an independent verdict from its regular reviewer')
@@ -532,10 +603,19 @@ def prepare_review(project, revision, auto=False):
                                 'stale registered review request')
                         revision = view['revision']
         for earlier in attempts(path):
-            if (earlier.get('review') == scope and earlier['run'] == current['run']
-                    and earlier['session'] == current['session'] and earlier['phase'] == 'prepared'
-                    and earlier['outcome'] == 'running'):
+            if (earlier.get('review') != scope or earlier['run'] != current['run']
+                    or earlier['session'] != current['session']):
+                continue
+            if recover and scope.get('structured') and earlier['phase'] == 'returned' and not earlier.get('stale_return'):
+                raw = safe(path/('review-return-'+earlier['id']+'.json'))
+                if raw.is_file() and not earlier.get('review_result', {}).get('bound_at'):
+                    require(revision in (view['revision'], earlier['review_revision']), 'stale review map')
+                    return dict(ticket=earlier['id']+':'+earlier['nonce'], saved_return=load(raw)['result'])
+            if earlier['phase'] == 'prepared' and earlier['outcome'] == 'running':
                 require(revision in (view['revision'], earlier['review_revision']), 'stale review map')
+                if earlier.get('call_id'):
+                    return dict(response(earlier), state='in-flight', native_call=earlier['call_id'],
+                                next='Use the original in-flight review and wait for its native return.')
                 return response(earlier)
         require(revision == view['revision'], 'stale review map')
         identity = uuid.uuid4().hex
@@ -579,16 +659,25 @@ def capture_review(root, ticket, receipt):
                 and row['run'] == current['run'] and not safe(Path(row['cancel_file'])).exists(),
                 'review-result: native return has no active review attempt')
         return_sha = store._hash(store._encode(receipt))
+        require(row.get('stale_return') != return_sha, 'review-result: stale at native return')
         require(return_sha in row['receipts'], 'review-result: native return was not observed for this attempt')
+        raw_return = path/('review-return-'+row['id']+'.json')
+        if raw_return.is_file():
+            require(load(raw_return)['return_sha256'] == return_sha, 'review-result: native return changed')
+        else:
+            save(raw_return, dict(version=1, ticket=row['id'], return_sha256=return_sha, result=receipt))
         with context.access(root, write=True) as (_, state, fd):
             cap, _ = budget.gate_limit(state, settlement=True)
             current_digest = context.protected(root, ['bash', str(Path(__file__).with_name('goal_gate.sh')),
                 '--digest', '--project', str(root)], cap, fd)
             iteration = next(line for line in (state/'state.rec').read_text().splitlines() if line.startswith('iteration='))
-            require(current_digest['result'] == 0 and current_digest['stdout'].strip() == scope['artifact']
-                    and store._hash((state/'goal.md').read_text().encode()) == scope['contract']
-                    and int(iteration.split('=', 1)[1])+1 == scope['iteration'],
-                    'review-result: artifact, contract or iteration changed during review')
+            if (current_digest['result'] != 0 or current_digest['stdout'].strip() != scope['artifact']
+                    or store._hash((state/'goal.md').read_text().encode()) != scope['contract']
+                    or int(iteration.split('=', 1)[1])+1 != scope['iteration']):
+                if current_digest['result'] == 0:
+                    row['stale_return'] = return_sha
+                    save(target, row)
+                raise ValueError('review-result: artifact, contract or iteration changed during review')
             result = row.get('review_result')
             if result is None:
                 report = quality.review_report(receipt)
@@ -779,6 +868,29 @@ def delivery_turn(root, path, current, payload):
                 else:
                     marker.unlink()
     return None
+
+
+def ordinary_stop(root, path, current, payload):
+    """Measure an end-turn from the native transcript, without routing or settling work."""
+    delivery = module('goal_delivery')
+    native = delivery.native_file(payload, current['session'])
+    answer = payload.get('last_assistant_message')
+    if native is None or not native.is_file() or not isinstance(answer, str):
+        return
+    expected = delivery.final_text(answer)
+    match = None
+    for row in delivery.native_rows(native):
+        if (row.get('sessionId') == current['session'] and row.get('isSidechain') is False
+                and row.get('type') == 'assistant' and row.get('message', {}).get('stop_reason') == 'end_turn'
+                and delivery.final_text(delivery.visible(row['message']['content'])) == expected):
+            match = row
+    if match is None:
+        return
+    marker = session_path(path/'turns', current['backend'], current['session'])
+    verified = load(marker) if marker.is_file() else {}
+    module('goal_context').ordinary_terminal_event(
+        root, current, dict(id=match['uuid'], at=delivery.timestamp(match['timestamp'])),
+        verified.get('run') == current['run'] and verified.get('verified') is True)
 
 
 def prepare(project, wave, task, session=None, call_id=None):
@@ -985,6 +1097,10 @@ def reconcile(project, receipt, session=None, backend=None):
                     runtime(row, 'native-status-observed')
                 continue
             outcome, code = TERMINAL[status]
+            if (row.get('review') and row['phase'] == 'prepared' and outcome == 'returned'
+                    and receipt.get('agentId') == agent and receipt.get('status') == 'completed'):
+                save(path/('review-return-'+row['id']+'.json'), dict(version=1, ticket=row['id'],
+                     return_sha256=digest, result=receipt))
             _terminal(root, path, path / ('attempt-' + row['id'] + '.json'), row, outcome, code, digest)
             result.append(dict(ticket=row['id'] + ':' + row['nonce'], outcome=outcome))
         return result
@@ -1257,8 +1373,30 @@ def hook(payload, backend, project=None):
     prompt = payload.get('prompt', '')
     delivery = None
     desktop = None
-    if backend == 'claude' and (root/'.goal/evidence/host/desktop-delivery.json').is_file():
+    commands = (module('goal_commands') if event == 'UserPromptSubmit' and isinstance(prompt, str)
+                and re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)(?:\s|$)', prompt) else None)
+    action = commands.prompt_action(prompt) if commands else None
+    requested = (commands is not None and action is None and len(prompt.split(maxsplit=1)) == 2
+                 and prompt.split(maxsplit=1)[1].strip() not in ('status', 'continue', 'resume', '继续'))
+    origin = capture(backend, session, 'prompt') if event == 'UserPromptSubmit' and (requested or project is not None) else None
+    native = None
+    release_submission = None
+    if backend == 'claude' and requested and isinstance(payload.get('transcript_path'), str):
         delivery = module('goal_delivery')
+        native = delivery.native_file(payload, session)
+        if native is not None:
+            try:
+                intake = module('goal_host_config').release_intake()
+                if intake is not None:
+                    launcher = payload.get('cwd')
+                    release_submission = record_release_submission(
+                        intake, root, native, origin, prompt, payload.get('turn_id'),
+                        launcher=Path(launcher).resolve() if isinstance(launcher, str) else root)
+                    origin = load(intake/('submission-'+release_submission+'.json'))['origin']
+            except ERRORS as exc:
+                print('GOAL_HOST: release intake could not record submission: '+str(exc), file=sys.stderr)
+    if backend == 'claude' and (root/'.goal/evidence/host/desktop-delivery.json').is_file():
+        delivery = delivery or module('goal_delivery')
         desktop = delivery.current(root)
     if event == 'UserPromptSubmit' and isinstance(prompt, str):
         if prompt.strip() and backend == 'claude' and not desktop and (root/'.goal/evidence/host').is_dir():
@@ -1266,8 +1404,6 @@ def hook(payload, backend, project=None):
             if marker.is_file():
                 with locked(root):
                     marker.unlink(missing_ok=True)
-        commands = module('goal_commands') if re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)(?:\s|$)', prompt) else None
-        action = commands.prompt_action(prompt) if commands else None
         if desktop:
             try:
                 routed = delivery.on_prompt(root, desktop, backend, session, action, prompt, payload)
@@ -1283,21 +1419,6 @@ def hook(payload, backend, project=None):
                 'Run exactly: '+commands.command('help' if invalid else action, root, backend, session)+
                 '\nDo not initialize, capture a new original request, or start goal work for status/pause/clear/check/recover/doctor/help. '
                 'Resume continues only when its result says resumed=true. For pending cancellations, interrupt native workers and reconcile actual terminal receipts first.'}}
-    requested = (event == 'UserPromptSubmit' and isinstance(prompt, str)
-                 and re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)\s+\S', prompt) is not None
-                 and prompt.split(maxsplit=1)[1].strip() not in ('status', 'continue', 'resume', '继续'))
-    origin = capture(backend, session, 'prompt') if event == 'UserPromptSubmit' and (requested or project is not None) else None
-    native = None
-    release_submission = None
-    if backend == 'claude' and requested and isinstance(payload.get('transcript_path'), str):
-        delivery = delivery or module('goal_delivery')
-        native = delivery.native_file(payload, session)
-        intake = os.environ.get('GOAL_LOOP_RELEASE_INTAKE')
-        if native is not None and intake:
-            try:
-                release_submission = record_release_submission(intake, root, native, origin, prompt, payload.get('turn_id'))
-            except ERRORS as exc:
-                print('GOAL_HOST: release intake could not record submission: '+str(exc), file=sys.stderr)
     if requested and (root/'.goal'/store.CLEAR_PENDING).exists():
         raise ValueError('clear-recovery-required: run recover before a new goal')
     if requested and goal_control(root) and goal_control(root)['mode'] == 'paused':
@@ -1409,8 +1530,14 @@ def hook(payload, backend, project=None):
     if event == 'PreToolUse':
         try:
             worker = payload.get('agent_id') is not None
+            dispatch = payload.get('tool_name') in ('Agent', 'Task', 'spawn_agent')
+            tool = payload.get('tool_input')
+            message = tool.get('prompt', tool.get('message')) if dispatch and isinstance(tool, dict) else None
+            ticket = HEADER.match(message) if isinstance(message, str) else None
             control = goal_control(root)
             if not current.get('active') or control and control['mode'] == 'paused':
+                if ticket:
+                    return deny('goal dispatch requires an active session; inspect the original ticket')
                 return deny('host session ended; worker remains fenced') if worker else {}
             if not worker and (payload.get('tool_name') in ('Read', 'Grep', 'Glob', 'AskUserQuestion', 'TaskGet', 'TaskList')
                                or control_command(root, path, current, payload)):
@@ -1419,14 +1546,12 @@ def hook(payload, backend, project=None):
             shell_result = owned_shell(root, path, current, payload)
             if shell_result:
                 return shell_result
-            if payload.get('tool_name') in ('Agent', 'Task', 'spawn_agent'):
-                tool = payload.get('tool_input')
+            if dispatch:
                 require(isinstance(tool, dict), 'missing native agent input')
-                message = tool.get('prompt', tool.get('message'))
-                match = HEADER.match(message) if isinstance(message, str) else None
-                require(match is not None, 'unregistered agent dispatch; prepare a host ticket')
+                require(ticket is not None, 'unregistered agent dispatch; prepare a host ticket')
                 with locked(root):
-                    record, row = get(path, match[1])
+                    require((goal_control(root) or {}).get('mode') != 'paused', 'goal paused; no dispatch')
+                    record, row = get(path, ticket[1])
                     require(row['backend'] == backend and row['session'] == session and row['phase'] == 'prepared', 'ticket/session scope mismatch')
                     if row.get('review'):
                         require(not worker and row['run'] == current['run'] and tool.get('subagent_type') == REVIEW_ROLE
@@ -1440,9 +1565,10 @@ def hook(payload, backend, project=None):
                     require(row['call_id'] in (None, call), 'ticket already bound to another native call')
                     require(not any(r['id'] != row['id'] and r['call_id'] == call and r['session'] == session for r in attempts(path)),
                             'native call already bound')
-                    row['call_id'] = call
-                    save(record, row)
-                    runtime(row, 'native-pre-tool')
+                    if row['call_id'] is None:
+                        row['call_id'] = call
+                        save(record, row)
+                        runtime(row, 'native-pre-tool')
                     if row.get('review') and message != response(row)['prompt']:
                         updated = dict(tool, prompt=response(row)['prompt'])
                         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': updated}}
@@ -1456,6 +1582,11 @@ def hook(payload, backend, project=None):
     if event in ('SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd'):
         with locked(root):
             lifecycle(root, path, current, payload)
+        if (event == 'Stop' and backend == 'claude' and not desktop and current.get('active')
+                and (root/'.goal/evidence/verification-feedback.json').is_file()):
+            with contextlib.suppress(*ERRORS):
+                if (goal_control(root) or {}).get('mode') != 'paused':
+                    ordinary_stop(root, path, current, payload)
         if event == 'SessionEnd':
             end(root, session, backend, goal_end=False)
         return {}
@@ -1510,13 +1641,13 @@ def hook(payload, backend, project=None):
 
 def rsi_frame(host, view):
     """The optional pin cannot require recovery of the business ledger."""
-    if 'binding' not in view or host['deadline_monotonic'] is None:
+    if 'binding' not in view:
         return None
     root = Path(host['project'])
     registration = Path.home()/'.goal-loop/rsi/bindings'/(store._hash(str(root).encode()) + '.json')
     if not registration.is_file():
         return None
-    deadline = min(time.monotonic()+.05, host['deadline_monotonic'])
+    deadline = budget.earliest(time.monotonic()+.05, host['deadline_monotonic'])
     try:
         _, path = folder(root)
         prompt = session_path(path, host['backend'], host['session'], 'prompt')
