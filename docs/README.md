@@ -7,9 +7,11 @@
 | 范围 | 入口 |
 | --- | --- |
 | 安装、依赖、模式差异、验证 | [README](../README.md#install--安装) / [安装器](../scripts/goal_install.py) |
+| 两种入口、Loop、Evals、Metrics、Evolve | [源码仓库交互架构与子图](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) |
 | 四步工作流和恢复路由 | [SKILL](../SKILL.md) |
 | status / pause / resume / clear / check / recover / doctor | [管理命令](../references/commands.md) |
 | 独立审阅、交付命令与只读收尾 | [普通入口的审阅与交付](../references/commands.md#普通入口的审阅与交付) |
+| 登记检查通过、Stop、原生终态和结算 | [登记桌面入口](../references/commands.md#登记可自动验收的桌面目标) |
 | 验收语义与不变量 | [Gate](../references/gate.md) |
 | 按原始需求选择能力 | [Packs](../references/packs/README.md) |
 | 执行策略的递归改进、实际消费、反例回退 | [Improvement](../references/packs/improvement.md) / [可运行例子](../examples/recursive-improvement/README.md) |

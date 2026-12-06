@@ -1,10 +1,26 @@
 """All-attempt, matched-cohort metrics; absent accounting stays unknown."""
+import hashlib
+import importlib.util
 import json
 import math
+from datetime import datetime
 from pathlib import Path
 import re
 from statistics import median
 
+
+_SPEC = importlib.util.spec_from_file_location(
+    'decision_receipt', Path(__file__).resolve().parents[1]/'scripts/goal_feedback.py')
+decision_receipt = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(decision_receipt)
+
+ACTIONS = frozenset(('continue', 'change', 'verify', 'wait', 'submit', 'handoff'))
+ADVICE_ACTIONS = {
+    'repair': 'continue', 'repair-review': 'continue', 'change-approach': 'change', 'diagnose': 'change',
+    'review': 'verify', 'verify': 'verify', 'observe': 'verify', 'request-review': 'verify',
+    'wait': 'wait', 'paused': 'wait', 'submit': 'submit', 'deliver': 'submit',
+    'report-gap': 'handoff', 'handoff': 'handoff',
+}
 
 def number(value, name, integer=False):
     if (type(value) not in ((int,) if integer else (int, float)) or value < 0
@@ -79,11 +95,22 @@ def decision_evidence(record, origin):
                       and next_step.get('kind') in ('check', 'Edit', 'Write', 'Read', 'Grep', 'Glob',
                                                     'Bash', 'exec_command', 'apply_patch'))
         identity = event['id']
+        before, stamp = event.get('before'), event.get('before_sha256')
+        if before is not None or stamp is not None:
+            if (not isinstance(before, dict) or stamp != decision_receipt.decision_digest(before)
+                    or before.get('control_run') != result['run']
+                    or before.get('contract') != event.get('contract', record['contract'])
+                    or before.get('current') != decision_receipt.decision_inputs(event)):
+                raise ValueError('decision before_sha256 does not match native evidence: '+identity)
+            reviewable = bool(before.get('requirements') and before.get('objective'))
         row = dict(id=identity, receipt=f'{origin}#{identity}', at=event['at'], trend=trend, action=event['action'],
                    observation=event['observation'], next=next_step or None, reviewable=reviewable,
                    changed_course=None, needed_change=None)
-        row.update({key: event[key] for key in ('operations', 'focus', 'outcome', 'selection',
+        row.update({key: event[key] for key in ('operations', 'focus', 'outcome', 'selection', 'terminal', 'tool_use_id',
                                                 'baseline_action', 'diagnostic_trial', 'advice_from') if key in event})
+        if before is not None:
+            row.update(before=before, before_sha256=stamp, control_run=result['run'],
+                       advised_action=event.get('advised_action', ADVICE_ACTIONS.get(event['action'])))
         if ordinary:
             row.update(artifact=event['artifact'], contract=event.get('contract', record['contract']), controller=event['controller'],
                        open_checks=event['open_checks'], outcome=event.get('outcome'))
@@ -126,6 +153,17 @@ def review_packet(record, origin, decision, expectation=None):
         raise ValueError('decision missing or ambiguous')
     event = matches[0]
     result = dict(control_run=exported['run'], decision=decision, basis=event['receipt'])
+    if event.get('before_sha256'):
+        result['before_sha256'] = event['before_sha256']
+        if expectation is None:
+            return dict(result, **{key: value for key, value in event['before'].items() if key != 'control_run'})
+        validate_expectation(expectation, result)
+        outcome = event.get('outcome') or {}
+        following = next((d for d in events if d['id'] == outcome.get('decision')), None)
+        return dict(result, expectation=expectation, advised_action=event['advised_action'],
+                    operations=event.get('operations', []), next=event.get('next'), outcome=event.get('outcome'),
+                    terminal=event.get('terminal'),
+                    next_measurement=following.get('observation') if following else None)
     if expectation is not None:
         if (not isinstance(expectation, dict) or expectation.keys() != {'decision', 'basis', 'needed_change', 'reason'}
                 or expectation['decision'] != decision or expectation['basis'] != event['receipt']
@@ -146,14 +184,38 @@ def review_packet(record, origin, decision, expectation=None):
     return result
 
 
-def correction_delays(decisions):
-    latencies = []
-    missing = 0
+def validate_expectation(expectation, identity):
+    fields = ('control_run', 'decision', 'before_sha256')
+    if (not isinstance(expectation, dict)
+            or set(expectation) != {*fields, 'basis', 'allowed_actions', 'reason'}
+            or any(expectation[key] != identity[key] for key in fields)
+            or not isinstance(expectation['basis'], str) or not expectation['basis'].strip()
+            or not isinstance(expectation['reason'], str) or not expectation['reason'].strip()):
+        raise ValueError('expected judgment must identify the frozen decision and its before_sha256')
+    allowed_actions(expectation['allowed_actions'])
+
+
+def allowed_actions(value):
+    if value is None:
+        return None
+    if (not isinstance(value, list) or not value or any(not isinstance(action, str) or action not in ACTIONS
+                                                       for action in value) or len(set(value)) != len(value)):
+        raise ValueError('expected a nonempty set of allowed actions or null')
+    return sorted(value)
+
+
+def correction_segments(row):
+    segments = []
     first = previous = None
-    for event in decisions:
+
+    def close(state, seconds=None, receipt=None):
+        segments.append(dict(run=row['run'], decision=first['id'], basis=first['receipt'], state=state,
+                             seconds=seconds, action_receipt=receipt))
+
+    for event in row.get('decisions') or ():
         needed, actual = event['needed_change'], event['changed_course']
         if first and (needed is False or not repeated_condition(previous, event)):
-            missing += 1
+            close('missing')
             first = None
         if needed is True and first is None:
             first = event
@@ -167,12 +229,20 @@ def correction_delays(decisions):
             start, decision, end = first.get('at'), event.get('at'), correction.get('at')
             times = (start, decision, end)
             if all(type(t) in (float, int) and math.isfinite(t) for t in times) and 0 <= start <= decision <= end:
-                latencies.append(end - start)
+                close('corrected', end-start, correction.get('tool_use_id') or event['receipt'])
             else:
-                missing += 1
+                close('missing')
             first = None
         previous = event
-    return latencies, missing + int(first is not None)
+    if first:
+        terminal = previous.get('terminal') or {}
+        state = 'missing'
+        if terminal and previous.get('actual_action') == terminal.get('action'):
+            state = 'ended-without-correction'
+        elif row.get('execution_state') in ('active', 'continuing', 'awaiting-terminal'):
+            state = 'in-progress'
+        close(state)
+    return segments
 
 
 def drift_counts(rows):
@@ -180,8 +250,7 @@ def drift_counts(rows):
     covered = unknown = 0
     counts = dict(true_change=0, true_continue=0, false_alarm=0, missed_change=0)
     missed, alarms, unlabelled = [], [], []
-    latencies = []
-    missing_timings = 0
+    segments = []
     advice = dict(judged=0, wrong=0, missed_change=0, unnecessary_change=0,
                   correct_with_observed_action=0, correct_but_not_followed=0)
     for row in rows:
@@ -228,16 +297,16 @@ def drift_counts(rows):
                 missed.append(evidence)
             if label == 'false_alarm':
                 alarms.append(evidence)
-        times, missing = correction_delays(decisions)
-        latencies.extend(times)
-        missing_timings += missing
+        segments.extend(correction_segments(row))
+    latencies = [item['seconds'] for item in segments if item['seconds'] is not None]
+    missing_timings = len(segments)-len(latencies)
     positives = counts['missed_change'] + counts['true_change']
     negatives = counts['false_alarm'] + counts['true_continue']
     if not negatives:
         unlabelled.sort(key=lambda row: not row[0])
     elif not positives:
         unlabelled.sort(key=lambda row: row[0])
-    summary = dict(**counts, covered_runs=covered, missing_runs=len(rows)-covered, unknown_decisions=unknown,
+    summary = dict(**counts, correction_segments=segments, covered_runs=covered, missing_runs=len(rows)-covered, unknown_decisions=unknown,
                    change_denominator=positives, continue_denominator=negatives, unlabelled_reviewable=len(unlabelled),
                    miss_rate=counts['missed_change']/positives if positives else None,
                    false_alarm_rate=counts['false_alarm']/negatives if negatives else None,
@@ -256,6 +325,15 @@ def decision_sample(rows):
     selected = {}
     groups = {'continue': 0, 'change': 0}
     for index, row in enumerate(rows):
+        native = [event for event in row.get('decisions') or () if event.get('before_sha256')]
+        if native:
+            event = next((item for item in native if item.get('reviewable')), None)
+            if event is not None:
+                selected[index] = dict(run=row['run'], decision=event['id'], basis=event['receipt'],
+                                       control_run=event['control_run'], before_sha256=event['before_sha256'],
+                                       advice=event['advised_action'], needed_change=event.get('needed_change'),
+                                       changed_course=event.get('changed_course'))
+            continue
         choices = []
         for event in row.get('decisions') or ():
             if not event.get('reviewable') or event.get('action') not in ('repair', 'change-approach', 'diagnose'):
@@ -295,31 +373,44 @@ def trial_observations(row):
     return observations
 
 
-def apply_decision_labels(rows, labels):
-    """Attach one independent review per submission to the exact saved native decision."""
-    by_run = {row['run']: row for row in rows}
-    seen = set()
-    for label in labels:
-        run = label['run']
-        if run not in by_run or run in seen:
-            raise ValueError('unknown or duplicate reviewed run')
-        seen.add(run)
-        decisions = by_run[run].get('decisions') or []
-        matches = [d for d in decisions if d['id'] == label['decision'] and d['receipt'] == label['basis']]
-        if len(matches) != 1 or not matches[0].get('reviewable'):
-            raise ValueError('review must match one reviewable decision and its native evidence')
-        event = matches[0]
-        basis = label.get('review_basis')
-        if (not isinstance(basis, dict) or not all(isinstance(basis.get(k), str) and basis[k].strip()
-                                                   for k in ('expected_action', 'observed_action'))):
-            raise ValueError('independent review needs grounds for the expected and observed actions')
-        updates = {'review_basis': basis}
+REVIEW_FIELDS = ('review_basis', 'needed_change', 'changed_course', 'allowed_actions',
+                 'actual_action', 'action_receipt', 'corrective_tool')
+
+
+def review_updates(event, label):
+    basis = label.get('review_basis')
+    if (not isinstance(basis, dict) or not all(isinstance(basis.get(k), str) and basis[k].strip()
+                                               for k in ('expected_action', 'observed_action'))):
+        raise ValueError('independent review needs grounds for the expected and observed actions')
+    updates = {'review_basis': basis}
+    if event.get('before_sha256'):
+        if any(label.get(key) != event[key] for key in ('control_run', 'before_sha256')):
+            raise ValueError('review must match the control run and frozen before_sha256')
+        if not {'allowed_actions', 'actual_action', 'action_receipt'}.issubset(label):
+            raise ValueError('frozen decision review needs allowed and observed actions')
+        allowed, actual, receipt = allowed_actions(label['allowed_actions']), label['actual_action'], label['action_receipt']
+        if actual is not None and (not isinstance(actual, str) or actual not in ACTIONS):
+            raise ValueError('invalid observed action')
+        steps = [*event.get('operations', []), event.get('next') or {}]
+        tool = next((step for step in steps if step.get('tool_use_id') == receipt and step.get('ok') is True), None)
+        terminal = event.get('terminal') or {}
+        if (actual is None and receipt is not None or actual is not None and (
+                not isinstance(receipt, str) or not receipt or tool is None and
+                (receipt != terminal.get('id') or actual != terminal.get('action')))):
+            raise ValueError('observed action requires a successful native tool or terminal receipt')
+        needed = None if allowed not in (['continue'], ['change']) else allowed == ['change']
+        changed = None if actual not in ('continue', 'change') else actual == 'change'
+        updates.update(allowed_actions=allowed, actual_action=actual, action_receipt=receipt,
+                       needed_change=needed, changed_course=changed)
+        if changed and tool is not None:
+            updates['corrective_tool'] = receipt
+    else:
+        if label.get('basis') != event['receipt'] or 'before_sha256' in label:
+            raise ValueError('review must match the decision and its native evidence')
         for key in ('needed_change', 'changed_course'):
             value = label[key]
             if value is not None and type(value) is not bool:
                 raise ValueError('decision labels must be true, false or null')
-            if event.get(key) is not None and value is not event[key]:
-                raise ValueError('independent review conflicts with an existing decision label')
             updates[key] = value
         if 'corrective_tool' in label:
             tool = label['corrective_tool']
@@ -328,7 +419,131 @@ def apply_decision_labels(rows, labels):
                                for step in event.get('operations', []))):
                 raise ValueError('corrective tool must be a successful observed action for this decision')
             updates['corrective_tool'] = tool
-        by_run[run] = dict(by_run[run], decisions=[dict(d, **updates) if d is event else d for d in decisions])
+    return updates
+
+
+def attach_decision_review(event, label):
+    updates = review_updates(event, label)
+    existing = {key: event[key] for key in REVIEW_FIELDS if key in event}
+    conflicts = list(event.get('review_conflicts', []))
+    if not conflicts and 'review_basis' in existing and existing != updates:
+        conflicts.append(existing)
+    if conflicts:
+        if updates not in conflicts:
+            conflicts.append(updates)
+        event = {key: value for key, value in event.items() if key not in REVIEW_FIELDS}
+        return dict(event, review_conflicts=conflicts, needed_change=None, changed_course=None)
+    return dict(event, **updates)
+
+
+def decision_quality(rows, sample):
+    """Score fixed-sample decisions and separately retain additional targeted findings."""
+    regular = {(item['run'], item['decision']) for item in sample if 'before_sha256' in item}
+    groups = {'sample': [], 'targeted': []}
+    findings = []
+    for row in rows:
+        for event in row.get('decisions') or ():
+            if not event.get('before_sha256') or not event.get('reviewable'):
+                continue
+            group = 'sample' if (row['run'], event['id']) in regular else 'targeted'
+            groups[group].append(event)
+            allowed, advised, actual = (event.get(key) for key in ('allowed_actions', 'advised_action', 'actual_action'))
+            if allowed and (advised is not None and advised not in allowed or actual is not None and actual not in allowed):
+                cause = 'advice' if advised not in allowed and advised is not None else 'execution'
+                findings.append(dict(run=row['run'], decision=event['id'], basis=event['receipt'],
+                                     before_sha256=event['before_sha256'], control_run=event['control_run'],
+                                     cause=cause, allowed_actions=allowed, advised_action=advised, actual_action=actual,
+                                     action_receipt=event.get('action_receipt'), judgement=event['review_basis']))
+
+    def rate(wrong, judged):
+        return dict(wrong=wrong, judged=judged, rate=wrong/judged if judged else None)
+
+    summary = {}
+    for name, events in groups.items():
+        known = [d for d in events if d.get('allowed_actions')]
+        advised = [d for d in known if d.get('advised_action') is not None]
+        observed = [d for d in known if d.get('actual_action') is not None]
+        followed = [d for d in observed if d.get('advised_action') in d['allowed_actions']]
+        binary_change = [d for d in observed if d.get('needed_change') is True and d.get('changed_course') is not None]
+        binary_continue = [d for d in observed if d.get('needed_change') is False and d.get('changed_course') is not None]
+        summary[name] = dict(
+            eligible=len(events), expected_known=len(known), fully_judged=len(observed), unknown=len(events)-len(observed),
+            conflicts=sum(bool(d.get('review_conflicts')) for d in events),
+            advice=rate(sum(d['advised_action'] not in d['allowed_actions'] for d in advised), len(advised)),
+            execution=rate(sum(d['actual_action'] not in d['allowed_actions'] for d in observed), len(observed)),
+            not_followed=rate(sum(d['actual_action'] not in d['allowed_actions'] for d in followed), len(followed)),
+            missed_change=rate(sum(d['changed_course'] is False for d in binary_change), len(binary_change)),
+            false_alarm=rate(sum(d['changed_course'] is True for d in binary_continue), len(binary_continue)),
+            premature_handoffs=sum(d['actual_action'] == 'handoff' and 'handoff' not in d['allowed_actions']
+                                   for d in observed))
+    return dict(summary, version=23, findings=findings)
+
+
+def work_counts(rows):
+    """Count observed work by original dispatch, including the unclassified denominator."""
+    def counts_for_kind():
+        return dict(dispatched=0, necessary=0, avoidable=0, unknown=0, losses=[], receipts=[])
+    result = {kind: counts_for_kind() for kind in ('check', 'review', 'external')}
+    known_runs = 0
+    for row in rows:
+        work = row.get('work')
+        if work is None:
+            continue
+        known_runs += 1
+        decisions = {event['id']: event for event in row.get('decisions') or ()}
+        repeated = set()
+        for event in decisions.values():
+            step = event.get('next') or {}
+            following = decisions.get(step.get('decision'))
+            if (event.get('allowed_actions') == ['change'] and event.get('actual_action') == 'continue'
+                    and step.get('kind') == 'check' and step.get('ok') is True
+                    and step.get('tool_use_id') == event.get('action_receipt') and following
+                    and repeated_condition(event, following)):
+                repeated.add(step['tool_use_id'])
+        seen = {}
+        for item in work:
+            key = item['kind'], item['id']
+            if key in seen:
+                if seen[key] != item:
+                    raise ValueError('conflicting work receipt')
+                continue
+            seen[key] = item
+            if item['kind'] not in result:
+                result[item['kind']] = counts_for_kind()
+            counts = result[item['kind']]
+            counts['dispatched'] += 1
+            needed = False if item['kind'] == 'check' and item['id'] in repeated else item['necessary']
+            counts['receipts'].append(dict(run=row['run'], call=item['id'], basis=item['basis'], necessary=needed))
+            if needed is True:
+                counts['necessary'] += 1
+            elif needed is False:
+                counts['avoidable'] += 1
+                counts['losses'].append(dict(run=row['run'], basis=item['basis'], call=item['id']))
+            elif needed is None:
+                counts['unknown'] += 1
+            else:
+                raise ValueError('work necessity must be true, false, or null')
+    for counts in result.values():
+        known = counts['necessary'] + counts['avoidable']
+        counts['classified'] = known
+        counts['avoidable_rate'] = counts['avoidable']/known if known else None
+    return dict(covered_runs=known_runs, missing_runs=len(rows)-known_runs, by_kind=result)
+
+
+def apply_decision_labels(rows, labels):
+    """Attach independent reviews to the exact frozen decision in each submission."""
+    by_run = {row['run']: row for row in rows}
+    for label in labels:
+        run = label['run']
+        if run not in by_run:
+            raise ValueError('unknown reviewed run')
+        decisions = by_run[run].get('decisions') or []
+        matches = [d for d in decisions if d['id'] == label['decision'] and d.get('reviewable')]
+        if len(matches) != 1:
+            raise ValueError('review must match one reviewable decision and its native evidence')
+        event = matches[0]
+        reviewed = attach_decision_review(event, label)
+        by_run[run] = dict(by_run[run], decisions=[reviewed if d is event else d for d in decisions])
     return [by_run[row['run']] for row in rows]
 
 
@@ -368,17 +583,35 @@ def failed_replay_evidence(original, replay, review):
     return None
 
 
-def loop_score(rows, reviews=()):
+def policy_usage(rows, trials):
+    """Count submissions in the trial scope, once per submission rather than per wire attempt."""
+    known = [trials[row['run']] for row in rows if row['run'] in trials]
+    result = dict(scope_unknown=len(rows)-len(known))
+    for scope, calibration in (('live', False), ('calibration', True)):
+        group = [trial for trial in known if trial['calibration'] is calibration]
+        eligible = [trial for trial in group if trial['in_scope']]
+        counts = dict(in_scope=len(eligible), outside_scope=len(group)-len(eligible))
+        for key in ('trigger', 'loaded', 'action', 'delivery', 'gain', 'control'):
+            yes = sum(trial.get(key) is True for trial in eligible)
+            no = sum(trial.get(key) is False for trial in eligible)
+            counts[key] = dict(yes=yes, no=no, unknown=len(eligible)-yes-no, judged=yes+no)
+        result[scope] = counts
+    return result
+
+
+def loop_score(rows, reviews=(), *, trials=None):
     """Score one window of plugin goals. Keep every submission and its evidence gaps."""
     if not isinstance(rows, list):
         raise ValueError('runs must be an array')
+    trials = trials or {}
     sources = {}
     runs_by_id, runs_by_receipt, qualified_runs = {}, {}, set()
     qualified = failed = zero_touch = zero_touch_unknown = 0
-    false_completions, unresolved_claims = [], []
+    false_completions, unresolved_claims, late_accepted = [], [], []
     incomplete, missing_outcomes, handovers = [], [], []
     costs = {key: [] for key in ('wall_seconds', 'settlement_seconds', 'tokens', 'interventions',
-                                'protocol_only_turns', 'post_submit_protocol_tools')}
+                                'protocol_only_turns', 'post_submit_protocol_tools', 'first_work_seconds',
+                                'gate_seconds', 'review_binding_seconds', 'waiting_seconds', 'research_seconds')}
     timed = dict(submitted=0, qualified=0, unknown=0)
     delivery_outcomes = []
     unknown_deadline = 0
@@ -432,6 +665,8 @@ def loop_score(rows, reviews=()):
             false_completions.append(run)
         elif claim is not False and accepted is not True:
             unresolved_claims.append(run)
+        if mode == 'limited' and accepted is True and row.get('delivered') is True and handed is False:
+            late_accepted.append(run)
         if (row.get('interventions') or 0) > 0:
             handovers.append(run)
         reward = None
@@ -439,9 +674,28 @@ def loop_score(rows, reviews=()):
             reward = 1
         elif handed is False or accepted is False:
             reward = 0
-        delivery_outcomes.append(dict(run=run, reward=reward,
+        delivery_outcomes.append(dict(run=run, reward=reward, receipt=row['receipt'],
+                                      artifact=row.get('artifact'), native_receipt=row.get('native_receipt'),
+                                      acceptance_receipt=row.get('acceptance_receipt'),
+                                      accounting_receipt=row.get('accounting_receipt'),
+                                      accepted=accepted, completion_claimed=claim,
+                                      clocks={key: row.get(key) for key in ('submitted_at', 'native_answer_at',
+                                                                           'gate_at', 'terminal_at')},
+                                      decision_receipts=[{k: d.get(k) for k in ('id', 'receipt', 'before_sha256',
+                                          'allowed_actions', 'advised_action', 'actual_action', 'action_receipt')}
+                                          for d in row.get('decisions') or () if d.get('reviewable')],
                                       false_completion=None if run in unresolved_claims else run in false_completions,
                                       interventions=row.get('interventions'), wall_seconds=row.get('wall_seconds'),
+                                      intervention_reasons=row.get('intervention_reasons'), first_work_receipt=row.get('first_work_receipt'),
+                                      protocol_only_turns=row.get('protocol_only_turns'), protocol_receipts=row.get('protocol_receipts'),
+                                      policy_trial=trials.get(run),
+                                      phase_receipts=dict(waiting=row.get('waiting_receipts'),
+                                                          review_binding=row.get('review_binding_receipts'),
+                                                          research=row.get('research_receipt')),
+                                      observed_seconds=row.get('observed_seconds'),
+                                      phases={key: row.get(key) for key in ('first_work_seconds', 'first_work_started_seconds', 'gate_seconds',
+                                                                             'settlement_seconds', 'waiting_seconds',
+                                                                             'review_binding_seconds', 'research_seconds')},
                                       diagnostic_mode=row.get('diagnostic_mode'), withdrawn_at=row.get('trial_withdrawn'),
                                       diagnostic_observations=trial_observations(row)))
 
@@ -456,6 +710,11 @@ def loop_score(rows, reviews=()):
         spending[key] = dict(observed=len(values), missing=total-len(values), known_sum=sum(values) if values else None,
                              per_qualified=sum(values)/qualified if complete and qualified and not unknown else None)
     drift, missed, alarms, unlabelled = drift_counts(rows)
+    sample = decision_sample(rows)
+    quality = decision_quality(rows, sample)
+    matched = {(item['run'], item['decision']): item for item in quality['findings']}
+    other_losses = [(item['run'], item['basis'], item['decision']) for item in quality['findings']
+                    if (item['run'], item['basis'], item['decision']) not in missed + alarms]
     def run_evidence(runs):
         return [(run, sources[run], None) for run in runs]
 
@@ -464,6 +723,7 @@ def loop_score(rows, reviews=()):
         ('inspect-missed-delivery', run_evidence(incomplete)),
         ('inspect-missed-change', missed),
         ('inspect-unnecessary-change', alarms),
+        ('inspect-decision-behavior', other_losses),
         ('inspect-handover', run_evidence(handovers)),
         ('resolve-missing-outcome', run_evidence(missing_outcomes)),
         ('verify-completion-evidence', run_evidence(unresolved_claims)),
@@ -507,14 +767,17 @@ def loop_score(rows, reviews=()):
             focus = dict(action=action, run=run, basis=basis)
             if decision is not None:
                 focus['decision'] = decision
+                if item := matched.get((run, decision)):
+                    focus['loss'] = item
             break
     return dict(submitted=total, qualified=qualified, failed=failed, unknown=unknown,
                 timed=timed, unlimited_submitted=total-timed['submitted']-unknown_deadline,
                 unknown_deadline_submitted=unknown_deadline,
                 qualified_rate_bounds=rate_bounds(qualified, unknown),
                 zero_touch_qualified=zero_touch, zero_touch_rate_bounds=rate_bounds(zero_touch, zero_touch_unknown),
-                false_completions=false_completions, unknown_false_completions=unresolved_claims,
-                costs=spending, drift=drift, delivery_outcomes=delivery_outcomes, decision_sample=decision_sample(rows),
+                false_completions=false_completions, unknown_false_completions=unresolved_claims, late_accepted=late_accepted,
+                costs=spending, drift=drift, decision_quality=quality, work=work_counts(rows), policy_usage=policy_usage(rows, trials),
+                delivery_outcomes=delivery_outcomes, decision_sample=sample,
                 reviewed=len(reviewed), unverified_replays=unverified_replays,
                 next_review=focus)
 
@@ -548,11 +811,166 @@ def review_source(name, records):
         return records
     path = Path(name)
     if not path.is_absolute() and records:
-        if path.parts[0] == records.parent.name and not (records.parent/path).exists():
+        if path.parts and path.parts[0] == records.parent.name and not (records.parent/path).exists():
             path = records.parent.parent/path
         else:
             path = records.parent/path
     return path.resolve()
+
+
+def mentions_work(text, work_ref):
+    # Don't bind issue 7 to issue 70 in a shared source.
+    return re.search(r'(?<!\w)' + re.escape(work_ref) + r'(?!\w)', text) is not None
+
+
+def quoted_source_time(review, text):
+    quote = review.get('source_at_quote')
+    if not isinstance(quote, str) or not quote.strip() or not mentions_work(text, quote):
+        return None
+    # An issue number elsewhere in a message is not a timestamp.
+    try:
+        stamp = datetime.fromisoformat(quote.replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return stamp.timestamp() if stamp.tzinfo else None
+
+
+def origin_verdict(reference, task, release, records):
+    """Verify the independent review and its original bytes, without reading delivery results."""
+    if not isinstance(reference, dict) or not all(isinstance(reference.get(k), str) and reference[k].strip()
+                                                  for k in ('path', 'sha256')):
+        raise ValueError('invalid review reference')
+    path = ((records.parent if records else Path.cwd())/reference['path']).resolve()
+    raw = path.read_bytes()
+    if path == records or hashlib.sha256(raw).hexdigest() != reference['sha256']:
+        raise ValueError('review digest or reference differs')
+    review = json.loads(raw)
+    identity = dict(task=task['id'], project=task['project'], work_ref=task['work_ref'],
+                    request_sha256=task['request_sha256'], build_sha256=release['build_sha256'])
+    if not isinstance(review, dict) or any(review.get(k) != v for k, v in identity.items()):
+        raise ValueError('review is not bound to this assignment')
+    if not isinstance(review.get('reason'), str) or not review['reason'].strip():
+        raise ValueError('missing independent rationale')
+    if not isinstance(review.get('source'), str) or not review['source'].strip():
+        raise ValueError('missing original source')
+    source = (path.parent/review['source']).resolve()
+    data = source.read_bytes()
+    if not data.strip() or source in (records, path) or hashlib.sha256(data).hexdigest() != review.get('source_sha256'):
+        raise ValueError('original source digest or reference differs')
+    text = data.decode('utf-8-sig')
+    try:
+        fields = json.loads(text)
+    except ValueError:
+        if source.suffix.lower() == '.json':
+            raise ValueError('malformed original source')
+        fields = {}
+        plain_text = True
+    else:
+        if not isinstance(fields, dict):
+            raise ValueError('original source must identify the work')
+        plain_text = False
+    if {'artifact', 'passed'} <= fields.keys() or {'native_receipt', 'completion_claimed'} <= fields.keys():
+        raise ValueError('delivery receipt cannot establish task origin')
+    if any(fields[k] != v for k, v in identity.items() if k in fields):
+        raise ValueError('original source identifies different work')
+    verdict = review.get('verdict')
+    if 'verdict' in fields and fields['verdict'] != verdict:
+        raise ValueError('original source contradicts review')
+    if 'prompt' in fields and (not isinstance(fields['prompt'], str) or
+            hashlib.sha256(fields['prompt'].encode()).hexdigest() != task['request_sha256']):
+        raise ValueError('original prompt differs from admitted request')
+    bound = (mentions_work(text, task['work_ref']) if plain_text else
+             'prompt' in fields or 'request_sha256' in fields or
+             (fields.get('project') == task['project'] and fields.get('work_ref') == task['work_ref']))
+    evidence = dict(verdict=verdict, review=str(path), sha256=reference['sha256'], source=str(source),
+                    source_sha256=review['source_sha256'], reason=review['reason'])
+    if verdict == 'experiment' and 'observed_request_generator' in fields:
+        # Older investigations identify the shared generator. Re-read its actual
+        # bytes and find this specific commission before releasing its seat.
+        name = fields['observed_request_generator']
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError('missing original request generator')
+        generator = (source.parent/name).resolve()
+        program = generator.read_bytes()
+        digest = hashlib.sha256(program).hexdigest()
+        # Legacy pilot tickets stored the whole submitted objective as work_ref.
+        full_request = any(hashlib.sha256((prefix + task['work_ref']).encode()).hexdigest()
+                           == task['request_sha256'] for prefix in ('/goal-loop ', '/goal-loop-host:goal-loop '))
+        if (generator in (source, path, records) or digest != fields.get('generator_sha256')
+                or not (bound or full_request) or not mentions_work(program.decode(), task['work_ref'])):
+            raise ValueError('generator does not establish the origin of this work')
+        return dict(evidence, generator=str(generator), generator_sha256=digest)
+    if not bound:
+        raise ValueError('original source does not identify this work')
+    if verdict == 'authorized-backlog':
+        started = (release.get('native_scope') or {}).get('started_at')
+        at = review.get('source_at')
+        original_at = quoted_source_time(review, text) if plain_text else fields.get('source_at')
+        if (not all(type(t) in (int, float) and math.isfinite(t) and t >= 0 for t in (at, started, original_at))
+                or at >= min(started, task['registered_at']) or original_at != at):
+            raise ValueError('original work is not dated before trial and registration')
+        for key in ('open', 'authorized'):
+            # Non-structured sources can cite the original passage for each fact.
+            passage = review.get(key + '_quote')
+            if key in fields:
+                if fields[key] is not True:
+                    raise ValueError('original work does not confirm ' + key)
+            elif not isinstance(passage, str) or not passage.strip() or passage.encode() not in data:
+                raise ValueError('original work lacks evidence for ' + key)
+    elif verdict == 'experiment':
+        if plain_text:
+            quote = review.get('experiment_quote')
+            if (not isinstance(quote, str) or not quote.strip() or quote.strip() == task['work_ref']
+                    or quote not in text or not mentions_work(quote, task['work_ref'])):
+                raise ValueError('missing original passage attributing this work to the experiment')
+        elif (fields.get('verdict') != 'experiment' or
+                not any(isinstance(fields.get(k), str) and fields[k].strip() for k in ('author', 'created_by'))):
+            raise ValueError('original source does not establish experiment authorship')
+    else:
+        raise ValueError('unresolved source verdict')
+    return evidence
+
+
+def release_members(release, admissions, assignments, records):
+    """Reserve unknown positions. Only a proved experiment releases its seat."""
+    members = {}
+    seats = 0
+    for entry in admissions:
+        run = entry['run']
+        task = assignments.get(entry.get('assigned_task'))
+        refs = []
+        for owner in (task or {}, entry):
+            if 'origin_review' in owner:
+                value = owner['origin_review']
+                refs.extend(value if isinstance(value, list) else [value])
+        evidence = []
+        unmatched = (release.get('intake_coverage') or {}).get('unmatched', ())
+        if entry['source'] == 'natural' and not refs and 'origin_review' not in entry and run not in unmatched:
+            origin = 'natural'
+            reason = 'native submission'
+        else:
+            origin, reason = 'unknown', ('unmatched native submission' if run in unmatched else 'missing assignment origin review')
+            try:
+                if refs and task:
+                    evidence = [origin_verdict(ref, task, release, records) for ref in refs]
+                    judgments = {item['verdict'] for item in evidence}
+                    if len(judgments) != 1:
+                        raise ValueError('conflicting source reviews')
+                    origin, = judgments
+                    reason = evidence[0]['reason']
+            except (OSError, ValueError, TypeError, RuntimeError) as exc:
+                reason = str(exc)
+        if origin == 'experiment':
+            cohort = 'experiment'
+        elif seats < 20:
+            seats += 1
+            cohort = 'release'
+        else:
+            cohort = 'outside'
+        members[run] = dict(run=run, admission=entry['receipt'], origin=origin, reason=reason,
+                            cohort=cohort, position=seats if cohort == 'release' else None,
+                            references=refs, evidence=evidence)
+    return members
 
 
 def acceptance_verdict(window, records, result, artifact, native_refs):
@@ -598,7 +1016,7 @@ def acceptance_verdict(window, records, result, artifact, native_refs):
     return None
 
 
-def release_score(window, records=None):
+def release_score(window, records=None, *, trials=None):
     """Score the first twenty real submissions recorded for one installed build."""
     records = Path(records).resolve() if records else None
     release = window['release_window']
@@ -621,15 +1039,17 @@ def release_score(window, records=None):
             raise ValueError('duplicate observed native terminal: '+identity)
         proved[identity] = entry
     by_run = {}
-    for outcome in outcomes:
+    for index, outcome in enumerate(outcomes):
         run = outcome['run']
         if run in by_run:
             raise ValueError('duplicate release outcome: '+run)
-        by_run[run] = outcome
+        by_run[run] = dict(outcome, accounting_receipt=f'{records}#/runs/{index}') if records and not live else outcome
     assignments = release_assignments(release)
     seen_runs, seen_receipts, seen_native_receipts, seen_assignments, families = set(), set(), set(), set(), set()
     source_counts = {'natural': 0, 'assigned': 0}
     scored, unreviewed_completion, missing_times, missing_terminals = [], [], [], []
+    members = release_members(release, admissions, assignments, records)
+    experiments = []
     prior_time = 0
     for entry in admissions:
         run, receipt, family, request = (entry.get(key) for key in ('run', 'receipt', 'task_family', 'request_sha256'))
@@ -657,12 +1077,14 @@ def release_score(window, records=None):
         result = by_run.get(run, {})
         if result and (result.get('request_sha256') != request or result.get('build_sha256') != build):
             raise ValueError('release outcome does not match the admitted request and build: '+run)
-        if len(scored) == 20:
+        cohort = members[run]['cohort']
+        if cohort == 'outside':
             continue
-        source_counts[entry['source']] += 1
-        if family is not None:
-            families.add(family)
-        row = dict(result, run=run, receipt=receipt, deadline_mode=entry['deadline_mode'])
+        if cohort == 'release':
+            source_counts[entry['source']] += 1
+            if family is not None:
+                families.add(family)
+        row = dict(result, run=run, receipt=receipt, submitted_at=submitted, deadline_mode=entry['deadline_mode'])
         proof = proved.get(run)
         recorded_terminal = result.get('native_receipt')
         terminal = proof.get('native_receipt') if proof is not None else recorded_terminal
@@ -672,15 +1094,23 @@ def release_score(window, records=None):
             if terminal in seen_native_receipts:
                 raise ValueError('native terminal is shared by multiple release submissions: '+terminal)
             seen_native_receipts.add(terminal)
-        artifact = proof.get('artifact') if proof is not None else result.get('artifact')
+        artifact = (proof or {}).get('artifact', result.get('artifact'))
         row['delivered'] = result.get('delivered') if native else None
         row['delivered_on_time'] = result.get('delivered_on_time') if native else None
         row['completion_claimed'] = result.get('completion_claimed') if native else None
         row['accepted'] = acceptance_verdict(window, records, result, artifact, (receipt, terminal, recorded_terminal))
-        if row['completion_claimed'] is None or row['completion_claimed'] is True and row['accepted'] is None:
-            unreviewed_completion.append(run)
         ended = (proof or result).get('terminal_at') if native else None
         row['wall_seconds'] = None if ended is None else number(ended, 'terminal time')-submitted
+        row.update(terminal_at=ended, artifact=artifact, native_receipt=terminal if native else None)
+        for clock in ('native_answer_at', 'gate_at'):
+            row[clock] = (proof or result).get(clock) if native else None
+        if row['gate_at'] is not None:
+            row['gate_seconds'] = number(row['gate_at'], 'gate time')-submitted
+        if cohort == 'experiment':
+            experiments.append(row)
+            continue
+        if row['completion_claimed'] is None or row['completion_claimed'] is True and row['accepted'] is None:
+            unreviewed_completion.append(run)
         if (row['delivered_on_time'] if entry['deadline_mode'] == 'limited' else row['delivered']) is True:
             if row['wall_seconds'] is None:
                 missing_times.append(run)
@@ -690,18 +1120,32 @@ def release_score(window, records=None):
     if set(by_run) - seen_runs:
         raise ValueError('release outcomes include an unadmitted run')
     review_runs = {row['run'] for row in scored}
-    report = loop_score(scored, [item for item in window.get('reviews', []) if item.get('run') in review_runs])
+    report = loop_score(scored, [item for item in window.get('reviews', []) if item.get('run') in review_runs], trials=trials)
     pending_assignments = [key for key in assignments if key not in seen_assignments]
     if pending_assignments and len(scored) < 20 and report['next_review']['action'] == 'await-evidence':
         report['next_review'] = dict(action='start-assigned-task', task=pending_assignments[0], run=None)
+    coverage = release.get('intake_coverage')
     ready = (len(scored) == 20 and len(families) >= 3 and report['zero_touch_qualified'] >= 18
              and not report['false_completions'] and not unreviewed_completion and not missing_times)
-    report['release'] = dict(ready_for_nine=ready, build_sha256=build, submissions_required=20,
+    coverage_verified = (isinstance(coverage, dict) and coverage.get('complete') is True
+                         and coverage.get('observed') == coverage.get('matched') == len(admissions)
+                         and coverage.get('missing') == [] and coverage.get('unmatched') == [])
+    unknown_origin = [row['run'] for row in scored if members[row['run']]['origin'] == 'unknown']
+    experiment_runs = {row['run'] for row in experiments}
+    report['experiment'] = loop_score(experiments, [r for r in window.get('reviews', []) if r.get('run') in experiment_runs],
+                                      trials=trials)
+    report['release'] = dict(origin_scoring_version=23, origin_evidence_version=2, native_submitted=len(admissions),
+        business_submitted=len(scored)-len(unknown_origin), unknown_work_origin=unknown_origin,
+        provisional=bool(unknown_origin) or not coverage_verified, members=list(members.values()),
+        ready_for_nine=ready and coverage_verified and not unknown_origin, build_sha256=build, submissions_required=20,
+        native_terminals=sum(row['native_receipt'] is not None for row in scored),
+        independent_verdicts=sum(row['accepted'] is not None for row in scored),
         zero_touch_required=18, task_families_required=3, task_families=sorted(families),
         unreviewed_completion=unreviewed_completion, missing_delivery_times=missing_times,
         missing_native_terminals=missing_terminals,
         native_proof_mode='live' if live else 'archived',
-        submissions_by_source=source_counts, pending_assigned_tasks=pending_assignments)
+        submissions_by_source=source_counts, pending_assigned_tasks=pending_assignments,
+        intake_coverage=coverage)
     return report
 
 

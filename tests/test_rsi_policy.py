@@ -303,19 +303,7 @@ class Registry(unittest.TestCase):
             proposer = self.item(use['ticket'])
             parent = proposer['binding']['parent']
             reply = r.encode(dict(parent=parent, hypothesis='separate retained explicit values', bundle=content)) if content else 'invalid'
-            stamp = time.time()
-            host_request = dict(model=config['model'], system=proposer['frame']['bundle']['text'], max_tokens=2000,
-                                metadata=dict(user_id=r.encode(dict(session_id=proposer['session']))),
-                                messages=[dict(role='user', content=[dict(type='text', text=use['prompt'])])])
-            host_reply = dict(content=[dict(type='text', text=reply)], stop_reason='end_turn',
-                              usage=dict(input_tokens=23, output_tokens=27))
-            host_body = dict(v=1, kind='host', profile=proposer['scope'], run=proposer['run'], session=proposer['session'],
-                             ticket=proposer['id'], coverage=True, terminal=dict(id='p-result', status='success',
-                                                                               observed=stamp, result=reply),
-                             attempts=[dict(id='p-attempt', kind='business', sent=stamp, done=stamp,
-                                            request=host_request, response=host_reply, upstream=proposer['id'])])
-            if 'settings' in proposer['binding']:
-                host_body['settings'] = proposer['binding']['settings']
+            host_body = self.native_proposal(proposer, reply)
             outcome = learning.finish(self.project, use['ticket'], self.sign(keys['host'], host_body))
             self.assertEqual(outcome['proposal'] is not None, content is not None, outcome)
             return outcome['proposal']
@@ -591,6 +579,22 @@ class Registry(unittest.TestCase):
         item = next(t for t in r.status(self.project)['tickets'] if t['run'] == entry['run'])
         return self.item(item['id']), frame
 
+    def native_proposal(self, proposer, reply):
+        stamp = time.time()
+        host_request = dict(model=self.config(proposer['scope'])['model'], system=proposer['frame']['bundle']['text'], max_tokens=2000,
+                            metadata=dict(user_id=r.encode(dict(session_id=proposer['session']))),
+                            messages=[dict(role='user', content=[dict(type='text', text=proposer['binding']['prompt'])])])
+        host_reply = dict(content=[dict(type='text', text=reply)], stop_reason='end_turn',
+                          usage=dict(input_tokens=23, output_tokens=27))
+        host_body = dict(v=1, kind='host', profile=proposer['scope'], run=proposer['run'], session=proposer['session'],
+                         ticket=proposer['id'], coverage=True, terminal=dict(id='p-result', status='success',
+                                                                           observed=stamp, result=reply),
+                         attempts=[dict(id='p-attempt', kind='business', sent=stamp, done=stamp,
+                                        request=host_request, response=host_reply, upstream=proposer['id'])])
+        if 'settings' in proposer['binding']:
+            host_body['settings'] = proposer['binding']['settings']
+        return host_body
+
     def native_executor(self, item):
         launch = 'entry-'+item['id']
         tool = dict(type='tool_use', id=launch, name='Bash', input={'command': shlex.join(item['binding']['argv'])})
@@ -710,6 +714,62 @@ class Registry(unittest.TestCase):
         self.assertEqual(frame['proposal_id'], proposal)
         with r.catalog(self.registration['id']) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM event WHERE kind='activate'").fetchone()[0], 1)
+
+    def start_behavior_trial(self):
+        first, _ = self.start()
+        self.failure(first)
+        learning.allow_learning(self.project, 120, 6000, 1, time.time()+300)
+        candidate, _ = self.propose('H', h('Inspect the conflicting evidence once.'), r.seed('P'))
+        checks = {kind: r.digest(kind) for kind in ('trigger', 'action', 'gain', 'control')}
+        plan = self.qualify(candidate, behavior=checks)
+        ticket, _ = self.start()
+        folder = self.base/'behavior-inbox'
+        folder.mkdir()
+        (folder/'host.json').write_text(r.encode(self.observation(ticket)))
+        return candidate, checks, plan, ticket, folder
+
+    def test_behavior_trial_keeps_parent_when_delivery_passes_without_the_action(self):
+        _, checks, _, ticket, folder = self.start_behavior_trial()
+        observed = {key: name != 'action' for name, key in checks.items()}
+        (folder/'business.json').write_text(r.encode(self.judge(ticket, passed=True, behavior=observed)))
+        verified = service.Inbox(folder).receive(self.project, self.registration)
+        report = verified['accepted']['host.json']
+        self.assertTrue(report['outcome'])
+        self.assertFalse(report['adoption']['adopted'])
+        self.assertEqual(report['adoption']['behavior'], 'not-executed')
+        following, _ = self.start()
+        self.assertEqual(following['frame']['proposal_id'], r.seed('H'))
+
+    def test_behavior_trial_waits_for_late_effect_then_adopts_once(self):
+        candidate, checks, plan, ticket, folder = self.start_behavior_trial()
+        (folder/'business.json').write_text(r.encode(self.judge(ticket, behavior={checks['trigger']: True})))
+        trial = service.Inbox(folder).receive(self.project, self.registration)['accepted']['host.json']
+        self.assertTrue(trial['outcome'])
+        self.assertEqual(trial['adoption']['behavior'], 'pending')
+        self.assertFalse(trial['adoption']['adopted'])
+        effect = self.judgement('trial-effect', plan=plan, ticket=ticket['id'], run=ticket['run'],
+                                session=ticket['session'], artifact='d'*64, receipt=r.digest('native evidence'),
+                                behavior_checks={checks[key]: True for key in ('action', 'gain', 'control')})
+        (folder/'effect.json').write_text(r.encode(effect))
+        received = service.Inbox(folder).receive(self.project, self.registration)
+        adopted = received['accepted']['effect.json']['adoption']
+        self.assertEqual((adopted['behavior'], adopted['H']), ('proved', candidate))
+        self.assertEqual(service.Inbox(folder).receive(self.project, self.registration)['accepted']['effect.json']['adoption'],
+                         adopted)
+        following, frame = self.start()
+        self.assertEqual(frame['proposal_id'], candidate)
+        delivery = evidence.settle(self.project, following['id'], self.observation(following), self.judge(following))
+        self.assertTrue(delivery['loaded'])
+        self.assertEqual(delivery['proposal'], candidate)
+
+    def test_behavior_trial_without_trigger_is_separate_from_failure(self):
+        _, checks, _, ticket, folder = self.start_behavior_trial()
+        observed = {checks['trigger']: False, checks['action']: False, checks['control']: True}
+        (folder/'business.json').write_text(r.encode(self.judge(ticket, behavior=observed)))
+        report = service.Inbox(folder).receive(self.project, self.registration)['accepted']['host.json']
+        self.assertTrue(report['outcome'])
+        self.assertEqual(report['adoption']['behavior'], 'not-triggered')
+        self.assertFalse(report['adoption']['adopted'])
 
     def test_development_check_measures_named_transaction_outputs(self):
         rules = r.metric_rules()
@@ -862,11 +922,17 @@ class Registry(unittest.TestCase):
         self.assertEqual(learning.finish(self.project, use['ticket'], packet), result)
         return result['proposal'], use
 
-    def qualify(self, candidate):
+    def qualify(self, candidate, **extras):
         with r.catalog(self.registration['id']) as db:
             parent = r.policy(db, candidate)['parent']
+            if 'behavior' in extras and 'shadow' not in extras:
+                original = evidence.trace_lineage(db, candidate)[0]
+                feedback = r.ticket(db, original['ticket'])['binding']['feedback']
+                extras['shadow'] = dict(feedback=feedback,
+                    parent_output=r.encode(r.policy(db, parent)['body']),
+                    candidate_output=r.encode(r.policy(db, candidate)['body']))
         groups = [r.digest((candidate, index)) for index in range(8)]
-        plan = self.judgement('gate-plan', proposal=candidate, parent=parent, protocol='f'*64, sources=groups)
+        plan = self.judgement('gate-plan', proposal=candidate, parent=parent, protocol='f'*64, sources=groups, **extras)
         gate = learning.register_gate(self.project, plan)
         stamp = time.time()
         pairs = []
@@ -878,6 +944,7 @@ class Registry(unittest.TestCase):
         result = learning.qualify(self.project, self.judgement('gate-result', plan=gate, pairs=pairs))
         self.assertTrue(result['passed'])
         self.assertEqual(result['wins'], 2)
+        return gate
 
     def qualify_method(self, candidate):
         groups = [dict(id=r.digest((candidate, 'method', index)), development=r.digest((candidate, 'D', index)),
@@ -961,8 +1028,9 @@ class Registry(unittest.TestCase):
         self.assertEqual(learning.activate(self.project, item['id']), activated)
         return item, activated
 
-    def evaluation_run(self, root, plan, source, arm, proposal, passed, *, authorize=learning.authorize_gate,
-                       group=None, stage='gate', attempt=0, seconds=60, tokens=600, request=None, behavior=None, settings=None):
+    def evaluation_run(self, root, plan, source, arm, proposal, passed=None, *, authorize=learning.authorize_gate,
+                       group=None, stage='gate', attempt=0, seconds=60, tokens=600, request=None, behavior=None,
+                       settings=None, independent_judge=None):
         root.mkdir()
         goal = request or r.digest(('same-goal', source))
         packet = self.judgement('evaluation-grant', plan=plan, group=group or source, arm=arm, stage=stage,
@@ -985,12 +1053,16 @@ class Registry(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'position already bound'):
             self.bind(dict(entry, run=uuid.uuid4().hex))
         item = self.item(next(t['id'] for t in r.status(root)['tickets'] if t['run'] == entry['run']))
+        judgement = independent_judge(item) if independent_judge is not None else None
         if adapter == host.NATIVE:
             proof = self.native_executor(item)
         else:
             proof = self.observation(item)
             proof['body']['attempts'][0]['response']['receipt'] = 'upstream-'+item['id']
-        result = evidence.settle(root, item['id'], proof, self.judge(item, passed=passed, behavior=behavior))
+        if independent_judge is None:
+            self.assertIsInstance(passed, bool)
+            judgement = self.judge(item, passed=passed, behavior=behavior)
+        result = evidence.settle(root, item['id'], proof, judgement)
         self.assertFalse(result['qualified_consumption'])
         return item['id'], packet
 

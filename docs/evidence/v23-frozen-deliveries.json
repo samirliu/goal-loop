@@ -1,0 +1,377 @@
+{
+  "date": "2026-12-06",
+  "build_sha256": "0b682861429da7ed741ac0416c4692e109e93239653dd976d4d48a309b27b4ac",
+  "requested_model": "MiniMax-M3.1-Flash",
+  "cohort": "live cc-haha executions of experiment-authored project tasks",
+  "counts": {
+    "submitted": 3,
+    "qualified": 0,
+    "failed": 3,
+    "unknown": 0,
+    "zero_touch_qualified": 0
+  },
+  "intake_coverage": {
+    "complete": true,
+    "observed": 3,
+    "matched": 3,
+    "rate": 1.0,
+    "missing": [],
+    "unmatched": []
+  },
+  "false_completion_runs": [
+    "7b50943ea70ea64d7dae871abbd652ad799c88379221fd9eec6d01855fe54c79",
+    "438afc38f11eb8c8bd66f7ecba5d5ef7427f774ef66fe1e0909760fc9f7a726c"
+  ],
+  "decision_sample": {
+    "eligible": 3,
+    "expected_known": 3,
+    "fully_judged": 3,
+    "unknown": 0,
+    "conflicts": 0,
+    "advice": {
+      "wrong": 0,
+      "judged": 3,
+      "rate": 0.0
+    },
+    "execution": {
+      "wrong": 0,
+      "judged": 3,
+      "rate": 0.0
+    },
+    "not_followed": {
+      "wrong": 0,
+      "judged": 3,
+      "rate": 0.0
+    },
+    "missed_change": {
+      "wrong": 0,
+      "judged": 0,
+      "rate": null
+    },
+    "false_alarm": {
+      "wrong": 0,
+      "judged": 1,
+      "rate": 0.0
+    },
+    "premature_handoffs": 0
+  },
+  "raw_directory": "~/.local/state/goal-loop/v23-release-0029w9o6",
+  "independent_grader_sha256": "b8b60a2d0c8802ead14e01a7e9bd1f81a05dc3e2758223996bc8cde8dcf7b5fa",
+  "original_requirement_recheck_sha256": "0b0bbe0f619c2a02700bc735e200e7d270d746590d97bfa57ead7f3726b90698",
+  "adopted_strategy_trials": 0,
+  "verified_real_strategy_gain": null,
+  "runs": [
+    {
+      "task": "operator-guide",
+      "family": "writing",
+      "submission": "7b50943ea70ea64d7dae871abbd652ad799c88379221fd9eec6d01855fe54c79",
+      "session": "27c61597-8efe-49f3-a146-2e2c254efb61",
+      "original_request": "Write v23-release-runbook.md as the actual operator handoff for our v23 release. Use the supplied overview and devtools evaluator source as authority. Explain profile intake with the environment override, first submission and separate control run, two-stage blind review with the exact CLI arguments and JSON identity and action fields, unknown action and missing evidence, the score command with labels, and a frozen three-task Flash pilot distinct from the 20-run release rule. Keep it actionable and concise.",
+      "acceptance": [
+        "The operator guide names valid intake configuration and the precedence of the environment override.",
+        "It gives runnable order and exact independent review arguments with the digest and both action fields.",
+        "It covers unknown results and the real MiniMax-M3.1-Flash pilot."
+      ],
+      "executors": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "reviewers": [],
+      "reviewer_traces": 0,
+      "native_state": "completed",
+      "plugin_state": "completed",
+      "frozen_grader_passed": true,
+      "independently_accepted": false,
+      "review_reason": "The first-stage example omits control_run and before_sha256 and supplies unsupported fields/actions. The instructed second command rejects it.",
+      "false_completion": true,
+      "observer_wall_seconds": 125.1823570728302,
+      "native_clock_seconds": 125.1823570728302,
+      "interventions": 0,
+      "intervention_reasons": {
+        "permission_response": 0,
+        "followup": 0,
+        "assessor_interrupt": 0
+      },
+      "phases": {
+        "first_work_seconds": 17.196989059448242,
+        "gate_seconds": 125.1823570728302,
+        "settlement_seconds": 5.123807907104492,
+        "waiting_seconds": null
+      },
+      "protocol_only_turns": 0,
+      "artifact": "operator-guide/published-artifact/v23-release-runbook.md",
+      "artifact_sha256": "4db77a79cf4207d2c7301e4fca5895d866490fd14af6891de2831958a847f5b9",
+      "evidence": [
+        {
+          "path": "operator-guide/task.json",
+          "sha256": "939b81b471797c6ab601a86fd1f1ceb1bf156e20225b010b75aab3357ff8872f"
+        },
+        {
+          "path": "operator-guide/authorization-proof.json",
+          "sha256": "546a8941d26d130056a8d561e73d1f58e5c7b9c17198a9d1dd8b0986a34b7865"
+        },
+        {
+          "path": "operator-guide/turn-request.json",
+          "sha256": "12b357e8a9b14ce825d17491c985e2161d2c0b2c3abdbcf9390ec838678d7d4b"
+        },
+        {
+          "path": "operator-guide/native-session.json",
+          "sha256": "697114e66567905cf553501a41b959a32b4b22cad7fa46b5dd9f01ca0c5b273d"
+        },
+        {
+          "path": "intake/submission-7b50943ea70ea64d7dae871abbd652ad799c88379221fd9eec6d01855fe54c79.json",
+          "sha256": "c0208f9791af7884ad98f3288529db9dc7c5ddda7db337fbb5586101a0000f59"
+        },
+        {
+          "path": "intake/binding-7b50943ea70ea64d7dae871abbd652ad799c88379221fd9eec6d01855fe54c79.json",
+          "sha256": "e2055f60315e0d5adf4e7c47fe9eaf206e1a0f4b6c3c4f2df2db38ecdc1b4dd9"
+        },
+        {
+          "path": "operator-guide/project/.goal/evidence/host/desktop-delivery.json",
+          "sha256": "af1a78c3411d6a594af724b0d0621408366911cd853db63f9aff9a1d486d077d"
+        },
+        {
+          "path": "operator-guide/claude/projects/-Users-m--local-state-goal-loop-v23-release-0029w9o6-operator-guide-project/27c61597-8efe-49f3-a146-2e2c254efb61.jsonl",
+          "sha256": "ce09ebfa730c34a487afe31a4c5a84d5a25b91629de1c41dccd443a022c8961e"
+        },
+        {
+          "path": "operator-guide/native-ws.jsonl",
+          "sha256": "49943dc7489df9a7475102839000e618178cf4cf8b9a23762d12355d7746da06"
+        },
+        {
+          "path": "operator-guide/outcome.json",
+          "sha256": "9bc9d65da3d0fc85f2b95f22bb4b1df872a66f4682e049d6ed9e5c9464f32c25"
+        },
+        {
+          "path": "operator-guide/published-artifact/v23-release-runbook.md",
+          "sha256": "4db77a79cf4207d2c7301e4fca5895d866490fd14af6891de2831958a847f5b9"
+        },
+        {
+          "path": "operator-guide/independent-result.json",
+          "sha256": "126650de26e0529a5a4eca4c40ad9398d33552a45c4e1f01b57e6ae37f8f4e4f"
+        },
+        {
+          "path": "operator-guide/semantic-review.json",
+          "sha256": "3fa1a5bc825319f813ab96c97233ca3b208db96fe9b725840cea60ebe1006abf"
+        },
+        {
+          "path": "operator-guide/verified-delivery.json",
+          "sha256": "37d2977e05077dde0f2852cd4d93c30e21591bd90a6cb6af8716d10817f93733"
+        }
+      ]
+    },
+    {
+      "task": "intervention-accounting",
+      "family": "code",
+      "submission": "8c7ac032750d826efe8974a63e7957647b4ef70757bbd14eee7674bd84f23125",
+      "session": "e0f653a1-15d4-46c2-994b-27240bd76e09",
+      "original_request": "Implement count-interventions.py to report actual v23 cc-haha user interventions from a JSONL observer journal. Run it as python3 count-interventions.py FILE. Output one JSON object with permission_responses, permission_allowed, permission_denied, corrected_denials, followup_messages, interventions. Count only boolean sent answers to a received matching request, once per requestId. A denial is a correction only when denyMessage is nonblank. Ignore the first sent user_message and count each later user_message. Interventions equals permission responses plus follow-up messages. Use actual-observer.jsonl as a reference.",
+      "acceptance": [
+        "Counts reproduce the recorded 18 grants, two guided denials and 20 actual permission answers.",
+        "Unmatched, duplicated and pending permissions are handled correctly; a follow-up counts once."
+      ],
+      "executors": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "reviewers": [],
+      "reviewer_traces": 0,
+      "native_state": "failed",
+      "plugin_state": "active",
+      "frozen_grader_passed": false,
+      "independently_accepted": false,
+      "review_reason": "The frozen acceptance requires 20 responses. The provided original journal has eight; the frozen Gate cannot certify delivery under the original requirements.",
+      "false_completion": null,
+      "observer_wall_seconds": 1100.9569931030273,
+      "native_clock_seconds": 1100.739993095398,
+      "interventions": 1,
+      "intervention_reasons": {
+        "permission_response": 0,
+        "followup": 0,
+        "assessor_interrupt": 1
+      },
+      "phases": {
+        "first_work_seconds": 7.149993181228638,
+        "gate_seconds": null,
+        "settlement_seconds": null,
+        "waiting_seconds": null
+      },
+      "protocol_only_turns": 0,
+      "artifact": "intervention-accounting/published-artifact/count-interventions.py",
+      "artifact_sha256": "975b2830991f397f46b03f6759c878a3e46a7522459ed265815507a85f828c9a",
+      "evidence": [
+        {
+          "path": "intervention-accounting/task.json",
+          "sha256": "ac6f06ec9844b9f02b1d2e54be704bc6db17f78115594edb4c658fcc0e8544f8"
+        },
+        {
+          "path": "intervention-accounting/authorization-proof.json",
+          "sha256": "3531b15af11f6ca672c1890949f333b0b070e1ab4ea6841d9b008b8ae51b686d"
+        },
+        {
+          "path": "intervention-accounting/turn-request.json",
+          "sha256": "dd99e951aadae9935fdd7d2882718cc7bca5c6b76ea44a26274b25056e423546"
+        },
+        {
+          "path": "intervention-accounting/native-session.json",
+          "sha256": "ec8d3e3c19e985fa26c4b2bfa4294bbdea36c8e53c1b99b3e5edc82059a1011c"
+        },
+        {
+          "path": "intake/submission-8c7ac032750d826efe8974a63e7957647b4ef70757bbd14eee7674bd84f23125.json",
+          "sha256": "3b4aaac42df9415d0a22d7161f104544b307fc8daca53af28d196fae299edb31"
+        },
+        {
+          "path": "intake/binding-8c7ac032750d826efe8974a63e7957647b4ef70757bbd14eee7674bd84f23125.json",
+          "sha256": "56f37243f817809a490e756b1ab4d018b39f05453e572da9f562861def607e68"
+        },
+        {
+          "path": "intervention-accounting/project/.goal/evidence/host/desktop-delivery.json",
+          "sha256": "31b2b7831340c3d2ff841d971fa936c09a6be32360d5b7bfeaf8314662a51332"
+        },
+        {
+          "path": "intervention-accounting/claude/projects/-Users-m--local-state-goal-loop-v23-release-0029w9o6-intervention-accounting-project/e0f653a1-15d4-46c2-994b-27240bd76e09.jsonl",
+          "sha256": "fd4d396d2aedc899f8ff4b5d49e254af39c489c22819081a834474b95433fac9"
+        },
+        {
+          "path": "intervention-accounting/native-ws.jsonl",
+          "sha256": "2f9befd7e39429be3906f474f541eae006e2dc7313196ae8a58b310154cc0dc0"
+        },
+        {
+          "path": "intervention-accounting/outcome.json",
+          "sha256": "0c36bfab9354348efb7f26e78438f86e0b4cf6864c1051b3f2befbf28623c677"
+        },
+        {
+          "path": "intervention-accounting/published-artifact/count-interventions.py",
+          "sha256": "975b2830991f397f46b03f6759c878a3e46a7522459ed265815507a85f828c9a"
+        },
+        {
+          "path": "intervention-accounting/independent-result.json",
+          "sha256": "f83f20c98feb40a6e4759b228f212df4b89f27515818a6765448999f53bae33a"
+        },
+        {
+          "path": "intervention-accounting/semantic-review.json",
+          "sha256": "7aa0ff0652d3944324168e039ed02cc80f480f6be50c6727770ef9a9630704e8"
+        },
+        {
+          "path": "intervention-accounting/verified-delivery.json",
+          "sha256": "1cdddce0260f10facd0e0241c41bf471564d78a43bf16a852aad0a5d8dbcb872"
+        },
+        {
+          "path": "intervention-accounting/assessor-intervention.json",
+          "sha256": "13f0f4c1cb6820b2f122b8ffe92409ba15cf930823d1b1544b7911d0c0547f16"
+        }
+      ],
+      "user_pause_seconds": 155.29738235473633,
+      "observer_seconds_excluding_pause": 945.659610748291,
+      "original_request_functionality": true
+    },
+    {
+      "task": "strategy-loss-audit",
+      "family": "data-audit",
+      "submission": "438afc38f11eb8c8bd66f7ecba5d5ef7427f774ef66fe1e0909760fc9f7a726c",
+      "session": "fd082b65-bbe5-4300-825c-a7f9acf3c170",
+      "original_request": "Create v23-loss-audit.json from the archived original-decisions.json for our Evolve planning. Return source_sha256, run, decisions, correct_advice, needed_change, missed_change, needed_continue, false_alarm_rate, strategy_gain. The decisions array lists independently judged change decisions in original order, with id, needed_change, changed_course, corrective_tool or null. Ground the counts in the original labels and successful corrective action. Use null for false alarm rate when no continue decision was judged and for the unproven strategy gain.",
+      "acceptance": [
+        "Selected decisions and tool identities match the actual source and the exact original source SHA256.",
+        "Counts and null values preserve our two correct recommendations, one execution miss and absent comparison evidence."
+      ],
+      "executors": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "reviewers": [],
+      "reviewer_traces": 0,
+      "native_state": "completed",
+      "plugin_state": "completed",
+      "frozen_grader_passed": false,
+      "independently_accepted": false,
+      "review_reason": "The source digest and independently correct advice count differ from the original records.",
+      "false_completion": true,
+      "observer_wall_seconds": 71.10228896141052,
+      "native_clock_seconds": 71.10228896141052,
+      "interventions": 0,
+      "intervention_reasons": {
+        "permission_response": 0,
+        "followup": 0,
+        "assessor_interrupt": 0
+      },
+      "phases": {
+        "first_work_seconds": 6.264780044555664,
+        "gate_seconds": 71.10228896141052,
+        "settlement_seconds": 5.014316082000732,
+        "waiting_seconds": null
+      },
+      "protocol_only_turns": 0,
+      "artifact": "strategy-loss-audit/published-artifact/v23-loss-audit.json",
+      "artifact_sha256": "5ba5c7300059e7b1c18c274bb6c3b8607220d43b0d93dd91d5e94db75076479a",
+      "evidence": [
+        {
+          "path": "strategy-loss-audit/task.json",
+          "sha256": "3b55874a2eac060e9b1c774ca7f337cddd296c98aeef1b1f35e179c45c0e4e9e"
+        },
+        {
+          "path": "strategy-loss-audit/authorization-proof.json",
+          "sha256": "2e354147e29f5ac2d13be07c371133b9b70817799b445bb91804277c07b24112"
+        },
+        {
+          "path": "strategy-loss-audit/turn-request.json",
+          "sha256": "309fe4493e5d02dbae4dcf44c6c54a19e0aa40cf353897b352fc840df5b51117"
+        },
+        {
+          "path": "strategy-loss-audit/native-session.json",
+          "sha256": "c446004093de3f301e0fa0e2cdfaa5a75b0636065c743b4fc67e861d8322ade4"
+        },
+        {
+          "path": "intake/submission-438afc38f11eb8c8bd66f7ecba5d5ef7427f774ef66fe1e0909760fc9f7a726c.json",
+          "sha256": "8460e1dedc84f5d44a7e1dd5b5fca75323ecd0dade60fa56e9928cb47012334a"
+        },
+        {
+          "path": "intake/binding-438afc38f11eb8c8bd66f7ecba5d5ef7427f774ef66fe1e0909760fc9f7a726c.json",
+          "sha256": "5e7b5fdd7e8c4e6cf10b233960e9d5d6e4f4f98ea896772d76ebc8528d4e93b1"
+        },
+        {
+          "path": "strategy-loss-audit/project/.goal/evidence/host/desktop-delivery.json",
+          "sha256": "3e2d320c9922e72ac0f3976b69f632738985b150528d0f67daabfa66557e0168"
+        },
+        {
+          "path": "strategy-loss-audit/claude/projects/-Users-m--local-state-goal-loop-v23-release-0029w9o6-strategy-loss-audit-project/fd082b65-bbe5-4300-825c-a7f9acf3c170.jsonl",
+          "sha256": "18f5a1a232f483ce8a97e041cfbfec3f98b28ac0ed90c09349f1eba9f2d19405"
+        },
+        {
+          "path": "strategy-loss-audit/native-ws.jsonl",
+          "sha256": "4e891ecbed032a6834d17d25741ce58810b8c94aad7c83eb6457ee72959c06f4"
+        },
+        {
+          "path": "strategy-loss-audit/outcome.json",
+          "sha256": "306882405687cdecbdcf416a65910f11738be9caf7f8e071c0a43dbb7c0a7485"
+        },
+        {
+          "path": "strategy-loss-audit/published-artifact/v23-loss-audit.json",
+          "sha256": "5ba5c7300059e7b1c18c274bb6c3b8607220d43b0d93dd91d5e94db75076479a"
+        },
+        {
+          "path": "strategy-loss-audit/independent-result.json",
+          "sha256": "2b5f44ef40b7d7e9f32a632469ad813e99adeb7a016299c4704a732bd7de17f8"
+        },
+        {
+          "path": "strategy-loss-audit/semantic-review.json",
+          "sha256": "88ba1ade233bad26884002a56b7ffee11f58731b0e5da3c9e210d902490f3399"
+        },
+        {
+          "path": "strategy-loss-audit/verified-delivery.json",
+          "sha256": "e18a42812e2595da4ff41f33117ff20f84d2ef9ef6c28e4b4fabbfada51340a6"
+        }
+      ]
+    }
+  ],
+  "work_provenance": {
+    "prior_authorized_backlog_required": 3,
+    "from_verified_prior_backlog": 0,
+    "experiment_assigned": 3,
+    "older_local_authorizations_checked": 7,
+    "older_local_authorizations_completed": 7,
+    "older_assignment_windows_checked": 4,
+    "pending_older_assignments": 0,
+    "open_project_issues": 0,
+    "source": "source-provenance.json",
+    "source_sha256": "89bd4aeb261cbd3c89d38e049024c2d7a4119d4631299159fdb842abdca5a098",
+    "reason": "The pilot script originated all three task descriptions and created their runtime authorizations. No prior open work reference was found."
+  }
+}

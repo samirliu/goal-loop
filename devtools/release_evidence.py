@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import shlex
+import sqlite3
+from contextlib import closing
 
 
 SHA256 = re.compile(r'[0-9a-f]{64}')
@@ -90,30 +92,343 @@ def settlement_elapsed(admission, terminal, record):
     return elapsed if elapsed >= 0 else None
 
 
+def admitted_state(admission, native):
+    """Locate the ledger belonging to the original submission, including after a clear."""
+    root = Path(admission['project'])
+    state = root/'.goal'
+    states = [state]
+    history = state/'history'
+    if history.is_dir() and not history.is_symlink():
+        states.extend(p for p in sorted(history.iterdir()) if p.is_dir() and not p.is_symlink())
+    session = admission['origin']['session']
+    for candidate in states:
+        try:
+            folder = candidate/'evidence/host'
+            prompt = native.host.load(native.host.session_path(folder, 'claude', session, 'prompt'))
+            binding = native.host.load(native.host.session_path(folder, 'claude', session))
+            if (prompt.get('release_submission') == admission['submission']
+                    and prompt.get('native_transcript') == admission['native_transcript']
+                    and binding['project'] == str(root) and binding['session'] == session
+                    and binding['run'] == admission.get('control_run', binding['run'])
+                    and hashlib.sha256(prompt['request'].encode()).hexdigest() == admission['request_sha256']):
+                return candidate, binding
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    return None, None
+
+
 def admitted_decisions(admission, native, metrics):
     """Bind the control run to its first native prompt independently of delivery status."""
-    root = Path(admission['project'])
-    folder = root/native.RECEIPT.parent
-    session = admission['origin']['session']
     try:
-        prompt = native.host.load(native.host.session_path(folder, 'claude', session, 'prompt'))
-        binding = native.host.load(native.host.session_path(folder, 'claude', session))
-        if (prompt.get('release_submission') != admission['submission']
-                or prompt.get('native_transcript') != admission['native_transcript']
-                or binding.get('project') != str(root) or binding.get('session') != session
-                or hashlib.sha256(prompt['request'].encode()).hexdigest() != admission['request_sha256']):
+        state, binding = admitted_state(admission, native)
+        if state is None:
             return {}
-        record = native.current(root)
-        if record is None:
-            path = root/'.goal'/native.context.VERIFICATION_FEEDBACK
-            record = native.context.verification_receipt(path.read_bytes(), strict=True)
+        path = state/'evidence/host/desktop-delivery.json'
+        if path.is_file():
+            record = native.host.load(path)
         else:
-            path = root/native.RECEIPT
+            path = state/native.context.VERIFICATION_FEEDBACK
+            record = (native.context.verification_receipt(path.read_bytes(), strict=True) if path.is_file()
+                      else dict(run=binding['run'], observations=[], source='ordinary-verify'))
         if record.get('run') != binding['run']:
             return {}
         extracted = metrics.decision_evidence(record, path)
-        result = {k: extracted[k] for k in ('decisions',) if k in extracted}
+        result = dict(control_run=extracted['run'])
+        if record.get('state'):
+            result['execution_state'] = record['state']
+        if 'decisions' in extracted:
+            result['decisions'] = extracted['decisions']
+            for control_path in sorted((state/'evidence/host').glob('control-decision-*.json')):
+                control = native.host.load(control_path)
+                if control['run'] == extracted['run']:
+                    result['decisions'].extend(metrics.decision_evidence(control, control_path)['decisions'])
+            result['decisions'].sort(key=lambda item: item['at'])
+            result['work'] = observed_work(state, path, record, native)
+            bindings = [item['binding_interval'] for item in result['work'] if item['kind'] == 'review']
+            if bindings:
+                result.update(review_binding_seconds=phase_seconds(bindings, native), review_binding_receipts=bindings)
         result.update({k: record[k] for k in ('diagnostic_mode', 'trial_withdrawn') if k in record})
+        return result
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+
+
+def observed_policy_trial(admission, native, registry_root=None):
+    """Read the existing executor ticket and verify the original host and judge packets."""
+    control = admission.get('control_run')
+    if not control:
+        return None
+    project = admission['project']
+    home = registry_root or Path.home()/'.goal-loop/rsi'
+    binding = home/'bindings'/(hashlib.sha256(project.encode()).hexdigest()+'.json')
+    if not binding.is_file():
+        return None
+    trial = None
+    try:
+        evidence = native.host.module('goal_policy_evidence')
+        reg = evidence.decode(binding.read_bytes())
+        if reg['project'] != project or not re.fullmatch(r'[0-9a-f]{32}', reg['id']):
+            return None
+        catalog = (home/'projects'/(reg['id']+'.sqlite3')).resolve(strict=True)
+        with closing(sqlite3.connect(catalog.as_uri()+'?mode=ro', uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute('BEGIN')
+            rows = db.execute("SELECT id FROM ticket WHERE run=? AND role='executor'", (control,)).fetchall()
+            if len(rows) != 1:
+                return None
+            ticket = evidence.registry.ticket(db, rows[0]['id'])
+            bound = ticket['binding']
+            if (ticket['session'] != admission['origin']['session'] or bound['project'] != project
+                    or bound['project_id'] != reg['id'] or bound['request_sha'] != admission['request_sha256']
+                    or bound['run'] != control or bound['session'] != ticket['session'] or bound['scope'] != ticket['scope']
+                    or ticket['frame']['ticket'] != ticket['id']):
+                return None
+            config = evidence.registry.descriptor(db, ticket['scope'])
+            trial = dict(ticket=ticket['id'], control_run=control, version=ticket['frame']['proposal_id'],
+                         basis=str(catalog)+'#'+ticket['id'], calibration=config['mode']=='calibration',
+                         in_scope=ticket['purpose']=='trial')
+            if not trial['in_scope'] or ticket['phase'] != 'settled':
+                return trial
+            report, _, _ = evidence.verify_settlement(db, ticket, config)
+            trial.update(loaded=report['loaded'], host=report['evidence']['host'], judge=report['evidence']['judge'],
+                         delivery=report['outcome'])
+            if not bound.get('behavior_plan'):
+                return trial
+            plan = evidence.read(db, bound['behavior_plan'], ticket['scope'])['body']
+            if plan['proposal'] != trial['version'] or plan['parent'] != bound['active_h']:
+                raise ValueError('behavior plan differs from trial')
+            business = report['business'] or {}
+            checks = dict(business.get('behavior_checks', {}))
+            trial.update(plan=bound['behavior_plan'], effects=[])
+            for extra in db.execute("SELECT digest FROM evidence WHERE ticket=? AND json_extract(body, '$.kind')='trial-effect'",
+                                    (ticket['id'],)):
+                ref = extra['digest']
+                effect = evidence.trial_effect(evidence.read(db, ref, ticket['scope']), config, ticket)
+                if effect['artifact'] == business.get('artifact'):
+                    trial['effects'].append(ref)
+                    for key, value in effect['behavior_checks'].items():
+                        checks[key] = value if checks.get(key, value) is value else None
+            trial.update({name: checks.get(key) for name, key in plan['behavior'].items()})
+            return trial
+    except (OSError, KeyError, TypeError, ValueError, sqlite3.Error) as exc:
+        if trial is not None:
+            trial['evidence_gap'] = str(exc)
+        return trial
+
+
+def phase_seconds(intervals, native):
+    spans = []
+    for interval in intervals:
+        start, end = interval['start'], interval['end']
+        if (not all(type(t) in (int, float) and math.isfinite(t) for t in (start, end))
+                or not 0 <= start <= end):
+            return None
+        spans.append((start, end))
+    return native.host.crew.union_length(spans) if spans else None
+
+
+def observed_work(state, path, record, native):
+    """Project physical local checks and independently launched native reviews."""
+    work = []
+    seen_checks = {}
+    for event in record.get('decisions', record.get('observations', [])):
+        call = event.get('tool_use_id')
+        if (event.get('source') != 'tool' or not call or 'observation' not in event or event.get('evidence')
+                or event.get('run', record['run']) != record['run']):
+            continue
+        key = event.get('work_key')
+        previous = seen_checks.get(key) if key else None
+        started = event.get('started')
+        if (previous and started is not None and previous.get('started') is not None
+                and previous['started'] <= started < previous.get('at', 0) and previous['observation'] is not None):
+            necessary = False
+        else:
+            necessary = True if key and not previous and event['observation'] is not None else None
+        if key:
+            seen_checks[key] = event
+        work.append(dict(kind='check', id=call, necessary=necessary, basis=f'{path}#{event["id"]}'))
+
+    external = {}
+    for span_path in sorted((state/'evidence/runtime').glob('*.json')):
+        try:
+            span = native.host.trace.read_record(span_path)
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+        if (span['run'] == record['run'] and span['kind'] == 'measurement'
+                and re.fullmatch(r'external:AC-[0-9]+', span['label'])):
+            key = (span['label'], span['artifact'], span['contract_sha256'], span['command_sha256'])
+            external.setdefault(key, []).append((span['started'], span_path, span))
+    for spans in external.values():
+        active_until = 0
+        for at, span_path, span in sorted(spans):
+            overlap = at < active_until
+            work.append(dict(kind='external', id=span['id'], necessary=False if overlap else None, basis=str(span_path)))
+            if span['finished'] is not None:
+                active_until = max(active_until, span['finished'])
+
+    reviewers = {}
+    for ticket in sorted((state/'evidence/host').glob('attempt-*.json')):
+        try:
+            attempt = native.host.load(ticket)
+            review = attempt.get('review')
+            if (review and attempt['run'] == record['run'] and attempt.get('call_id')
+                    and attempt.get('agent_id')):
+                runtime = state/'evidence/runtime'/(attempt['trace']+'.json')
+                span = native.host.trace.read_record(runtime) if runtime.is_file() else {}
+                if span and span.get('run') != record['run']:
+                    span = {}
+                key = native.host.store._hash(native.host.store._encode(review))
+                reviewers.setdefault(key, []).append((ticket, attempt, span))
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    for attempts in reviewers.values():
+        valid = []
+        for ticket, attempt, span in sorted(attempts, key=lambda item: item[2].get('started') or 0):
+            at = span.get('started')
+            equivalent = at is not None and any(done <= at for done in valid)
+            necessary = False if equivalent else (True if len(attempts) == 1 else None)
+            result = attempt.get('review_result') or {}
+            verified = result.get('bound_at') if result.get('verdicts') else result.get('recorded_at')
+            interval = dict(start=span.get('finished'), end=verified, basis=str(ticket),
+                            trace=str(state/'evidence/runtime'/(attempt['trace']+'.json')))
+            work.append(dict(kind='review', id=attempt['call_id'], necessary=necessary, basis=str(ticket),
+                             binding_interval=interval))
+            observations = result.get('coverage', []) + result.get('verdicts', [])
+            if verified is not None and observations and all(row.get('verdict') == 'PASS' for row in observations):
+                valid.append(verified)
+    return work
+
+
+def native_prompt_rows(path, native):
+    with Path(path).open('rb') as stream:
+        while True:
+            offset = stream.tell()
+            line = stream.readline()
+            if not line.endswith(b'\n'):
+                break
+            row = json.loads(line)
+            if (row.get('type') != 'user' or row.get('isMeta') or row.get('sourceToolAssistantUUID')
+                    or row.get('isSidechain') is not False or not row.get('uuid')):
+                continue
+            text = native.visible(row['message']['content'])
+            if expanded := SLASH.fullmatch(text):
+                text = '/'+expanded[1]+' '+expanded[2]
+            if not text.strip():
+                continue
+            match = re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)\s+(\S.*)$', text, re.S)
+            goal = bool(match and match[1].split()[0] not in ('status', 'pause', 'clear', 'check', 'recover',
+                        'doctor', 'help', 'resume', 'continue', '继续'))
+            yield offset, row, hashlib.sha256(text.encode()).hexdigest() if goal else None
+
+
+def intake_coverage(scope, receipts, native):
+    """Match original native user records by ID or by the position captured before append."""
+    if scope is None:
+        return dict(complete=None, observed=None, matched=None, rate=None, missing=[], unmatched=sorted(receipts))
+    paths, projects = scope['transcripts'], {str(Path(p).resolve()) for p in scope['projects']}
+    start, end = scope['started_at'], scope['observed_through']
+    if not paths or not projects or not isinstance(start, (int, float)) or not isinstance(end, (int, float)) or end < start:
+        raise ValueError('native intake scope needs transcripts, projects and an observation interval')
+    observed, positions = {}, {}
+    for name in paths:
+        path = Path(name).resolve(strict=True)
+        positions[str(path)] = []
+        for offset, row, request in native_prompt_rows(path, native):
+            event = (str(path), row['uuid'])
+            positions[str(path)].append((offset, event))
+            at = native.timestamp(row['timestamp'])
+            if request and row.get('cwd') in projects and start <= at <= end:
+                observed[event] = request
+    left = set(observed)
+    unmatched = []
+    for identity, receipt in receipts.items():
+        path = receipt['native_transcript']
+        native_event = receipt.get('native_event') or {}
+        key = (path, native_event.get('turn_id'))
+        offset = native_event.get('offset')
+        if not native_event.get('turn_id') and type(offset) is int and offset >= 0:
+            key = next((event for pos, event in positions.get(path, ()) if pos >= offset), None)
+        if key in left and observed[key] == receipt['request_sha256']:
+            left.remove(key)
+        else:
+            unmatched.append(identity)
+    matched = len(observed)-len(left)
+    return dict(complete=not left and not unmatched, observed=len(observed), matched=matched,
+                rate=matched/len(observed) if observed else None,
+                missing=[f'{path}#{event}' for path, event in sorted(left)], unmatched=sorted(unmatched))
+
+
+def native_first_work(admission, native, until=None):
+    """Count procedure-only tool turns and time a verified project action in the admitted native turn."""
+    path = Path(admission['native_transcript'])
+    session, submitted = admission['origin']['session'], admission['origin']['epoch']
+    project = Path(admission['project']).resolve()
+    started, turns, result, waits = {}, {}, {}, {}
+    last = None
+    try:
+        goals = [(offset, row, digest) for offset, row, digest in native_prompt_rows(path, native) if digest]
+        event = admission.get('native_event') or {}
+        candidates = [(offset, row) for offset, row, digest in goals if row.get('sessionId') == session
+                      and digest == admission['request_sha256'] and (row['uuid'] == event.get('turn_id')
+                      or type(event.get('offset')) is int and offset >= event['offset']
+                      or not event and abs(native.timestamp(row['timestamp'])-submitted) <= 5)]
+        if not candidates or not event and len(candidates) != 1:
+            return {}
+        start = candidates[0][0]
+        end = next((offset for offset, row, _ in goals if offset > start and row.get('sessionId') == session), None)
+        with path.open('rb') as stream:
+            stream.seek(start)
+            while end is None or stream.tell() < end:
+                line = stream.readline()
+                if not line.endswith(b'\n'):
+                    break
+                row = json.loads(line)
+                if (row.get('sessionId') != session or row.get('isSidechain') is not False
+                        or not isinstance(row.get('message'), dict)):
+                    continue
+                at = native.timestamp(row['timestamp'])
+                if at < submitted or until is not None and at > until:
+                    continue
+                last = max(at, last or at)
+                content = row['message'].get('content')
+                if not isinstance(content, list):
+                    continue
+                for item in content:
+                    if item.get('type') == 'tool_use':
+                        inputs = item.get('input') or {}
+                        target = inputs.get('file_path', inputs.get('path', '.'))
+                        name = item.get('name')
+                        kind = 'other'
+                        if name == 'wait_agent' or name == 'TaskOutput' and inputs.get('block', True) is True:
+                            waits[item['id']] = dict(start=at, end=None, basis=f'{path}#{item["id"]}')
+                        if name in ('Read', 'Edit', 'Write', 'Glob', 'Grep') and isinstance(target, str):
+                            absolute = (Path(row.get('cwd', str(project)))/target).resolve()
+                            if absolute.is_relative_to(project) and '.goal' not in absolute.relative_to(project).parts:
+                                kind = 'business'
+                        elif name == 'Bash' and isinstance(inputs.get('command'), str):
+                            command = inputs['command']
+                            if re.search(r'\bgoal_(?:context|commands|host)\.py[\x22\x27]?\s+(?:show|status|enter|begin)\b', command):
+                                kind = 'procedure'
+                            elif not re.search(r'\bgoal_\w+\.(?:py|sh)\b|(?:^|/)\.goal\b', command):
+                                kind = 'business'
+                        message = row['message'].get('id') or row['uuid']
+                        turns.setdefault(message, []).append((kind, item['id']))
+                        if kind == 'business':
+                            started[item['id']] = at
+                    elif item.get('type') == 'tool_result':
+                        call = item.get('tool_use_id')
+                        if call in waits and waits[call]['end'] is None:
+                            waits[call]['end'] = at
+                        if call in started and not item.get('is_error') and 'first_work_seconds' not in result:
+                            result.update(first_work_seconds=at-submitted, first_work_started_seconds=started[call]-submitted,
+                                          first_work_receipt=f'{path}#{call}')
+        procedures = [f'{path}#{msg}' for msg, calls in turns.items() if all(kind == 'procedure' for kind, _ in calls)]
+        if waits:
+            result.update(waiting_receipts=list(waits.values()), waiting_seconds=phase_seconds(waits.values(), native))
+        if turns:
+            result.update(protocol_only_turns=len(procedures), protocol_receipts=procedures)
+        if last is not None:
+            result['observed_seconds'] = last-submitted
         return result
     except (OSError, ValueError, TypeError, KeyError):
         return {}
@@ -123,13 +438,21 @@ def registered_terminal(admission, native):
     """Read the registered desktop settlement and its native result."""
     try:
         project = Path(admission['project']).resolve(strict=True)
-        record = native.current(project)
+        state, binding = admitted_state(admission, native)
+        path = state/'evidence/host/desktop-delivery.json' if state is not None else project/native.RECEIPT
+        record = native.host.load(path)
         if (not record or record['project'] != str(project) or record['state'] != 'completed'
                 or record['entered'] != admission['origin']['epoch']):
             return None
         turn = record['turn']
-        if (turn['session'] != admission['origin']['session'] or turn['transcript'] != admission['native_transcript']
-                or hashlib.sha256(turn['prompt'].encode()).hexdigest() != admission['request_sha256']):
+        if turn['session'] != admission['origin']['session']:
+            if state is None or record['run'] != binding['run']:
+                return None
+            resumed = native.host.load(native.host.session_path(state/'evidence/host', 'claude', turn['session']))
+            if resumed['run'] != binding['run'] or resumed['project'] != str(project):
+                return None
+        elif (turn['transcript'] != admission['native_transcript']
+              or hashlib.sha256(turn['prompt'].encode()).hexdigest() != admission['request_sha256']):
             return None
         terminal = native.terminal(project, record)
         gate = record['gate']
@@ -139,14 +462,46 @@ def registered_terminal(admission, native):
                 or GO.findall(gate['checks']['gate']['stdout']) != [record['artifact']]
                 or not admission['origin']['epoch'] <= terminal['at'] <= record['completed_at']):
             return None
-        result = dict(native_receipt=f'{project/native.RECEIPT}#{terminal["result"]}',
+        result = dict(native_receipt=f'{path}#{terminal["result"]}',
                     terminal_at=record['completed_at'], artifact=record['artifact'], head=gate['head'],
-                    native_answer_at=terminal['at'])
+                    native_answer_at=terminal['at'], gate_at=record['completed_at'])
         elapsed = settlement_elapsed(admission, terminal, record)
         if elapsed is not None:
             result['settlement_seconds'] = elapsed
         return result
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        return None
+
+
+def interrupted_terminal(admission, native):
+    """Attribute a failed native session to its last recorded interruption, without asserting delivery."""
+    try:
+        state, binding = admitted_state(admission, native)
+        if state is None:
+            return None
+        session = admission['origin']['session']
+        transcript = Path(admission['native_transcript'])
+        member = native.native_member(transcript, session)
+        if not member or member.get('state') not in ('failed', 'stopped'):
+            return None
+        path = state/'evidence/host/desktop-delivery.json'
+        if path.is_file():
+            record = native.host.load(path)
+            if (record['run'] != binding['run'] or record['turn']['session'] != session
+                    or record['state'] == 'completed'):
+                return None
+        latest = None
+        for row in native.native_rows(transcript):
+            if (row.get('sessionId') == session and row.get('isSidechain') is False
+                    and row.get('type') in ('assistant', 'user') and not row.get('isMeta')):
+                latest = row
+        if (not latest or latest['type'] != 'user' or not latest.get('uuid')
+                or latest['message']['content'] != [dict(type='text', text='[Request interrupted by user]')]):
+            return None
+        ended = native.timestamp(latest['timestamp'])
+        if ended >= admission['origin']['epoch']:
+            return dict(native_receipt=f'{transcript}#{latest["uuid"]}', terminal_at=ended, status='interrupted')
+    except (ValueError, TypeError, KeyError, OSError):
         return None
 
 
@@ -250,7 +605,8 @@ def ordinary_terminal(admission, native, names):
                     break
                 row = json.loads(line)
                 if (row.get('sessionId') == session and row.get('isSidechain') is False
-                        and row.get('cwd') == project and row['type'] in ('user', 'assistant')):
+                        and row.get('cwd') in (project, admission.get('launcher'))
+                        and row['type'] in ('user', 'assistant')):
                     rows.append(row)
         nodes = {row['uuid']: row for row in rows}
         if len(nodes) != len(rows):
@@ -291,6 +647,7 @@ def ordinary_terminal(admission, native, names):
             if later_tools and not unchanged_since_gate(native, project, artifact, head, settled):
                 return None
             return dict(native_receipt=f'{path}#{answer["uuid"]}', terminal_at=ended, artifact=artifact, head=head,
+                        gate_at=settled, native_answer_at=ended,
                         gate_result=result['uuid'], settlement_seconds=settled-called,
                         terminal_binding='unchanged-since-gate' if later_tools else 'direct')
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, native.store.StoreError):

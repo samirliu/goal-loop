@@ -151,6 +151,25 @@ def ordinary_tool_event(root, session, payload):
         return
     inputs = payload.get('tool_input')
     event = dict(kind=name, tool_use_id=call, at=time.time())
+    command = inputs.get('command', inputs.get('cmd')) if isinstance(inputs, dict) else inputs
+    returned = payload.get('tool_response', payload.get('error'))
+    if isinstance(returned, dict):
+        returned = returned.get('stdout') or returned.get('content')
+    verification = None
+    args = []
+    if isinstance(command, str) and 'goal_context.py' in command:
+        try:
+            args = shlex.split(command)
+        except ValueError:
+            pass
+    if (kind != 'PreToolUse' and len(args) >= 6 and args[1:3] == ['-I', str(HERE/'goal_context.py')]
+            and args[4] == str(root) and (args[3] == 'verify' or args[3] == 'run' and args[6:7] == ['verify'])
+            and isinstance(returned, str)):
+        marker = 'CONTEXT: FEEDBACK '
+        for line in reversed(returned.splitlines()):
+            if line.startswith(marker):
+                verification = json.loads(line[len(marker):])
+                break
     if kind == 'PreToolUse':
         if name in ('Edit', 'Write', 'Read'):
             target = inputs.get('file_path') if isinstance(inputs, dict) else None
@@ -179,6 +198,20 @@ def ordinary_tool_event(root, session, payload):
         rows = receipt['observations']
         if not rows or rows[-1].get('controller') != owner:
             return
+        if isinstance(verification, dict) and verification.get('decision'):
+            checked = next((row for row in reversed(rows) if row.get('id') == verification['decision']
+                            and row.get('controller') == owner), None)
+            if checked is not None and not checked.get('tool_use_id'):
+                checked['tool_use_id'] = call
+                if verification.get('deliver') or verification.get('next') == 'review-and-submit-close':
+                    checked['advised_action'] = 'submit'
+                for row in reversed(rows):
+                    following = row.get('next') or {}
+                    if following.get('decision') == checked['id'] and following.get('kind') == 'check':
+                        following.update(tool_use_id=call, ok=checked['observation'] is not None)
+                        break
+                save_verification(path, receipt['run'], receipt['contract'], rows)
+            return
         matches = ((row, step) for row in reversed(rows) if row.get('controller') == owner
                    for step in row.get('operations', []) if step['tool_use_id'] == call)
         found = next(matches, None)
@@ -200,6 +233,25 @@ def ordinary_tool_event(root, session, payload):
             if row is None:
                 return
             row['next'] = dict(row.pop('pending_tool'), completed_at=event['at'], ok=kind == 'PostToolUse')
+        save_verification(path, receipt['run'], receipt['contract'], rows)
+
+
+def ordinary_terminal_event(root, session, native, delivered):
+    """Attach a verified native end-turn to the last decision of that controller."""
+    with access(root, write=True, verify=False) as (_, state, _):
+        path = store._close_path(state, VERIFICATION_FEEDBACK)
+        receipt = verification_receipt(read_input(path))
+        if receipt.get('run') != session['run'] or not receipt.get('observations'):
+            return
+        rows = receipt['observations']
+        decision = rows[-1]
+        control = read_input(state/store.CONTROL_FILE)
+        owner = [session['backend'], session['session'], store._hash(control) if control is not None else None]
+        if (decision.get('controller') != owner or decision.get('terminal') is not None
+                or native['at'] < decision['at']):
+            return
+        action = 'submit' if delivered else 'wait' if decision.get('action') == 'wait' and decision.get('external_pending') else 'handoff'
+        decision['terminal'] = dict(native, action=action)
         save_verification(path, receipt['run'], receipt['contract'], rows)
 
 
@@ -854,7 +906,7 @@ def compile_view(root, state, fd, auto=False):
                     review['prepare_command'] = shlex.join(prepare+(['--auto'] if auto else []))
                     origin = (runner or {}).get('origin') or {}
                     review['native_binding'] = quality.native_review_supported(origin, quality_info, contract)
-                    review['dispatch'] = ('Run prepare_command, then call Agent with header as prompt and role as subagent_type. '
+                    review['dispatch'] = ('Run prepare_command. Use next_command or an in-flight handle when returned. A fresh ticket has header and role for the Agent call. '
                                           'Keep the reviewed artifact fixed. ' +
                                           ('Follow CONTEXT: REVIEW from the tool return.' if review['native_binding']
                                            else 'Use the returned observation with the named bind command.'))
@@ -957,12 +1009,6 @@ def verify_with_feedback(root, state, fd, command, value):
         saved = verification_receipt(before)
         contract_ids, ids = feedback.feedback_scope(contract)
         output = result['stdout'] + '\n' + result['stderr']
-        if not ids:
-            if result['result'] == 0 and 'GATE: VERIFY-OK nothing-deterministic' in result['stdout'].splitlines():
-                summary = dict(action='review', other_checks=contract_ids, artifact=artifact, verify=value['verify_current'])
-                verification_handoff(root, state, fd, summary, binding['auto'])
-                print('CONTEXT: FEEDBACK ' + json.dumps(summary, ensure_ascii=False))
-            return result['result']
         measured = feedback.observation(ids, output, result['result'], contract_ids=contract_ids)
         controllers = [row for row in binding['host_sessions'] if row.get('active')]
         runner = state/'runner.json'
@@ -978,9 +1024,23 @@ def verify_with_feedback(root, state, fd, command, value):
             controller = [controllers[0]['backend'], controllers[0]['session'], binding['control']]
         event = dict(id=uuid.uuid4().hex, run=run, contract=binding['contract'], controller=controller, source='tool', started=started,
                      iteration=int(value['iteration'])+1, artifact=artifact, at=time.time(), observation=measured, operations=[])
+        event['work_key'] = feedback.decision_digest([run, controller, binding['contract'], artifact, contract_ids])
         previous = history[-1] if history else {}
         observations.append(event)
         recent = feedback.ledger(state, contract, (state/'loop-log.md').read_text(), verifications=observations)
+        if recent is None:
+            action = 'review' if result['result'] == 0 else 'observe'
+            recent = dict(feedback.evaluate([], []), action=action, other_checks=contract_ids)
+        external = {}
+        for line in output.splitlines():
+            match = feedback.VERIFY_ROW.fullmatch(line)
+            if match and match[3] == 'DEFERRED' and match[2] in contract_ids:
+                external[match[2]] = match[4]
+        if external:
+            event['external_pending'] = external
+            if (not recent['open_checks'] and not value['pending']
+                    and not (set(recent['other_checks']) - external.keys())):
+                recent = dict(recent, action='wait')
         fields = ('action', 'trend', 'open_checks', 'regressed_checks', 'failing_cases', 'failing_metrics', 'other_checks')
         summary = {key: recent[key] for key in fields}
         event.update(summary)
@@ -990,16 +1050,29 @@ def verify_with_feedback(root, state, fd, command, value):
                 previous.setdefault('next', dict(kind='check', at=started, decision=event['id']))
             previous['outcome'] = dict(decision=event['id'], at=event['at'], artifact=artifact,
                                        trend=recent['trend'], open_checks=recent['open_checks'])
-        focus = feedback.repair_focus(recent, feedback.verifier_details(output, measured, ids))
+        details = feedback.verifier_details(output, measured, ids)
+        if details:
+            event['details'] = details
+        focus = feedback.repair_focus(recent, details)
         if focus:
             criterion = focus['criterion']
             focus['requirement'] = next(line for line in value['acceptance'] if line.split()[1] == criterion)
             if previous.get('outcome', {}).get('decision') == event['id']:
                 focus['prior'] = feedback.prior_attempt(previous, previous['artifact'] == artifact)
             event['focus'] = summary['focus'] = focus
+        event['checks'] = contract_ids
+        originals = value.get('quality', {}).get('original_requests', [])
+        request = '\n'.join(row['text'] for row in originals) if originals else value['goal']
+        feedback.freeze_decision(event, run=run, contract=binding['contract'], objective=request,
+                                 requirements=value['acceptance'], previous=history, pending=value['pending'],
+                                 control=dict(paused=value['paused'], expired=value['expired'],
+                                              deadline=value['deadline_epoch']))
         save_verification(path, run, binding['contract'], [*history, event])
         summary.update(artifact=artifact, decision=event['id'], verify=value['verify_current'],
                        next=feedback.REPAIR_STEPS.get(recent['action']))
+        if recent['action'] == 'wait':
+            summary.update(next='wait-for-external-result', external_pending=external,
+                           instruction='Use the registered source and its freshness window for the next observation.')
         if recent['action'] == 'review':
             verification_handoff(root, state, fd, summary, binding['auto'])
         print('CONTEXT: FEEDBACK ' + json.dumps(summary, ensure_ascii=False))
@@ -1007,6 +1080,27 @@ def verify_with_feedback(root, state, fd, command, value):
 
 
 def run(project, revision, action, auto=False, *, current_check=False):
+    if action != 'verify':
+        return run_bound_action(project, revision, action, auto, current_check=current_check)
+    # The ordinary Gate checks the entire current contract. All concurrent requests
+    # share its evidence directory while the owner verifies the original binding.
+    root = Path(project).resolve(strict=True)
+    directory = store._close_path(root/'.goal', VERIFICATION_FEEDBACK).parent
+    handle = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            store.fcntl.flock(handle, store.fcntl.LOCK_EX | store.fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('CONTEXT: Current verification is in flight. Use its result at '+str(directory/'verification-feedback.json')
+                  +'. Recheck changed inputs after its return.')
+            return 75
+        os.set_inheritable(handle, True)
+        return run_bound_action(project, revision, action, auto, current_check=current_check)
+    finally:
+        os.close(handle)
+
+
+def run_bound_action(project, revision, action, auto, *, current_check):
     # The lock is retained across exec, so a cooperating ledger writer cannot
     # change the validated revision before the existing command consumes it.
     if action == 'init':

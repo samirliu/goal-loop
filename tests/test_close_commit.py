@@ -53,7 +53,8 @@ class CloseCommit(unittest.TestCase):
 import importlib.util, os, signal, sys
 sys.dont_write_bytecode = True
 args = sys.argv[1:]
-if len(args) >= 5 and args[0] == '-I' and args[1] == os.environ['TEST_STORE'] and args[2] == 'close-journal' and args[4] == 'finish':
+if (len(args) >= 5 and args[0] == '-I' and args[2] == 'close-journal' and args[4] == 'finish'
+        and os.path.realpath(args[1]) == os.path.realpath(os.environ['TEST_STORE'])):
     spec = importlib.util.spec_from_file_location('commit_fault_store', args[1])
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     point = os.environ['TEST_COMMIT_POINT']

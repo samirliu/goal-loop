@@ -1,14 +1,15 @@
 // Drive one isolated standard session through the installed desktop server.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const [baseUrl, session, directory, secondsArg] = process.argv.slice(2)
 const url = new URL(baseUrl)
-const seconds = Number(secondsArg)
+const seconds = secondsArg === 'unlimited' ? null : Number(secondsArg)
 if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1' || url.username || url.password || url.search ||
-    !/^[a-zA-Z0-9_-]{1,64}$/.test(session) || !Number.isFinite(seconds) || seconds <= 0) {
-  throw new Error('expected a scoped loopback desktop session and a positive deadline')
+    !/^[a-zA-Z0-9_-]{1,64}$/.test(session) || (seconds !== null && (!Number.isFinite(seconds) || seconds <= 0))) {
+  throw new Error('expected a scoped loopback desktop session and a positive deadline or unlimited')
 }
 const request = JSON.parse(readFileSync(join(directory, 'turn-request.json'), 'utf8'))
 const model = request.model ?? 'MiniMax-M3.1-Flash'
@@ -58,9 +59,9 @@ function send(event: object) {
 }
 
 const reason = await new Promise<string>(settle => {
-  const timer = setTimeout(() => finish('deadline'), seconds*1000)
+  const timer = seconds === null ? null : setTimeout(() => finish('deadline'), seconds*1000)
   function finish(reason: string) {
-    clearTimeout(timer)
+    if (timer !== null) clearTimeout(timer)
     settle(reason)
   }
   socket.addEventListener('message', event => {
@@ -74,6 +75,18 @@ const reason = await new Promise<string>(settle => {
       if (message.providerId !== provider || appliedModel !== model) {
         finish('runtime-config-mismatch')
         return
+      }
+      if (request.pluginCheck) {
+        const { python, source, marketplace, installed, expected } = request.pluginCheck
+        try {
+          const hashes = [source, marketplace, installed].map(root => JSON.parse(execFileSync(
+            python, ['-BI', join(root, 'scripts/goal_install.py'), 'fingerprint'], { encoding: 'utf8' }
+          )).sha256)
+          save('observer', { type: 'plugin_fingerprints', expected, hashes })
+          if (!hashes.every(hash => hash === expected)) return finish('plugin-build-changed')
+        } catch {
+          return finish('plugin-fingerprint-unavailable')
+        }
       }
       sentTask = true
       send({ type: 'user_message', content: request.prompt })

@@ -2,7 +2,9 @@
 
 默认插件和独立 skill 携带运行资源、当前说明及可运行示例。源码仓库还保留公开的历史报告、日志、快照及压缩归档。历史结论适用于各自的冻结版本。
 
-当前智能体循环、量化指标、自主优化流程和最近一次真实任务见设计文档。评分命令及输入约定见开发说明。两份文档都可在源码仓库中阅读。[现行设计](https://github.com/samirliu/goal-loop/blob/main/docs/rsi-harness-design.md) · [评分说明](https://github.com/samirliu/goal-loop/blob/main/devtools/README.md) · [历史评估索引](https://github.com/samirliu/goal-loop/tree/main/docs/evals)
+源码仓库记录 v23 的运行规则、逐决定盲审、发布指标及策略试用。交互图中的源码链接固定到实际实现提交。[v23 设计](https://github.com/samirliu/goal-loop/blob/main/docs/agentic-loop-v23.md) · [交互架构](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) · [评分说明](https://github.com/samirliu/goal-loop/blob/main/devtools/README.md)
+
+登记桌面收尾修复的三笔自拟实机任务均通过独立验收，额外接手为零。该结果归属构建 `04508095…`。正式业务窗为 0/20。[收尾实测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-desktop-settlement.md) · [v23 七项验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-acceptance.md) · [历史评估索引](https://github.com/samirliu/goal-loop/tree/main/docs/evals)
 
 常用证据入口：
 

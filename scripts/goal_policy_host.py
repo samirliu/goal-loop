@@ -24,9 +24,11 @@ DATE_CONTEXT = ("<system-reminder>\nAs you answer the user's questions, you can 
 def cc_haha_entry(host, context, origin, argv):
     if host['backend'] != 'claude':
         return None
+    deadline, cap = host['deadline_epoch'], host['deadline_monotonic']
+    if deadline is not None and cap is not None:
+        deadline = min(deadline, time.time()+cap-time.monotonic())
     return dict(project=host['project'], run=host['run'], backend=host['backend'], session=host['session'],
-                entry=digest(origin), deadline_epoch=min(host['deadline_epoch'],
-                    time.time()+host['deadline_monotonic']-time.monotonic()),
+                entry=digest(origin), deadline_epoch=deadline,
                 ledger=context['binding']['head'], adapter=NATIVE,
                 fresh=host['scope'] == 'host-prompt-entry' and context['next'] == 'author-contract-and-smoke'
                 and context['binding']['artifact'] is None, argv=argv, origin_epoch=origin['epoch'],

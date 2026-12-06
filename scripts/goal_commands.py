@@ -165,15 +165,38 @@ def publish_control(state, control):
     fault('control-installed')
 
 
+def record_pause_decision(root, state, path, control, sessions):
+    if not control['run'] or not (state/'goal.md').is_file():
+        return
+    contract = (state/'goal.md').read_text()
+    requirement = [line for line in contract.splitlines() if line.startswith('- AC-')]
+    requests = [s['request'] for s in sessions if s['run'] == control['run'] and s.get('request')]
+    objective = requests[0] if requests else next((line for line in contract.splitlines() if line.strip()), '')
+    stamp = store._hash(store._encode(control))
+    event = dict(id=stamp, at=control['updated'], source='control', action='paused', observation=None,
+                 checks=[], operations=[], terminal=dict(id='control-'+stamp, at=control['updated'], action='wait'))
+    digest = store._hash(contract.encode())
+    module('goal_feedback').freeze_decision(event, run=control['run'], contract=digest, objective=objective,
+        requirements=requirement or [objective], control=control)
+    host.save(path/('control-decision-'+stamp+'.json'), dict(version=1, run=control['run'], contract=digest,
+              decisions=[event], control_head=store.verify_views(state)))
+
+
 def pause_locked(root, state, *, except_session=None):
     value = runner(state)
     control = dict(version=1, project=str(root), run=value['run'] if value else None,
                    mode='paused', updated=time.time())
     # Publish the fence before touching sessions or issuing cancellation.
-    publish_control(state, control)
+    previous = host.goal_control(root)
+    if previous and previous['run'] == control['run'] and previous['mode'] == 'paused':
+        control = previous
+    else:
+        publish_control(state, control)
     if (state/'evidence/host').exists():
         with host.locked(root) as (_, path):
             sessions, rows = records(root)
+            with contextlib.suppress(*host.ERRORS):
+                record_pause_decision(root, state, path, control, sessions)
             for row in rows:
                 host._cancel(path, path/('attempt-'+row['id']+'.json'), row)
             for session in sessions:

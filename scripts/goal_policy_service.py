@@ -25,6 +25,7 @@ ERRORS = (ValueError, OSError, KeyError, TypeError, sqlite3.Error, subprocess.Su
 OPERATIONS = {'feedback': learning.record_feedback, 'gate-plan': learning.register_gate,
               'gate-result': learning.qualify, 'withdraw': learning.rollback,
               'regression-plan': learning.register_regression, 'search-seal': learning.seal_search,
+              'trial-effect': learning.record_trial_effect,
               'metric-plan': learning.metric_receipt, 'metric-result': learning.metric_receipt}
 
 

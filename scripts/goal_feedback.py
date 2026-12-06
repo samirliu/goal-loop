@@ -1,5 +1,6 @@
 """Derive the next repair from complete observations of the original exit checks."""
 from decimal import Decimal
+import hashlib
 import json
 import re
 
@@ -13,6 +14,29 @@ SPECIALIZED = re.compile(r'^exit: *forge|^objective: *(?:minimize|maximize) ', r
 VERIFY_ROW = re.compile(r'GATE: (VERIFY|EXTERNAL) (AC-[0-9]+)\|(PASS|FAIL|BROKEN|DEFERRED|SKIP)\|(.*)')
 DECIMAL = r'-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)'
 METRIC_REPORT = re.compile(rf'observed=({DECIMAL}) expect=(<=|>=|==|<|>)({DECIMAL})')
+
+
+BEFORE_FIELDS = ('id', 'at', 'source', 'controller', 'generation', 'iteration', 'artifact', 'files',
+                 'checks', 'selection', 'observation', 'evidence', 'details', 'external_pending')
+
+
+def decision_digest(facts):
+    return hashlib.sha256(json.dumps(facts, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
+
+
+def decision_inputs(event):
+    return {key: event[key] for key in BEFORE_FIELDS if key in event}
+
+
+def freeze_decision(event, *, run, contract, objective, requirements, previous=(), pending=(), control=None):
+    """Capture facts already visible, excluding the resulting advice and later tool activity."""
+    scope = ('controller', 'generation')
+    history = [decision_inputs(row) for row in previous if row is not event and 'at' in row
+               and row['at'] <= event['at'] and row.get('contract', contract) == contract
+               and all(row.get(key) == event.get(key) for key in scope)]
+    before = dict(control_run=run, contract=contract, objective=objective, requirements=requirements,
+                  current=decision_inputs(event), previous=history[-3:], pending=list(pending), control=control)
+    event.update(before=before, before_sha256=decision_digest(before))
 
 
 def exit_checks(contract):
