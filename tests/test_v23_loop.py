@@ -1,5 +1,6 @@
 """Isolated A/B calibration from real entry hooks and checks to the policy Inbox."""
 from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import json
 import os
@@ -68,6 +69,80 @@ class LoopIntegration(unittest.TestCase):
         key, = [row['id'] for row in r.status(project)['tickets'] if row['run'] == run]
         self.entry_outputs[key] = payload
         return self.registry.item(key)
+
+    def test_shortcut_policy_travels_on_the_original_successful_tool_return(self):
+        rule = 'Read the source revision before reporting the result.'
+        tools = [('Read', dict(file_path='answer')), ('Glob', dict(pattern='*.md')),
+                 ('Grep', dict(path='.', pattern='revision')), ('Write', dict(file_path='.goal/goal.md', content='goal')),
+                 ('Edit', dict(file_path='answer', old_string='before', new_string='after'))]
+        for name, args in tools:
+            with self.subTest(name=name):
+                fixture = ordinary.ContextEntry()
+                fixture.setUp()
+                self.addCleanup(fixture.doCleanups)
+                project, state = fixture.f.project.resolve(), fixture.f.state
+                (project/'answer').write_text('before')
+                self.register(project)
+                r.stage_demo(project, policy.h(rule))
+                fixture.native_hook('UserPromptSubmit', prompt='/goal-loop Inspect the source revision.')
+                prompt, = (state/'evidence/host').glob('prompt-*.json')
+                transcript = json.loads(prompt.read_bytes())['payload']['native_transcript']
+                call = dict(tool_name=name, tool_input=args, tool_use_id='original', transcript_path=transcript)
+                self.assertEqual(fixture.native_hook('PreToolUse', **call), {})
+                run = json.loads((state/'runner.json').read_bytes())
+                self.assertIsNone(run['deadline'])
+
+                def returned(**override):
+                    return fixture.native_hook('PostToolUse', **dict(call, **override), tool_response='ok')
+
+                for changed in [dict(tool_use_id='parallel'), dict(agent_id='worker'),
+                                dict(transcript_path=transcript+'-other'), dict(tool_input=dict(args, other='changed'))]:
+                    self.assertNotIn('GOAL_LOOP_POLICY', json.dumps(returned(**changed)))
+                if name == 'Write':
+                    (state/'goal.md').write_text(args['content'])
+                with ThreadPoolExecutor(2) as executor:
+                    first, duplicate = list(executor.map(lambda _: returned(), range(2)))
+                self.assertEqual(first, duplicate)
+                message = first['hookSpecificOutput']['additionalContext']
+                ticket = self.entry_ticket(project, run['run'], first)
+                self.assertEqual(ticket['frame']['bundle']['items'], [rule])
+                self.assertEqual(message.splitlines()[0], policy.host.read_policy_text(ticket['frame']))
+                if name == 'Write':
+                    self.assertIn('Record the original objective', message)
+                block = dict(type='tool_use', name=name, input=args, id=call['tool_use_id'])
+                self.assertTrue(policy.host.read_launch(block, ticket))
+                self.assertFalse(policy.host.read_launch(dict(block, id='other'), ticket))
+                result = dict(type='tool_result', tool_use_id=block['id'], content='ok')
+                reminder = dict(type='text', text='<system-reminder>\nPostToolUse:'+name+
+                                ' hook additional context: '+message+'\n</system-reminder>')
+                def loaded(*blocks):
+                    return policy.host.executor_slot(dict(messages=[dict(role='user', content=list(blocks))]),
+                                                     block['id'], ticket)
+                self.assertTrue(loaded(result, reminder))
+                self.assertFalse(loaded(result))
+                self.assertFalse(loaded(result, reminder, reminder))
+                self.assertFalse(loaded(dict(result, is_error=True), reminder))
+                self.assertFalse(loaded(dict(result, content=reminder['text'])))
+                if name == 'Read':
+                    subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'pause',
+                                    '--project', str(project)], check=True, capture_output=True)
+                    self.assertEqual(returned(), {})
+
+    def test_failed_shortcut_keeps_explicit_entry_available(self):
+        fixture = self.ordinary
+        project = fixture.f.project.resolve()
+        self.register(project)
+        r.stage_demo(project, policy.h('Check the source revision.'))
+        fixture.native_hook('UserPromptSubmit', prompt='/goal-loop Read a project file.')
+        prompt, = (fixture.f.state/'evidence/host').glob('prompt-*.json')
+        call = dict(tool_name='Read', tool_input={'file_path':'missing'}, tool_use_id='failed',
+                    transcript_path=json.loads(prompt.read_bytes())['payload']['native_transcript'])
+        self.assertEqual(fixture.native_hook('PreToolUse', **call), {})
+        self.assertEqual(fixture.native_hook('PostToolUseFailure', **call), {})
+        self.assertFalse(r.status(project)['tickets'])
+        explicit = json.loads(subprocess.check_output([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'),
+                                                        'enter', str(project), '--context']))
+        self.assertEqual(explicit['_rsi']['bundle']['items'], ['Check the source revision.'])
 
     def native_entry(self, fixture, request):
         project = fixture.f.project.resolve()

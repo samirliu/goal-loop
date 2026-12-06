@@ -783,11 +783,16 @@ def bind(project, resolve_entry, *, local_deadline=None):
         identity(entry['entry'], SHA, 'entry ID')
         need(isinstance(entry['argv'], list) and all(isinstance(arg, str) for arg in entry['argv']), 'invalid entry argv')
         if 'carrier' in entry:
-            carrier = fields(entry['carrier'], 'tool_use_id file', 'registered tool result')
-            text(carrier['tool_use_id'], 'native read tool ID')
+            carrier = entry['carrier']
+            need(isinstance(carrier, dict), 'invalid registered tool result')
+            fields(carrier, 'tool_use_id file'+(' tool_name' if 'tool_name' in carrier else ''), 'registered tool result')
+            name = carrier.get('tool_name', 'Read')
+            need(name in ('Read', 'Glob', 'Grep', 'Write', 'Edit'), 'unsupported policy carrier')
+            text(carrier['tool_use_id'], 'native tool ID')
             file = Path(text(carrier['file'], 'registered file', 4096))
-            need(not entry['argv'] and entry['adapter'] == 'cc-haha-messages' and file.is_absolute()
-                 and Path(reg['project']) in file.parents, 'invalid registered tool result scope')
+            need(not entry['argv'] and entry['adapter'] == 'cc-haha-messages' and file.is_absolute() and file.resolve() == file
+                 and (Path(reg['project']) in file.parents or name in ('Glob', 'Grep') and str(file) == reg['project']),
+                 'invalid registered tool result scope')
         # The ticket field also serves as an upper bound for evidence. Keep
         # the business deadline absent in the binding for untimed goals.
         expires = 253402300799 if entry['deadline_epoch'] is None else number(entry['deadline_epoch'], 'deadline')
@@ -795,9 +800,17 @@ def bind(project, resolve_entry, *, local_deadline=None):
         if not entry['fresh'] or expires <= now or local_deadline is not None and time.monotonic() >= local_deadline:
             return None
         with write(db):
-            # One offer in the original business run. If stdout was lost,
-            # its ticket remains evidence of preparation only.
-            if db.execute("SELECT 1 FROM ticket WHERE role='executor' AND run=?", (entry['run'],)).fetchone():
+            existing = db.execute("SELECT * FROM ticket WHERE role='executor' AND run=?", (entry['run'],)).fetchone()
+            if existing:
+                # Only redelivery of the original ordinary native return can reuse its frame.
+                # Acquisition and actual model consumption are still independently witnessed.
+                if ('tool_name' in entry.get('carrier', {}) and existing['session'] == entry['session']
+                        and existing['entry'] == entry['entry'] and existing['expires'] > now):
+                    pinned = decode(existing['binding'])
+                    if (pinned.get('carrier') == entry['carrier'] and pinned['project'] == reg['project']
+                            and existing['scope'] in (scope, production_scope(db, config))):
+                        frame = decode(existing['frame'])
+                        return frame if frame['bundle']['items'] else None
                 return None
             pilot = config.get('pilot')
             pilot_use = pilot_event = None

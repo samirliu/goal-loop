@@ -352,7 +352,7 @@ class ContextEntry(unittest.TestCase):
         self.assertFalse(runner.exists())
 
         (self.f.project/'answer').write_text('correct\n')
-        args = dict(tool_name='Read', transcript_path=captured['native_transcript'])
+        args = dict(tool_name='Read', tool_use_id='project-read', transcript_path=captured['native_transcript'])
         self.native_hook('PreToolUse', **args, tool_input={'file_path': str(ROOT/'README.md')})
         self.native_hook('PreToolUse', **args, tool_input={'file_path': 'answer'}, agent_id='worker')
         self.assertFalse(runner.exists())
@@ -362,7 +362,11 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(established['origin'], captured['origin'])
         self.assertIsNone(established['deadline'])
         [session_file] = host.glob('session-*.json')
-        self.assertEqual(json.loads(session_file.read_text())['payload']['request'], prompt)
+        bound = json.loads(session_file.read_text())['payload']
+        self.assertEqual(bound['request'], prompt)
+        self.assertNotIn('policy_tool', bound)
+        self.assertEqual(self.native_hook('PostToolUse', **args, tool_input={'file_path': 'answer'},
+                                         tool_response='correct'), {})
         self.assertEqual(self.native_hook('PreToolUse', **args, tool_input={'file_path': 'answer'}), {})
         self.assertEqual(json.loads(runner.read_text()), established)
 

@@ -224,7 +224,8 @@ def request_stdin(seconds):
         require(len(data) <= 2*1024*1024, 'original request exceeds 2 MiB')
 
 
-def begin(project, backend, session, seconds=None, origin=None, request=None, *, exclusive=False, reuse=False):
+def begin(project, backend, session, seconds=None, origin=None, request=None, *, exclusive=False, reuse=False,
+          policy_tool=None):
     """Bind an explicit goal session; manual entry observes tool entry only."""
     backend, session = identity(backend), identity(session)
     require(seconds is None or type(seconds) in (int, float) and math.isfinite(seconds) and seconds > 0, 'invalid host budget')
@@ -294,6 +295,9 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
                      seconds=budget.earliest(seconds, previous['seconds']) if previous else seconds, active=True)
         if original_request is not None:
             value['request'] = original_request
+        if (policy_tool is not None and exclusive and receipt and receipt['origin'] == observed
+                and receipt.get('native_transcript') == policy_tool['transcript']):
+            value['policy_tool'] = dict(policy_tool, origin=observed)
         if value != previous:
             save(target, value)
         if receipt is not None:
@@ -361,8 +365,13 @@ def bind_first_project_tool(root, path, backend, session, payload):
     if (receipt.get('project') != str(root) or not receipt.get('bind_on_first_tool')
             or not isinstance(transcript, str) or receipt.get('native_transcript') != transcript):
         return None
+    policy_tool = None
+    call = payload.get('tool_use_id')
+    if isinstance(call, str) and call and policy_registered(root):
+        policy_tool = dict(carrier=dict(tool_name=name, tool_use_id=call, file=str(target)),
+                           transcript=transcript, input_sha256=store._hash(store._encode(tool)))
     try:
-        return begin(root, backend, session, origin=receipt['origin'], exclusive=True)
+        return begin(root, backend, session, origin=receipt['origin'], exclusive=True, policy_tool=policy_tool)
     except ValueError as exc:
         if str(exc) != 'an existing goal owns this project; use status or resume':
             raise
@@ -1599,9 +1608,19 @@ def hook(payload, backend, project=None):
     if event in ('PostToolUse', 'PostToolUseFailure'):
         if (event == 'PostToolUse' and backend == 'claude' and not desktop and current.get('active')
                 and not payload.get('agent_id')):
+            handoff = None
             with contextlib.suppress(*ERRORS):
-                if handoff := ordinary_handoff(root, current, payload):
-                    return handoff
+                handoff = ordinary_handoff(root, current, payload)
+            if current.get('policy_tool'):
+                with contextlib.suppress(*ERRORS, sqlite3.Error):
+                    if policy := ordinary_policy_return(root, current, payload):
+                        if handoff:
+                            handoff['hookSpecificOutput']['additionalContext'] = (
+                                policy+'\n'+handoff['hookSpecificOutput']['additionalContext'])
+                        else:
+                            return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext': policy}}
+            if handoff:
+                return handoff
         rows = [r for r in attempts(path) if r['call_id'] == payload.get('tool_use_id') and r['session'] == session
                 and r['backend'] == backend and r['call_id'] is not None]
         if not rows:
@@ -1639,13 +1658,48 @@ def hook(payload, backend, project=None):
     return {}
 
 
+def policy_registered(root):
+    try:
+        return (Path.home()/'.goal-loop/rsi/bindings'/(store._hash(str(root).encode())+'.json')).is_file()
+    except OSError:
+        return False
+
+
+def ordinary_policy_return(root, current, payload):
+    claim = current['policy_tool']
+    carrier = claim['carrier']
+    if (payload.get('agent_id') is not None or payload.get('tool_use_id') != carrier['tool_use_id']
+            or payload.get('tool_name') != carrier['tool_name'] or payload.get('transcript_path') != claim['transcript']
+            or store._hash(store._encode(payload.get('tool_input'))) != claim['input_sha256']):
+        return None
+    tool = payload['tool_input']
+    target = tool.get('path', '.') if carrier['tool_name'] in ('Glob', 'Grep') else tool['file_path']
+    if str((root/target).resolve()) != carrier['file']:
+        return None
+    with locked(root) as (_, receipts), crew.read_ledger(root) as (state, _):
+        bound = load(session_path(receipts, 'claude', current['session']))
+        runner = budget.runner_data((state/'runner.json').read_bytes())
+        if (not bound.get('active') or bound.get('policy_tool') != claim or bound['run'] != current['run']
+                or runner['run'] != bound['run'] or (goal_control(root) or {}).get('mode') == 'paused'):
+            return None
+        cap, expired = budget.gate_limit(state, settlement=False)
+        if expired:
+            return None
+        # read_ledger has already verified the chain and holds its shared lock.
+        ledger = json.loads((state/'store/commits/current').read_bytes())['head']
+        live = dict(bound, deadline_epoch=runner['deadline'], deadline_monotonic=cap, scope='host-prompt-entry')
+        adapter = module('goal_policy_host')
+        frame = adapter.bind_tool(live, ledger, claim['origin'], carrier,
+                                  local_deadline=budget.earliest(cap, time.monotonic()+.05))
+        return adapter.read_policy_text(frame) if frame else None
+
+
 def rsi_frame(host, view):
     """The optional pin cannot require recovery of the business ledger."""
     if 'binding' not in view:
         return None
     root = Path(host['project'])
-    registration = Path.home()/'.goal-loop/rsi/bindings'/(store._hash(str(root).encode()) + '.json')
-    if not registration.is_file():
+    if not policy_registered(root):
         return None
     deadline = budget.earliest(time.monotonic()+.05, host['deadline_monotonic'])
     try:

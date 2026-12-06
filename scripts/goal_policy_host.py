@@ -12,7 +12,6 @@ need, digest = registry.need, registry.digest
 NATIVE = 'cc-haha-messages'
 REPLAY = 'offline-replay'
 READ_POLICY_PREFIX = 'GOAL_LOOP_POLICY '
-READ_CONTEXT_PREFIX = '<system-reminder>\nPostToolUse:Read hook additional context: '+READ_POLICY_PREFIX
 SDK_SYSTEM = "You are a Claude agent, built on Anthropic's Claude Agent SDK."
 BILLING_HEADER = re.compile(r'x-anthropic-billing-header: cc_version=[\w.]+; cc_entrypoint=cli; cch=[0-9a-f]+;')
 DATE_CONTEXT = ("<system-reminder>\nAs you answer the user's questions, you can use the following context:\n"
@@ -43,11 +42,11 @@ def bind_entry(host, context, origin, argv, *, local_deadline):
     return registry.bind(host['project'], resolve, local_deadline=local_deadline)
 
 
-def bind_read(host, ledger, origin, tool, path, *, local_deadline):
+def bind_tool(host, ledger, origin, carrier, *, local_deadline):
     def resolve(config):
         entry = cc_haha_entry(host, dict(next=None, binding=dict(head=ledger)), origin, []) if config['adapter'] == NATIVE else None
         if entry is not None:
-            entry.update(fresh=True, carrier=dict(tool_use_id=tool, file=path))
+            entry.update(fresh=True, carrier=carrier)
         return entry
 
     return registry.bind(host['project'], resolve, local_deadline=local_deadline)
@@ -165,15 +164,22 @@ def bootstrap_block(block, argv):
 
 
 def read_launch(block, ticket):
+    """Match the native launch, including Read carriers from older desktop receipts."""
     carrier = ticket['binding']['carrier']
+    name = carrier.get('tool_name', 'Read')
     args = block.get('input')
-    return (block.get('type') == 'tool_use' and block.get('name') == 'Read' and block.get('id') == carrier['tool_use_id']
-            and isinstance(args, dict) and isinstance(args.get('file_path'), str)
-            and (Path(ticket['binding']['project'])/args['file_path']).resolve() == Path(carrier['file']))
+    if (block.get('type') != 'tool_use' or block.get('name') != name
+            or block.get('id') != carrier['tool_use_id'] or not isinstance(args, dict)):
+        return False
+    target = args.get('path', '.') if name in ('Glob', 'Grep') else args.get('file_path')
+    return (isinstance(target, str) and bool(target)
+            and (Path(ticket['binding']['project'])/target).resolve() == Path(carrier['file']))
 
 
 def read_slot(wire, launch, ticket):
     matches, frames = [], []
+    name = ticket['binding']['carrier'].get('tool_name', 'Read')
+    prefix = '<system-reminder>\nPostToolUse:'+name+' hook additional context: '+READ_POLICY_PREFIX
     for message in wire.get('messages', []):
         blocks = message.get('content')
         if message.get('role') != 'user' or not isinstance(blocks, list):
@@ -183,9 +189,15 @@ def read_slot(wire, launch, ticket):
             matches.extend(local)
         for block in blocks:
             text = block.get('text')
-            if block.get('type') == 'text' and isinstance(text, str) and text.startswith(READ_CONTEXT_PREFIX):
+            if block.get('type') == 'text' and isinstance(text, str) and text.startswith(prefix):
                 try:
-                    frame = registry.decode(text.removeprefix(READ_CONTEXT_PREFIX).removesuffix('\n</system-reminder>'))
+                    body = text.removeprefix(prefix).removesuffix('\n</system-reminder>')
+                    # A first contract edit also carries the host's normal authoring instruction.
+                    if name in ('Write', 'Edit'):
+                        body, _, instruction = body.partition('\n')
+                        if READ_POLICY_PREFIX in instruction:
+                            return False
+                    frame = registry.decode(body)
                 except ValueError:
                     if local:
                         return False

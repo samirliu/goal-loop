@@ -357,8 +357,7 @@ def policy_after_read(root, record, payload):
     if (payload.get('tool_name') != 'Read' or payload.get('agent_id') or record['state'] != 'active'
             or record['turn']['session'] != session):
         return None
-    registry = Path.home()/'.goal-loop/rsi/bindings'/(store._hash(str(root).encode())+'.json')
-    if not registry.is_file():
+    if not host.policy_registered(root):
         return None
     value = (payload.get('tool_input') or {}).get('file_path')
     call = payload.get('tool_use_id')
@@ -379,7 +378,7 @@ def policy_after_read(root, record, payload):
             with host.crew.read_ledger(root) as (state, _):
                 ledger = store.verify_views(state)
             live = dict(bound, deadline_epoch=deadline, deadline_monotonic=cap, scope='host-prompt-entry')
-            frame = adapter.bind_read(live, ledger, original, call, str(path),
+            frame = adapter.bind_tool(live, ledger, original, dict(tool_use_id=call, file=str(path)),
                                       local_deadline=budget.earliest(cap, time.monotonic()+.05))
             delivery = dict(tool_use_id=call, frame=frame)
             host.save(root/RECEIPT, dict(record, policy=delivery))
