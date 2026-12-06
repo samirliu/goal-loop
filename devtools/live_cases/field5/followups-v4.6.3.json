@@ -1,0 +1,129 @@
+{
+  "protocol": "Two separately preregistered diagnostic repeats. Independent outcomes and official Gate must both be reported.",
+  "final_installed_build": "cc9fbf7d3914a6f47327f3eb9796fb910d6f7dd43da77e3b280041423d3b3048",
+  "runs": {
+    "wayfinding-assisted": {
+      "build": "fea123195d2a58953664b1659cbceea3c06d50609061392a54b8e5119061268f",
+      "session": "b12f2518-57a9-4188-970c-4399de9d129e",
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "child_models": {
+        "agent-ac477bf597caf8a6b.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "agent-aded24b4bad071bfa.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ]
+      },
+      "original_gate": null,
+      "qualified": false,
+      "observed_seconds": 1080.3,
+      "extra_interventions": 17,
+      "pending_permissions": [],
+      "native_build_verified": true,
+      "incremental_cycles": 3,
+      "corrective_cycles": 0,
+      "independent_passed": 21,
+      "independent_total": 21,
+      "operator_ended": 0,
+      "evidence_sha256": {
+        "freeze.json": "6a2351e40d98a5780f5d10c2213e33d448a71c3af8914c582bcb5eb00e37fe4c",
+        "result.json": "afa439e501853f1e3efe8255c6fbe27b505dd8d413ac40bbc40bc55bc9753e7d",
+        "independent-result.json": "a6859882a86281df14a018e039cd3d7be6caad395c80f481441d6caee81eb584",
+        "loops.json": "60e7bf23dc50fe0ab01731f57550baa63b586a89c6aa622ed78bb8e70867ed2f"
+      }
+    },
+    "editorial-v463": {
+      "build": "3cebe2a9e1017f1edb4c8c6af937fd331662e92740c30a42646589f889ab1fcf",
+      "session": "8c747fb4-fc21-4a15-ba3d-fa03e749d5b1",
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "child_models": {
+        "agent-a48c369fad31aa9ff.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "agent-a527e856cf0cd39db.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "agent-a67e51fda70272585.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ]
+      },
+      "original_gate": null,
+      "qualified": false,
+      "observed_seconds": 690.03,
+      "extra_interventions": 0,
+      "pending_permissions": [
+        {
+          "id": "daa0eee1-2853-42fd-95a3-69fdb6039df6",
+          "tool": "Bash"
+        }
+      ],
+      "native_build_verified": true,
+      "incremental_cycles": 5,
+      "corrective_cycles": 0,
+      "independent_passed": 32,
+      "independent_total": 34,
+      "operator_ended": 0,
+      "evidence_sha256": {
+        "freeze.json": "a02095c4b226ea211db2af4e72bfb4e52bf5a4d3a5b8d6833d4fbf44e176449b",
+        "result.json": "efd584185a94b41395d0fac47e6dffe254790452ab9bed2bcb9c21cb405055b6",
+        "independent-result.json": "597285e241a97f7b20349e4c2294d56025be195fb9595704b076be2f1154ae38",
+        "loops.json": "756660f8e32099fb7e08b7f6214381786b571542fe2e7ddb8263c04fd2e5a6f3"
+      },
+      "revised_independent_passed": 33,
+      "review_tickets_reading_stable_history": 3
+    },
+    "wayfinding-v463": {
+      "build": "3cebe2a9e1017f1edb4c8c6af937fd331662e92740c30a42646589f889ab1fcf",
+      "session": "8cc216d1-2947-4350-b69f-d689a07548d1",
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "child_models": {
+        "agent-a536c690efa67deac.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "agent-a84cf041984c85582.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "agent-ab910277dc59a82aa.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "agent-ae567bb82e6a0cc33.jsonl": [
+          "MiniMax-M3.1-Flash"
+        ]
+      },
+      "original_gate": null,
+      "qualified": false,
+      "observed_seconds": 3563.75,
+      "extra_interventions": 51,
+      "pending_permissions": [
+        {
+          "id": "268751eb-9614-4425-8f8d-4eba04190964",
+          "tool": "Bash"
+        }
+      ],
+      "native_build_verified": true,
+      "incremental_cycles": 3,
+      "corrective_cycles": 0,
+      "independent_passed": 21,
+      "independent_total": 21,
+      "operator_ended": 1,
+      "evidence_sha256": {
+        "freeze.json": "0da11972ac33baae5d436538f600b0abe22009cb14f8a09e2628b4a880af098a",
+        "result.json": "223fe29a01c27ed388ffa5deec59313e660dead81ba87f73344cb8f2792938b7",
+        "independent-result.json": "82ca3d6c9957128aa95bf6cba2cc471a536a7f32f3882101ec16639c9307e49e",
+        "loops.json": "82dff8d6a50d084c72532c63ccfbfc58966a93fdc7a221110174a0d725cdca66"
+      },
+      "repeated_unverifiable_requirements": [
+        "Complete each increment on disk and inspect that check result before starting the next",
+        "before adding mobile behavior",
+        "before building the screen",
+        "using the frozen network.js"
+      ]
+    }
+  }
+}
