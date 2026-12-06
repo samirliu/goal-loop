@@ -1,6 +1,6 @@
 # 文档索引
 
-当前版本 **4.6.2**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
+当前版本 **4.6.3**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
 
 ## 当前实现
 

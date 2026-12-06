@@ -122,6 +122,63 @@ class DesktopDelivery(unittest.TestCase):
         attempt = delivery.host.get(self.root / '.goal/evidence/host', ticket['ticket'])[1]
         self.assertIsNone(attempt['call_id'])
 
+    def test_review_can_cite_early_edit_and_check_after_live_receipt_advances(self):
+        clause = 'Independently confirm the edit preceded the check.'
+        objective = self.objective + ' ' + clause
+        delivery.authorize(self.root, dict(objective=objective, files=['cli.py'], checks=[
+            dict(name='Explicit value', covers=[self.objective],
+                 argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop ' + objective)
+        self.artifact.write_text('print("fixed")\n')
+        write = dict(tool_name='Write', tool_input={'file_path': str(self.artifact)})
+        self.hook('PostToolUse', tool_use_id='sidechain-edit', agent_id='other', **write)
+        self.hook('PostToolUse', tool_use_id='unowned-edit', tool_name='Write', tool_input={'file_path':'check.py'})
+        self.hook('PostToolUseFailure', tool_use_id='failed-edit', **write)
+        for _ in range(2):
+            self.hook('PostToolUse', tool_use_id='first-business-edit', **write)
+        check = shlex.join(delivery.approved(self.root, objective)['checks'][0]['argv'])
+        self.assertEqual(self.run_check_tool(check, 'stage-check').returncode, 0)
+        self.assertEqual(self.hook('Stop', last_assistant_message='Saved.', stop_hook_active=False)['decision'], 'block')
+        command = delivery.current(self.root)['stop']['prepare_review']
+        prepared = self.run_check_tool(command)
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        ticket = json.loads(prepared.stdout)
+        folder = self.root/'.goal/evidence/host'
+        _, attempt = delivery.host.get(folder, ticket['ticket'])
+        citation = attempt['review_history']
+        history = self.root/citation
+        original = history.read_bytes()
+        self.assertEqual(original.count(b'first-business-edit'), 1)
+        self.assertIn(b'stage-check', original)
+        for ignored in (b'sidechain-edit', b'unowned-edit', b'failed-edit'):
+            self.assertNotIn(ignored, original)
+        repeated = self.run_check_tool(command)
+        self.assertEqual(json.loads(repeated.stdout)['ticket'], ticket['ticket'])
+        agent = dict(prompt=ticket['header'], subagent_type=ticket['role'])
+        native = self.hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id='review-history')
+        self.assertIn(citation, native['hookSpecificOutput']['updatedInput']['prompt'])
+        ready = dict(command=ticket['ready_command'])
+        self.hook('PreToolUse', tool_name='Bash', tool_input=ready, agent_id='historian')
+        subprocess.run(shlex.split(ready['command']), env=self.env, check=True, capture_output=True)
+        row = dict(requirement=clause, criteria=[], verdict='PASS', artifact=citation,
+                   observation='The saved primary edit precedes the registered check.', counterexample=None)
+        self.hook('PostToolUse', tool_name='Agent', tool_input=agent, tool_use_id='review-history',
+                  tool_response=dict(agentId='historian', status='completed', content=json.dumps(dict(coverage=[row]))))
+        scope = attempt['review']
+        def status():
+            return delivery.context.quality.coverage_status(
+                self.root, scope['contract'], scope['artifact'], scope['iteration'])['status']
+        self.assertEqual(status(), 'passed')
+        receipt = self.root/delivery.RECEIPT
+        before_read = receipt.read_bytes()
+        self.hook('PostToolUse', tool_name='Read', tool_use_id='later-inspection',
+                  tool_input={'file_path': str(self.artifact)})
+        self.assertNotEqual(receipt.read_bytes(), before_read)
+        self.assertEqual(history.read_bytes(), original)
+        self.assertEqual(status(), 'passed')
+        history.write_bytes(original + b'\n')
+        self.assertEqual(status(), 'pending')
+
     def test_uncovered_request_uses_native_review_then_repairs_before_settlement(self):
         evidence = SCRIPTS.parent/'docs/evidence'
         archive = json.loads((evidence/'loop-feedback-diagnostic-pilot-0618f126.json').read_text())

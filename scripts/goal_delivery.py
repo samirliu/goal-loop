@@ -231,6 +231,8 @@ def start(root, backend, session, origin, prompt, payload):
                   authorization=binding, state='preparing', turn=turn(session, transcript, prompt, member),
                   entered=origin['epoch'], deadline=active['deadline_epoch'], empty=0, rounds=0,
                   initial_plan=file_hash(state/'work-plan.md'), last_files=host.crew.scope_digest(root, rule['files']))
+    if record['review_phrases']:
+        record.update(initial_files=record['last_files'], initial_writes=[])
     with host.locked(root):
         require(not current(root) and not (state/'goal.md').exists(), 'a goal already owns the project ledger')
         host.save(root/RECEIPT, record)
@@ -541,27 +543,92 @@ def tool_return(root, record, payload):
     target = inputs.get('file_path', inputs.get('path', '.')) if isinstance(inputs, dict) else None
     call = payload.get('tool_use_id')
     if (name not in ('Read', 'Grep', 'Glob', 'Edit', 'Write') or not isinstance(target, str) or not isinstance(call, str)
-            or not call or payload.get('agent_id') or payload['session_id'] != record['turn']['session']
+            or not call or payload.get('agent_id') is not None or payload.get('session_id') != record['turn']['session']
             or payload.get('transcript_path') != record['turn']['transcript']):
+        return
+    write = name in ('Edit', 'Write')
+    response = payload.get('tool_response')
+    if write and (payload.get('hook_event_name') != 'PostToolUse' or payload.get('is_error')
+                  or isinstance(response, dict) and (response.get('is_error') or response.get('success') is False)):
         return
     with host.locked(root):
         live = current(root)
-        if (not live or live['turn'] != record['turn'] or live['state'] not in ('active', 'continuing')
+        if (not live or live['run'] != record['run'] or live['turn'] != record['turn']
+                or live['state'] not in ('active', 'continuing')
                 or (host.goal_control(root) or {}).get('mode') == 'paused'):
             return
         decisions = live.get('decisions', [])
-        if not decisions or any(step.get('tool_use_id') == call
-            for d in decisions for step in [d.get('next', {}), *d.get('operations', [])]):
+        if not decisions and not (write and 'initial_writes' in live):
+            return
+        if (any(step.get('tool_use_id') == call for step in live.get('initial_writes', ()))
+                or any(step.get('tool_use_id') == call for d in decisions
+                       for step in [d.get('next') or {}, *d.get('operations', [])])):
             return
         path = (root/target).resolve()
         if not path.is_relative_to(root):
             return
         event = dict(generation=live['turn']['generation'], at=time.time(), kind=name, tool_use_id=call,
                      path=path.relative_to(root).as_posix(), ok=payload['hook_event_name'] == 'PostToolUse')
+        if write:
+            if event['path'] not in live['last_files']:
+                return
+            if live.get('review_phrases'):
+                file_state = host.crew.scope_digest(root, [event['path']])[event['path']]
+                if file_state is None:
+                    return
+                event.update(session=payload['session_id'], sha256=file_state[1])
         if event['ok'] and name in ('Read', 'Grep', 'Glob'):
             event['inspection'] = checksum([name, inputs, payload.get('tool_response')])
-        if next_action(live, event):
-            host.save(root/RECEIPT, live)
+        if not next_action(live, event):
+            if not write or 'initial_writes' not in live:
+                return
+            live['initial_writes'].append(event)
+        host.save(root/RECEIPT, live)
+
+
+def freeze_review_history(root, record, artifact):
+    """Publish only observed writes and check results. The caller holds the host lock."""
+    rows = [dict(type='binding', run=record['run'], contract=record['contract'], artifact=artifact,
+                 authorization=record['authorization'], initial_files=record.get('initial_files'),
+                 initial_write_capture='recorded' if 'initial_writes' in record else 'unknown (legacy receipt)',
+                 times='Unix seconds; writes are observed at PostToolUse; null means unavailable')]
+    rule = approved(root, record['objective'], record['authorization'])
+    for index, check in enumerate(rule['checks'], 1):
+        rows.append(dict(type='criterion', id=f'AC-{index}', name=check['name'], argv=check['argv'],
+                         covers=check.get('covers', [])))
+    events, writes = [], list(record.get('initial_writes', ()))
+    for decision in record.get('decisions', ()):
+        # Old receipts may record only the first next action.
+        writes.extend(decision.get('operations', ()))
+        if decision.get('next'):
+            writes.append(decision['next'])
+        observed = decision.get('observation')
+        passed = context.feedback.passed_checks(observed) if observed is not None else None
+        ids = decision.get('checks', [])
+        results = {key: 'UNKNOWN' if passed is None else ('PASS' if key in passed else 'FAIL') for key in ids}
+        events.append(dict(type='check', source=decision.get('source'), decision=decision.get('id'),
+                           generation=decision.get('generation'), tool_use_id=decision.get('tool_use_id'),
+                           started=decision.get('started'), at=decision.get('at'), checks=ids,
+                           selection=decision.get('selection'), results=results, files=decision.get('files'),
+                           reused_from=decision.get('evidence', {}), details=decision.get('details', {})))
+    seen = set()
+    for write in writes:
+        key = (write.get('generation'), write.get('tool_use_id'))
+        if (not key[1] or key in seen or not write.get('ok') or write.get('kind') not in ('Edit', 'Write')
+                or write.get('path') not in record['last_files']):
+            continue
+        seen.add(key)
+        events.append(dict(type='write', source='PostToolUse', kind=write['kind'], generation=key[0],
+                           session=write.get('session'), tool_use_id=key[1], at=write.get('at'),
+                           path=write['path'], sha256=write.get('sha256')))
+    rows.extend(sorted(events, key=lambda item: (item['at'] is None, item['at'] or 0)))
+    data = b''.join(store._encode(row)+b'\n' for row in rows)
+    path = host.safe(root/RECEIPT.parent/('review-process-'+store._hash(data)+'.jsonl'))
+    if path.exists():
+        require(path.is_file() and path.read_bytes() == data, 'registered review process evidence changed')
+    else:
+        store._atomic(path, data)
+    return path.relative_to(root).as_posix()
 
 
 REPAIR_GUIDANCE = {

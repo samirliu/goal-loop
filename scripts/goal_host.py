@@ -381,7 +381,7 @@ def bind_first_project_tool(root, path, backend, session, payload):
         return None
 
 
-def active(path, root, session=None, backend=None, include_ended=False, recovery=False):
+def active(path, root, session=None, backend=None, include_ended=False, recovery=False, repair_views=False):
     control = goal_control(root)
     require(include_ended or not control or control['mode'] != 'paused', 'goal paused; use resume')
     sessions = [load(p) for p in sorted(path.glob('session-*.json'))]
@@ -399,9 +399,20 @@ def active(path, root, session=None, backend=None, include_ended=False, recovery
         fd = os.open(state, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             store.fcntl.flock(fd, store.fcntl.LOCK_SH | store.fcntl.LOCK_NB)
+            runner_bytes = None
             if not (state/'store/pending').exists():
-                store.verify_views(state)
-            current = budget.runner_data(safe(state/'runner.json').read_bytes())
+                try:
+                    store.verify_views(state)
+                except store.StoreError as exc:
+                    if not repair_views or not str(exc).startswith('ledger-view-mismatch:'):
+                        raise
+                    # Only the original recovery command can enter here. Bind its
+                    # caller to the committed runner, never to the damaged view.
+                    _, snapshot = store.Store(state/'store/commits').read()
+                    runner_bytes = store._committed_views(snapshot).get('runner.json')
+                    require(runner_bytes is not None, 'missing committed runner identity for recovery')
+                    store._assert_approval(state, snapshot)
+            current = budget.runner_data(runner_bytes if runner_bytes is not None else safe(state/'runner.json').read_bytes())
         finally:
             os.close(fd)
     else:
@@ -514,6 +525,15 @@ def response(row):
                 '(PASS, FAIL or UNVERIFIABLE), artifact (project-relative reviewed file, or null if missing), '
                 'and observation (decisive evidence from the file or example). '
                 'Put those rows in the coverage array.')
+            if row.get('review_history'):
+                history = row['review_history']
+                prompt += ('\nFor obligations about the order of work or verification, Read '+
+                           str(Path(row['project'])/history)+'. This frozen JSONL records the initial files, '
+                           'authorized criteria, successful write callbacks and check receipts. Compare the saved '
+                           'file hashes, check scopes, start and finish times, and native call IDs. reused_from '
+                           'identifies prior results; source=stop denotes the desktop preflight. For a process '
+                           'finding cite '+history+' in artifact and its line numbers in observation. Mark missing '
+                           'evidence UNVERIFIABLE. Inspect the actual deliverables for product obligations.')
             if scope.get('coverage_version') == 2:
                 prompt += (' Each coverage row also needs counterexample. Set it to null when you observed no '
                            'violation of the user requirement. For an observed violation, give {subject, expected, actual} '
@@ -584,6 +604,7 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                  '\n'.join(view['accepted']+view['pending']))
         scope = dict(iteration=review['iteration'], artifact=review['artifact'],
                      contract=view['binding']['contract'], brief=brief)
+        process_record = None
         if review['native_binding']:
             judgments = {}
             for item in items:
@@ -605,6 +626,8 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                     scope['review_phrases'] = record['review_phrases']
                     scope['brief'] += ('\nInclude an exact original quote for each outstanding obligation:\n'
                                        +'\n'.join(scope['review_phrases']))
+                    if record.get('contract') == scope['contract'] and record['turn']['session'] == current['session']:
+                        process_record = record
                     if revision == scope['artifact']:
                         require(record['state'] == 'continuing' and record['contract'] == scope['contract']
                                 and record['turn']['session'] == current['session']
@@ -638,6 +661,8 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                    before_sha256=None, after_sha256=None, deadline_epoch=end, deadline_monotonic=cap,
                    budget_identity=budget_identity, trace=span.identity, review=scope, review_revision=revision,
                    cancel_file=str(path/('cancel-'+identity+'-'+nonce)))
+        if process_record is not None:
+            row['review_history'] = module('goal_delivery').freeze_review_history(root, process_record, scope['artifact'])
         save(path/('attempt-'+identity+'.json'), row)
         return response(row)
 
@@ -700,6 +725,10 @@ def capture_review(root, ticket, receipt):
                     verdicts=quality.judged_rows(root, scope, report['verdicts']) if 'verdicts' in sections else [],
                     ambiguities=ambiguities,
                     return_sha256=return_sha, recorded_at=time.time())
+                for item in result['coverage']:
+                    if row.get('review_history') and item['artifact'] == row['review_history']:
+                        require(Path(item['artifact']).name == 'review-process-'+item['sha256']+'.jsonl',
+                                'review-result: cited process evidence differs from its frozen digest')
                 row['review_result'] = result
                 save(target, row)
             require(result['return_sha256'] == return_sha, 'review-result: native return changed')
@@ -1187,6 +1216,42 @@ def deny(reason):
                                    'permissionDecisionReason': 'goal-loop: ' + reason}}
 
 
+def ordinary_recovery_command(root, backend, session, payload):
+    inputs = payload.get('tool_input')
+    if payload.get('tool_name') != 'Bash' or not isinstance(inputs, dict) or set(inputs) - {'command', 'description', 'timeout'}:
+        return False
+    scripts = Path(__file__).resolve().parent
+    cli = shlex.join(['bash', str(scripts/'goal_ctl.sh'), 'recover', '--project', str(root)])
+    command = inputs.get('command')
+    if command == cli:
+        return True
+    # Management commands emitted by UserPromptSubmit include the actual session.
+    prefix = [sys.executable, '-I', str(scripts/'goal_commands.py'), 'recover', '--project', str(root)]
+    if isinstance(command, str) and command.startswith(shlex.join(prefix + ['--backend']) + ' '):
+        require(command == shlex.join(prefix + ['--backend', backend, '--session', session]),
+                'recovery requires the exact bound controller command and session')
+        return True
+    return command == shlex.join(prefix)
+
+
+def managed_write(root, payload):
+    if payload.get('tool_name') not in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
+        return None
+    inputs = payload.get('tool_input')
+    if not isinstance(inputs, dict):
+        return None
+    name = inputs.get('file_path', inputs.get('notebook_path', inputs.get('path')))
+    if not isinstance(name, str) or not name:
+        return None
+    target = (root/name).resolve()
+    state = root/'.goal'
+    if target.is_relative_to(state):
+        field = target.relative_to(state).as_posix()
+        if store._is_view(field) or target.is_relative_to(state/'store'):
+            return deny('The controller owns .goal/'+field+'. Use the mapped controller action to record progress.')
+    return None
+
+
 def owned_write(root, files, value):
     """Check the declared path of a known structured write, not arbitrary code."""
     require(isinstance(value, str) and value and '\0' not in value,
@@ -1517,14 +1582,27 @@ def hook(payload, backend, project=None):
             if session == desktop['turn']['session']:
                 delivery.update(root, desktop, last_error=str(exc))
     try:
-        current = active(path, root, session, backend, include_ended=True, recovery=True)
+        repair = not desktop and event == 'PreToolUse' and ordinary_recovery_command(root, backend, session, payload)
+    except ValueError as exc:
+        return deny(str(exc))
+    if repair and payload.get('agent_id') is not None:
+        return deny('only the bound controller can recover the goal ledger')
+    try:
+        current = active(path, root, session, backend, include_ended=True, recovery=True, repair_views=repair)
     except ValueError as exc:
         if 'missing/ambiguous' not in str(exc):
             raise
+        if repair:
+            return deny('recovery requires the original bound controller session')
         current = (bind_first_project_tool(root, path, backend, session, payload)
                    if event == 'PreToolUse' and not desktop else None)
         if current is None:
             return {}
+    if repair:
+        return {} if current.get('active') or current.get('paused') else deny('controller session ended')
+    if not desktop and event == 'PreToolUse' and current.get('active') and payload.get('agent_id') is None:
+        if protected := managed_write(root, payload):
+            return protected
     if (backend == 'claude' and not desktop and current.get('active') and not payload.get('agent_id')
             and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')):
         if handoff := delivery_turn(root, path, current, payload):
