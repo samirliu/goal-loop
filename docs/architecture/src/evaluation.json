@@ -1,0 +1,355 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Evals · 原生提交、交付裁决与逐决定盲审",
+    "subtitle": "先冻结事前证据与可接受动作，再揭示建议、实际工具和结果。整笔交付由独立验收裁决。",
+    "output": "docs/architecture/evaluation.html",
+    "repository": {
+      "url": "https://github.com/samirliu/goal-loop.git",
+      "provider": "github",
+      "revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
+    },
+    "locale": "zh-CN",
+    "visual_preset": "blueprint",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "legend": {
+      "mode": "hidden"
+    },
+    "parentHref": "goal-loop.html"
+  },
+  "lanes": [
+    {
+      "id": "business",
+      "label": "交付是否合格"
+    },
+    {
+      "id": "decision",
+      "label": "当时该不该换路，后来有没有换"
+    },
+    {
+      "id": "followup",
+      "label": "复核建议"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "admission",
+      "lane": "business",
+      "col": 0,
+      "type": "frontend",
+      "label": "首次提交",
+      "sublabel": "原请求 · 构建 · 首次事件",
+      "explanation": "启用 GOAL_LOOP_RELEASE_INTAKE 后，宿主先记录真实首次提交和实际安装构建。用户直接提交和预先登记的授权待办按同一构建与首次提交顺序入窗。固定发布窗口最多取前 20 笔。",
+      "sources": [
+        {
+          "path": "scripts/goal_host.py",
+          "line": 142,
+          "end_line": 178,
+          "label": "入窗先于初始化并关联 control_run"
+        },
+        {
+          "path": "devtools/evaluate_delivery.py",
+          "line": 149,
+          "end_line": 215,
+          "label": "按原生身份读取采样窗口"
+        }
+      ]
+    },
+    {
+      "id": "terminal",
+      "lane": "business",
+      "col": 1,
+      "type": "database",
+      "label": "原生终态",
+      "sublabel": "同一 run 与产物",
+      "explanation": "普通 deliver 或登记桌面 Stop 的真实回执与终态要核对首次提交、控制 run、实际构建和签收产物。恢复及重连沿用原提交，失败或缺终态仍有位置。",
+      "sources": [
+        {
+          "path": "devtools/release_evidence.py",
+          "line": 437,
+          "end_line": 475,
+          "label": "登记桌面原生终态"
+        },
+        {
+          "path": "devtools/release_evidence.py",
+          "line": 592,
+          "end_line": 649,
+          "label": "普通原生交付及版本校验"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 1030,
+          "end_line": 1095,
+          "label": "保留缺终态与缺测记录"
+        }
+      ]
+    },
+    {
+      "id": "audit",
+      "lane": "business",
+      "col": 2,
+      "type": "security",
+      "label": "独立业务验收",
+      "sublabel": "对原要求核对反例",
+      "explanation": "评估方事先保管验收规则。原 Gate 只说明该次工具通过。独立验收读取受交付的实际文件和原请求，使用输出的摘要绑定裁决。虚报、缺测和规格漏洞保留原件。",
+      "sources": [
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 976,
+          "end_line": 1017,
+          "label": "按提交、产物与独立来源核验裁决"
+        },
+        {
+          "path": "devtools/cc_haha_live_task.py",
+          "line": 265,
+          "end_line": 323,
+          "label": "实测核对交付文件后运行独立验收"
+        }
+      ]
+    },
+    {
+      "id": "score",
+      "lane": "business",
+      "col": 4,
+      "type": "backend",
+      "label": "同构建评分",
+      "sublabel": "loop-score",
+      "explanation": "来源材料独立于成败。已证自拟试验移至试验统计并按顺序递补；待核原位保留，不能跳过其成绩或提前晋级。失败和缺测都保留在相应分母。",
+      "sources": [
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 934,
+          "end_line": 973,
+          "label": "来源和前二十个有效名额"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 1019,
+          "end_line": 1149,
+          "label": "当前构建发布分母与晋级"
+        }
+      ],
+      "href": "metrics.html"
+    },
+    {
+      "id": "pick",
+      "lane": "decision",
+      "col": 1,
+      "type": "database",
+      "label": "选原决定",
+      "sublabel": "control_run · 决定 ID",
+      "explanation": "普通入口和登记桌面写入不同宿主回执，评估用同一事实契约展开。常规抽样每笔至多一条，显式损失可以补做定向复核。事前证据已成立时，没有后续工具也具有盲审资格。",
+      "sources": [
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 23,
+          "end_line": 39,
+          "label": "事前事实与摘要"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 79,
+          "end_line": 132,
+          "label": "按原生两种入口导出决定"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 322,
+          "end_line": 352,
+          "label": "按事前可审资格抽样"
+        }
+      ]
+    },
+    {
+      "id": "expected",
+      "lane": "decision",
+      "col": 2,
+      "type": "security",
+      "label": "先判允许动作",
+      "sublabel": "只读事前快照",
+      "explanation": "在看到建议、工具和成败之前，审阅者固定允许动作集合和理由。多种合理动作均可保留，资料不足则留未知。判词绑定控制 run、决定 ID 与 before_sha256。",
+      "sources": [
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 147,
+          "end_line": 196,
+          "label": "先冻结允许动作与理由"
+        },
+        {
+          "path": "devtools/evaluate_delivery.py",
+          "line": 676,
+          "end_line": 697,
+          "label": "两阶段复核 CLI"
+        }
+      ]
+    },
+    {
+      "id": "actual",
+      "lane": "decision",
+      "col": 3,
+      "type": "security",
+      "label": "再判实际行为",
+      "sublabel": "建议 · 工具 · 结果",
+      "explanation": "提交 --expectation 之后才展开后继工具、实际动作和下一次观测。复核 actual changed_course，成功纠偏可引用具体 corrective_tool。无法判断时保留 null。",
+      "sources": [
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 147,
+          "end_line": 183,
+          "label": "验证事前摘要后揭示"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 380,
+          "end_line": 433,
+          "label": "核对审阅引用到的实际工具和判词"
+        }
+      ]
+    },
+    {
+      "id": "label",
+      "lane": "decision",
+      "col": 4,
+      "type": "database",
+      "label": "保存决定标签",
+      "sublabel": "建议与行为分别归因",
+      "explanation": "合并标签同时核对身份和冻结事实。同一条证据重投只计一次，同 run 不同决定可分别结案。原要求或观察事实改变时旧判词失效，归档移动或后来新增工具不会改动冻结摘要。",
+      "sources": [
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 425,
+          "end_line": 473,
+          "label": "建议与执行各自匹配允许集合"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 533,
+          "end_line": 548,
+          "label": "重复及冲突标签处理"
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "lane": "followup",
+      "col": 4,
+      "type": "security",
+      "label": "下一项复核",
+      "sublabel": "next_review",
+      "explanation": "评分优先指出已证虚报、未交付、漏换路、误换路、接手及缺测。按动作、run、原证据和决定编号定位。固定回放需引用另一笔有合格证据的独立运行并校验问题对应性。",
+      "sources": [
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 721,
+          "end_line": 772,
+          "label": "按定向损失、待复核决定或缺证给出下一项"
+        },
+        {
+          "path": "devtools/capture_rsi_feedback.py",
+          "line": 347,
+          "end_line": 401,
+          "label": "独立见证把评估发现绑定到试用原票"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "admission-to-terminal",
+      "from": "admission",
+      "to": "terminal",
+      "label": "原生运行",
+      "variant": "emphasis"
+    },
+    {
+      "id": "terminal-to-audit",
+      "from": "terminal",
+      "to": "audit",
+      "label": "实际产物",
+      "variant": "emphasis"
+    },
+    {
+      "id": "audit-to-score",
+      "from": "audit",
+      "to": "score",
+      "label": "独立结果",
+      "variant": "emphasis"
+    },
+    {
+      "id": "admission-to-pick",
+      "from": "admission",
+      "to": "pick",
+      "label": "已绑定决定",
+      "role": "branch"
+    },
+    {
+      "id": "pick-to-expected",
+      "from": "pick",
+      "to": "expected",
+      "label": "冻结事前事实",
+      "variant": "emphasis"
+    },
+    {
+      "id": "expected-to-actual",
+      "from": "expected",
+      "to": "actual",
+      "label": "提交预期",
+      "variant": "emphasis"
+    },
+    {
+      "id": "actual-to-label",
+      "from": "actual",
+      "to": "label",
+      "label": "提交动作证据",
+      "variant": "emphasis"
+    },
+    {
+      "id": "label-to-score",
+      "from": "label",
+      "to": "score",
+      "label": "评分标签"
+    },
+    {
+      "id": "score-to-next",
+      "from": "score",
+      "to": "next",
+      "label": "按证据优先级",
+      "variant": "dashed",
+      "role": "async",
+      "route": "outside-right"
+    }
+  ],
+  "mainPath": [
+    "admission",
+    "terminal",
+    "audit",
+    "score"
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "验收身份链",
+      "items": [
+        "submission → control_run → 当前交付产物与原生终态 → 独立业务裁决。Gate 声明、完成时刻和独立合格各有原件。",
+        "评估证据从现有回执读取。业务目标无需等待后台盲审或研究。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "逐决定盲审",
+      "items": [
+        "control_run、决定 ID 和 before_sha256 同时匹配。先只读原目标、当时的证据和待办，再揭示建议与动作。可独立审第二处错误，即使属于同一笔运行。",
+        "没有动作证据记未知。用户暂停、已有工作仍在途、可继续却过早结束，有各自的原生依据。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "真实任务来源",
+      "items": [
+        "同构建按首次提交排序。已证试验单列并允许递补，缺来源原位待核。真实任务的失败和已证虚报留在正式窗口。"
+      ]
+    }
+  ]
+}

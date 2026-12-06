@@ -1,0 +1,380 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Evolve · 从一次策略损失到下一笔任务",
+    "subtitle": "项目授权的试用接收独立证据，验证触发、动作、收益和近邻，再更新下一笔的策略指针。",
+    "output": "docs/architecture/evolve.html",
+    "repository": {
+      "url": "https://github.com/samirliu/goal-loop.git",
+      "provider": "github",
+      "revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
+    },
+    "locale": "zh-CN",
+    "visual_preset": "blueprint",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "legend": {
+      "mode": "hidden"
+    },
+    "parentHref": "goal-loop.html"
+  },
+  "lanes": [
+    {
+      "id": "test",
+      "label": "独立证据、资格与目标内活动"
+    },
+    {
+      "id": "live",
+      "label": "真实试用、采用与消费"
+    },
+    {
+      "id": "limits",
+      "label": "缺证、退化与撤回",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "loss",
+    "shadow",
+    "qualify",
+    "trial",
+    "effect",
+    "adopt",
+    "next"
+  ],
+  "nodes": [
+    {
+      "id": "loss",
+      "lane": "test",
+      "col": 0,
+      "type": "database",
+      "label": "定位策略损失",
+      "sublabel": "独立标签 · 原生票",
+      "width": 136,
+      "sources": [
+        {
+          "path": "devtools/capture_rsi_feedback.py",
+          "line": 347,
+          "end_line": 401,
+          "label": "从评分损失复核原决定并签名"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 75,
+          "end_line": 132,
+          "label": "按原要求和结算去重入账"
+        }
+      ],
+      "explanation": "从已结算任务中取一处能连回真实工具动作和后果的损失。独立见证绑定原提交、决策、before_sha256 和原试用票。程序故障沿对应模块复现修复；经验规则进入已获准的行为试用。"
+    },
+    {
+      "id": "shadow",
+      "lane": "test",
+      "col": 1,
+      "type": "security",
+      "label": "影子观察",
+      "sublabel": "父策略实际执行",
+      "width": 136,
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 332,
+          "end_line": 390,
+          "label": "验证同一事前事实上的影子差异"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 438,
+          "end_line": 465,
+          "label": "授权资格评估范围"
+        }
+      ],
+      "explanation": "围绕一项改变冻结原损失、父版及候选建议。两种建议必须来自同一事前事实且有实质区别。影子时真实执行沿用父策略，候选实际试用次数为零。"
+    },
+    {
+      "id": "qualify",
+      "lane": "test",
+      "col": 2,
+      "type": "security",
+      "label": "取得试用资格",
+      "sublabel": "固定触发、行为和收益",
+      "width": 136,
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 468,
+          "end_line": 553,
+          "label": "配对、对照与成本资格规则"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 554,
+          "end_line": 614,
+          "label": "同父版可写入限时资格"
+        }
+      ],
+      "explanation": "签名计划冻结 trigger、action、gain、control 四个检查摘要和退化条件。校准与留出资料由评估方控制。资格通过只写 trial 指针和有效期。"
+    },
+    {
+      "id": "trial",
+      "lane": "live",
+      "col": 2,
+      "type": "backend",
+      "label": "下笔适用任务",
+      "sublabel": "同范围一次实际试用",
+      "width": 136,
+      "sources": [
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 826,
+          "end_line": 905,
+          "label": "真实任务固定版本及试用票"
+        },
+        {
+          "path": "devtools/release_evidence.py",
+          "line": 156,
+          "end_line": 218,
+          "label": "原生请求核对实际载入和效果"
+        }
+      ],
+      "explanation": "匹配注册、任务和运行设置时选择资格版本，入票时固定父版与行为计划。恢复沿用原绑定。实际执行工具动作和通过 Gate 的交付另外取证。"
+    },
+    {
+      "id": "effect",
+      "lane": "live",
+      "col": 3,
+      "type": "security",
+      "label": "核对试用结果",
+      "sublabel": "触发 · 行动 · 收益 · 近邻",
+      "width": 136,
+      "sources": [
+        {
+          "path": "scripts/goal_policy_service.py",
+          "line": 46,
+          "end_line": 115,
+          "label": "签名宿主与独立交付结算"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 617,
+          "end_line": 668,
+          "label": "同产物的效果与独立近邻"
+        }
+      ],
+      "explanation": "同时核实候选已实际送达、确实触发、指定动作已执行、达到预先约定收益、近邻保留以及用户收到的交付独立合格。迟到补证须绑定同一张票和同一产物。"
+    },
+    {
+      "id": "adopt",
+      "lane": "live",
+      "col": 4,
+      "type": "database",
+      "label": "原子采用",
+      "sublabel": "原父版仍有效",
+      "width": 136,
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 671,
+          "end_line": 738,
+          "label": "重复、试用范围、缺证及条件写入"
+        }
+      ],
+      "explanation": "父版、试用范围、有效期和独立交付都核实后，才在事务中写版本指针、epoch 及采用事件。重投查原事件；发生冲突或暂缺效果证据时保留原指针。"
+    },
+    {
+      "id": "next",
+      "lane": "live",
+      "col": 5,
+      "type": "frontend",
+      "label": "下次任务选版",
+      "sublabel": "核对原生实际消费",
+      "width": 136,
+      "sources": [
+        {
+          "path": "scripts/goal_policy.py",
+          "line": 826,
+          "end_line": 905,
+          "label": "后继请求重新固定当前版本"
+        },
+        {
+          "path": "devtools/release_evidence.py",
+          "line": 156,
+          "end_line": 218,
+          "label": "用原生轨迹对账策略使用"
+        }
+      ],
+      "explanation": "后继任务选取合格活动版本并固定到原生控制会话。已绑定的普通目标继续沿用原版本。只有后继实际请求或试用动作的原件能证明新指针产生了真实影响。",
+      "href": "rsi.html"
+    },
+    {
+      "id": "pending",
+      "lane": "limits",
+      "col": 3,
+      "type": "database",
+      "label": "保留原指针",
+      "sublabel": "未触发 · 未执行 · 缺证",
+      "width": 136,
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 634,
+          "end_line": 668,
+          "label": "具体失败和缺证状态"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 706,
+          "end_line": 733,
+          "label": "待证、过期和不采用"
+        }
+      ],
+      "explanation": "未触发、未执行、无收益、近邻退化按各自事实结算。缺证可补齐，同一原方法保持，完成合格的任务仍有交付结果。"
+    },
+    {
+      "id": "withdraw",
+      "lane": "limits",
+      "col": 5,
+      "type": "security",
+      "label": "冻结与撤回",
+      "sublabel": "独立监测成对验证",
+      "width": 136,
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 113,
+          "end_line": 134,
+          "label": "真实严重退化先冻结"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 797,
+          "end_line": 850,
+          "label": "监测退化后撤回到合格祖先"
+        }
+      ],
+      "explanation": "生产反馈关联实际活跃版本。经新的监测对确认父版通过且候选失败后，按同 epoch 撤回到合格祖先，再检查下一笔实际加载。",
+      "href": "rsi.html"
+    },
+    {
+      "id": "local",
+      "lane": "test",
+      "col": 5,
+      "type": "backend",
+      "label": "单目标递归试验",
+      "sublabel": "局部活动 · 有界额度",
+      "width": 136,
+      "sources": [
+        {
+          "path": "references/packs/improvement.md",
+          "line": 26,
+          "end_line": 62,
+          "label": "目标内独立活动与原契约"
+        },
+        {
+          "path": "scripts/goal_evolve.py",
+          "line": 731,
+          "end_line": 777,
+          "label": "目标内原子结算"
+        }
+      ],
+      "explanation": "目标内的有界递归试验另有启用与校准。与本图项目行为试用共享证据与不可越过的业务 Gate。",
+      "href": "goal-improve.html"
+    }
+  ],
+  "edges": [
+    {
+      "id": "loss-to-shadow",
+      "from": "loss",
+      "to": "shadow",
+      "variant": "default",
+      "label": "签名原件"
+    },
+    {
+      "id": "shadow-to-qualify",
+      "from": "shadow",
+      "to": "qualify",
+      "variant": "default",
+      "label": "资格对照"
+    },
+    {
+      "id": "qualify-to-trial",
+      "from": "qualify",
+      "to": "trial",
+      "variant": "default",
+      "label": "限范围票"
+    },
+    {
+      "id": "trial-to-effect",
+      "from": "trial",
+      "to": "effect",
+      "variant": "default",
+      "label": "原生结果"
+    },
+    {
+      "id": "effect-to-adopt",
+      "from": "effect",
+      "to": "adopt",
+      "variant": "default",
+      "label": "证据齐全"
+    },
+    {
+      "id": "adopt-to-next",
+      "from": "adopt",
+      "to": "next",
+      "variant": "default",
+      "label": "载入新版本"
+    },
+    {
+      "id": "effect-to-pending",
+      "from": "effect",
+      "to": "pending",
+      "variant": "dashed",
+      "label": "无充分收益",
+      "role": "branch"
+    },
+    {
+      "id": "next-to-withdraw",
+      "from": "next",
+      "to": "withdraw",
+      "variant": "dashed",
+      "label": "真实退化",
+      "role": "branch"
+    },
+    {
+      "id": "withdraw-to-next",
+      "from": "withdraw",
+      "to": "next",
+      "variant": "dashed",
+      "label": "回到合格版",
+      "role": "return",
+      "fromSide": "right",
+      "toSide": "right",
+      "route": "outside-right",
+      "labelSegment": 1
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "采用资格",
+      "items": [
+        "trigger、action、gain、control 与独立交付同时成立，且实际加载的版本、父版和有效期符合原票。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "可证据化的分支",
+      "items": [
+        "未触发和未执行只结算原任务。无收益、近邻退化或缺证不采用。只接收与原试用票和原产物一致的补证。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "验证层级",
+      "items": [
+        "A/B 隔离回放已贯通影子、采用、收件箱重投、撤回及后继版本。真实业务上的策略收益仍待独立证据。"
+      ]
+    }
+  ]
+}

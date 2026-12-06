@@ -1,0 +1,557 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Goal Loop v23 · 从目标到交付，再到策略改进",
+    "subtitle": "上部跟随普通或登记桌面的执行循环。下部沿首次提交、独立裁决、指标和试用票追踪下一笔任务。",
+    "output": "docs/architecture/goal-loop.html",
+    "repository": {
+      "url": "https://github.com/samirliu/goal-loop.git",
+      "provider": "github",
+      "revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
+    },
+    "locale": "zh-CN",
+    "visual_preset": "blueprint",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "lanes": [
+    {
+      "id": "run",
+      "label": "单笔任务 · 原生执行"
+    },
+    {
+      "id": "exceptions",
+      "label": "当轮纠偏",
+      "variant": "exception"
+    },
+    {
+      "id": "improvement",
+      "label": "跨任务评估与优化"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bind",
+      "lane": "run",
+      "col": 0,
+      "type": "frontend",
+      "label": "绑定原目标",
+      "sublabel": "请求与验收契约",
+      "explanation": "原生请求先记录会话和原文。启用发布采样时，首次提交还会在初始化前记录构建、请求摘要和原生事件身份。命中已授权的确定性目标时进入登记桌面路径，其余按普通入口处理。",
+      "sources": [
+        {
+          "path": "scripts/goal_host.py",
+          "line": 142,
+          "end_line": 178,
+          "label": "可选首次登记与控制身份绑定"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 1461,
+          "end_line": 1488,
+          "label": "登记命中和普通首个文件动作"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 213,
+          "end_line": 238,
+          "label": "登记桌面初始化条件"
+        }
+      ],
+      "drilldowns": [
+        {
+          "label": "模块架构",
+          "href": "system-map.html"
+        },
+        {
+          "label": "普通执行",
+          "href": "ordinary.html"
+        },
+        {
+          "label": "登记桌面与收尾",
+          "href": "desktop.html"
+        }
+      ]
+    },
+    {
+      "id": "execute",
+      "lane": "run",
+      "col": 1,
+      "type": "backend",
+      "label": "执行一步",
+      "sublabel": "串行优先 · 可选 crew",
+      "explanation": "普通目标优先原生业务动作。复杂工作按当前计划与授权派工。登记桌面仅执行已许可的读取、范围内编辑和批准的检查，确需独立审阅时才发只读票。",
+      "sources": [
+        {
+          "path": "scripts/goal_host.py",
+          "line": 1469,
+          "end_line": 1488,
+          "label": "普通目标从首个业务动作启动"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 306,
+          "end_line": 353,
+          "label": "登记工具范围与执行绑定"
+        },
+        {
+          "path": "scripts/goal_crew.py",
+          "line": 655,
+          "end_line": 711,
+          "label": "派工与实测收益约束"
+        }
+      ],
+      "href": "ordinary.html"
+    },
+    {
+      "id": "observe",
+      "lane": "run",
+      "col": 2,
+      "type": "database",
+      "label": "返回即采证",
+      "sublabel": "产物 · 原要求 · 回执",
+      "explanation": "工具返回时检查当时的契约、产物与真实结果。重投用原事件 ID；同一工作在途时复用原句柄。只在匹配当前产物、范围和授权时使用原证据。",
+      "sources": [
+        {
+          "path": "scripts/goal_context.py",
+          "line": 995,
+          "end_line": 1072,
+          "label": "普通入口核验与逐决定证据"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 745,
+          "end_line": 816,
+          "label": "工具身份、并发复用与当前产物复核"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 835,
+          "end_line": 849,
+          "label": "工具返回同时记录事前决定"
+        }
+      ],
+      "href": "desktop.html"
+    },
+    {
+      "id": "decide",
+      "lane": "run",
+      "col": 3,
+      "type": "backend",
+      "label": "判定下一步",
+      "sublabel": "进展 · 回退 · 停滞",
+      "explanation": "固定条件下失败集缩小或读数向目标推进就继续。一次可比无进展换路，继续停滞则收缩到一个实例，达到阈值报告缺口。缺测、暂停、未结清工作和原复审义务分别处理。",
+      "sources": [
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 236,
+          "end_line": 320,
+          "label": "固定失败集、回退和持续无增益"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1033,
+          "end_line": 1077,
+          "label": "普通入口按当前缺口生成下一动作"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 828,
+          "end_line": 849,
+          "label": "登记入口输出修复或收尾建议"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "lane": "run",
+      "col": 4,
+      "type": "security",
+      "label": "核对交付条件",
+      "sublabel": "余项 · 复审 · 在途",
+      "explanation": "检查全绿后仍核对原请求与当前证据。原契约要求的独立复审、未覆盖的原文或在途工作需要处理。登记检查全体通过、文件齐全且义务结清时，工具回执提示结束回复。",
+      "sources": [
+        {
+          "path": "scripts/goal_host.py",
+          "line": 559,
+          "end_line": 616,
+          "label": "仅按当前缺口准备独立审阅"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 722,
+          "end_line": 742,
+          "label": "登记桌面的交付建议条件"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 1087,
+          "end_line": 1101,
+          "label": "Stop 安排原请求复审"
+        }
+      ],
+      "drilldowns": [
+        {
+          "label": "复审与 Gate",
+          "href": "acceptance.html"
+        },
+        {
+          "label": "登记收尾决策",
+          "href": "desktop.html"
+        }
+      ]
+    },
+    {
+      "id": "deliver",
+      "lane": "run",
+      "col": 5,
+      "type": "security",
+      "label": "原 Gate 交付",
+      "sublabel": "原终验 · 同版结算",
+      "explanation": "普通目标执行已绑定的 deliver，再凭回执报告。登记桌面由 Stop 和原生结束触发终验。最终审核使用交付版本，交付后改动会使旧回执过期。",
+      "sources": [
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1108,
+          "end_line": 1178,
+          "label": "普通显式交付的原命令与验证"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 1297,
+          "end_line": 1368,
+          "label": "原生终态后同版终验、原子结算"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 837,
+          "end_line": 871,
+          "label": "普通交付后的收尾围栏"
+        }
+      ],
+      "href": "ledger.html"
+    },
+    {
+      "id": "repair",
+      "lane": "exceptions",
+      "col": 2,
+      "type": "security",
+      "label": "修复或诊断",
+      "sublabel": "继续 · 换路 · 查因",
+      "explanation": "按失败例采取可观察的修复或诊断。首个缺口减少使控制器继续。再次调用同一物理工作之前优先核对既有证据或在途票。",
+      "sources": [
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 8,
+          "end_line": 16,
+          "label": "停滞及修复动作定义"
+        },
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 262,
+          "end_line": 323,
+          "label": "当前趋势和停滞动作"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 770,
+          "end_line": 779,
+          "label": "修复目标和原要求"
+        }
+      ]
+    },
+    {
+      "id": "gap",
+      "lane": "exceptions",
+      "col": 5,
+      "type": "security",
+      "label": "报告缺口",
+      "sublabel": "阻塞或等待续跑",
+      "explanation": "本地可比观测连续三次停滞或回退后，报告仍失败项和相关证据。登记桌面在原生结束后做独立检查，同一已确认缺口耗尽修复才标记 blocked，其他已确认失败可留为 needs-resume。",
+      "sources": [
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 8,
+          "end_line": 10,
+          "label": "停滞阈值为三"
+        },
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 300,
+          "end_line": 324,
+          "label": "报告未收敛项"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 1328,
+          "end_line": 1346,
+          "label": "按复验结果落终态"
+        }
+      ]
+    },
+    {
+      "id": "evidence",
+      "lane": "improvement",
+      "col": 0,
+      "type": "database",
+      "label": "原始运行证据",
+      "sublabel": "提交 · 决策 · 终态",
+      "explanation": "首次提交和绑定记录、逐决定事前材料、原生工具与终态及已验版本构成同一提交的证据链。可选评估从日常业务路径外读取这些记录。",
+      "sources": [
+        {
+          "path": "scripts/goal_host.py",
+          "line": 142,
+          "end_line": 178,
+          "label": "提交与控制 run"
+        },
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 23,
+          "end_line": 39,
+          "label": "事前冻结与证据摘要"
+        },
+        {
+          "path": "devtools/release_evidence.py",
+          "line": 437,
+          "end_line": 474,
+          "label": "原生桌面终态"
+        }
+      ]
+    },
+    {
+      "id": "evals",
+      "lane": "improvement",
+      "col": 1,
+      "type": "security",
+      "label": "Evals · 独立评估",
+      "sublabel": "业务判定 · 决策复核",
+      "explanation": "一条路径验收用户实际收到的交付；另一条路径先独立判断当时可接受的动作，再揭示插件建议、实际工具与后果。不同决定独立结案。",
+      "sources": [
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 147,
+          "end_line": 205,
+          "label": "逐决定两阶段盲审"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 533,
+          "end_line": 550,
+          "label": "逐决定标签验证与去重"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 976,
+          "end_line": 1017,
+          "label": "独立产物裁决绑定"
+        }
+      ],
+      "href": "evaluation.html"
+    },
+    {
+      "id": "metrics",
+      "lane": "improvement",
+      "col": 2,
+      "type": "backend",
+      "label": "Metrics · 指标",
+      "sublabel": "进展 · 交付 · 纠偏",
+      "explanation": "按同构建计算独立交付、零接手、覆盖、决策错误、可避免派工、阶段耗时和策略实际消费。自拟试验保留自己的成绩，正式窗口对自然业务来源另行核实。",
+      "sources": [
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 439,
+          "end_line": 525,
+          "label": "建议、实际动作和多余派工"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 602,
+          "end_line": 780,
+          "label": "各指标分母、成本和缺测"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 1096,
+          "end_line": 1149,
+          "label": "同构建的发布窗口"
+        }
+      ],
+      "href": "metrics.html"
+    },
+    {
+      "id": "evolve",
+      "lane": "improvement",
+      "col": 4,
+      "type": "backend",
+      "label": "Evolve · 策略进化",
+      "sublabel": "影子 · 试用 · 撤回",
+      "explanation": "只在已授权范围内把独立证实的损失接入策略计划。影子不占用真实试用，候选先过资格才进入下一笔适用任务。采用后用下一笔原生请求核对新版本，退化经监测后撤回。",
+      "sources": [
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 332,
+          "end_line": 402,
+          "label": "签名影子观察及资格计划"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 617,
+          "end_line": 738,
+          "label": "实际收益复核与原子采用"
+        },
+        {
+          "path": "scripts/goal_policy_learning.py",
+          "line": 797,
+          "end_line": 850,
+          "label": "生产反例撤回"
+        }
+      ],
+      "drilldowns": [
+        {
+          "label": "Evolve 行为策略试用",
+          "href": "evolve.html"
+        },
+        {
+          "label": "RSI 项目级协议",
+          "href": "rsi.html"
+        },
+        {
+          "label": "单目标递归改进",
+          "href": "goal-improve.html"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "bind-to-execute",
+      "from": "bind",
+      "to": "execute",
+      "label": "当前动作",
+      "variant": "emphasis"
+    },
+    {
+      "id": "execute-to-observe",
+      "from": "execute",
+      "to": "observe",
+      "label": "实际结果",
+      "variant": "emphasis"
+    },
+    {
+      "id": "observe-to-decide",
+      "from": "observe",
+      "to": "decide",
+      "label": "可比测量",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decide-to-review",
+      "from": "decide",
+      "to": "review",
+      "label": "验收条件",
+      "variant": "emphasis"
+    },
+    {
+      "id": "review-to-deliver",
+      "from": "review",
+      "to": "deliver",
+      "label": "证据齐全",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decide-to-repair",
+      "from": "decide",
+      "to": "repair",
+      "label": "仍可修复",
+      "role": "branch"
+    },
+    {
+      "id": "repair-to-execute",
+      "from": "repair",
+      "to": "execute",
+      "label": "执行后复测",
+      "variant": "emphasis",
+      "role": "return"
+    },
+    {
+      "id": "decide-to-gap",
+      "from": "decide",
+      "to": "gap",
+      "label": "停滞到限",
+      "role": "error"
+    },
+    {
+      "id": "bind-to-evidence",
+      "from": "bind",
+      "to": "evidence",
+      "label": "启用采样",
+      "variant": "dashed",
+      "role": "async"
+    },
+    {
+      "id": "evidence-to-evals",
+      "from": "evidence",
+      "to": "evals",
+      "label": "独立复核",
+      "variant": "emphasis"
+    },
+    {
+      "id": "evals-to-metrics",
+      "from": "evals",
+      "to": "metrics",
+      "label": "汇总标签",
+      "variant": "emphasis"
+    },
+    {
+      "id": "metrics-to-evolve",
+      "from": "metrics",
+      "to": "evolve",
+      "label": "已证缺口＋授权",
+      "variant": "dashed"
+    },
+    {
+      "id": "review-to-repair",
+      "from": "review",
+      "to": "repair",
+      "label": "仍有原要求遗漏",
+      "role": "error"
+    }
+  ],
+  "mainPath": [
+    "bind",
+    "execute",
+    "observe",
+    "decide",
+    "review",
+    "deliver"
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "两条交付路径",
+      "items": [
+        "普通入口从首个业务工具绑定会话，按图完成盖戳、检查、审阅及 deliver。登记桌面由宿主绑定已批准的验收，收尾时等原生终态并执行相同 Gate。",
+        "两条运行路径的决定都可导出，评估任务在业务路径之外读取数据。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "一次决定怎样闭环",
+      "items": [
+        "给定原要求、当前文件和真实失败，记录事前事实、建议、后继工具、后继结果以及交付。插件建议与模型实际行动可以分别判定。",
+        "暂停和用户修订优先。并发和重投沿用原票，缺测保留为缺测。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "读数怎样进入下一笔",
+      "items": [
+        "评估侧核对独立结果，指标定位真实损失。获准策略经过影子、资格和限范围试用才会采用，随后以实际加载的版本和交付结果确认效果。"
+      ]
+    }
+  ]
+}
