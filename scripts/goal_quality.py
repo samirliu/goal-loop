@@ -295,6 +295,9 @@ def coverage_status(root, contract, artifact, iteration):
         return None
     runner = json.loads(read_file(root, '.goal/runner.json'))
     reports = []
+    host = root/'.goal/evidence/host'
+    ordinary = not (host/'desktop-delivery.json').exists()
+    basis_loaded, basis = False, None
     for path in sorted((root/'.goal/evidence/host').glob('attempt-*.json')):
         envelope = json.loads(read_file(root, path.relative_to(root).as_posix()))
         record = envelope['payload']
@@ -302,11 +305,30 @@ def coverage_status(root, contract, artifact, iteration):
         result = record.get('review_result') or {}
         if not (record['phase'] == 'returned' and record.get('run') == runner['run']
                 and scope.get('contract') == contract and scope.get('artifact') == artifact
-                and scope.get('iteration') == iteration and result.get('coverage')):
+                and isinstance(scope.get('iteration'), int) and scope['iteration'] <= iteration and result.get('coverage')):
             continue
         require(record.get('version') == 1 and digest(encode(record)) == envelope['sha256']
                 and record['ready'] and result['return_sha256'] in record['receipts'],
                 'review-coverage: corrupt host receipt')
+        # A missing fact stays missing when only the iteration counter advances.
+        # Passing and failing judgments keep their original Gate iteration.
+        verdicts = {row['verdict'] for row in result['coverage']}
+        evidence_gap = (ordinary and not scope.get('review_phrases') and 'FAIL' not in verdicts
+                        and ('UNVERIFIABLE' in verdicts or result.get('ambiguities')))
+        if scope['iteration'] != iteration and not evidence_gap:
+            continue
+        if evidence_gap or (ordinary and 'process_basis' in scope and verdicts == {'PASS'}):
+            if not basis_loaded:
+                path = host/('ordinary-process-'+runner['run']+'.json')
+                if path.exists():
+                    saved = json.loads(read_file(root, path.relative_to(root).as_posix()))
+                    payload = saved['payload']
+                    require(digest(encode(payload)) == saved['sha256'] and payload['run'] == runner['run'],
+                            'review-coverage: corrupt ordinary process receipt')
+                    basis = payload['basis']
+                basis_loaded = True
+            if ('process_basis' in scope or basis is not None) and scope.get('process_basis') != basis:
+                continue
         try:
             current = all(row['artifact'] is None or digest(read_file(root, row['artifact'])) == row['sha256']
                           for row in result['coverage'])
@@ -321,8 +343,17 @@ def coverage_status(root, contract, artifact, iteration):
     ambiguities = [row for _, result in reports for row in result.get('ambiguities', [])]
     status = ('failed' if any(row['verdict'] == 'FAIL' for row in defects) else
               'unverifiable' if defects or ambiguities else 'passed')
-    return dict(status=status, receipts=[identity for identity, _ in reports],
-                observations=defects or reports[0][1]['coverage'], ambiguities=ambiguities)
+    result = dict(status=status, receipts=[identity for identity, _ in reports],
+                  observations=defects or reports[0][1]['coverage'], ambiguities=ambiguities)
+    if ordinary and status == 'unverifiable':
+        unique = {}
+        for observation in defects:
+            unique.setdefault(observation['requirement'], observation)
+        result['observations'] = list(unique.values())
+        result['instruction'] = ('Use the quoted observations below. Supply a missing, scoped check or repair the '
+                                 'deliverable, then refresh. A new iteration alone does not provide evidence. '
+                                 'If the historical fact can no longer be observed, report that specific gap.')
+    return result
 
 
 def acceptance_freeze(project, info, visual, *, stamping=False):

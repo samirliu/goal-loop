@@ -1,0 +1,195 @@
+"""Host observations for independent reviews of ordinary native tasks."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import stat
+import time
+
+
+# Only look at project paths actually named by the request or the work plan.
+NAME = re.compile(r'(?<![\w./:@~-])(?:[\w-]+/)*[\w-]+(?:\.[\w-]+)+(?![\w/@-])')
+PLAN = re.compile(r'^- \[[ x]\] T\d+\b[^\n]*?\bfiles[=:] *([^|\n]+)', re.M)
+
+# Static text followed by the shell's actual last exit status, with no expansion
+# other than $?. Keep the label so the native last line must match literally.
+STATUS_ECHO = re.compile(r'(.+?);[ \t]*echo[ \t]+(?:"([A-Za-z0-9 _.:=-]*)\$\?"|([A-Za-z0-9_.:=-]*)\$\?)')
+
+
+def local_name(name):
+    return isinstance(name, str) and name and all(
+        part and not part.startswith('.') for part in name.split('/')) and '\\' not in name and '\x00' not in name
+
+
+def hashes(root, names):
+    result = {}
+    # The native prompt hook also starts the user's task. Bound optional file I/O
+    # even when the original request mentions a very large data set.
+    remaining = 32 * 1024 * 1024
+    for name in sorted(set(names)):
+        if not local_name(name):
+            continue
+        path = root/name
+        try:
+            info = path.lstat()
+            if path.resolve() != path or not stat.S_ISREG(info.st_mode):
+                result[name] = 'unobserved'
+                continue
+            if info.st_size > remaining:
+                result[name] = 'unobserved-size'
+                continue
+            remaining -= info.st_size
+            with path.open('rb') as stream:
+                checksum = hashlib.sha256()
+                left = info.st_size
+                while left and (chunk := stream.read(min(131072, left))):
+                    checksum.update(chunk)
+                    left -= len(chunk)
+                result[name] = 'unobserved-change' if left or stream.read(1) else checksum.hexdigest()
+        except FileNotFoundError:
+            result[name] = 'missing' if path.resolve(strict=False) == path else 'unobserved'
+        except (OSError, RuntimeError):
+            result[name] = 'unobserved'
+    return result
+
+
+def initial(root, request):
+    quoted = [name for name in re.findall(r'`([^`\n]+)`', request)
+              if len(name) < 256 and local_name(name) and (root/name).is_file()]
+    return hashes(root, [*NAME.findall(request), *quoted])
+
+
+def record_path(root, run):
+    return root/'.goal/evidence/host'/('ordinary-process-'+run+'.json')
+
+
+def scope_files(root, record, request):
+    names = set(record['initial_files'] if record['initial_files'] is not None else NAME.findall(request))
+    plan = root/'.goal/work-plan.md'
+    if plan.is_file() and not plan.is_symlink():
+        for row in PLAN.findall(plan.read_text()):
+            names.update(name.strip() for name in row.split(',') if local_name(name.strip()))
+    return names
+
+
+def check_source(root, request, command):
+    if not isinstance(command, str) or not command.strip() or command.strip() != command:
+        return None
+    contract = root/'.goal/goal.md'
+    if contract.is_file() and not contract.is_symlink():
+        text = contract.read_text()
+        if re.search(r'^approved: [0-9a-f]{6,}', text, re.M):
+            for identity, check in re.findall(r'^- (AC-\d+)\s*\|[^\n]*?\|\s*check:\s*`([^`\n]+)`', text, re.M):
+                if check == command:
+                    return identity
+    # Exact quoted command, or an unquoted full command introduced in prose.
+    if command not in request:
+        return None
+    literal = re.escape(command)
+    if ('`'+command+'`' in request or re.search(
+            r'(?:\brun\s+|\bexecute\s+|运行\s*|执行\s*)'+literal+
+            r'(?=$|[,;.!?。，；\n]|\s+(?:before|after|then|and)\b)', request, re.I)):
+        return 'original request'
+    return None
+
+
+def check_binding(root, request, native):
+    # The outer shell exits with echo's status. Only its literal report of $?
+    # can establish the original check's exit; an arbitrary suffix cannot.
+    if isinstance(native, str) and (wrapped := STATUS_ECHO.fullmatch(native)):
+        command = wrapped[1].rstrip()
+        source = check_source(root, request, command) or check_source(root, request, native)
+        if source:
+            return dict(command=command, source=source, native_command=native, status_prefix=wrapped[2] or wrapped[3] or '')
+        return None
+    source = check_source(root, request, native)
+    return dict(command=native, source=source) if source else None
+
+
+def observation(root, session, payload, record, binding):
+    """Native callback only. Record no stdout, file contents or unpaired check result."""
+    event, name = payload['hook_event_name'], payload['tool_name']
+    call = payload.get('tool_use_id')
+    inputs = payload.get('tool_input') or {}
+    if (not isinstance(call, str) or not call or not isinstance(inputs, dict)
+            or payload.get('transcript_path') != session['review_transcript']
+            or not isinstance(payload.get('cwd'), str) or Path(payload['cwd']).resolve() != root
+            or payload.get('agent_id') is not None):
+        return
+    command = inputs.get('command')
+    if name != 'Bash' and not isinstance(inputs.get('file_path'), str):
+        return
+    if any(e['tool_use_id'] == call and e.get('session', record['session']) == session['session'] for e in record['events']):
+        return False
+    names = scope_files(root, record, session['request'])
+    response = payload.get('tool_response')
+    response = response if isinstance(response, dict) else {}
+    error = (event == 'PostToolUseFailure' or payload.get('is_error') or response.get('is_error')
+             or response.get('isError') or response.get('success') is False or response.get('interrupted')
+             or response.get('exitCode', 0) != 0 or response.get('exit_code', 0) != 0)
+    if event == 'PostToolUse' and (payload.get('tool_response') is None or response.get('backgroundTaskId')
+                                   or response.get('background_task_id')):
+        return
+    if name == 'Bash':
+        if event == 'PreToolUse':
+            if call not in record['pending']:
+                record['pending'][call] = dict(binding, started=time.time(),
+                                               before=hashes(root, names))
+                return True
+            return
+        start = record['pending'].get(call)
+        if not start or start.get('native_command', start['command']) != command:
+            return
+        del record['pending'][call]
+        row = dict(start, type='check', after=hashes(root, names),
+                   outcome='tool-error' if error else 'returned')
+        if 'native_command' in start and not error:
+            stdout = response.get('stdout')
+            last_line = stdout.rstrip('\r\n').rsplit('\n', 1)[-1] if isinstance(stdout, str) else ''
+            marker = re.fullmatch(re.escape(start['status_prefix'])+r'(0|[1-9][0-9]{0,2})', last_line)
+            if marker and (code := int(marker[1])) <= 255:
+                row.update(exit_code=code, outcome='tool-error' if code else 'returned')
+            else:
+                row['outcome'] = 'unknown'
+    else:
+        target = Path(payload['cwd'])/inputs['file_path']
+        if target.is_relative_to(Path(payload['cwd'])):
+            target = root/target.relative_to(Path(payload['cwd']))
+        if not target.is_relative_to(root) or (relative := target.relative_to(root).as_posix()) not in names or error:
+            return
+        sha = hashes(root, [relative]).get(relative)
+        if not sha or not re.fullmatch('[a-f0-9]{64}', sha):
+            return
+        row = dict(type='write', path=relative, sha256=sha)
+    row.update(session=session['session'], tool_use_id=call, at=time.time())
+    record['events'].append(row)
+    record['basis'] = semantic_digest(record['events'])
+    return True
+
+
+def semantic_digest(events):
+    # Ignore receipt IDs, elapsed time, and repeat observations of identical bytes.
+    # A transition back to earlier file bytes is a new observed write.
+    facts, seen, latest = [], set(), {}
+    for row in events:
+        if row['type'] == 'write':
+            if latest.get(row['path']) == row['sha256']:
+                continue
+            latest[row['path']] = row['sha256']
+            seen.clear()
+            facts.append(['write', row['path'], row['sha256']])
+        elif row['outcome'] != 'unknown':
+            fact = [row[k] for k in ('command', 'before', 'after', 'outcome')]
+            key = json.dumps(fact, sort_keys=True)
+            if key not in seen:
+                seen.add(key)
+                facts.append(fact)
+    return hashlib.sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest() if facts else None
+
+
+def review_rows(record, scope):
+    return [dict(type='binding', run=record['run'], session=record['session'], contract=scope['contract'],
+                 artifact=scope['artifact'], initial_files=record['initial_files'],
+                 scope='Named project files at prompt entry and check boundaries. A null baseline is unknown. Writes are successful native '
+                       'Edit/Write returns. Shell and worker writes can be unobserved. Times are Unix seconds.'),
+            *record['events']]

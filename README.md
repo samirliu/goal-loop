@@ -1,10 +1,12 @@
 # goal-loop
 
-**v4.6.3** 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
+**v4.6.6** 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
 
 默认先串行完成业务；只有测量支持净收益时才使用 crew。视觉逼真度、内容正确性和外部结果需要相应判读或结算，不能用文件存在、像素统计或生产者自评替代。
 
 默认循环从原验收判断进展。相同要求持续失败时，插件会引导换一种修法、诊断具体实例或报告缺口。运行中的状态可查看对应要求、证据覆盖和退化记录。递归策略研究仍可按已有授权显式启用。[查看循环反馈](references/commands.md#查看循环反馈) · [递归策略研究](references/packs/improvement.md)
+
+普通 cc-haha 任务会把原委托点名的文件指纹、已观察到的业务写入和独立阶段命令的原生回执交给审阅员。相同产物上的缺证结论跨轮保留。取得新的过程证据或修改产物后可以复审。
 
 源码仓库提供 Loop、Evals、Metrics 和 Evolve 的交互图，以及与各自构建绑定的验收原件。[交互架构](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) · [v23 设计与实证记录](https://github.com/samirliu/goal-loop/blob/main/docs/agentic-loop-v23.md)
 

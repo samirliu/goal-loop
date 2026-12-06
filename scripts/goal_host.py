@@ -39,6 +39,7 @@ if __name__ == '__main__':
 
 crew, trace = module('goal_crew'), module('goal_trace')
 budget, store = crew.budget, crew.store
+history = module('goal_review_history')
 require = crew.require
 TOKEN = re.compile(r'^([0-9a-f]{32}):([0-9a-f]{32})$')
 HEADER = re.compile(r'^GOAL_HOST_TICKET ([0-9a-f]{32}:[0-9a-f]{32})(?:\n|$)')
@@ -200,7 +201,9 @@ def relocated_prompt(root, backend, session, request):
                     and prompt['release_submission'] == submission and prompt['request'] == wanted
                     and prompt['origin'] == receipt['origin']
                     and store._hash(wanted.encode()) == receipt['request_sha256']):
-                matches.append(dict(prompt, project=str(root), bind_on_first_tool=False))
+                moved = dict(prompt, project=str(root), bind_on_first_tool=False)
+                moved.pop('initial_files', None)  # The prompt snapshot was taken in the launcher.
+                matches.append(moved)
     return matches[0] if len(matches) == 1 else None
 
 
@@ -298,6 +301,9 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
         if (policy_tool is not None and exclusive and receipt and receipt['origin'] == observed
                 and receipt.get('native_transcript') == policy_tool['transcript']):
             value['policy_tool'] = dict(policy_tool, origin=observed)
+        if (receipt and receipt.get('bind_on_first_tool') and receipt.get('request') == original_request
+                and not value.get('review_transcript') and not (path/'desktop-delivery.json').exists()):
+            enable_review_history(root, value, receipt)
         if value != previous:
             save(target, value)
         if receipt is not None:
@@ -527,7 +533,14 @@ def response(row):
                 'Put those rows in the coverage array.')
             if row.get('review_history'):
                 history = row['review_history']
-                prompt += ('\nFor obligations about the order of work or verification, Read '+
+                if 'process_basis' in scope:
+                    prompt += ('\nRead '+str(Path(row['project'])/history)+' for process obligations. Cite its file '
+                               'and line numbers. Compare initial hashes and file states before and after each native '
+                               'check. returned means a foreground tool returned successfully. It does not establish '
+                               'continuous immutability, an unobserved edit, or the correctness of the deliverable. '
+                               'Inspect actual files for product requirements. Mark missing facts UNVERIFIABLE.')
+                else:
+                    prompt += ('\nFor obligations about the order of work or verification, Read '+
                            str(Path(row['project'])/history)+'. This frozen JSONL records the initial files, '
                            'authorized criteria, successful write callbacks and check receipts. Compare the saved '
                            'file hashes, check scopes, start and finish times, and native call IDs. reused_from '
@@ -634,13 +647,18 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                                 and (record.get('stop') or {}).get('review', {}).get('artifact') == revision,
                                 'stale registered review request')
                         revision = view['revision']
+        ordinary = None
+        if needs_coverage and not desktop.exists() and current.get('review_transcript'):
+            ordinary = load(history.record_path(root, current['run']))
+            scope['process_basis'] = ordinary['basis']
         for earlier in attempts(path):
             if (earlier.get('review') != scope or earlier['run'] != current['run']
                     or earlier['session'] != current['session']):
                 continue
             if recover and scope.get('structured') and earlier['phase'] == 'returned' and not earlier.get('stale_return'):
                 raw = safe(path/('review-return-'+earlier['id']+'.json'))
-                if raw.is_file() and not earlier.get('review_result', {}).get('bound_at'):
+                result = earlier.get('review_result')
+                if raw.is_file() and (result is None or result.get('verdicts') and not result.get('bound_at')):
                     require(revision in (view['revision'], earlier['review_revision']), 'stale review map')
                     return dict(ticket=earlier['id']+':'+earlier['nonce'], saved_return=load(raw)['result'])
             if earlier['phase'] == 'prepared' and earlier['outcome'] == 'running':
@@ -663,6 +681,8 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                    cancel_file=str(path/('cancel-'+identity+'-'+nonce)))
         if process_record is not None:
             row['review_history'] = module('goal_delivery').freeze_review_history(root, process_record, scope['artifact'])
+        elif ordinary is not None:
+            row['review_history'] = module('goal_delivery').publish_review_history(root, history.review_rows(ordinary, scope))
         save(path/('attempt-'+identity+'.json'), row)
         return response(row)
 
@@ -775,7 +795,9 @@ def review_handoff(root, scope, attempt, context, *, error=None):
             result['submit'] = close
     elif 'review' in close:
         result['review'] = close['review']
-    if 'verify_current' in view and 'deliver' not in result and 'submit' not in result:
+    if view['next'] == 'resolve-original-request-evidence':
+        result['instruction'] = close['review']['coverage'].get('instruction', 'Resolve the cited evidence gap.')
+    elif 'verify_current' in view and 'deliver' not in result and 'submit' not in result:
         result['verify'] = view['verify_current']
     return result
 
@@ -1435,6 +1457,46 @@ def control_command(root, path, current, payload):
     return argv[:2] == prefix and len(argv) >= 5 and argv[2] in ('context', 'status') and argv[3:5] == ['--project', target] and argv[5:] in ([], ['--auto'], ['--brief'], ['--auto', '--brief'])
 
 
+def enable_review_history(root, session, receipt):
+    target = history.record_path(root, session['run'])
+    if not target.exists():
+        save(target, dict(version=1, run=session['run'], session=session['session'],
+                          initial_files=receipt.get('initial_files'), pending={}, events=[], basis=None))
+    session['review_transcript'] = receipt['native_transcript']
+
+
+def observe_process_event(root, path, current, payload):
+    name = payload.get('tool_name')
+    if name == 'Bash':
+        inputs = payload.get('tool_input') or {}
+        binding = history.check_binding(root, current['request'], inputs.get('command'))
+        if not binding or inputs.get('run_in_background'):
+            return
+    elif name in ('Write', 'Edit') and payload['hook_event_name'] == 'PostToolUse':
+        binding = None
+    else:
+        return
+    with locked(root):
+        target = history.record_path(root, current['run'])
+        bound_path = session_path(path, current['backend'], current['session'])
+        bound = load(bound_path)
+        if not bound['active'] or (goal_control(root) or {}).get('mode') == 'paused':
+            return
+        if not bound.get('review_transcript'):
+            cached = session_path(path, current['backend'], current['session'], 'prompt')
+            if not cached.is_file():
+                return
+            receipt = load(cached)
+            if (not receipt.get('bind_on_first_tool') or receipt.get('native_transcript') != payload['transcript_path']
+                    or receipt.get('request') != bound.get('request')):
+                return
+            enable_review_history(root, bound, receipt)
+            save(bound_path, bound)
+        record = load(target)
+        if record['run'] == bound['run'] and history.observation(root, bound, payload, record, binding):
+            save(target, record)
+
+
 def hook(payload, backend, project=None):
     require(isinstance(payload, dict), 'hook input must be an object')
     event, session = payload.get('hook_event_name'), payload.get('session_id')
@@ -1526,6 +1588,7 @@ def hook(payload, backend, project=None):
                         bind_on_first_tool = not desktop and fresh_ordinary_entry(root)
                         if bind_on_first_tool:
                             value['bind_on_first_tool'] = True
+                            value['initial_files'] = history.initial(root, prompt)
                     if release_submission is not None:
                         value['release_submission'] = release_submission
                 save(cached, value)
@@ -1607,6 +1670,12 @@ def hook(payload, backend, project=None):
             and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')):
         if handoff := delivery_turn(root, path, current, payload):
             return handoff
+    if (backend == 'claude' and not desktop and current.get('active') and isinstance(payload.get('transcript_path'), str)
+            and current.get('request') and not payload.get('agent_id')
+            and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')):
+        with contextlib.suppress(*ERRORS):
+            observe_process_event(root, path, current, payload)
+
     if (not desktop and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure') and current.get('active')
             and not payload.get('agent_id') and (root/'.goal/evidence/verification-feedback.json').is_file()
             and (goal_control(root) or {}).get('mode') != 'paused'):

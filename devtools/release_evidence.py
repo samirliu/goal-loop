@@ -599,14 +599,24 @@ def ordinary_terminal(admission, native, names):
                 or path.parent.parent.name != 'projects'):
             return None
         rows = []
+        project_dir = Path(project)
+        anchors = {value for value in (project, admission.get('launcher')) if isinstance(value, str)}
+        directories = dict.fromkeys(anchors, True)
         with path.open('rb') as stream:
             for line in stream:
                 if not line.endswith(b'\n'):
                     break
                 row = json.loads(line)
-                if (row.get('sessionId') == session and row.get('isSidechain') is False
-                        and row.get('cwd') in (project, admission.get('launcher'))
-                        and row['type'] in ('user', 'assistant')):
+                if (row.get('sessionId') != session or row.get('isSidechain') is not False
+                        or row.get('type') not in ('user', 'assistant')):
+                    continue
+                cwd = row.get('cwd')
+                if not isinstance(cwd, str):
+                    continue
+                if cwd not in directories:
+                    directory = Path(cwd)
+                    directories[cwd] = directory.is_relative_to(project_dir) and directory.resolve() == directory
+                if directories[cwd]:
                     rows.append(row)
         nodes = {row['uuid']: row for row in rows}
         if len(nodes) != len(rows):
@@ -614,7 +624,7 @@ def ordinary_terminal(admission, native, names):
 
         submitted = []
         for row in rows:
-            if (row['type'] != 'user' or row.get('isMeta') or row.get('sourceToolAssistantUUID')
+            if (row['cwd'] not in anchors or row['type'] != 'user' or row.get('isMeta') or row.get('sourceToolAssistantUUID')
                     or abs(native.timestamp(row['timestamp'])-origin['epoch']) > 5):
                 continue
             prompt = native.visible(row['message']['content'])
@@ -628,7 +638,7 @@ def ordinary_terminal(admission, native, names):
         original = submitted[0]
         for index in range(len(rows)-1, -1, -1):
             answer = rows[index]
-            if (answer['type'] != 'assistant' or answer.get('isApiErrorMessage')
+            if (answer['cwd'] not in anchors or answer['type'] != 'assistant' or answer.get('isApiErrorMessage')
                     or answer['message'].get('stop_reason') != 'end_turn'
                     or not native.visible(answer['message']['content']).strip()
                     or not native.descends_from(answer, original, nodes)):

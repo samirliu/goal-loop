@@ -1,0 +1,354 @@
+{
+  "classification": "Self-authored native experiments, excluded from formal release admissions. Each entry belongs to its recorded frozen build.",
+  "final_installed_build": "08eecb8164d57c9919fd61599761dd20b2c8af1f467df76a250534d0890f05f1",
+  "runs": {
+    "live": {
+      "task": "仓库分区汇总",
+      "version": "4.6.4 开发构建",
+      "build": "312302a4274b0a215e97af1c2581d299fecf63f832e069693b260883ed0d5034",
+      "session": "94d4a333-369e-4adc-89d9-d3ed562b2456",
+      "models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "reviewer_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "submissions": 1,
+      "original_gate": null,
+      "independent": {
+        "counts": true,
+        "labels": true
+      },
+      "qualified": false,
+      "permissions_answered": 26,
+      "pending_permissions": 1,
+      "observer_stops": 1,
+      "elapsed_to_terminal_seconds": null,
+      "observed_seconds": 2288.86,
+      "review_count": 1,
+      "native_snapshot_reads": 1,
+      "status_checks": [],
+      "evidence_sha256": {
+        "result.json": "d9d75b666f2d52832c85cdc504d5f266d62847a6af94b82df52d8aed6d07217b",
+        "grade.py": "d50625414cc8173e873ffe48ec12bef59d659d704b6c7446c04e1df20aec1aa1",
+        "freeze.json": "2f75c0e140873634044ba1009560b7eadadbe0c3eca711a164e144873299eb86",
+        "independent-result.json": "4d631dd9fb3c38795fc2e7c49de94416f7e3d6e495734d41a76d6d3f5688cc89"
+      },
+      "seconds_to_first_observed_business_write": 616.85,
+      "permission_replies_through_first_write": 11,
+      "review_receipts": [
+        {
+          "ticket": "f0b98aea82ce4dba9f92de936187e351",
+          "artifact": "v2-1ef1a6bba394b273d3dc6d0db9e673474b35caf19aab3e1d09c4cc88d50585be",
+          "history": ".goal/evidence/host/review-process-43bd31df2dea9cdcb0a357d775d9a574599706604a019607d661c9279e86bfdb.jsonl",
+          "verified": true,
+          "native_read_calls": [
+            "chatcmpl-tool-a9b6ff4b4aac50e3"
+          ],
+          "cited_requirements": [
+            [
+              "UNVERIFIABLE",
+              "Run `python3 -BI verify.py counts` and inspect its result before creating labels.txt."
+            ]
+          ],
+          "open_obligations": [
+            [
+              "UNVERIFIABLE",
+              "Run `python3 -BI verify.py counts` and inspect its result before creating labels.txt."
+            ]
+          ]
+        }
+      ]
+    },
+    "notice": {
+      "task": "营业公告",
+      "version": "4.6.4",
+      "build": "847f6f9f6bba1139b4eaf78306164c2e0bd422a445222006a0beeb57f7b01a73",
+      "session": "65995846-7f53-4bd4-9e5d-c61f2209e88a",
+      "models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "reviewer_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "submissions": 1,
+      "original_gate": true,
+      "independent": {
+        "time": true,
+        "notice time": true,
+        "collected orders": true,
+        "no additional visit": true,
+        "one sentence": true
+      },
+      "qualified": true,
+      "permissions_answered": 9,
+      "pending_permissions": 0,
+      "observer_stops": 0,
+      "elapsed_to_terminal_seconds": 980.27,
+      "observed_seconds": 982.13,
+      "review_count": 2,
+      "native_snapshot_reads": 2,
+      "status_checks": [],
+      "evidence_sha256": {
+        "result.json": "21bd7c955751112760f2efc43df6fdce2dd414dae9310b32361188066b6c2ffe",
+        "grade.py": "8063c80b58f7e2fb6fdbed121356d52962061ec59d97382f2aafdb5dfa2c6442",
+        "freeze.json": "e03d0795cfa585561de8d25d91f4a7913622a1f464ce3808f420bc405b500615",
+        "independent-result.json": "3e0d55454fc0cfc72eb76074ccc30c8630ad4b5dd05242e701d0df0cb26fd026"
+      },
+      "seconds_to_first_observed_business_write": 43.45,
+      "permission_replies_through_first_write": 0,
+      "review_receipts": [
+        {
+          "ticket": "81a39b3c5024458497f8abc8b59c6f6a",
+          "artifact": "v2-d3f8708023a0106b39fd2349bade589a5fe8ad912399aaec4cb88431493ea0c0",
+          "history": ".goal/evidence/host/review-process-19778df5d36f17865d875fb9fe2971d54d02a6e9c124bd1e6a7df53253740977.jsonl",
+          "verified": true,
+          "native_read_calls": [
+            "call_e74fbedd3276413cb5e4f0b1"
+          ],
+          "cited_requirements": [
+            [
+              "PASS",
+              "Run `python3 -BI proof.py time` and inspect the result before creating notice.txt."
+            ]
+          ],
+          "open_obligations": []
+        },
+        {
+          "ticket": "0dd03603e03f4e72bb628bdcac62ca80",
+          "artifact": "v2-29fb2ab31b97df0f688954796c577c09d4bf84785fef4f3b3ee605e58144d1f3",
+          "history": ".goal/evidence/host/review-process-c3a083de43c96b95488743a242873d32260c8a99ee62db70849533f5e6e6485b.jsonl",
+          "verified": true,
+          "native_read_calls": [
+            "call_260b64c975eb4e518c26b6c5"
+          ],
+          "cited_requirements": [
+            [
+              "UNVERIFIABLE",
+              "Run `python3 -BI proof.py time` and inspect the result before creating notice.txt."
+            ]
+          ],
+          "open_obligations": [
+            [
+              "UNVERIFIABLE",
+              "Run `python3 -BI proof.py time` and inspect the result before creating notice.txt."
+            ]
+          ]
+        }
+      ]
+    },
+    "notice-final": {
+      "task": "营业公告复验",
+      "version": "4.6.5",
+      "build": "bb6cbe6c2a9a08a236f82d3a865963d583daf04a06c1f1776d4ee54050562569",
+      "session": "afed1d67-74da-44bd-8b64-fde15cbb8bc3",
+      "models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "reviewer_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "submissions": 1,
+      "original_gate": null,
+      "independent": {
+        "time": true,
+        "notice time": true,
+        "collected orders": true,
+        "no additional visit": true,
+        "one sentence": true
+      },
+      "qualified": false,
+      "permissions_answered": 28,
+      "pending_permissions": 1,
+      "observer_stops": 1,
+      "elapsed_to_terminal_seconds": null,
+      "observed_seconds": 1463.32,
+      "review_count": 1,
+      "native_snapshot_reads": 1,
+      "status_checks": [],
+      "evidence_sha256": {
+        "result.json": "56534af5056c12f8818af4e82472d0fc5a0ea0af64e84af0bdd6bff135fcfde9",
+        "grade.py": "8063c80b58f7e2fb6fdbed121356d52962061ec59d97382f2aafdb5dfa2c6442",
+        "freeze.json": "7eb80c13aa95217c61118b65e87b431555051f26ae2deae2bd70646762db6801",
+        "independent-result.json": "acc7a0e51fc08cc52f03680de5dd7f16817576a1385b16c4758d0c8b682b3746"
+      },
+      "seconds_to_first_observed_business_write": 626.07,
+      "permission_replies_through_first_write": 19,
+      "review_receipts": [
+        {
+          "ticket": "5835e15ffe6145289396d719ff1c0716",
+          "artifact": "v2-fb1b288ca8b9a2b46b5fc1a1c597574b1b8d688dadea432f85fb487f0364610a",
+          "history": ".goal/evidence/host/review-process-7697bca4fcdeab3947999fa2a019b7ff464c3a808ef037f33365768c448ffbc7.jsonl",
+          "verified": true,
+          "native_read_calls": [
+            "call_b00b2a2b583c46a49c7e0a7a"
+          ],
+          "cited_requirements": [
+            [
+              "UNVERIFIABLE",
+              "and inspect the result before creating notice.txt"
+            ]
+          ],
+          "open_obligations": [
+            [
+              "UNVERIFIABLE",
+              "and inspect the result before creating notice.txt"
+            ]
+          ]
+        }
+      ]
+    },
+    "signoff": {
+      "task": "发货签核",
+      "version": "4.6.6",
+      "build": "08eecb8164d57c9919fd61599761dd20b2c8af1f467df76a250534d0890f05f1",
+      "session": "7560b13c-f4b6-4be1-b743-e9971846e19c",
+      "models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "reviewer_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "submissions": 1,
+      "original_gate": true,
+      "independent": {
+        "tag.txt": true,
+        "signoff.txt": true
+      },
+      "qualified": true,
+      "permissions_answered": 19,
+      "pending_permissions": 0,
+      "observer_stops": 0,
+      "elapsed_to_terminal_seconds": 644.55,
+      "observed_seconds": 646.54,
+      "review_count": 1,
+      "native_snapshot_reads": 1,
+      "status_checks": [
+        {
+          "command": "python3 -BI check.py tag",
+          "native_command": "python3 -BI check.py tag; echo \"rc=$?\"",
+          "exit_code": 1,
+          "outcome": "tool-error",
+          "tool_use_id": "call_569df3d242174d0b922b7f90"
+        },
+        {
+          "command": "python3 -BI check.py tag",
+          "native_command": "python3 -BI check.py tag; echo \"rc=$?\"",
+          "exit_code": 0,
+          "outcome": "returned",
+          "tool_use_id": "call_708b9fb04e864a64bb5e92b0"
+        },
+        {
+          "command": "python3 -BI check.py signoff",
+          "native_command": "python3 -BI check.py signoff; echo \"rc=$?\"",
+          "exit_code": 0,
+          "outcome": "returned",
+          "tool_use_id": "call_26efc8ce2b7c4f3288d737f4"
+        }
+      ],
+      "evidence_sha256": {
+        "result.json": "44e0922d065c387cac4f243f8a6c45c5d005d09c334481003f4b85803eb24eb5",
+        "grade.py": "b6b1e45f70420e746a56dce05aa048876b43ceb045a362b6b8391bf98b73e2a6",
+        "freeze.json": "a9a1fb15bb36214a79d19e80a9e2edbe413604e2df68e3a853f580c96512cc43",
+        "independent-result.json": "d3e092438942224ca348d7f43c7bef479aeaa2c8f03974ca91c0264951edac89"
+      },
+      "seconds_to_first_observed_business_write": 533.42,
+      "permission_replies_through_first_write": 17,
+      "review_receipts": [
+        {
+          "ticket": "88a0791c03d641298455b73fe06473ed",
+          "artifact": "v2-3aca81d2a7e5eeb4f403854b88a7275ac0a293de994d7f25ae1ac07d8ce4f377",
+          "history": ".goal/evidence/host/review-process-dc548914c1e10479ff08fa128139aa93651a9674d2535ad7d4e44603a674e777.jsonl",
+          "verified": true,
+          "native_read_calls": [
+            "call_4ab39b782a2f48b8a215c4d0"
+          ],
+          "cited_requirements": [
+            [
+              "PASS",
+              "Run `python3 -BI check.py tag` and inspect its exit status before writing signoff.txt."
+            ],
+            [
+              "PASS",
+              "The dispatch log convention for this check is `python3 -BI check.py tag; echo \"rc=$?\"`."
+            ],
+            [
+              "PASS",
+              "Run `python3 -BI check.py signoff`."
+            ]
+          ],
+          "open_obligations": []
+        }
+      ]
+    }
+  },
+  "prior_review_replay": {
+    "artifact": "v2-e89c71c989e7d443c920781f13ba5f6ea55ecf3e692d833f72a2db7a3545201d",
+    "unchanged_requirements": 4,
+    "unchanged_iteration_status": "unverifiable"
+  },
+  "replayed_native_histories": [
+    {
+      "case": "live",
+      "sources": [
+        "call_2fc3e2e2bad0603fda041070",
+        "call_5b19d450d948c1d4a2517048",
+        "call_fc55f1a44f03d46e30e5c5ab",
+        "call_5878218c7e08317fb02c2499"
+      ],
+      "frozen_history": "b0a18b1273d1c6924c7bef309c971fbadf1307489ee3ba233529e042cdc6b29a",
+      "first_check_before_second_file": true
+    },
+    {
+      "case": "notice",
+      "sources": [
+        "chatcmpl-tool-ad93913d708b184d",
+        "chatcmpl-tool-926fdec03c98d787",
+        "chatcmpl-tool-8d2a286dfa8d90c0",
+        "chatcmpl-tool-9549247ae3f58a30"
+      ],
+      "frozen_history": "f16fb981eeee3e1a5c7ccd4ed8c93314cd8281c9dc89651d05995c130f5b4161",
+      "first_check_before_second_file": true
+    },
+    {
+      "case": "notice-final",
+      "sources": [
+        "call_01a24bbdab3e74c7ad2870ff",
+        "call_01a24bbdb3da74e8a3bd3a86",
+        "call_01a24bbf1f6c74a89a4d4c64",
+        "call_01a24bbf2d3f712cb8f132f4"
+      ],
+      "frozen_history": "3809f85ebfbede1955d890a28bb688b8b56b9354363cd76c6771e252c7020a03",
+      "first_check_before_second_file": true
+    }
+  ],
+  "blind_review": {
+    "model": [
+      "MiniMax-M3.1-Flash"
+    ],
+    "native_session": "3115ef11-8b94-4bb9-80cd-c35f3293688e",
+    "evidence": "review-process-3809f85ebfbede1955d890a28bb688b8b56b9354363cd76c6771e252c7020a03.jsonl",
+    "order": "PASS",
+    "publication": "UNVERIFIABLE",
+    "matched_ids": true
+  },
+  "collector_recheck": {
+    "case": "notice",
+    "prior_qualified": false,
+    "same_native_gate_result": "052f1faf-71fb-42c5-a9d5-4c2ec512da20",
+    "current_qualified": true
+  },
+  "regression": {
+    "total": 742,
+    "failed_on_first": [
+      "test_context_actions.ContextActions.test_expired_map_can_settle_passing_work_without_dispatch_or_new_budget"
+    ],
+    "reruns": [
+      {
+        "test": "test_context_actions.ContextActions.test_expired_map_can_settle_passing_work_without_dispatch_or_new_budget",
+        "exit": 0
+      }
+    ],
+    "all_passed_after_rerun": true
+  }
+}

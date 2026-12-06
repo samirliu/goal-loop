@@ -267,6 +267,16 @@ def resume(project, backend, session, auto=False, *, with_context=True):
                          seconds=budget.earliest(*(s['seconds'] for s in sessions)), active=True, paused=False)
             if requests:
                 bound['request'] = next(iter(requests))
+            transcripts = [s['review_transcript'] for s in sessions if s.get('review_transcript')]
+            if backend == 'claude' and transcripts and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', session):
+                # Resume keeps the original run. The new native callback still has to match
+                # the bound session's transcript in the same project directory.
+                bound['review_transcript'] = str(Path(transcripts[0]).with_name(session+'.jsonl'))
+                process_path = host.history.record_path(root, value['run'])
+                if process_path.exists():
+                    process = host.load(process_path)
+                    if process['pending']:
+                        host.save(process_path, dict(process, pending={}))
             host.save(host.session_path(path, backend, session), bound)
             control.update(mode='active', updated=time.time())
             publish_control(state, control)

@@ -14,7 +14,7 @@ description: |-
 本插件的实施目录是 `${CLAUDE_PLUGIN_ROOT}`。下文 `<skill>`、`${GOAL_SKILL}` 和命令中的相对资源路径都以此目录为准。宿主显示的 Base directory 是发现入口。给 worker/checker 的资源路径须从实施目录构造为绝对路径。调用本插件的角色时使用 `goal-loop-host:goal-worker`、`goal-loop-host:goal-mech-worker`、`goal-loop-host:goal-critic`、`goal-loop-host:goal-checker-req`、`goal-loop-host:goal-adjudicator`；其余契约、预算、权限和终验协议不变。
 
 
-# Goal Loop (v4.6.3)
+# Goal Loop (v4.6.6)
 
 契约定义成功，原收账与门控验证完成。持久状态在 `.goal/`；机械参数由执行地图派生，模型负责需求、实现和实际复审。
 
@@ -53,6 +53,8 @@ description: |-
 ## 小任务快车道：默认串行路径
 
 宿主提示已绑定登记检查时，按提示直接处理业务文件，完成后报告实际改动。插件会等待原生终态并运行原 Gate。任务还有未覆盖要求时，沿下列契约流程继续。[项目登记与恢复](../../references/commands.md#登记可自动验收的桌面目标)
+
+普通任务有指定的阶段顺序时，将原命令原样填入对应 AC，在指定阶段单独运行并查看结果。独立审阅员会收到入口文件指纹、业务写入与阶段命令回执。过程缺证时，按回执里的原文补证；无法追溯的步骤如实列为未验证。
 
 默认串行完成实际业务；多个文件不等于需要 crew。普通确定性任务只走下面四步，不额外填策略表、抄检查数或自行拼 CLI 参数。
 

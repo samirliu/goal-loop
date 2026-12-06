@@ -622,10 +622,14 @@ def freeze_review_history(root, record, artifact):
                            session=write.get('session'), tool_use_id=key[1], at=write.get('at'),
                            path=write['path'], sha256=write.get('sha256')))
     rows.extend(sorted(events, key=lambda item: (item['at'] is None, item['at'] or 0)))
+    return publish_review_history(root, rows)
+
+
+def publish_review_history(root, rows):
     data = b''.join(store._encode(row)+b'\n' for row in rows)
     path = host.safe(root/RECEIPT.parent/('review-process-'+store._hash(data)+'.jsonl'))
     if path.exists():
-        require(path.is_file() and path.read_bytes() == data, 'registered review process evidence changed')
+        require(path.is_file() and path.read_bytes() == data, 'frozen review process evidence changed')
     else:
         store._atomic(path, data)
     return path.relative_to(root).as_posix()

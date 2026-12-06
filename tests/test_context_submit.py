@@ -1,5 +1,6 @@
 """Submit real judgments against one observed version, without a refresh hop."""
 from datetime import datetime, timezone
+from hashlib import sha256
 import importlib.util
 import json
 import os
@@ -157,6 +158,14 @@ class ContextSubmit(unittest.TestCase):
             self.assertTrue(proof['native_receipt'].endswith('#'+reply['uuid']))
             self.assertAlmostEqual(proof['settlement_seconds'], 1)
             self.assertEqual(metrics.release_score(joined)['qualified'], 0)
+
+            # A project-local shell cd can appear on intermediate native rows.
+            # Keep the exact original request, final answer, actual Gate result and ancestry.
+            record(user, dict(call, cwd=str(project/'.goal/evidence')), dict(returned, cwd=str(project/'.goal/evidence')), reply)
+            self.assertEqual(evaluation.release_intake(window, intake)['observed_native_terminals'], [proof])
+            record(user, dict(call, cwd=str(root)), dict(returned, cwd=str(root)), reply)
+            self.assertEqual(evaluation.release_intake(window, intake)['observed_native_terminals'], [])
+            record(user, call, returned, reply)
 
             outcome = dict(run=run, **identity, delivered=True, completion_claimed=True, interventions=0,
                            accepted=True, acceptance_receipt='#independent-check', accepted_artifact=proof['artifact'])
@@ -670,6 +679,136 @@ class ContextEntry(unittest.TestCase):
         self.assertIn('"completion_verified": true', result.stdout)
         self.assertEqual(subprocess.check_output([sys.executable, '-B', '-c',
             'from events import keep; print(repr(keep("\tA ")))'], cwd=self.f.project, text=True), "'\\tA '\n")
+
+    def test_ordinary_process_evidence_survives_iteration_and_reopens_on_new_facts(self):
+        root, state = self.f.project, self.f.state
+        (root/'source.csv').write_bytes(b'original')
+        requirement = 'Inspect the first stage before writing the second.'
+        self.begin_review_session('Use source.csv and draft.txt. Run `python3 check.py` then run '
+                                  '`python3 check.py second`. '+requirement)
+        folder = state/'evidence/host'
+        prompt = json.loads(next(folder.glob('prompt-*.json')).read_text())['payload']
+        def event(kind, name, call, inputs, **fields):
+            extra = dict(transcript_path=prompt['native_transcript'], **fields)
+            return self.native_hook(kind, tool_name=name, tool_input=inputs, tool_use_id=call, **extra)
+        def check(call, cmd, **extra):
+            inputs = dict(command=cmd)
+            event('PreToolUse', 'Bash', call, inputs, **extra)
+            event('PostToolUse', 'Bash', call, inputs, tool_response={'stdout': 'sensitive business text'}, **extra)
+        def process():
+            return json.loads(next(folder.glob('ordinary-process-*.json')).read_text())['payload']
+
+        check('stage-a', 'python3 check.py')  # Before stamping, with only the original request available.
+        check('stage-a', 'python3 check.py')  # replayed callback pair
+        check('worker-check', 'python3 check.py', agent_id='worker')
+        check('extra-command', 'python3 check.py && echo unrelated')
+        event('PostToolUse', 'Bash', 'unpaired', dict(command='python3 check.py'), tool_response={})
+        (root/'draft.txt').write_text('first')
+        event('PostToolUse', 'Write', 'save-draft', dict(file_path='draft.txt'), tool_response={'success': True})
+        self.author(dict(context=self.f.view()))
+        (state/'work-plan.md').write_text('- [x] T1 answer | files=answer\n')
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        self.f.execute(self.f.view(), 'verify')
+        review = self.f.view()['submissions']['close']['review']
+        ticket = json.loads(subprocess.check_output(shlex.split(review['prepare_command'])))
+        path = folder/('attempt-'+ticket['ticket'].split(':')[0]+'.json')
+        attempt = json.loads(path.read_text())['payload']
+        frozen = root/attempt['review_history']
+        self.assertIn(str(frozen), ticket['prompt'])
+        raw = frozen.read_bytes()
+        self.assertIn(sha256(raw).hexdigest(), frozen.name)
+        binding, stage, write = [json.loads(line) for line in raw.splitlines()]
+        self.assertEqual(binding['initial_files']['source.csv'], sha256(b'original').hexdigest())
+        self.assertEqual(stage['before']['draft.txt'], 'missing')
+        self.assertEqual(stage['after']['draft.txt'], 'missing')
+        self.assertEqual(write['path'], 'draft.txt')
+        self.assertLessEqual(stage['at'], write['at'])
+        self.assertNotIn(b'sensitive business text', raw)
+
+        observation = dict(requirement=requirement, criteria=[], verdict='UNVERIFIABLE',
+                           artifact=attempt['review_history'], observation='Second stage receipt is missing.',
+                           counterexample=None)
+        self.native_review(review, dict(coverage=[observation]), 'review-first-stage')
+        view = self.f.view()
+        self.assertEqual(view['next'], 'resolve-original-request-evidence')
+        self.assertNotIn('prepare_command', view['submissions']['close']['review'])
+        spec = importlib.util.spec_from_file_location('test_quality', ROOT/'scripts/goal_quality.py')
+        quality = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(quality)
+        scope = attempt['review']
+        def coverage(iteration):
+            return quality.coverage_status(root, scope['contract'], scope['artifact'], iteration)['status']
+        self.assertEqual(coverage(scope['iteration']+1), 'unverifiable')
+        check('stage-b', 'python3 check.py second')
+        fresh = self.f.view()['submissions']['close']['review']
+        self.assertEqual(fresh['artifact'], review['artifact'])
+        self.assertIn('prepare_command', fresh)
+        next_ticket = json.loads(subprocess.check_output(shlex.split(fresh['prepare_command'])))
+        self.assertNotEqual(ticket['ticket'], next_ticket['ticket'])
+        self.assertEqual(frozen.read_bytes(), raw)
+        basis = process()['basis']
+        check('repeat-b', 'python3 check.py second')
+        self.assertEqual(process()['basis'], basis)
+        second = json.loads((folder/('attempt-'+next_ticket['ticket'].split(':')[0]+'.json')).read_text())['payload']
+        self.native_review(fresh, dict(coverage=[dict(observation, artifact=second['review_history'])]), 'same-gap')
+        check('third-b', 'python3 check.py second')
+        self.assertEqual(coverage(scope['iteration']), 'unverifiable')
+        self.assertEqual(coverage(scope['iteration']+1), 'unverifiable')
+
+    def test_status_echo_records_the_business_exit_and_requires_its_native_output(self):
+        request = 'Run `python3 check.py counts` before writing labels.txt.'
+        self.begin_review_session(request)
+        folder = self.f.state/'evidence/host'
+        prompt = json.loads(next(folder.glob('prompt-*.json')).read_text())['payload']
+        command = 'python3 check.py counts'
+        for call, suffix, stdout in [('ok', '; echo "exit=$?"', 'checked counts\nexit=0'),
+                                      ('bad', '; echo "exit=$?"', 'wrong counts\nexit=2'),
+                                      ('rc', '; echo "rc=$?"', 'checked counts\nrc=0'),
+                                      ('bare', '; echo $?', 'checked counts\n1'),
+                                      ('label-mismatch', '; echo "rc=$?"', 'exit=0'),
+                                      ('missing', '; echo "exit=$?"', 'exit=0\ntruncated'),
+                                      ('fake', '; echo "exit=0"', 'exit=0'),
+                                      ('extra', '; true; echo "exit=$?"', 'exit=0')]:
+            fields = dict(tool_name='Bash', tool_use_id=call, tool_input={'command':command+suffix},
+                          transcript_path=prompt['native_transcript'])
+            self.native_hook('PreToolUse', **fields)
+            self.native_hook('PostToolUse', **fields, tool_response={'stdout':stdout, 'exitCode':0})
+        record = json.loads(next(folder.glob('ordinary-process-*.json')).read_text())['payload']
+        self.assertEqual([(r['tool_use_id'], r['command'], r['outcome'], r.get('exit_code')) for r in record['events']],
+                         [('ok', command, 'returned', 0), ('bad', command, 'tool-error', 2),
+                          ('rc', command, 'returned', 0), ('bare', command, 'tool-error', 1),
+                          ('label-mismatch', command, 'unknown', None), ('missing', command, 'unknown', None)])
+        self.assertNotIn('wrong counts', json.dumps(record))
+        self.assertNotIn('truncated', json.dumps(record))
+
+    def test_ordinary_stage_receipt_must_finish_in_the_same_active_session(self):
+        self.begin_review_session('Run `python3 audit.py` for the saved draft.txt.')
+        project = self.f.project.resolve()
+        folder = project/'.goal/evidence/host'
+        prompt = json.loads(next(folder.glob('prompt-*.json')).read_text())['payload']
+        process = next(folder.glob('ordinary-process-*.json'))
+        def stage(event, call):
+            native = Path(prompt['native_transcript']).with_name(self.review_session+'.jsonl')
+            fields = dict(tool_name='Bash', tool_input={'command': 'python3 audit.py'},
+                          transcript_path=str(native), tool_use_id=call)
+            if event == 'PostToolUseFailure':
+                fields['error'] = 'validator exited with an error'
+            self.native_hook(event, **fields)
+        def control(command, *extra):
+            subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), command,
+                            '--project', str(project), *extra], capture_output=True, check=True, timeout=15)
+        stage('PreToolUse', 'old')
+        control('pause')
+        stage('PostToolUseFailure', 'old')
+        self.review_session = 'a879b543-7f9b-41eb-be81-6e9de43c0027'
+        control('resume', '--backend', 'claude', '--session', self.review_session)
+        stage('PostToolUseFailure', 'old')
+        stage('PreToolUse', 'new')
+        stage('PostToolUseFailure', 'new')
+        receipt = json.loads(process.read_text())['payload']
+        self.assertEqual(receipt['pending'], {})
+        self.assertEqual([(v['tool_use_id'], v['session'], v['outcome']) for v in receipt['events']],
+                         [('new', self.review_session, 'tool-error')])
 
     def test_native_return_binds_the_verdict_without_controller_transcription(self):
         request = 'Deliver the exact word correct in answer.'

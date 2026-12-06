@@ -94,6 +94,7 @@
   "scripts/goal_policy_worker.py",
   "scripts/goal_python.py",
   "scripts/goal_quality.py",
+  "scripts/goal_review_history.py",
   "scripts/goal_runner.py",
   "scripts/goal_store.py",
   "scripts/goal_strategy.awk",
