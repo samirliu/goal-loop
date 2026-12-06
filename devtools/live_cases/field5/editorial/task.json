@@ -1,0 +1,61 @@
+{
+  "objective": "按 commission.md 和 dispatches.md 裁决两日开放的八个冲突主题，先交付含主责原件和被取代提案的 facts.csv。依据已核准台账交付中文版门口公告 notice.md，让首次到馆者能按有效地点、时间、无台阶分流及迟到规则安排行程。依据台账和公众口径交付现场主管的五张触发、行动、升级及来源齐全的交接卡 handover.md。按序分三次移交：每次只完成当前一件产物，随后立即单独运行宿主列出的本阶段已登记命令 ledger、notice 或 handover，以真实反馈修到通过才开始下一件，最后运行全组登记检查。",
+  "files": [
+    "facts.csv",
+    "notice.md",
+    "handover.md"
+  ],
+  "checks": [
+    {
+      "name": "签核ledger席交付件",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "ledger"
+      ],
+      "inputs": [
+        "commission.md",
+        "dispatches.md",
+        "public_check.py"
+      ],
+      "covers": [
+        "按 commission.md 和 dispatches.md 裁决两日开放的八个冲突主题，先交付含主责原件和被取代提案的 facts.csv。"
+      ]
+    },
+    {
+      "name": "签核notice席交付件",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "notice"
+      ],
+      "inputs": [
+        "commission.md",
+        "dispatches.md",
+        "public_check.py"
+      ],
+      "covers": [
+        "依据已核准台账交付中文版门口公告 notice.md，让首次到馆者能按有效地点、时间、无台阶分流及迟到规则安排行程。"
+      ]
+    },
+    {
+      "name": "签核handover席交付件",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "handover"
+      ],
+      "inputs": [
+        "commission.md",
+        "dispatches.md",
+        "public_check.py"
+      ],
+      "covers": [
+        "依据台账和公众口径交付现场主管的五张触发、行动、升级及来源齐全的交接卡 handover.md。"
+      ]
+    }
+  ]
+}

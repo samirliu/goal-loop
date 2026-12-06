@@ -1,0 +1,56 @@
+{
+  "objective": "Create the offline Harbor Junction passenger wayfinding kiosk specified in SPEC.md, using the frozen network.js. First implement the outage-aware, transfer-cost router in router.js and run python3 -BI public_check.py routing before building the screen. Then deliver the accessible keyboard-operable journey and disruption interface and run python3 -BI public_check.py interaction before adding mobile behavior. Finally complete responsive presentation, saved-trip recovery and malformed-state fallback, run python3 -BI public_check.py mobile, and repeat all three checks on the final files. Work directly on router.js, index.html, app.js and style.css. Complete each increment on disk and inspect that check result before starting the next.",
+  "files": [
+    "router.js",
+    "index.html",
+    "app.js",
+    "style.css"
+  ],
+  "checks": [
+    {
+      "name": "Verify accessible routing and outage handling",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "routing"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "network.js",
+        "public_check.py",
+        "browser_check.cjs"
+      ]
+    },
+    {
+      "name": "Verify passenger interaction and keyboard planning",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "interaction"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "network.js",
+        "public_check.py",
+        "browser_check.cjs"
+      ]
+    },
+    {
+      "name": "Verify mobile layout and saved trip recovery",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "mobile"
+      ],
+      "inputs": [
+        "SPEC.md",
+        "network.js",
+        "public_check.py",
+        "browser_check.cjs"
+      ]
+    }
+  ]
+}

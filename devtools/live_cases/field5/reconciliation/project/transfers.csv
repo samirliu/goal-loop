@@ -1,0 +1,14 @@
+transfer_id,settle_day,merchant,currency,batch,posting_date,state,amount
+b1,2026-03-01,Pier,USD,D7,2026-03-04,posted,10000
+b3,2026-03-01,Pier,USD,D7,2026-03-03,pending,250
+b8,2026-03-02,Pier,USD,404,2026-03-05,posted,700
+b5,2026-03-01,Wharf,USD,D7,2026-03-04,posted,2850
+b7,2026-03-02,Pier,EUR,K2,2026-03-04,pending,-42
+b2,2026-03-01,Pier,USD,D7,2026-03-03,posted,2975
+p2,2026-03-05,Wharf,JPY,P,2026-03-05,pending,400
+b6,2026-03-02,Wharf,USD,R9,2026-03-03,posted,-600
+b4,2026-03-01,Pier,EUR,D7,2026-03-04,posted,8010
+b10,2026-03-01,Wharf,EUR,K2,2026-03-06,posted,-100
+b2,2026-03-01,Pier,USD,D7,2026-03-03,posted,2975
+b11,2026-03-02,Pier,USD,D7,2026-03-05,posted,1700
+b9,2026-03-01,Wharf,EUR,K2,2026-03-06,posted,100

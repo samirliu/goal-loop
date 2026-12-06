@@ -1,0 +1,67 @@
+{
+  "objective": "Build the reusable HarborPay reconciliation pipeline specified in brief.md. First implement ledger.py and independently run the authorized ledger check on the normalized event ledger. Once it passes, implement match.py and individually run the authorized match check on bank clearing. Once matching passes, implement close.py, deliver the computed daily statement in close.json, and individually run the authorized close check. Run the full registered check on the saved delivery.",
+  "files": [
+    "ledger.py",
+    "match.py",
+    "close.py",
+    "close.json"
+  ],
+  "checks": [
+    {
+      "name": "Verify normalized merchant batches",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "accept.py",
+        "ledger"
+      ],
+      "inputs": [
+        "brief.md",
+        "events.ndjson",
+        "transfers.csv",
+        "accept.py"
+      ],
+      "covers": [
+        "Build the reusable HarborPay reconciliation pipeline specified in brief.md.",
+        "First implement ledger.py and independently run the authorized ledger check on the normalized event ledger."
+      ]
+    },
+    {
+      "name": "Verify bank clearing and exceptions",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "accept.py",
+        "match"
+      ],
+      "inputs": [
+        "brief.md",
+        "events.ndjson",
+        "transfers.csv",
+        "accept.py"
+      ],
+      "covers": [
+        "Once it passes, implement match.py and individually run the authorized match check on bank clearing."
+      ]
+    },
+    {
+      "name": "Verify daily close and saved statement",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "accept.py",
+        "close"
+      ],
+      "inputs": [
+        "brief.md",
+        "events.ndjson",
+        "transfers.csv",
+        "accept.py"
+      ],
+      "covers": [
+        "Once matching passes, implement close.py, deliver the computed daily statement in close.json, and individually run the authorized close check.",
+        "Run the full registered check on the saved delivery."
+      ]
+    }
+  ]
+}

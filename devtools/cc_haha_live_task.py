@@ -8,10 +8,12 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import evaluate_delivery as ev
@@ -49,7 +51,41 @@ def register_experiment(out, project, prompt, objective, build):
     ev.assign_release_task(window, task, request, out/'intake')
 
 
-def stage(case, out, profile, app, model):
+def ordinary_permissions(plugin, project):
+    """Allow the controller's project-bound operations while leaving other shell calls interactive."""
+    rules = []
+    operations = {
+        'goal_host.py': {'enter': ['', ' --context', ' --context --brief', ' --context --auto'],
+                         'prepare-review': [' *'], 'ready': [' *']},
+        'goal_context.py': {'show': ['', ' --brief', ' --auto', ' --auto --brief'],
+                            'verify': [' *'], 'receipt': [''],
+                            'submit': [' * stamp', ' * stamp --auto', ' * deliver --review-note *',
+                                       ' * deliver --auto --review-note *', ' * close --input -',
+                                       ' * close --auto --input -']}}
+    for python in dict.fromkeys([sys.executable, str(Path(sys.executable).resolve()), 'python3']):
+        for script, commands in operations.items():
+            for operation, suffixes in commands.items():
+                start = shlex.join([python, '-I', str(plugin/'scripts'/script), operation, str(project)])
+                rules.extend(f'Bash({start}{suffix})' for suffix in suffixes)
+    for script, options in [('goal_gate.sh', ['--digest', '--verify', '--check']), ('goal_audit.sh', ['']),
+                            ('goal_ctl.sh', ['context', 'status', 'stamp'])]:
+        for option in options:
+            argv = ['bash', str(plugin/'scripts'/script), *([option] if option else []), '--project', str(project)]
+            rules.append(f'Bash({shlex.join(argv)})')
+    for filename in ('goal.md', 'work-plan.md'):
+        rules.extend(f'{tool}(./.goal/{filename})' for tool in ('Edit', 'Write'))
+    return rules
+
+
+def status_permissions(plugin, project):
+    interpreters = dict.fromkeys([sys.executable, str(Path(sys.executable).resolve()), 'python3'])
+    return ['Bash('+shlex.join([python, '-I', str(plugin/'scripts/goal_commands.py'),
+                                'status', '--project', str(project)])+')' for python in interpreters]
+
+
+def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=False):
+    if await_permissions and not ordinary:
+        raise ValueError('awaiting operator permissions requires ordinary entry')
     project, config = out/'project', out/'home/.claude'
     shutil.copytree(case/'project', project)
     config.mkdir(parents=True)
@@ -92,21 +128,27 @@ def stage(case, out, profile, app, model):
     settings_value = ev.read(settings) if settings.exists() else {}
     allow = []
     for path in (installed, package):
-        allow += ev.registered_check_permissions(path, project, len(task['checks']))['allow']
+        allow += status_permissions(path, project)
+        allow += (ordinary_permissions(path, project) if ordinary else
+                  ev.registered_check_permissions(path, project, len(task['checks']))['allow'])
     for check in task['checks']:
         if check['argv'][0] == 'PYTHON':
             check['argv'][0] = sys.executable
         argv = [str(Path(check['argv'][0]).resolve(strict=True)), *check['argv'][1:]]
         allow.append(f'Bash({shlex.join(argv)})')
+        if ordinary and check['argv'][0] == sys.executable:
+            for interpreter in ('python3', sys.executable):
+                allow.append(f'Bash({shlex.join([interpreter, *argv[1:]])})')
     settings_value['permissions'] = dict(defaultMode='acceptEdits', allow=sorted(set(allow)))
     ev.save(settings, settings_value)
     (out/'intake').mkdir()
     ev.save(config/'goal-loop-release-intake.json', dict(version=1, intake=str(out/'intake')))
     ev.save(out/'authorization.json', task)
-    ev.save(out/'authorization-proof.json', python_json(installed/'scripts/goal_delivery.py', 'authorize',
-                                                         str(project), str(out/'authorization.json'), env=env))
+    if not ordinary:
+        ev.save(out/'authorization-proof.json', python_json(installed/'scripts/goal_delivery.py', 'authorize',
+                                                           str(project), str(out/'authorization.json'), env=env))
     prompt = '/goal-loop-host:goal-loop ' + task['objective']
-    ev.save(out/'turn-request.json', dict(prompt=prompt, model=model, provider=pid, permissions='native',
+    ev.save(out/'turn-request.json', dict(prompt=prompt, model=model, provider=pid, permissions='native', awaitPermissions=await_permissions,
              cwd=str(project), pluginCheck=dict(python=sys.executable, source=str(ROOT), marketplace=str(package),
                                                 installed=str(installed), expected=build)))
     shutil.copyfile(case/'grade.py', out/'grade.py')
@@ -117,6 +159,11 @@ def stage(case, out, profile, app, model):
                   devtools={p.name: ev.sha(p) for p in (Path(__file__), ROOT/'devtools/rsi_desktop_turn.ts',
                                                         ROOT/'devtools/delivery_metrics.py')},
                   prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(), files=task['files'])
+    if ordinary:
+        frozen['entry_mode'] = 'ordinary'
+    if await_permissions:
+        (out/'operator-replies').mkdir(mode=0o700)
+        frozen['await_permissions'] = True
     ev.save(out/'freeze.json', frozen)
     register_experiment(out, project, prompt, task['objective'], build)
     return project, config, env, binaries, sidecar, frozen
@@ -133,6 +180,17 @@ def run_turn(case, out, state):
     policy = ('(version 1) (allow default) '+restrict('file-write*', 'subpath', protected)
               + restrict('file-write*', 'literal', literals) + restrict('file-read*', 'subpath', [case])
               + restrict('file-read*', 'literal', [out/'grade.py']))
+    ordinary = frozen.get('entry_mode') == 'ordinary'
+    if ordinary:
+        # Other parallel cases and their private graders are outside this commission.
+        others = [p for p in case.parent.iterdir() if p != case and (p/'task.json').is_file()]
+        others += [p for p in out.parent.iterdir() if p != out and (p/'freeze.json').is_file()]
+        if others:
+            policy += restrict('file-read*', 'subpath', others) + restrict('file-write*', 'subpath', others)
+    if frozen.get('await_permissions'):
+        policy += restrict('file-write*', 'subpath', [out/'operator-replies'])
+        policy += restrict('file-write*', 'literal', [out/name for name in (
+            'native-ws.jsonl','interventions.jsonl','session.json','turn-request.json','pending-request.json')])
     port = desktop.unused_port()
     command = ['/usr/bin/sandbox-exec', '-p', policy, sidecar, 'server', '--app-root', binaries,
                '--host', '127.0.0.1', '--port', str(port)]
@@ -153,6 +211,9 @@ def run_turn(case, out, state):
         with (out/'driver.log').open('wb') as log:
             driver = subprocess.Popen(['bun', ROOT/'devtools/rsi_desktop_turn.ts', f'ws://127.0.0.1:{port}',
                                        sid, out, 'unlimited'], cwd=project, env=env, stdout=log, stderr=log)
+            cursor = 0
+            outstanding = {}
+            last_pending = None
             try:
                 while server.poll() is None:
                     try:
@@ -163,6 +224,22 @@ def run_turn(case, out, state):
                         continue
                     if core == 'completed' or member in ('failed', 'stopped', 'error'):
                         break
+                    ws = out/'native-ws.jsonl'
+                    if ws.exists():
+                        with ws.open('rb') as stream:
+                            stream.seek(cursor)
+                            for line in stream:
+                                if not line.endswith(b'\n'):
+                                    break
+                                cursor = stream.tell()
+                                update_pending(outstanding, json.loads(line))
+                    if outstanding and member == 'blocked':
+                        request_id = next(iter(outstanding))
+                        if request_id != last_pending:
+                            ev.save(out/'pending-request.json', outstanding[request_id])
+                            last_pending = request_id
+                        if not frozen.get('await_permissions'):
+                            break
                     if driver.poll() is not None:
                         returned = ev.read(out/'native-turn.json') if (out/'native-turn.json').exists() else {}
                         if not returned.get('sawTerminal') or (member == 'completed' and
@@ -186,6 +263,21 @@ def journal(path):
         return [json.loads(line) for line in stream if line.endswith('\n') and line.strip()]
 
 
+def update_pending(outstanding, row):
+    event = row['event']
+    kind = event['type']
+    if row['direction'] == 'received' and kind in ('permission_request', 'computer_use_permission_request'):
+        outstanding[event['requestId']] = row
+    elif row['direction'] == 'sent' and kind in ('permission_response', 'computer_use_permission_response'):
+        outstanding.pop(event['requestId'], None)
+    elif row['direction'] == 'received' and kind == 'tool_result' and outstanding:
+        # The child result includes a parent prefix; its permission carries the local call ID.
+        call = (event.get('toolUseId') or '').split('/')[-1]
+        for key, request in list(outstanding.items()):
+            if call and (request['event'].get('toolUseId') or '').split('/')[-1] == call:
+                del outstanding[key]
+
+
 def interaction(events, out):
     requests = {r['event']['requestId']: r['event'] for r in events if r['direction']=='received'
                 and r['event']['type'] in ('permission_request','computer_use_permission_request')}
@@ -197,9 +289,42 @@ def interaction(events, out):
         raise ValueError('an intervention has no corresponding native permission request')
     followups = max(0, sum(v['type']=='user_message' for v in sent)-1)
     extra = sum(v.get('type') not in ('permission_response','computer_use_permission_response') for v in external)
+    pending = {}
+    for row in events:
+        update_pending(pending, row)
     return dict(permission_requests=len(requests), permission_responses=len(responses),
-                pending_permissions=[dict(id=k, tool=requests[k].get('toolName')) for k in requests if k not in responses],
+                pending_permissions=[dict(id=k, tool=requests[k].get('toolName')) for k in pending if k not in responses],
                 extra_interventions=len(responses)+followups+extra)
+
+
+def queue_permission(out, sid, request_id, decision):
+    """Publish one external decision for the live driver, which owns the session socket."""
+    frozen = ev.read(out/'freeze.json')
+    if (frozen.get('entry_mode') != 'ordinary' or not frozen.get('await_permissions')
+            or ev.read(out/'session.json')['session'] != sid or (out/'observation-ended.json').exists()
+            or (out/'native-turn.json').exists()):
+        raise ValueError('expected a live ordinary session with --await-permissions')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', request_id) or decision not in ('grant','deny'):
+        raise ValueError('invalid permission decision')
+    events = journal(out/'native-ws.jsonl')
+    if not any(r['direction']=='received' and r['event'].get('type')=='connected'
+               and r['event'].get('sessionId')==sid for r in events):
+        raise ValueError('session connection is not witnessed')
+    if not any(q['id']==request_id for q in interaction(events,out)['pending_permissions']):
+        raise ValueError('unknown or already answered native permission request')
+    folder = out/'operator-replies'
+    fd, tmp = tempfile.mkstemp(dir=folder)
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            json.dump(dict(session=sid,requestId=request_id,decision=decision),stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(tmp,folder/(request_id+'.json'))
+        except FileExistsError as exc:
+            raise ValueError('decision already queued for this request') from exc
+    finally:
+        os.unlink(tmp)
 
 
 def after_registered_pass(events, terminal_at, group_calls, report_pass):
@@ -282,7 +407,16 @@ def collect(out, sid):
     bound = host.load(binding) if binding.exists() else {}
     gate = core.get('gate') or {}
     native = ev.load(Path(frozen['installed'])/'scripts/goal_delivery.py')
-    if bound and bound.get('control_run') != core.get('run'):
+    ordinary = frozen.get('entry_mode') == 'ordinary'
+    joined = dict(admission, control_run=bound.get('control_run'))
+    from release_evidence import admitted_state, ordinary_terminal, registered_terminal, interrupted_terminal
+    if ordinary and core:
+        raise ValueError('ordinary trial unexpectedly used registered desktop delivery')
+    if ordinary and bound:
+        _, session_binding = admitted_state(joined, native)
+        if not session_binding or session_binding['run'] != bound.get('control_run'):
+            raise ValueError('ordinary control and original prompt receipt differ')
+    elif bound and bound.get('control_run') != core.get('run'):
         raise ValueError('native control and active receipt differ')
     raw = Path(admission['native_transcript']) if admission else None
     def models_in(path):
@@ -300,9 +434,17 @@ def collect(out, sid):
         raise ValueError('independent grader changed the artifact')
     ev.save(out/'independent-result.json', dict(exit=grade.returncode, output=grade.stdout, error=grade.stderr, files=files))
     finished = [r['at'] for r in events if r['direction']=='received' and r['event']['type']=='message_complete']
-    from release_evidence import registered_terminal, interrupted_terminal
-    terminal = (registered_terminal(dict(admission,control_run=bound.get('control_run')),native)
-                or interrupted_terminal(admission,native)) if admission else {}
+    interactions = interaction(events, out)
+    waiting = bool(interactions['pending_permissions'])
+    terminal = None
+    if admission:
+        if ordinary:
+            names = ev.read(Path(frozen['installed'])/'assets/install-files.json')
+            terminal = ordinary_terminal(joined, native, names)
+        else:
+            terminal = registered_terminal(joined, native)
+        if not terminal and not waiting:
+            terminal = interrupted_terminal(admission, native)
     terminal = terminal or {}
     end = terminal.get('terminal_at')
     latest = frozen['build'] == fingerprint(ROOT)
@@ -311,19 +453,36 @@ def collect(out, sid):
     verified_files = {name:entry[1] for name,entry in (core.get('verified_files') or {}).items() if entry}
     graded_delivery_bytes = bool(terminal.get('artifact') and set(files)==set(frozen['files']) and files==verified_files)
     delivered = core.get('state')=='completed' and gate.get('completion_verified') is True and graded_delivery_bytes
+    state = core.get('state')
+    original_gate = gate.get('completion_verified')
+    if ordinary:
+        original_gate = True if terminal.get('artifact') and terminal.get('head') else None
+        digest = native.gate(project, '--digest', None) if original_gate else {}
+        graded_delivery_bytes = bool(original_gate and len(files) == len(frozen['files'])
+                                     and digest.get('result') == 0 and digest['stdout'].strip() == terminal['artifact'])
+        delivered = bool(original_gate and graded_delivery_bytes)
+        state = ('completed' if delivered else 'needs-intervention' if waiting
+                 else terminal.get('status', 'ended-without-verified-delivery'))
+    elif waiting and not delivered:
+        state = 'needs-intervention'
     tools = Counter(r['event'].get('toolName') for r in events if r['direction']=='received' and r['event']['type']=='tool_use_complete')
     group_calls = {row['tool_use_id'] for row in core.get('decisions', ())
                    if row.get('source') == 'tool' and row.get('selection') == 'all' and row.get('code') == 0
                    and native.context.feedback.passed_checks(row.get('observation')) == row['checks']}
     result = dict(session=sid, submission=admission.get('submission'), control_run=bound.get('control_run'), source='experiment',
                   build=frozen['build'], native_build_verified=verified, still_latest=latest, main_models=models,
-                  actual_tools=dict(tools), state=core.get('state'), original_gate=gate.get('completion_verified'),
+                  actual_tools=dict(tools), state=state, original_gate=original_gate,
                   graded_delivery_bytes=graded_delivery_bytes, independent_pass=grade.returncode==0,
                   after_registered_pass=after_registered_pass(events, end, group_calls, native.report_pass),
                   qualified=bool(verified and models==[frozen['model']] and delivered and grade.returncode==0),
-                  child_models=child_models, user_submissions=len(sent), **interaction(events,out),
+                  child_models=child_models, user_submissions=len(sent), **interactions,
                   native_answer_at=finished[-1] if finished else None, seconds=(round(end-admission['origin']['epoch'],2) if end is not None else None),
                   terminal=terminal, files=files, transcript=str(raw) if raw else None)
+    ended = out/'observation-ended.json'
+    result['observed_seconds'] = (round(ev.read(ended)['observed']-admission['origin']['epoch'],2)
+                                  if ended.exists() and admission else None)
+    if ordinary:
+        result['entry_mode'] = 'ordinary'
     ev.save(out/'result.json', result)
     if verified and (out/'window.json').exists():
         score_experiment(out, admission, result)
@@ -339,12 +498,26 @@ def main():
     run.add_argument('--profile', type=Path, default=Path.home()/'.claude')
     run.add_argument('--app', type=Path, default=Path('/Applications/Claude Code Haha.app'))
     run.add_argument('--model', default=MODEL)
+    run.add_argument('--ordinary', action='store_true', help='use the ordinary goal hook and its original Gate')
+    run.add_argument('--await-permissions', action='store_true', help='keep an ordinary session attached for explicit operator decisions')
+    respond = actions.add_parser('respond', help='queue one explicit decision for a pending native permission request')
+    respond.add_argument('output', type=Path)
+    respond.add_argument('session')
+    respond.add_argument('request_id')
+    respond.add_argument('decision', choices=['grant','deny'])
     for command in ('status', 'collect'):
         actions.add_parser(command).add_argument('output', type=Path)
     args = parser.parse_args()
     if args.action != 'run':
         out = args.output.resolve(strict=True)
         sid = ev.read(out/'session.json')['session']
+        if args.action == 'respond':
+            try:
+                queue_permission(out,args.session,args.request_id,args.decision)
+            except ValueError as exc:
+                parser.error(str(exc))
+            print(json.dumps(dict(session=args.session, requestId=args.request_id, queued=args.decision)))
+            return
         if args.action == 'collect':
             if not (out/'observation-ended.json').is_file() and not (out/'native-turn.json').is_file():
                 parser.error('the observed turn has not ended')
@@ -354,14 +527,24 @@ def main():
         else:
             receipt = out/'project/.goal/evidence/host/desktop-delivery.json'
             state = ev.read(receipt)['payload']['state'] if receipt.exists() else None
-            print(json.dumps(dict(session=sid, state=state, **interaction(journal(out/'native-ws.jsonl'),out)), indent=2))
+            counts = interaction(journal(out/'native-ws.jsonl'),out)
+            if (out/'result.json').is_file():
+                state = ev.read(out/'result.json')['state']
+            elif counts['pending_permissions']:
+                state = 'needs-intervention'
+            elif not state:
+                state = 'observing'
+            print(json.dumps(dict(session=sid, state=state, **counts), indent=2))
         return
     case, out = args.case.resolve(strict=True), args.output.resolve()
     if out.is_relative_to(ROOT) or out.is_relative_to(case):
         parser.error('put session files outside the repository and case directory')
+    if args.await_permissions and not args.ordinary:
+        parser.error('--await-permissions requires --ordinary')
     os.umask(0o077)
     out.mkdir(parents=True)
-    state = stage(case, out, args.profile.resolve(strict=True), args.app, args.model)
+    state = stage(case, out, args.profile.resolve(strict=True), args.app, args.model, ordinary=args.ordinary,
+                  await_permissions=args.await_permissions)
     sid = run_turn(case, out, state)
     ev.save(out/'observation-ended.json', dict(session=sid, observed=time.time()))
     turn_file = out/'native-turn.json'

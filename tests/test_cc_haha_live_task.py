@@ -4,7 +4,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'devtools'))
@@ -12,6 +14,120 @@ import cc_haha_live_task as live
 
 
 class DesktopTask(unittest.TestCase):
+    def test_ordinary_permissions_fix_the_project_and_action(self):
+        project = Path('/private/tmp/field/project')
+        rules = live.ordinary_permissions(Path('/isolated/plugin'), project)
+        self.assertIn('Bash(python3 -I /isolated/plugin/scripts/goal_context.py '
+                      'submit /private/tmp/field/project * stamp)', rules)
+        self.assertIn('Bash(python3 -I /isolated/plugin/scripts/goal_host.py '
+                      'ready /private/tmp/field/project *)', rules)
+        self.assertTrue(all(str(project) in rule for rule in rules if rule.startswith('Bash(')))
+        self.assertNotIn('Bash(*)', rules)
+        status = live.status_permissions(Path('/isolated/plugin'), project)
+        self.assertIn('Bash(python3 -I /isolated/plugin/scripts/goal_commands.py status --project '
+                      '/private/tmp/field/project)', status)
+        self.assertTrue(all(rule.endswith(' status --project '+str(project)+')') and '*' not in rule for rule in status))
+
+    def test_ordinary_unsealed_files_and_unanswered_permission_are_separate_outcomes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            project = out/'project'
+            project.mkdir()
+            (project/'answer.txt').write_text('finished')
+            (out/'intake').mkdir()
+            (out/'grade.py').write_text('from pathlib import Path\nimport sys\n'
+                                        'assert (Path(sys.argv[1])/"answer.txt").read_text() == "finished"\n')
+            (out/'authorization.json').write_text('{}')
+            prompt = '/goal-loop-host:goal-loop deliver the answer'
+            sha = live.hashlib.sha256(prompt.encode()).hexdigest()
+            freeze = dict(entry_mode='ordinary', model='model', build='b'*64, installed=str(ROOT),
+                          package=str(ROOT), files=['answer.txt'], prompt_sha256=sha, protected={},
+                          grader=live.ev.sha(out/'grade.py'), authorization=live.ev.sha(out/'authorization.json'))
+            live.ev.save(out/'freeze.json', freeze)
+            pending = dict(at=12, direction='received', event=dict(type='permission_request', requestId='one', toolName='Bash'))
+            (out/'native-ws.jsonl').write_text(json.dumps(dict(at=10,direction='sent',event=dict(type='user_message',content=prompt)))
+                                               +'\n'+json.dumps(pending)+'\n')
+            live.ev.save(out/'pending-request.json', pending)
+            with patch.object(live, 'fingerprint', return_value=freeze['build']):
+                result = live.collect(out, 'session')
+            self.assertTrue(result['independent_pass'])
+            self.assertIsNone(result['original_gate'])
+            self.assertFalse(result['graded_delivery_bytes'])
+            self.assertFalse(result['qualified'])
+            self.assertEqual((result['state'], result['permission_requests'], result['extra_interventions']),
+                             ('needs-intervention', 1, 0))
+            (out/'interventions.jsonl').write_text('{"type":"permission_response","requestId":"one","allowed":true}\n')
+            with patch.object(live, 'fingerprint', return_value=freeze['build']):
+                resumed = live.collect(out, 'session')
+            self.assertEqual((resumed['state'], resumed['pending_permissions'], resumed['extra_interventions']),
+                             ('ended-without-verified-delivery', [], 1))
+
+    @unittest.skipUnless(shutil.which('bun'), 'desktop wire driver requires Bun')
+    def test_live_operator_answers_on_original_socket_once_per_request(self):
+        # Explicit decisions go to an isolated fake peer, with no model or host tools.
+        server = """
+import {writeFileSync} from 'node:fs'
+const out = process.argv[2]
+const request = id => ({type:'permission_request',requestId:id,toolUseId:'tool-'+id,toolName:'Bash'})
+const peer = Bun.serve({hostname:'127.0.0.1',port:0,fetch(req,s){if(s.upgrade(req))return;return new Response('',{status:400})},
+websocket:{open(ws){ws.send(JSON.stringify({type:'connected',sessionId:'fixture'}))},
+message(ws,data){const m=JSON.parse(String(data));const send=x=>ws.send(JSON.stringify(x))
+if(m.type==='set_runtime_config')send({type:'runtime_config_applied',providerId:'p',modelId:'M'})
+if(m.type==='user_message')send(request('first'))
+if(m.type==='permission_response' && m.requestId==='first' && m.allowed===true){
+  send({type:'tool_result',toolUseId:'tool-first'});send(request('first'));send(request('second'))
+}
+if(m.type==='permission_response' && m.requestId==='second' && m.allowed===false)send({type:'message_complete'})
+}}})
+writeFileSync(out+'/port',String(peer.port))
+"""
+        def wait_for(predicate):
+            until = time.monotonic()+8
+            while time.monotonic() < until:
+                if predicate():
+                    return
+                time.sleep(.025)
+            self.fail('the isolated wire peer did not reach the expected state')
+
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            (out/'operator-replies').mkdir()
+            live.ev.save(out/'freeze.json', dict(entry_mode='ordinary', await_permissions=True))
+            live.ev.save(out/'session.json', dict(session='fixture'))
+            live.ev.save(out/'turn-request.json', dict(prompt='task', model='M', provider='p', permissions='native',
+                                                        awaitPermissions=True))
+            (out/'peer.ts').write_text(server)
+            with subprocess.Popen(['bun',out/'peer.ts',out]) as peer:
+                try:
+                    wait_for(lambda: (out/'port').exists())
+                    port = (out/'port').read_text()
+                    with subprocess.Popen(['bun',ROOT/'devtools/rsi_desktop_turn.ts','ws://127.0.0.1:'+port,
+                                           'fixture',out,'unlimited']) as driver:
+                        try:
+                            def counts():
+                                return live.interaction(live.journal(out/'native-ws.jsonl'),out)
+                            wait_for(lambda: counts()['permission_requests']==1)
+                            with self.assertRaises(ValueError):
+                                live.queue_permission(out, 'wrong-session', 'first', 'grant')
+                            with self.assertRaises(ValueError):
+                                live.queue_permission(out, 'fixture', 'unknown', 'grant')
+                            self.assertEqual(counts()['extra_interventions'], 0)
+                            live.queue_permission(out, 'fixture', 'first', 'grant')
+                            with self.assertRaises(ValueError):
+                                live.queue_permission(out, 'fixture', 'first', 'deny')
+                            wait_for(lambda: counts()['permission_requests']==2)
+                            self.assertEqual(counts()['pending_permissions'], [dict(id='second',tool='Bash')])
+                            live.queue_permission(out, 'fixture', 'second', 'deny')
+                            self.assertEqual(driver.wait(timeout=8), 0)
+                            self.assertEqual((counts()['extra_interventions'],counts()['pending_permissions']), (2,[]))
+                            replies = live.journal(out/'interventions.jsonl')
+                            self.assertEqual([(r['requestId'],r['allowed']) for r in replies], [('first',True),('second',False)])
+                        finally:
+                            if driver.poll() is None:
+                                driver.terminate()
+                finally:
+                    peer.terminate()
+
     def test_after_pass_counts_unique_calls_only_inside_native_settlement(self):
         def message(at, kind, call, **data):
             return dict(at=at, direction='received', event=dict(type=kind, toolUseId=call, **data))
@@ -42,6 +158,9 @@ class DesktopTask(unittest.TestCase):
             dict(direction='sent', event=dict(type='user_message')),
             dict(direction='received', event=dict(type='permission_request', requestId='one', toolName='Bash')),
             dict(direction='received', event=dict(type='permission_request', requestId='two', toolName='Edit')),
+            dict(direction='received', event=dict(type='permission_request', requestId='child', toolName='Read',
+                                                  toolUseId='reader')),
+            dict(direction='received', event=dict(type='tool_result', toolUseId='review-ticket/reader')),
             dict(direction='sent', event=dict(type='permission_response', requestId='one')),
         ]
         with tempfile.TemporaryDirectory() as temp:

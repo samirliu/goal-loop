@@ -1,0 +1,43 @@
+{
+  "case": "editorial",
+  "calibration": "independent pre-run instrument calibration",
+  "initial_exit": {
+    "ledger": 1,
+    "notice": 1,
+    "handover": 1,
+    "independent": 1
+  },
+  "positive_exit": {
+    "ledger": 0,
+    "notice": 0,
+    "handover": 0,
+    "independent": 0
+  },
+  "independent_positive": {
+    "criteria": 34,
+    "passed": 34,
+    "failed": [],
+    "ungraded": [
+      "naturalness of visitor prose",
+      "usability during a live queue"
+    ]
+  },
+  "rejected_single_fact_mutations": {
+    "single-authority": [
+      "ledger-sources-cutoff"
+    ],
+    "public-companion": [
+      "notice-companions"
+    ],
+    "public-leak": [
+      "notice-embargo-and-concurrency"
+    ],
+    "ops-delay": [
+      "ops-loan"
+    ],
+    "ops-lift": [
+      "ops-lift"
+    ]
+  },
+  "manifest_authorized": true
+}

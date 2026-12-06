@@ -1,5 +1,5 @@
 // Drive one isolated standard session through the installed desktop server.
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -40,6 +40,8 @@ let entryTool: string | undefined
 let interruptTool: string | undefined
 let entered = false
 const reproductions = new Map<string, boolean>()
+const waiting = new Map<string, { type: string; toolUseId?: string }>()
+const answered = new Set<string>()
 
 function reproduction(message: { toolName?: string; toolUseId?: string; input?: { command?: string } }) {
   const id = message.toolUseId
@@ -58,15 +60,42 @@ function send(event: object) {
   socket.send(JSON.stringify(event))
 }
 
+function sendOperatorReplies() {
+  for (const [id, pending] of waiting) {
+    const file = join(directory, 'operator-replies', id + '.json')
+    if (!existsSync(file)) continue
+    const reply = JSON.parse(readFileSync(file, 'utf8'))
+    if (reply.session !== session || reply.requestId !== id || !['grant', 'deny'].includes(reply.decision)) continue
+    const allowed = reply.decision === 'grant'
+    const event = pending.type === 'permission_request'
+      ? { type: 'permission_response', requestId: id, allowed }
+      : { type: 'computer_use_permission_response', requestId: id, response: allowed ? 'allow' : 'deny' }
+    socket.send(JSON.stringify(event))
+    waiting.delete(id)
+    answered.add(id)
+    save('sent', event)
+    appendFileSync(join(directory, 'interventions.jsonl'),
+      JSON.stringify({ at: Date.now()/1000, session, toolUseId: pending.toolUseId, ...event }) + '\n')
+  }
+}
+
 const reason = await new Promise<string>(settle => {
   const timer = seconds === null ? null : setTimeout(() => finish('deadline'), seconds*1000)
+  const replies = request.awaitPermissions === true && request.permissions === 'native'
+    ? setInterval(sendOperatorReplies, 200) : null
   function finish(reason: string) {
     if (timer !== null) clearTimeout(timer)
+    if (replies !== null) clearInterval(replies)
     settle(reason)
   }
   socket.addEventListener('message', event => {
     const message = JSON.parse(String(event.data))
     save('received', message)
+    if (replies !== null && sentTask && ['permission_request', 'computer_use_permission_request'].includes(message.type)
+        && typeof message.requestId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(message.requestId)
+        && !answered.has(message.requestId)) {
+      waiting.set(message.requestId, { type: message.type, toolUseId: message.toolUseId })
+    }
     if (message.type === 'connected' && message.sessionId === session && !configured) {
       configured = true
       send({ type: 'set_runtime_config', providerId: provider, modelId: model })
@@ -116,6 +145,9 @@ const reason = await new Promise<string>(settle => {
       send({ type: 'permission_response', requestId: message.requestId, allowed,
         ...(allowed ? {} : { denyMessage: 'Only the preregistered commands are authorized.' }) })
     } else if (message.type === 'tool_result') {
+      for (const [id, pending] of waiting) {
+        if (pending.toolUseId && pending.toolUseId === message.toolUseId) waiting.delete(id)
+      }
       if (entryTool && message.toolUseId === entryTool) entered = message.isError === false
       if (interruptTool && message.toolUseId === interruptTool && message.isError === false) {
         finish('injected-disconnect-after-first-read')

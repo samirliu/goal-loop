@@ -1,0 +1,60 @@
+{
+  "objective": "Build the reusable Shoreline Festival scheduler in planner.py using festival.json and brief.md. Implement domains and verify eligibility on that saved revision before starting the next function. Then implement programme and verify the optimal conflict-free programme before starting recovery. Finally implement recover and verify the least-disruptive optimal repair before running full registered acceptance.",
+  "files": [
+    "planner.py"
+  ],
+  "checks": [
+    {
+      "name": "Exact eligible placements",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "eligibility"
+      ],
+      "inputs": [
+        "public_check.py",
+        "festival.json",
+        "brief.md"
+      ],
+      "covers": [
+        "Build the reusable Shoreline Festival scheduler in planner.py using festival.json and brief.md.",
+        "Implement domains and verify eligibility on that saved revision before starting the next function."
+      ]
+    },
+    {
+      "name": "Opening programme optimality",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "programme"
+      ],
+      "inputs": [
+        "public_check.py",
+        "festival.json",
+        "brief.md"
+      ],
+      "covers": [
+        "Then implement programme and verify the optimal conflict-free programme before starting recovery."
+      ]
+    },
+    {
+      "name": "Disruption recovery and stability",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "public_check.py",
+        "recovery"
+      ],
+      "inputs": [
+        "public_check.py",
+        "festival.json",
+        "brief.md"
+      ],
+      "covers": [
+        "Finally implement recover and verify the least-disruptive optimal repair before running full registered acceptance."
+      ]
+    }
+  ]
+}

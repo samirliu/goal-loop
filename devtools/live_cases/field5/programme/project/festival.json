@@ -1,0 +1,19 @@
+{
+  "slots": 6,
+  "rooms": {"Pier": ["sound","screen"], "Loft": ["screen","caption"], "Hall": ["sound","caption"]},
+  "closed": {"Pier":[4],"Loft":[0],"Hall":[3]},
+  "sessions":[
+    {"id":"A","speaker":"Lee","needs":["screen"],"starts":[0,1,2],"duration":2,"preferred":1,"value":8},
+    {"id":"B","speaker":"Ira","needs":["sound"],"starts":[0,2],"duration":2,"preferred":2,"value":7},
+    {"id":"C","speaker":"Jo","needs":["caption"],"starts":[1,2,3],"duration":2,"preferred":2,"value":8},
+    {"id":"D","speaker":"Lee","needs":["sound"],"starts":[1,2,4],"duration":2,"preferred":4,"value":9},
+    {"id":"E","speaker":"Mei","needs":["screen","caption"],"starts":[1,3,4],"duration":2,"preferred":3,"value":8},
+    {"id":"F","speaker":"Ira","needs":["sound","caption"],"starts":[1,2,4],"duration":2,"preferred":1,"value":9},
+    {"id":"G","speaker":"Jo","needs":["screen","sound"],"starts":[1,3,5],"duration":1,"preferred":3,"value":5},
+    {"id":"H","speaker":"Mei","needs":["caption"],"starts":[2,4,5],"duration":1,"preferred":5,"value":4},
+    {"id":"J","speaker":"Val","needs":["sound"],"starts":[0,2,5],"duration":1,"preferred":0,"value":4},
+    {"id":"K","speaker":"Val","needs":["screen"],"starts":[1,2,5],"duration":1,"preferred":2,"value":3},
+    {"id":"L","speaker":"Ren","needs":["caption","sound","screen"],"starts":[0,5],"duration":1,"preferred":5,"value":10}
+  ],
+  "incident":{"cut":2,"additional_closed":{"Loft":[3,4],"Hall":[5]},"unavailable":{"Jo":[4,5]}}
+}

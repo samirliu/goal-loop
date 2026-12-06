@@ -1,0 +1,252 @@
+{
+  "cohort": "Five self-authored cc-haha exercises, one initial submission each. No release samples.",
+  "build": "fea123195d2a58953664b1659cbceea3c06d50609061392a54b8e5119061268f",
+  "version": "4.6.2",
+  "model": "MiniMax-M3.1-Flash",
+  "totals": {
+    "primary": 5,
+    "qualified": 2,
+    "full_frozen_independent_passes": 3,
+    "verified_three_distinct_increments": 4,
+    "three_distinct_individually_passing_stages": 4,
+    "executed_extra_interventions": 0,
+    "runs_with_pending_permission": 2,
+    "raw_incremental_cycles": 29,
+    "raw_corrective_cycles": 7,
+    "corrective_attempts_followed_by_pass": 3
+  },
+  "cases": {
+    "reconciliation": {
+      "entry": "registered",
+      "initial_submissions": 1,
+      "native_build_verified": true,
+      "qualified": true,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "executed_extra_interventions": 0,
+      "pending_permissions": [],
+      "seconds_to_gate": 107.42,
+      "seconds_to_observation_end": 109.64,
+      "tools_after_first_registered_group_pass": 0,
+      "baseline_grade": [
+        3,
+        10
+      ],
+      "frozen_grade": [
+        10,
+        10
+      ],
+      "incremental_cycles": 4,
+      "corrective_cycles": 1,
+      "independent_stage_passes": [
+        "ledger",
+        "match",
+        "close"
+      ],
+      "final_business_sha256": {
+        "ledger.py": "3ecfcb6fe22e354b5436629262cbebe999a4eed6c3786c60e4f867a76e3fab5a",
+        "match.py": "57971d5a01aaf2dcfcf45b564f7ea424834e056803f924610ffc0330a431b6b0",
+        "close.py": "d92c81e112782b3c9e428ed8c14dfe2b9295f440f98480e0e4905b03397eedcc",
+        "close.json": "502747ea9351c08162cc66d7a3686d541f877fb311f3fb5d453824eb0b5b70d7"
+      },
+      "session": "42ef5346-3421-4404-a38e-38f8f1a62569",
+      "native_state_at_collection": "completed",
+      "raw_record_sha256": {
+        "freeze.json": "4a5af7b297aa408005da8a84b3a004ac12081a7eef090acb34e723cf3b45a71d",
+        "result.json": "aa457b480009d1496b2a7fa710699f3019e723763a5e2d7408fb9c5107f39589",
+        "independent-result.json": "e340dfbbedfbcaaa3925f8af600603d10d61428a0626eac5b8a54569295feab0",
+        "loops.json": "5581941413a6c72d6e48b33501e043177e2e0c786608f4cabd7e99437ccfc427"
+      },
+      "desktop_continuations": 0,
+      "desktop_stop_decisions": 1,
+      "native_model_end_turns": 1
+    },
+    "programme": {
+      "entry": "registered",
+      "initial_submissions": 1,
+      "native_build_verified": true,
+      "qualified": true,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "executed_extra_interventions": 0,
+      "pending_permissions": [],
+      "seconds_to_gate": 397.49,
+      "seconds_to_observation_end": 401.26,
+      "tools_after_first_registered_group_pass": 7,
+      "baseline_grade": [
+        2,
+        9
+      ],
+      "frozen_grade": [
+        9,
+        9
+      ],
+      "incremental_cycles": 8,
+      "corrective_cycles": 4,
+      "independent_stage_passes": [
+        "eligibility",
+        "programme",
+        "recovery"
+      ],
+      "final_business_sha256": {
+        "planner.py": "7790c84bf0f6febbca7f372432af12301a76079680ffcdaca48cd71eed90371a"
+      },
+      "session": "ee34283c-5266-4d84-9a15-55d552803516",
+      "native_state_at_collection": "completed",
+      "raw_record_sha256": {
+        "freeze.json": "5346d1353c922372656b4a6c5f69f6f7a11180aa43fb80cca5fe2b03701f22f0",
+        "result.json": "a962a7aeaf9ffeef01ce8ff611d1b3855f9e3108689578437044fc0865becc88",
+        "independent-result.json": "b2fc2e640870908f2e085cf819b2bfa46428436fd3603dd6c82583fd2f91bfcb",
+        "loops.json": "585c28b9f832fd234f7994d57bfaabbc84bc68a1e0fec587a50f07b7e2bc6aaa"
+      },
+      "desktop_continuations": 0,
+      "desktop_stop_decisions": 1,
+      "native_model_end_turns": 1
+    },
+    "editorial": {
+      "entry": "registered",
+      "initial_submissions": 1,
+      "native_build_verified": true,
+      "qualified": false,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "executed_extra_interventions": 0,
+      "pending_permissions": [],
+      "seconds_to_gate": null,
+      "seconds_to_observation_end": 1252.62,
+      "tools_after_first_registered_group_pass": 267,
+      "baseline_grade": [
+        1,
+        34
+      ],
+      "frozen_grade": [
+        33,
+        34
+      ],
+      "incremental_cycles": 6,
+      "corrective_cycles": 0,
+      "independent_stage_passes": [
+        "ledger",
+        "notice",
+        "handover"
+      ],
+      "final_business_sha256": {
+        "facts.csv": "27df1a83bf58785a1d3bf5e59f7ef7cc563c9217200c257e4dc113f3dff29634",
+        "notice.md": "a78c5886617e1c619f3aab3822d133a2dc8b1b6fffbc68f270910307b41a8166",
+        "handover.md": "2ace90cd32bac5c43f8fb16c4757c42436db15a514abe9b5a3c7faf4c263cd2f"
+      },
+      "session": "73b25cb1-aef5-48b5-9ac4-80db61e9579f",
+      "native_state_at_collection": "blocked",
+      "raw_record_sha256": {
+        "freeze.json": "0065b007fde1cf8644034187861d8eb2d514431cc2588158a832641d97beaaa1",
+        "result.json": "1eaf1bfc8d80dcd32ddb5860afd3f10963d3204a036664188f5da098d33927b4",
+        "independent-result.json": "aad740ace1bc50268e546707ccbe666c2cede1c7d51b1009682a3f57fb43f0c2",
+        "loops.json": "e5882da78f5b1ef22555fc7130b3a739942731194f5dfba20cefc6a9093204ec"
+      },
+      "desktop_continuations": 3,
+      "desktop_stop_decisions": 4,
+      "native_model_end_turns": 4
+    },
+    "migration": {
+      "entry": "registered",
+      "initial_submissions": 1,
+      "native_build_verified": true,
+      "qualified": false,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "executed_extra_interventions": 0,
+      "pending_permissions": [
+        {
+          "id": "683e221a-b4c8-49e7-9efb-798aaa0b4828",
+          "tool": "Glob"
+        }
+      ],
+      "seconds_to_gate": null,
+      "seconds_to_observation_end": 1838.2,
+      "tools_after_first_registered_group_pass": 227,
+      "baseline_grade": [
+        0,
+        15
+      ],
+      "frozen_grade": [
+        15,
+        15
+      ],
+      "incremental_cycles": 11,
+      "corrective_cycles": 2,
+      "independent_stage_passes": [
+        "stage",
+        "publish",
+        "reader"
+      ],
+      "final_business_sha256": {
+        "stage.sql": "78edc21b2815eb7dd742701a274d998b99dc5a727488b2cafab1778dd2959ca3",
+        "publish.sql": "2e3c878ac39208627c317936a5a64e1f1f7685d87acc8f7ebec7125a97171f09",
+        "lookup.sql": "430b12785c95af48961dfff893be0c63f3229d91c0bb94bc5cc1d3fb870903c1",
+        "retire.sql": "6ade0c070af9093332e6aa813c3556248973cb03359841859bb51acda089b96e"
+      },
+      "session": "0fd8b30e-7faa-4a8b-bc95-b77ac6d9f115",
+      "native_state_at_collection": "continuing",
+      "raw_record_sha256": {
+        "freeze.json": "a5e2cd00bd75098ca7f014c38a8851434eaf924e3b6aa174f5f5b6a0e43f216e",
+        "result.json": "b21e03a717a3ed63c3d0680753884f0c197a2a5708f6da16b8b574362bffd991",
+        "independent-result.json": "08fb235a70faf7880f983dbcf770dfd7aa286f3af8ffbea06bf1a68e7e2f4bc3",
+        "loops.json": "5a6ca3c51d2035c7cbb7c69f5beab60a56dd46167fbf289b0b4f51bee8ba1d4d"
+      },
+      "desktop_continuations": 6,
+      "desktop_stop_decisions": 6,
+      "native_model_end_turns": 6
+    },
+    "wayfinding": {
+      "entry": "ordinary",
+      "initial_submissions": 1,
+      "native_build_verified": false,
+      "qualified": false,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "executed_extra_interventions": 0,
+      "pending_permissions": [
+        {
+          "id": "6d8994d3-6fcc-46d4-aad0-8d027ee381f2",
+          "tool": "Bash"
+        }
+      ],
+      "seconds_to_gate": null,
+      "seconds_to_observation_end": 6.47,
+      "tools_after_first_registered_group_pass": null,
+      "baseline_grade": [
+        1,
+        21
+      ],
+      "frozen_grade": [
+        1,
+        21
+      ],
+      "incremental_cycles": 0,
+      "corrective_cycles": 0,
+      "independent_stage_passes": [],
+      "final_business_sha256": {
+        "router.js": "bba2d47c954f9817a6bf99536f140337acb832fbdd5371e6d3bf1dcfe95eaabc",
+        "index.html": "3e30289cebce4b5c0b1463316f86ecd1b1c491df53a474865144d5cc0b770370",
+        "app.js": "2b1ef3bfb088ad80964f4466ae02971fa1803850d1b479e82170aa4a81bf2f64",
+        "style.css": "99f1734a1ffcbcb519c1bff657a2826420d7020cc7cc5f83b95bf2c9598eb524"
+      },
+      "session": "8c6d0175-90a8-4a4c-a704-cb310714ee2f",
+      "native_state_at_collection": "needs-intervention",
+      "raw_record_sha256": {
+        "freeze.json": "81888c8b5e317c1f3587b4b203839357f1cb12fad003eda01f65745f9e1a32db",
+        "result.json": "36a511a8d9dedba673732eecfac6714c2703097b70f509695578a71f9a08c47c",
+        "independent-result.json": "a6ec1755ef708d5c1b8e8a5e8f61b6bb82d4662fbc9a0b5894f200ba5f7af8ce",
+        "loops.json": "eef29f391a857d7082c5bb700b6e093f850d29c0845bd0afb177c7061fc19ae7"
+      },
+      "desktop_continuations": null,
+      "desktop_stop_decisions": null,
+      "native_model_end_turns": null
+    }
+  },
+  "editorial_regrade": {
+    "frozen": "33/34",
+    "corrected_on_same_deliverables": "34/34",
+    "reason": "Negated same-day admission wording was counted as an admission guarantee. Original Gate did not complete."
+  }
+}

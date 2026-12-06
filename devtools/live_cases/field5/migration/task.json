@@ -1,0 +1,62 @@
+{
+  "objective": "Implement the Harbor Archives SQLite cutover specified in BRIEF.md on the legacy.sql schema. Curate the three live staging views in stage.sql. Publish repeatable transactional catalog snapshots in publish.sql. Deliver the bounded graph reader in lookup.sql and reversible retirement in retire.sql. Work incrementally in that order: after changing each stage run its single registered check and repair any failure before starting the next stage. Finish by running the full registered acceptance check on the saved files.",
+  "files": [
+    "stage.sql",
+    "publish.sql",
+    "lookup.sql",
+    "retire.sql"
+  ],
+  "checks": [
+    {
+      "name": "Validate normalized staging and rejection decisions",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "verify.py",
+        "stage"
+      ],
+      "inputs": [
+        "BRIEF.md",
+        "legacy.sql",
+        "verify.py"
+      ],
+      "covers": [
+        "Curate the three live staging views in stage.sql"
+      ]
+    },
+    {
+      "name": "Validate atomic and repeatable publication",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "verify.py",
+        "publish"
+      ],
+      "inputs": [
+        "BRIEF.md",
+        "legacy.sql",
+        "verify.py"
+      ],
+      "covers": [
+        "Publish repeatable transactional catalog snapshots in publish.sql"
+      ]
+    },
+    {
+      "name": "Validate bounded archive lookup and retirement",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "verify.py",
+        "reader"
+      ],
+      "inputs": [
+        "BRIEF.md",
+        "legacy.sql",
+        "verify.py"
+      ],
+      "covers": [
+        "Deliver the bounded graph reader in lookup.sql and reversible retirement in retire.sql"
+      ]
+    }
+  ]
+}
