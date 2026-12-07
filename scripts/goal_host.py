@@ -387,7 +387,7 @@ def bind_first_project_tool(root, path, backend, session, payload):
         return None
 
 
-def active(path, root, session=None, backend=None, include_ended=False, recovery=False, repair_views=False):
+def active(path, root, session=None, backend=None, include_ended=False, recovery=False, maintenance=None):
     control = goal_control(root)
     require(include_ended or not control or control['mode'] != 'paused', 'goal paused; use resume')
     sessions = [load(p) for p in sorted(path.glob('session-*.json'))]
@@ -410,14 +410,15 @@ def active(path, root, session=None, backend=None, include_ended=False, recovery
                 try:
                     store.verify_views(state)
                 except store.StoreError as exc:
-                    if not repair_views or not str(exc).startswith('ledger-view-mismatch:'):
+                    repair_approval = isinstance(exc, store.ApprovalMismatch) and maintenance in ('recover', 'clear')
+                    repair_views = maintenance == 'recover' and str(exc).startswith('ledger-view-mismatch:')
+                    if not (repair_approval or repair_views):
                         raise
-                    # Only the original recovery command can enter here. Bind its
-                    # caller to the committed runner, never to the damaged view.
+                    # Only exact maintenance commands can use the committed
+                    # runner identity when the live ledger is damaged.
                     _, snapshot = store.Store(state/'store/commits').read()
                     runner_bytes = store._committed_views(snapshot).get('runner.json')
                     require(runner_bytes is not None, 'missing committed runner identity for recovery')
-                    store._assert_approval(state, snapshot)
             current = budget.runner_data(runner_bytes if runner_bytes is not None else safe(state/'runner.json').read_bytes())
         finally:
             os.close(fd)
@@ -1238,22 +1239,25 @@ def deny(reason):
                                    'permissionDecisionReason': 'goal-loop: ' + reason}}
 
 
-def ordinary_recovery_command(root, backend, session, payload):
+def maintenance_command(root, backend, session, payload):
     inputs = payload.get('tool_input')
     if payload.get('tool_name') != 'Bash' or not isinstance(inputs, dict) or set(inputs) - {'command', 'description', 'timeout'}:
-        return False
+        return None
     scripts = Path(__file__).resolve().parent
     cli = shlex.join(['bash', str(scripts/'goal_ctl.sh'), 'recover', '--project', str(root)])
     command = inputs.get('command')
     if command == cli:
-        return True
+        return 'recover'
     # Management commands emitted by UserPromptSubmit include the actual session.
-    prefix = [sys.executable, '-I', str(scripts/'goal_commands.py'), 'recover', '--project', str(root)]
-    if isinstance(command, str) and command.startswith(shlex.join(prefix + ['--backend']) + ' '):
-        require(command == shlex.join(prefix + ['--backend', backend, '--session', session]),
-                'recovery requires the exact bound controller command and session')
-        return True
-    return command == shlex.join(prefix)
+    for action in ('recover', 'clear'):
+        prefix = [sys.executable, '-I', str(scripts/'goal_commands.py'), action, '--project', str(root)]
+        if isinstance(command, str) and command.startswith(shlex.join(prefix + ['--backend']) + ' '):
+            require(command == shlex.join(prefix + ['--backend', backend, '--session', session]),
+                    action+' requires the exact bound controller command and session')
+            return action
+        if command == shlex.join(prefix):
+            return action
+    return None
 
 
 def managed_write(root, payload):
@@ -1624,7 +1628,15 @@ def hook(payload, backend, project=None):
                 'Ordinary Goal Loop entry. Start with the installed controller command:\n'+enter+
                 '\nUse the execution map it returns. Include the overall seconds at entry only if the user gave a time limit.'}}
         return {}
-    if desktop and event == 'PreToolUse':
+    maintenance = None
+    if event == 'PreToolUse':
+        try:
+            maintenance = maintenance_command(root, backend, session, payload)
+        except ValueError as exc:
+            return deny(str(exc))
+        if maintenance and payload.get('agent_id') is not None:
+            return deny('only the controller can run '+maintenance)
+    if desktop and event == 'PreToolUse' and not maintenance:
         routed = delivery.pretool(root, path, desktop, session, payload)
         if routed is not None:
             return routed
@@ -1645,23 +1657,19 @@ def hook(payload, backend, project=None):
             if session == desktop['turn']['session']:
                 delivery.update(root, desktop, last_error=str(exc))
     try:
-        repair = not desktop and event == 'PreToolUse' and ordinary_recovery_command(root, backend, session, payload)
-    except ValueError as exc:
-        return deny(str(exc))
-    if repair and payload.get('agent_id') is not None:
-        return deny('only the bound controller can recover the goal ledger')
-    try:
-        current = active(path, root, session, backend, include_ended=True, recovery=True, repair_views=repair)
+        current = active(path, root, session, backend, include_ended=True, recovery=True, maintenance=maintenance)
     except ValueError as exc:
         if 'missing/ambiguous' not in str(exc):
             raise
-        if repair:
+        if maintenance == 'recover':
             return deny('recovery requires the original bound controller session')
         current = (bind_first_project_tool(root, path, backend, session, payload)
                    if event == 'PreToolUse' and not desktop else None)
         if current is None:
             return {}
-    if repair:
+    if maintenance == 'clear':
+        return {}
+    if maintenance == 'recover':
         return {} if current.get('active') or current.get('paused') else deny('controller session ended')
     if not desktop and event == 'PreToolUse' and current.get('active') and payload.get('agent_id') is None:
         if protected := managed_write(root, payload):

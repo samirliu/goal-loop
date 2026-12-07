@@ -2,6 +2,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -36,8 +37,8 @@ class OrdinaryViewRecovery(unittest.TestCase):
     def assert_denied(self, output):
         self.assertEqual(output.get('permissionDecision'), 'deny', output)
 
-    def management(self):
-        message = self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop recover')['additionalContext']
+    def management(self, action='recover'):
+        message = self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+action)['additionalContext']
         return message.split('Run exactly: ', 1)[1].splitlines()[0]
 
     def test_managed_edit_refused_at_dispatch_while_user_authored_files_remain_writable(self):
@@ -82,6 +83,81 @@ class OrdinaryViewRecovery(unittest.TestCase):
         self.assert_denied(self.bash(command, session='other'))
         self.assert_denied(self.hook(tool_name='Bash', tool_input={'command': command, 'run_in_background': True}))
         self.assertEqual(self.bash('pwd', session='unrelated-ordinary-session'), {})
+
+    def stamped_contract(self):
+        goal = self.state / 'goal.md'
+        goal.write_text('# Goal\n\n## Objective\n\nSave the answer.\n\n## Acceptance criteria\n\n'
+                        '- AC-1 | answer is correct | check: `test -f answer.txt` | expected: exit=0\n\n'
+                        '## Budget knobs\n\nmax_iterations=1\n\n'
+                        '## Approval\n\napproved: PENDING\n')
+        (self.root / 'answer.txt').write_text('correct\n')
+        ctl = ['bash', str(SCRIPTS / 'goal_ctl.sh')]
+        subprocess.run([*ctl, 'stamp', '--auto', '--project', str(self.root)], capture_output=True, check=True)
+        return goal
+
+    def test_clear_can_archive_a_run_with_an_approval_from_a_previous_run(self):
+        goal = self.stamped_contract()
+        ctl = ['bash', str(SCRIPTS / 'goal_ctl.sh')]
+        closed = subprocess.run([*ctl, 'close-iteration', '--project', str(self.root), '--task', 'T1',
+                                 '--files', 'answer.txt', '--checks-pass', '1', '--checks-fail', '0',
+                                 '--checks-unverifiable', '0', '--exit-signal', 'no', '--no-gate'],
+                                capture_output=True, text=True)
+        self.assertEqual(closed.returncode, 0, closed.stdout + closed.stderr)
+        state = (self.state / 'state.rec').read_bytes()
+        self.assertIn(b'iteration=1\n', state)
+        self.assertIn(b'max_iterations=1\n', state)
+        original_runner = (self.state / 'runner.json').read_bytes()
+        original = goal.read_bytes()
+        goal.write_bytes(re.sub(rb'^approved: [0-9a-f]+', b'approved: deadbeef', original, flags=re.M))
+        for tool_name, tool_input in [('Read', {'file_path':'answer.txt'}), ('Write', {'file_path':'answer.txt'}),
+                                      ('Bash', {'command':'pwd'}), ('Agent', {'prompt':'Continue.'})]:
+            denied = self.hook(tool_name=tool_name, tool_input=tool_input)
+            self.assert_denied(denied)
+            self.assertIn('contract-approval-mismatch', denied['permissionDecisionReason'])
+        clear = self.management('clear')
+        self.assert_denied(self.bash(clear, agent_id='worker'))
+        self.assert_denied(self.bash(clear+' && pwd'))
+        self.assertEqual(self.bash(clear), {})
+        result = subprocess.run(shlex.split(clear), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        archived = Path(json.loads(result.stdout)['archive'])
+        self.assertEqual((archived / 'goal.md').read_bytes(), original)
+        self.assertEqual((archived / 'runner.json').read_bytes(), original_runner)
+        self.assertEqual((archived / 'state.rec').read_bytes(), state)
+        self.assertEqual((archived / self.log.name).read_text().count('## iteration '), 1)
+        self.assertTrue((self.root / 'answer.txt').is_file())
+        self.assertFalse(goal.exists())
+        self.assertIn('Ordinary Goal Loop entry', self.hook(
+            'UserPromptSubmit', prompt='/goal-loop-host:goal-loop Deliver the next artifact.')['additionalContext'])
+        subprocess.run([*HOST, 'enter', str(self.root)], capture_output=True, check=True)
+        replacement = json.loads((self.state / 'runner.json').read_bytes())
+        self.assertNotEqual(replacement['run'], json.loads(original_runner)['run'])
+
+    def test_recover_restores_the_original_stamp_and_refuses_contract_body_changes(self):
+        goal = self.stamped_contract()
+        original = goal.read_bytes()
+        head = self.state / 'store/commits/current'
+        committed = head.read_bytes()
+        frozen = (self.state / 'check_freeze').read_bytes()
+        stale = re.sub(rb'^approved: [^\n]+', b'approved: deadbeef 2025-01-01', original, flags=re.M)
+        command = self.management('recover')
+        goal.write_bytes(stale)
+        self.assertEqual(self.bash(command), {})
+        for _ in range(2):
+            result = subprocess.run(shlex.split(command), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(goal.read_bytes(), original)
+        self.assertEqual(head.read_bytes(), committed)
+        self.assertEqual((self.state / 'check_freeze').read_bytes(), frozen)
+        self.assertEqual(self.bash('pwd'), {})
+        edited = stale.replace(b'test -f answer.txt', b'true')
+        goal.write_bytes(edited)
+        for action in ('recover', 'clear'):
+            result = subprocess.run(shlex.split(self.management(action)), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 4)
+            self.assertIn('original contract outside the approval line', result.stderr)
+            self.assertEqual(goal.read_bytes(), edited)
+            self.assertEqual(head.read_bytes(), committed)
 
     def test_corrupt_authority_and_wrong_committed_run_cannot_grant_recovery(self):
         self.log.write_bytes(b'uncommitted edit\n')

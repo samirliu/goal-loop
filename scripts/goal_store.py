@@ -28,6 +28,10 @@ class StoreError(RuntimeError):
     pass
 
 
+class ApprovalMismatch(StoreError):
+    pass
+
+
 def empty_ledger(state):
     """A cleared directory retains its lock inode and archived runs only."""
     state = Path(state)
@@ -768,7 +772,39 @@ def _assert_approval(state, snapshot):
     if meta['version'] != 2:
         raise StoreError('ledger-migration-required: run goal_ctl.sh migrate')
     if current_approval(state) != meta['approved']:
-        raise StoreError('contract-approval-mismatch: restore the reviewed contract; migration cannot reapprove edits')
+        raise ApprovalMismatch('contract-approval-mismatch: use recover or clear for a replaced approval line')
+
+
+def _approval_repair(state, commits, head, snapshot):
+    """Return the stamped contract only when the approval line is the entire change."""
+    try:
+        _assert_approval(state, snapshot)
+        return None
+    except ApprovalMismatch:
+        approved = json.loads(snapshot[_VIEW_META])['approved']
+    live = _capture_files(state, ('goal.md',))['goal.md']
+    marker = re.compile(rb'^approved: [^\n]*$', re.M)
+    if live is not None and approved is not None:
+        for _, _, generation in commits._walk(head):
+            if json.loads(generation.get(_MUTATION_META, b'{}')).get('kind') != 'stamp':
+                continue
+            stamped = generation.get('goal.md')
+            if stamped is None or _approval_from_text(stamped.decode('utf-8')) != approved:
+                break
+            # Compare the exact contract bytes outside the one approval line.
+            if marker.split(live, maxsplit=1) == marker.split(stamped, maxsplit=1):
+                return stamped
+            break
+    raise ApprovalMismatch('contract-approval-mismatch: automatic recovery needs the original contract outside the approval line')
+
+
+def restore_approval_line(state):
+    """Restore a replaced marker while holding the ledger writer lock."""
+    commits = Store(state / 'store/commits')
+    head, snapshot = commits.read()
+    _committed_views(snapshot)
+    if (original := _approval_repair(state, commits, head, snapshot)) is not None:
+        _restore_views(state, {'goal.md': original})
 
 
 def _historical_approval(commits, head):
@@ -884,12 +920,14 @@ def publish_views(state, writer, files, operation, intent, *, expected_head,
 
 def restore_committed_views(state, allow_legacy=False):
     state = Path(state)
-    head, snapshot = Store(state / 'store/commits').read()
+    commits = Store(state / 'store/commits')
+    head, snapshot = commits.read()
     if head is None:
         raise StoreError('ledger-migration-required: run goal_ctl.sh migrate')
     files = _committed_views(snapshot)
     if not allow_legacy or json.loads(snapshot[_VIEW_META])['version'] == 2:
-        _assert_approval(state, snapshot)
+        if (original := _approval_repair(state, commits, head, snapshot)) is not None:
+            files['goal.md'] = original
     # Canonical raw files added without a commit are not part of this version.
     files.update({name: None for name in _view_names(state, bool(_RUNNER_FILES.intersection(files))) - set(files)})
     _restore_views(state, files)

@@ -367,7 +367,10 @@ def clear(project):
         if store.empty_ledger(state):
             return dict(state='none', cleared=False), 0
         require(not (state/'store/pending').exists(), 'recovery-required: run recover before clear')
-        store.verify_views(state)
+        try:
+            store.verify_views(state)
+        except store.ApprovalMismatch:
+            store.restore_approval_line(state)
         paused = pause_locked(root, state)
         if paused['cancellation_pending']:
             return dict(paused, cleared=False), 3
