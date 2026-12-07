@@ -412,7 +412,9 @@ def active(path, root, session=None, backend=None, include_ended=False, recovery
                 except store.StoreError as exc:
                     repair_approval = isinstance(exc, store.ApprovalMismatch) and maintenance in ('recover', 'clear')
                     repair_views = maintenance == 'recover' and str(exc).startswith('ledger-view-mismatch:')
-                    if not (repair_approval or repair_views):
+                    repair_archive = (maintenance == 'clear' and str(exc).startswith('ledger-view-mismatch:')
+                                      and store.archive_pause_projection(state) is not None)
+                    if not (repair_approval or repair_views or repair_archive):
                         raise
                     # Only exact maintenance commands can use the committed
                     # runner identity when the live ledger is damaged.
@@ -436,6 +438,7 @@ def limits(root, with_identity=False):
         cap, expired = budget.gate_limit(state, settlement=False)
         value = budget.runner_data((state / 'runner.json').read_bytes())
         counters = dict(line.split('=', 1) for line in (state/'state.rec').read_text().splitlines() if '=' in line)
+        require(not budget.iteration_budget(counters)['exhausted'], 'iteration-budget-exhausted; use check or clear')
         binding = store._hash(store._encode([value['deadline'], value['monotonic'], counters.get('deadline'),
                                            os.environ.get('GOAL_RUNNER_MONOTONIC_END')]))
     require(not expired and (cap is None or cap > time.monotonic()), 'time-budget-exhausted; no dispatch')
@@ -505,7 +508,9 @@ def response(row):
     python = row.get('command_python', sys.executable)
     require(isinstance(python, str) and Path(python).is_absolute() and '\0' not in python,
             'invalid ticket interpreter')
-    args = [python, '-I', str(Path(__file__).resolve()), 'ready', str(row['project']), ticket]
+    scripts = Path(row.get('command_scripts', str(Path(__file__).resolve().parent)))
+    require(scripts.is_absolute() and '\0' not in str(scripts), 'invalid ticket scripts directory')
+    args = [python, '-I', str(scripts/'goal_host.py'), 'ready', str(row['project']), ticket]
     command = shlex.join(args)
     if row.get('review'):
         scope = row['review']
@@ -562,16 +567,21 @@ def response(row):
             fixtures = {key: path for key, path in scope['judgments'].items() if path}
             if fixtures:
                 prompt += '\nFor each of these calibration IDs, grade its exact fixture: '+json.dumps(fixtures, ensure_ascii=False)
+        if visual := scope.get('visual'):
+            prompt += ('\nFor '+visual['ac']+' also return visual={version:1, views:{NAME:{artifact, sha256, verdict, '
+                       'observation}}, findings:[unresolved defects], summary:"actual comparison"}. Inspect each '
+                       'current captured image and the frozen calibration fixtures. Use these view names exactly: '
+                       +', '.join(visual['views'])+'. The host verifies image hashes. Grade both calibration fixtures '
+                       'even when the visual criterion fails. Cite one of the reviewed images in its verdict row.')
         if not scope.get('structured'):
             prompt += '\nReturn the verdict, decisive observation and project-relative reviewed file for each item.'
         return dict(ticket=ticket, role=REVIEW_ROLE, header='GOAL_HOST_TICKET '+ticket,
                     prompt=prompt, ready_command=command,
                     deadline_epoch=row['deadline_epoch'], deadline_monotonic=row['deadline_monotonic'])
-    tool = [python, '-I', str(Path(__file__).with_name('goal_host_command.py').resolve()),
-            str(row['project']), ticket, '--']
+    owned_script = str(scripts/'goal_host_command.py')
+    tool = [python, '-I', owned_script, str(row['project']), ticket, '--']
     owned_ready = shlex.join(tool + args)
-    checked = shlex.join([python, '-I', str(Path(__file__).with_name('goal_host_command.py').resolve()),
-                          '--check', str(row['project']), ticket])
+    checked = shlex.join([python, '-I', owned_script, '--check', str(row['project']), ticket])
     launcher = ready_launcher(row)
     context = row.get('context')
     brief = ('\nTask input map (context selection, not an OS read fence): ' + json.dumps(context, sort_keys=True) + '\n') if context else ''
@@ -627,6 +637,9 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                 judgments.update({criterion+'#'+side: fixture for side, fixture in item.get('calibration', {}).items()})
             scope.update(structured=True, judgments=judgments, auto=auto,
                          criteria=[line.split()[1] for line in view['acceptance']])
+            visual = view.get('quality', {}).get('declaration')
+            if visual and visual['ac'] in judgments:
+                scope['visual'] = visual
         if needs_coverage:
             titles = {parts[0].split()[1]: parts[1].strip()
                       for line in view['acceptance'] if len(parts := line.split('|', 2)) > 1}
@@ -677,6 +690,7 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                    backend=current['backend'], session=current['session'], run=current['run'],
                    call_id=None, agent_id=None, parent_agent_id=None, phase='prepared', outcome='running',
                    ready=None, receipts=[], boot=budget.boot_identity(), command_python=sys.executable,
+                   command_scripts=str(Path(__file__).resolve().parent),
                    before_sha256=None, after_sha256=None, deadline_epoch=end, deadline_monotonic=cap,
                    budget_identity=budget_identity, trace=span.identity, review=scope, review_revision=revision,
                    cancel_file=str(path/('cancel-'+identity+'-'+nonce)))
@@ -701,6 +715,44 @@ def bind_review(root, state, row, observations):
     args = ['bind', '--project', str(root), '--operation-id', 'native-review-'+row['id']]
     with contextlib.redirect_stdout(io.StringIO()):
         store.bind_mutation(state, args, ('\n'.join(lines)+'\n').encode())
+
+
+def freeze_visual_review(root, path, scope, report, verdicts, quality, previous):
+    declaration = scope['visual']
+    criterion = declaration['ac']
+    visual = report.get('visual')
+    quality.validate_review(root, declaration['views'], visual, observation=True)
+    grades = {item['id']: item for item in verdicts}
+    if criterion+'#good' in scope['judgments']:
+        require(grades.get(criterion+'#good', {}).get('verdict') == 'PASS'
+                and grades.get(criterion+'#bad', {}).get('verdict') == 'FAIL',
+                'review-result: visual calibration must distinguish both frozen fixtures')
+    item = grades[criterion]
+    require(item['artifact'] in {v['artifact'] for v in visual['views'].values()},
+            'review-result: visual verdict must cite a reviewed image')
+    observed = {v['verdict'] for v in visual['views'].values()}
+    if visual['findings'] or 'FAIL' in observed:
+        require(item['verdict'] == 'FAIL', 'review-result: unresolved visual findings require FAIL')
+    elif 'UNVERIFIABLE' in observed:
+        require(item['verdict'] == 'UNVERIFIABLE', 'review-result: missing visual evidence requires UNVERIFIABLE')
+    else:
+        require(item['verdict'] == 'PASS', 'review-result: visual verdict disagrees with the view results')
+        quality.validate_review(root, declaration['views'], visual)
+    raw = store._encode(visual)
+    digest = store._hash(raw)
+    target = safe(path/('quality-'+digest+'.json'))
+    if not target.exists():
+        store._atomic(target, raw)
+    require(target.read_bytes() == raw, 'review-result: frozen visual report changed')
+    item.update(artifact=target.relative_to(root).as_posix(), sha256=digest)
+    measurement = dict(criterion=criterion, report=item['artifact'], sha256=digest, verdict=item['verdict'],
+                       views={name:{'sha256':v['sha256'], 'verdict':v['verdict']} for name,v in visual['views'].items()})
+    if conflicts := module('goal_feedback').visual_conflicts(previous, measurement):
+        measurement.update(verdict='UNVERIFIABLE', conflicts=conflicts)
+        item.update(verdict='UNVERIFIABLE',
+                    observation='PROBE=Compare the frozen views to the same rubric. REASON=Conflicting verdicts '
+                    'on identical bytes for '+', '.join(conflicts)+'.')
+    return measurement
 
 
 def capture_review(root, ticket, receipt):
@@ -746,6 +798,13 @@ def capture_review(root, ticket, receipt):
                     verdicts=quality.judged_rows(root, scope, report['verdicts']) if 'verdicts' in sections else [],
                     ambiguities=ambiguities,
                     return_sha256=return_sha, recorded_at=time.time())
+                if scope.get('visual'):
+                    prior = [attempt['review_result']['visual'] for attempt in attempts(path)
+                             if attempt['id'] != row['id'] and attempt['run'] == row['run']
+                             and (attempt.get('review') or {}).get('contract') == scope['contract']
+                             and (attempt.get('review_result') or {}).get('bound_at')
+                             and attempt['review_result'].get('visual')]
+                    result['visual'] = freeze_visual_review(root, path, scope, report, result['verdicts'], quality, prior)
                 for item in result['coverage']:
                     if row.get('review_history') and item['artifact'] == row['review_history']:
                         require(Path(item['artifact']).name == 'review-process-'+item['sha256']+'.jsonl',
@@ -761,6 +820,8 @@ def capture_review(root, ticket, receipt):
                 bind_review(root, state, row, result['verdicts'])
                 result['bound_at'] = time.time()
                 save(target, row)
+            if result.get('visual'):
+                context.record_visual_decision(state, current, row)
     if scope.get('review_phrases'):
         return dict(receipt=row['id'], reviewed_artifact=scope['artifact'], observations=result['coverage'],
                     ambiguities=result['ambiguities'], next='Repair any finding on the saved files, then report. '
@@ -796,6 +857,12 @@ def review_handoff(root, scope, attempt, context, *, error=None):
             result['submit'] = close
     elif 'review' in close:
         result['review'] = close['review']
+    if (progress := view.get('loop_feedback')) and progress.get('artifact_current'):
+        result['feedback'] = progress
+        if progress.get('report') and progress['action'] != 'review':
+            result['instruction'] = ('Read the frozen report at '+progress['report']+
+                                     '. Act on the open view or conflicting observation before another full review.')
+            return result
     if view['next'] == 'resolve-original-request-evidence':
         result['instruction'] = close['review']['coverage'].get('instruction', 'Resolve the cited evidence gap.')
     elif 'verify_current' in view and 'deliver' not in result and 'submit' not in result:
@@ -990,6 +1057,7 @@ def prepare(project, wave, task, session=None, call_id=None):
                        call_id=identity(call_id) if call_id is not None else None,
                        agent_id=None, parent_agent_id=None, phase='preparing', outcome='running',
                        ready=None, receipts=[], boot=budget.boot_identity(), command_python=sys.executable,
+                       command_scripts=str(Path(__file__).resolve().parent),
                        before_sha256=store._hash(store._encode(crew.scope_digest(root, job['files']))),
                        after_sha256=None, deadline_epoch=end, deadline_monotonic=cap, budget_identity=budget_identity)
             if graph['graph']['version'] == 2:
@@ -1343,8 +1411,7 @@ def owned_shell(root, path, current, payload):
         return {}
     if command.strip() in (brief['ready_command'], brief['check_command']):
         return {}
-    prefix = [row.get('command_python', sys.executable), '-I', str(Path(__file__).with_name('goal_host_command.py').resolve()),
-              str(root), row['id']+':'+row['nonce'], '--']
+    prefix = shlex.split(brief['tool_prefix'])
     try:
         argv = shlex.split(command)
     except ValueError:
@@ -1636,11 +1703,19 @@ def hook(payload, backend, project=None):
             return deny(str(exc))
         if maintenance and payload.get('agent_id') is not None:
             return deny('only the controller can run '+maintenance)
+        if maintenance == 'recover' and (root/'.goal'/store.CLEAR_PENDING).is_file():
+            # A committed clear can already have moved the session and runner into history.
+            return {}
     if desktop and event == 'PreToolUse' and not maintenance:
         routed = delivery.pretool(root, path, desktop, session, payload)
         if routed is not None:
+            if routed == {}:
+                with contextlib.suppress(*delivery.ERRORS):
+                    delivery.local_trial_tool(root, desktop, payload)
             return routed
     if desktop and event == 'PostToolUse':
+        with contextlib.suppress(*delivery.ERRORS):
+            delivery.local_trial_tool(root, desktop, payload)
         try:
             delivery.tool_return(root, desktop, payload)
             routed = delivery.policy_after_read(root, desktop, payload)
@@ -1648,6 +1723,9 @@ def hook(payload, backend, project=None):
                 return routed
         except (*delivery.ERRORS, sqlite3.Error):
             pass  # Optional policy delivery never prevents business settlement.
+    if desktop and event == 'PostToolUseFailure':
+        with contextlib.suppress(*delivery.ERRORS):
+            delivery.local_trial_tool(root, desktop, payload)
     if desktop and event == 'Stop':
         try:
             result = delivery.stop(root, desktop, payload)
@@ -1684,9 +1762,9 @@ def hook(payload, backend, project=None):
         with contextlib.suppress(*ERRORS):
             observe_process_event(root, path, current, payload)
 
-    if (not desktop and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure') and current.get('active')
-            and not payload.get('agent_id') and (root/'.goal/evidence/verification-feedback.json').is_file()
-            and (goal_control(root) or {}).get('mode') != 'paused'):
+    if (not desktop and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')
+            and (current.get('active') or event != 'PreToolUse' and current.get('paused'))
+            and not payload.get('agent_id') and (root/'.goal/evidence/verification-feedback.json').is_file()):
         try:
             module('goal_context').ordinary_tool_event(root, current, payload)
         except ERRORS:

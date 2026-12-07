@@ -34,6 +34,8 @@ require = crew.require
 CAMPAIGN = 'improvement-campaign.json'
 CONFIG = '.goal/proposals/improvement.json'
 ALLOCATION = '.goal/evidence/improvement-allocation.json'
+DECISIONS = (('.goal/evidence/verification-feedback.json', 'observations'),
+             ('.goal/evidence/host/desktop-delivery.json', 'decisions'))
 
 
 def path(root, name, *, proposals=False, exists=True):
@@ -57,7 +59,7 @@ def config(root, inputs=True):
     value = json.loads(source.read_bytes())
     fields = {'version', 'scope', 'consumer', 'state', 'protocol', 'max_attempts', 'reserve_fraction',
               'intent', 'trigger', 'hypothesis'}
-    require(isinstance(value, dict) and fields - {'reserve_fraction'} <= value.keys() <= fields and type(value['version']) is int
+    require(isinstance(value, dict) and fields - {'reserve_fraction'} <= value.keys() <= fields | {'local_trial'} and type(value['version']) is int
             and value['version'] == 1, 'invalid improvement declaration')
     require(value['consumer'] in ('tool', 'routing', 'proposer') and (not inputs or value['intent'] in ('improve', 'monitor')),
             'invalid improvement consumer/intent')
@@ -67,6 +69,14 @@ def config(root, inputs=True):
     require(fraction is None or type(fraction) in (int, float) and math.isfinite(fraction) and 0 < fraction < 1, 'reserve_fraction must be between zero and one')
     require(all(isinstance(value[k], str) and value[k].strip() for k in (('scope', 'hypothesis') if inputs else ('scope',))),
             'scope and hypothesis require actual observations')
+    if 'local_trial' in value:
+        plan = value['local_trial']
+        require(value['consumer'] == 'tool' and isinstance(plan, dict) and plan.keys() == {'baseline', 'criterion', 'files'}
+                and isinstance(plan['baseline'], str) and plan['baseline'].isalnum()
+                and isinstance(plan['criterion'], str) and plan['criterion'].startswith('AC-')
+                and plan['criterion'][3:].isdigit() and isinstance(plan['files'], list) and plan['files']
+                and all(isinstance(name, str) and crew.safe_file(name) and Path(name).parts[0] not in ('.git', '.goal')
+                        for name in plan['files']), 'invalid local diagnostic trial')
     state = path(root, value['state'], proposals=True, exists=False)
     if not inputs:
         return value, state, None
@@ -106,7 +116,7 @@ def oracle(protocol, programs, phases):
 
 
 def declaration(value):
-    return {k:value[k] for k in ('scope', 'consumer', 'state', 'max_attempts', 'reserve_fraction')}
+    return {k:value[k] for k in ('scope', 'consumer', 'state', 'max_attempts', 'reserve_fraction', 'local_trial') if k in value}
 
 
 def campaign(state):
@@ -155,6 +165,8 @@ def reports(state, record, identity, ignore=None):
 def uses(root, state, selected):
     if not selected or not selected['policy']:
         return []
+    if 'local_trial' in campaign(state)[0]['declaration']:
+        return adopted_uses(root, state, selected)
     prefix = ['improvement-consume', str(state.relative_to(root)), selected['policy'], selected.get('qualification')]
     found = [r['id'] for r in trace.records(root) if r['label'] == 'improvement-consume'
             and r['state'] == 'complete' and r['result'] == 0 and r['command'][:4] == prefix
@@ -167,6 +179,368 @@ def uses(root, state, selected):
                 and any(j['adopted'] is not None for j in wave['jobs'].values())):
             found.append('crew:'+wave['id'])
     return found
+
+
+def adopted_uses(root, state, selected):
+    record, identity = campaign(state)
+    for name, collection in DECISIONS:
+        source = root/name
+        if not source.is_file():
+            continue
+        raw = json.loads(source.read_bytes())
+        if collection == 'decisions':
+            raw = host.load(source)
+        elif raw.get('sha256') != crew.store._hash(crew.store._encode({k:v for k,v in raw.items() if k != 'sha256'})):
+            continue
+        if raw.get('run') != record['binding']['run']:
+            continue
+        matches = [row for row in raw[collection] if (trial := row.get('local_trial'))
+                   and trial['campaign'] == identity and trial['selection'] == selected
+                   and trial.get('result')]
+        if matches and matches[-1]['local_trial']['result']['status'] == 'adopted':
+            return [matches[-1]['id']]
+    return []
+
+
+def diagnostic_input(event, criterion):
+    """Stable input shared by qualification and both live check entrypoints."""
+    return engine.encode(dict(criterion=criterion, checks=event['checks'],
+                              observation=event['observation'], details=event.get('details', {}).get(criterion)))
+
+
+def same_decision_owner(left, right):
+    def identity(row):
+        before = row.get('before') or {}
+        return (row.get('controller'), row.get('generation'), row.get('contract', before.get('contract')),
+                row.get('run', before.get('control_run')))
+    return identity(left) == identity(right)
+
+
+def product(event):
+    return event.get('artifact') or event.get('files')
+
+
+def pending_trial(rows):
+    return next((row for row in reversed(rows) if row.get('local_trial') and 'result' not in row['local_trial']), None)
+
+
+def close_trial(rows, owner, terminal):
+    origin = pending_trial(rows)
+    if origin and same_decision_owner(origin, owner):
+        trial = origin['local_trial']
+        trial['result'] = dict(status='unproven' if trial.get('read') else 'unused',
+                               reason='goal-ended', terminal=terminal, repeated_checks=len(trial['repeats']),
+                               elapsed=max(0, terminal.get('at', time.time())-origin['at']))
+
+
+def file_version(root, relative):
+    source = path(root, relative)
+    require(Path(relative).parts[0] not in ('.goal', '.git') and source.is_file(), 'expected a project file')
+    return engine.digest(source.read_bytes())
+
+
+def settle_trial(root, origin, event):
+    trial = origin['local_trial']
+    if not same_decision_owner(origin, event):
+        end_unproven(origin, event, 'controller-changed')
+        return
+    if event['checks'] != origin['checks'] or event.get('selection') != origin.get('selection') or event.get('evidence'):
+        return
+    observed = event['observation']
+    if observed is None or 'external_pending' in event:
+        end_unproven(origin, event, 'incomplete-verification')
+        return
+    passed = module('goal_feedback').passed_checks
+    criterion = trial['criterion']
+    before_pass = set(passed(origin['observation']))
+    after_pass = set(passed(observed))
+    same_product = product(origin) == product(event)
+    if same_product and diagnostic_input(origin, criterion) == diagnostic_input(event, criterion):
+        trial['repeats'].append(event['id'])
+        return
+    if any(write['path'] not in trial['files'] for write in trial.get('writes', [])):
+        end_unproven(origin, event, 'write-outside-trial-scope')
+        return
+    used = None
+    read = trial.get('read')
+    expected = trial['action'].get('repair', {})
+    if read and read['path'] != expected.get('path'):
+        try:
+            if file_version(root, read['path']) != read['sha256']:
+                end_unproven(origin, event, 'diagnostic-input-changed')
+                return
+        except (OSError, ValueError):
+            end_unproven(origin, event, 'diagnostic-input-unavailable')
+            return
+    for write in reversed(trial.get('writes', [])):
+        if write['path'] != expected.get('path') or write['sha256'] != expected.get('sha256'):
+            continue
+        try:
+            files = event.get('files')
+            version = (files.get(write['path']) or [None, None])[1] if files is not None else file_version(root, write['path'])
+            if version == write['sha256']:
+                used = write
+                break
+        except (OSError, ValueError):
+            continue
+    if read and not used and trial.get('writes') and not same_product:
+        status = 'unused'
+    elif not read or not used or same_product:
+        status = 'unused' if not read else 'unproven'
+    elif criterion not in after_pass or not before_pass <= after_pass:
+        status = 'reverted'
+    elif trial['repeats']:
+        status = 'no-gain'
+    else:
+        status = 'adopted'
+    trial['result'] = dict(status=status, decision=event['id'], before_sha256=event['before_sha256'],
+                           product=product(event), passed=sorted(after_pass), used=used,
+                           repeated_checks=len(trial['repeats']), elapsed=max(0, event['at']-origin['at']))
+
+
+def end_unproven(origin, event, reason):
+    origin['local_trial']['result'] = dict(status='unproven', decision=event['id'], reason=reason,
+        repeated_checks=len(origin['local_trial']['repeats']), elapsed=max(0, event['at']-origin['at']))
+
+
+@contextlib.contextmanager
+def trial_archive(root, trial):
+    directory = None
+    try:
+        value, state, _ = config(root, inputs=False)
+        record, identity = campaign(state)
+        current = value['intent'] == 'improve' and declaration(value) == record['declaration'] and identity == trial['campaign']
+        if current:
+            directory = engine.policy_lock(state, False)
+            engine.require_settled(state)
+            current = engine.enabled_policy(state) == trial['archive_head']
+            if current:
+                engine.qualified_policy(state, trial['selection'])
+    except (OSError, ValueError, KeyError, TypeError, engine.ExperimentError):
+        current = False
+    try:
+        yield current
+    finally:
+        if directory is not None:
+            os.close(directory)
+
+
+def tool_phase(payload):
+    if payload['hook_event_name'] == 'PreToolUse':
+        return 'start'
+    response = payload.get('tool_response')
+    ok = (payload['hook_event_name'] == 'PostToolUse' and not payload.get('is_error')
+          and not (isinstance(response, dict) and (response.get('is_error') or response.get('success') is False)))
+    return 'success' if ok else 'failed'
+
+
+def trial_is_current(root, trial):
+    with trial_archive(root, trial) as current:
+        return current
+
+
+def late_tool_return(rows, payload, native):
+    inputs, call = payload.get('tool_input'), payload.get('tool_use_id')
+    phase = tool_phase(payload)
+    if phase == 'start' or not isinstance(inputs, dict) or not isinstance(call, str):
+        return False
+    request = engine.digest(engine.encode(inputs))
+    for row in reversed(rows):
+        step = (row.get('local_trial') or {}).get('calls', {}).get(call)
+        if (step and 'ok' not in step and step.get('native') == native
+                and step['kind'] == payload.get('tool_name') and step.get('input_sha256') == request):
+            step.update(ok=False, late=True, returned=phase, response_sha256=engine.digest(engine.encode(payload.get('tool_response'))))
+            return True
+    return False
+
+
+def trial_tool(root, rows, owner, kind, call, relative, phase, *, inputs, native, response=None, product_current=True):
+    """Bind Read and edit to the actual native invocation and eventual checked version."""
+    origin = pending_trial(rows)
+    if (not origin or not same_decision_owner(origin, owner) or kind not in ('Read', 'Write', 'Edit')
+            or not isinstance(inputs, dict)):
+        return False
+    trial = origin['local_trial']
+    calls = trial.get('calls', {})
+    request = engine.digest(engine.encode(inputs))
+    if phase == 'start':
+        if call in calls or not trial_is_current(root, trial):
+            return False
+        if kind == 'Read':
+            if (not product_current or relative != trial['action']['path'] or trial.get('read') or trial['repeats']
+                    or set(inputs) - {'file_path'}):
+                return False
+        elif not trial.get('read') or relative is None:
+            return False
+        try:
+            version = file_version(root, relative)
+        except (OSError, ValueError):
+            return False
+        if kind == 'Read' and version != trial['action']['sha256']:
+            return False
+        step = dict(kind=kind, path=relative, before_sha256=version, input_sha256=request, native=native)
+        if kind == 'Write':
+            content = inputs.get('content')
+            if not isinstance(content, str):
+                return False
+            step['output_sha256'] = engine.digest(content.encode())
+        if kind == 'Edit':
+            old, new = inputs.get('old_string'), inputs.get('new_string')
+            if not isinstance(old, str) or not old or not isinstance(new, str):
+                return False
+            source = path(root, relative).read_bytes()
+            if engine.digest(source) != version or old.encode() not in source:
+                return False
+            step['output_sha256'] = engine.digest(source.replace(old.encode(), new.encode(), -1 if inputs.get('replace_all') else 1))
+        trial.setdefault('calls', {})[call] = step
+        return True
+    step = calls.get(call)
+    if not step or step['kind'] != kind or step.get('input_sha256') != request or step.get('native') != native or 'ok' in step:
+        return False
+    step['ok'] = False
+    if phase == 'success' and response and trial_is_current(root, trial):
+        try:
+            version = file_version(root, step['path'])
+            if (kind == 'Read' and product_current and version == trial['action']['sha256']
+                    or kind != 'Read' and version == step['output_sha256']):
+                step.update(ok=True, sha256=version)
+                proof = dict(tool_use_id=call, path=step['path'], sha256=version, input_sha256=request,
+                             response_sha256=engine.digest(engine.encode(response)))
+                if kind == 'Read':
+                    trial.setdefault('read', proof)
+                elif version != step.get('before_sha256'):
+                    trial.setdefault('writes', []).append(proof)
+        except (OSError, ValueError):
+            pass
+    return True
+
+
+def local_check(root, rows, event, run, contract, *, ledger_fd=None, allow_offer=True, publish=None):
+    """Settle on a real check return and offer only qualification-bound diagnostic Reads."""
+    pending = pending_trial(rows)
+    if pending:
+        trial = pending['local_trial']
+        with trial_archive(root, trial) as current:
+            if current:
+                settle_trial(root, pending, event)
+            else:
+                end_unproven(pending, event, 'trial-binding-changed')
+            if 'result' in trial and publish:
+                publish()
+        return trial if 'result' in trial else None
+    if not allow_offer:
+        return None
+    try:
+        return offer_diagnostic(root, rows, event, run, contract, ledger_fd)
+    except (OSError, ValueError, KeyError, TypeError, engine.ExperimentError, crew.store.StoreError):
+        # Missing or stale optional research never changes the normal repair path.
+        return None
+
+
+def offer_diagnostic(root, rows, event, run, contract, ledger_fd):
+    if (event.get('observation') is None or event.get('evidence') or event.get('external_pending')
+            or event.get('action') not in ('repair', 'change-approach', 'diagnose')
+            or event.get('trend') == 'advanced' or not (root/CONFIG).is_file()):
+        return None
+    value, state, _ = config(root)
+    plan = value.get('local_trial')
+    if not plan or plan['criterion'] not in event['open_checks'] or value['intent'] != 'improve':
+        return None
+    criterion = plan['criterion']
+    baseline = next((row for row in rows if row['id'] == plan['baseline']), None)
+    if (not baseline or not baseline.get('before_sha256') or baseline.get('source') != 'tool'
+            or baseline['before']['contract'] != contract
+            or baseline['before']['control_run'] != run or baseline.get('selection') != event.get('selection')
+            or (baseline['before'].get('control') or {}).get('authorization')
+            != (event['before'].get('control') or {}).get('authorization')
+            or product(baseline) is None or baseline['observation'] is None or baseline.get('evidence')):
+        return None
+    facts = diagnostic_input(event, criterion)
+    duplicate = next((row for row in rows if row.get('before_sha256') and row['at'] > baseline['at']
+                      and row.get('source') == 'tool' and row.get('selection') == baseline.get('selection')
+                      and not row.get('evidence') and not row.get('external_pending') and same_decision_owner(row, baseline)
+                      and product(row) == product(baseline) and diagnostic_input(row, criterion) == facts), None)
+    if (diagnostic_input(baseline, criterion) != facts or not duplicate
+            or any(step.get('kind') != 'check' and step.get('ok')
+                   and step.get('at', duplicate['at']) < duplicate['at'] for step in baseline.get('operations', []))
+            or event.get('files') is not None and not set(plan['files']) <= event['files'].keys()):
+        return None
+    record, identity = campaign(state)
+    bound, cap, expired = binding(root, ledger_fd)
+    if (record['binding'] != bound or bound['run'] != run or bound['contract'] != contract
+            or record['declaration'] != declaration(value) or expired or not has_time(cap)):
+        return None
+    allocation(root, state, identity)
+    if same_decision_owner(baseline, event) and product(event) == product(baseline):
+        event['local_trial_eligible'] = True
+    directory = engine.policy_lock(state, False)
+    try:
+        engine.require_settled(state)
+        archive_head = engine.enabled_policy(state)
+        selected = archive_head
+        latest = {}
+        for row in reversed(rows):
+            trial = row.get('local_trial')
+            if trial and trial['campaign'] == identity:
+                latest.setdefault(trial['selection']['policy'], trial)
+        previous = latest.get(selected['policy']) if selected else None
+        adopted = previous and previous.get('result', {}).get('status') == 'adopted'
+        if (previous and not adopted) or not selected or selected.get('policy') is None:
+            withdrawn = {r['policies']['candidate'] for r in reports(state, record, identity)
+                         if r['status'] in ('withdrawn', 'blocked-no-qualified-policy')}
+            fallback = next((t for policy, t in latest.items() if policy not in withdrawn
+                             and t.get('result', {}).get('status') == 'adopted'), None)
+            if not fallback:
+                return None
+            selected, adopted = fallback['selection'], True
+        selected, report = engine.qualified_policy(state, selected, with_report=True)
+        if (not report or report.get('status') != 'enabled' or report['policies']['candidate'] != selected['policy']
+                or report.get('improvement', {}).get('campaign') != identity):
+            return None
+        if not adopted and (not same_decision_owner(baseline, event) or product(event) != product(baseline)):
+            return None
+        pair = next(((i, pair) for i, pair in enumerate(report['phases']['development']['pairs'])
+                     if pair['case'] == engine.digest(facts) and pair['candidate']['ok']), None)
+        if not pair:
+            return None
+        index, proof = pair
+        raw = engine.material_path(state/selected['run'], 'development-'+str(index)+'-candidate.out').read_bytes()
+        require(engine.digest(raw) == proof['candidate']['output_sha256'], 'diagnostic output changed')
+        action = json.loads(raw)
+        require(isinstance(action, dict) and action.keys() == {'path', 'sha256', 'repair'}
+                and file_version(root, action['path']) == action['sha256'], 'diagnostic input changed')
+        repair = action['repair']
+        require(isinstance(repair, dict) and repair.keys() == {'path', 'sha256'} and repair['path'] in plan['files']
+                and isinstance(repair['sha256'], str) and len(repair['sha256']) == 64
+                and all(c in '0123456789abcdef' for c in repair['sha256'])
+                and file_version(root, repair['path']) != repair['sha256'], 'diagnostic repair witness not applicable')
+        trial = dict(campaign=identity, selection=selected, parent=report['policies']['baseline'],
+                     criterion=criterion, metric='avoidable-repeated-checks', baseline_count=1,
+                     baseline=[baseline['id'], duplicate['id']], action=action, repeats=[], files=plan['files'],
+                     archive_head=archive_head,
+                     decision=event['id'], before_sha256=event['before_sha256'],
+                     qualification_seconds=report.get('elapsed'), mode='adopted-use' if adopted else 'trial')
+        event['local_trial'] = trial
+        return trial
+    finally:
+        os.close(directory)
+
+
+def trial_guidance(trial):
+    return ('Read '+json.dumps(trial['action']['path'], ensure_ascii=False)
+            +' to diagnose '+trial['criterion']+' before another check. '
+            +'Apply the resulting repair to '+json.dumps(trial['action']['repair']['path'], ensure_ascii=False)
+            +' if supported by the evidence, then run the original verification.')
+
+
+def local_status(root, rows):
+    trials = [r['local_trial'] for r in rows if r.get('local_trial')]
+    if trials:
+        trial = trials[-1]
+        result = trial.get('result')
+        ready = not (result or trial.get('read') or trial['repeats']) and trial_is_current(root, trial)
+        return dict(decision=trial['decision'], method=trial['selection']['policy'], result=result,
+                    next=trial_guidance(trial) if ready else None)
 
 
 def depths(record, history):
@@ -299,7 +673,8 @@ def evaluate(project):
 def consume(project, seconds, data, validator=None, expected=None):
     require(type(seconds) in (int, float) and math.isfinite(seconds) and seconds > 0, 'invalid consumption budget')
     root = Path(project).resolve(strict=True)
-    _, state, _ = config(root, inputs=False)
+    value, state, _ = config(root, inputs=False)
+    require('local_trial' not in value, 'use the diagnostic action from the current local trial receipt')
     fd = engine.policy_lock(state, False)
     try:
         engine.require_settled(state)
@@ -393,6 +768,10 @@ def view(project, ledger_fd=None):
         commands = {} if stopped or needs_use else {'evaluate-improvement':command+['evaluate', str(root)]}
         _, cap, _ = binding(root, ledger_fd)
         result['consume_command'] = shlex.join(command+['consume', str(root), '--seconds', '2']) if selected and selected['policy'] and not expired and has_time(cap) else None
+        if 'local_trial' in value:
+            result['consume_command'] = None
+            if needs_use:
+                result['next'] = 'await-local-diagnostic-check'
         result['parent_archive'] = str(state/selected['program']) if selected and selected['policy'] else None
         result['routing_state'] = str(state) if value['consumer'] == 'routing' and selected and selected['policy'] else None
         if value['consumer'] == 'proposer' and selected and selected['policy'] and not stopped:

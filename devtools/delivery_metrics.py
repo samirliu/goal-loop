@@ -18,6 +18,7 @@ ACTIONS = frozenset(('continue', 'change', 'verify', 'wait', 'submit', 'handoff'
 ADVICE_ACTIONS = {
     'repair': 'continue', 'repair-review': 'continue', 'change-approach': 'change', 'diagnose': 'change',
     'review': 'verify', 'verify': 'verify', 'observe': 'verify', 'request-review': 'verify',
+    'resolve-review-conflict': 'change', 'resolve-review-evidence': 'change',
     'wait': 'wait', 'paused': 'wait', 'submit': 'submit', 'deliver': 'submit',
     'report-gap': 'handoff', 'handoff': 'handoff',
 }
@@ -107,7 +108,8 @@ def decision_evidence(record, origin):
                    observation=event['observation'], next=next_step or None, reviewable=reviewable,
                    changed_course=None, needed_change=None)
         row.update({key: event[key] for key in ('operations', 'focus', 'outcome', 'selection', 'terminal', 'tool_use_id',
-                                                'baseline_action', 'diagnostic_trial', 'advice_from') if key in event})
+                                                'baseline_action', 'diagnostic_trial', 'advice_from', 'visual',
+                                                'local_trial_eligible', 'local_trial') if key in event})
         if before is not None:
             row.update(before=before, before_sha256=stamp, control_run=result['run'],
                        advised_action=event.get('advised_action', ADVICE_ACTIONS.get(event['action'])))
@@ -162,7 +164,7 @@ def review_packet(record, origin, decision, expectation=None):
         following = next((d for d in events if d['id'] == outcome.get('decision')), None)
         return dict(result, expectation=expectation, advised_action=event['advised_action'],
                     operations=event.get('operations', []), next=event.get('next'), outcome=event.get('outcome'),
-                    terminal=event.get('terminal'),
+                    terminal=event.get('terminal'), local_trial=event.get('local_trial'),
                     next_measurement=following.get('observation') if following else None)
     if expectation is not None:
         if (not isinstance(expectation, dict) or expectation.keys() != {'decision', 'basis', 'needed_change', 'reason'}
@@ -599,6 +601,46 @@ def policy_usage(rows, trials):
     return result
 
 
+def local_trial_metrics(rows):
+    seen, qualifications = set(), set()
+    counts = dict(eligible=0, offered=0, read=0, read_calls=0, writes=0, used=0, effect_judged=0,
+                  results={}, repeated_checks=0, adopted_baseline_checks=0, adopted_checks=0,
+                  qualification_seconds=0, trial_wall_seconds=0, cost_missing=0)
+    for row in rows:
+        for event in row.get('decisions') or []:
+            trial = event.get('local_trial')
+            if not trial and not event.get('local_trial_eligible'):
+                continue
+            key = (row['run'], event['id'])
+            if key in seen:
+                continue
+            seen.add(key)
+            counts['eligible'] += 1
+            if not trial:
+                continue
+            counts['offered'] += 1
+            counts['read'] += bool(trial.get('read'))
+            counts['read_calls'] += sum(step.get('kind') == 'Read' for step in trial.get('calls', {}).values())
+            counts['writes'] += len(trial.get('writes', []))
+            result = trial.get('result') or {}
+            qualification = (row['run'], trial['selection']['qualification'])
+            if qualification not in qualifications:
+                qualifications.add(qualification)
+                counts['qualification_seconds'] += trial.get('qualification_seconds') or 0
+            counts['trial_wall_seconds'] += result.get('elapsed', 0)
+            counts['cost_missing'] += 'elapsed' not in result
+            counts['used'] += bool(result.get('used') and trial.get('read'))
+            status = result.get('status', 'pending')
+            counts['results'][status] = counts['results'].get(status, 0)+1
+            counts['effect_judged'] += status in ('adopted', 'no-gain', 'reverted')
+            counts['repeated_checks'] += result.get('repeated_checks', len(trial.get('repeats', [])))
+            if status == 'adopted':
+                counts['adopted_baseline_checks'] += trial['baseline_count']
+                counts['adopted_checks'] += result['repeated_checks']
+    counts['effect_missing'] = counts['eligible'] - counts['effect_judged']
+    return counts
+
+
 def loop_score(rows, reviews=(), *, trials=None):
     """Score one window of plugin goals. Keep every submission and its evidence gaps."""
     if not isinstance(rows, list):
@@ -777,6 +819,7 @@ def loop_score(rows, reviews=(), *, trials=None):
                 zero_touch_qualified=zero_touch, zero_touch_rate_bounds=rate_bounds(zero_touch, zero_touch_unknown),
                 false_completions=false_completions, unknown_false_completions=unresolved_claims, late_accepted=late_accepted,
                 costs=spending, drift=drift, decision_quality=quality, work=work_counts(rows), policy_usage=policy_usage(rows, trials),
+                local_trials=local_trial_metrics(rows),
                 delivery_outcomes=delivery_outcomes, decision_sample=sample,
                 reviewed=len(reviewed), unverified_replays=unverified_replays,
                 next_review=focus)

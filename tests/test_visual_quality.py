@@ -8,6 +8,7 @@ import importlib.util
 import json
 from pathlib import Path
 import select
+import shlex
 import subprocess
 import struct
 import sys
@@ -27,6 +28,7 @@ def module(name):
 
 
 quality, host = module('goal_quality'), module('goal_host')
+context = module('goal_context')
 
 
 def png(content):
@@ -96,6 +98,91 @@ class VisualQuality(unittest.TestCase):
 
     def prepared(self):
         self.author(); self.ctl('stamp', '--auto'); value=self.evidence();return value
+
+    def native_visual_return(self, offer, visual, call):
+        ticket = json.loads(subprocess.check_output(shlex.split(offer['prepare_command']), timeout=15))
+        self.assertIn('Grade both calibration fixtures', ticket['prompt'])
+        payload = dict(cwd=str(self.project), session_id='visual-controller')
+        agent = dict(tool_name='Agent', tool_use_id=call,
+                     tool_input=dict(prompt=ticket['header'], subagent_type=ticket['role']))
+        response = host.hook(dict(payload, hook_event_name='PreToolUse', **agent), 'claude')
+        self.assertIn('updatedInput', response['hookSpecificOutput'])
+        arguments = dict(command=ticket['ready_command'])
+        self.assertEqual(host.hook(dict(payload, hook_event_name='PreToolUse', tool_name='Bash',
+                              tool_input=arguments, tool_use_id=call+'-ready', agent_id=call+'-agent'), 'claude'), {})
+        subprocess.check_output(shlex.split(ticket['ready_command']), timeout=15)
+        grade = 'FAIL' if visual['findings'] else 'PASS'
+        report = dict(visual=visual, verdicts=[dict(id=id, verdict=verdict, artifact=artifact,
+                      observation='Inspected the supplied image against the fixed exemplar.')
+                      for id, verdict, artifact in [('AC-2', grade, visual['views']['exterior']['artifact']),
+                          ('AC-2#good', 'PASS', 'good.png'), ('AC-2#bad', 'FAIL', 'bad.png')]])
+        receipt = dict(agentId=call+'-agent', status='completed', content=[
+            dict(type='text', text=json.dumps(report)), dict(type='text', text='agentId: '+call+'-agent (native metadata)')])
+        event = dict(payload, hook_event_name='PostToolUse', tool_response=receipt, **agent)
+        outcome = host.hook(event, 'claude')['hookSpecificOutput']['additionalContext']
+        self.assertTrue(outcome.startswith('CONTEXT: REVIEW '), outcome)
+        return json.loads(outcome.removeprefix('CONTEXT: REVIEW ')), event
+
+    def test_native_review_failure_progress_conflict_and_final_gate(self):
+        host.begin(self.project, 'claude', 'visual-controller')
+        visual = self.prepared()
+        marker = self.project/'scene-model'
+        marker.write_text('initial geometry')
+        for view in visual['views'].values():
+            view['verdict'] = 'FAIL'
+        visual['findings'] = ['Both views show missing parts.']
+        offer = context.show(self.project)['submissions']['close']['review']
+        self.assertTrue(offer['native_binding'])
+        first, event = self.native_visual_return(offer, visual, 'first')
+        self.assertEqual(first['feedback']['action'], 'repair', first)
+        self.assertEqual(first['feedback']['failing_cases']['AC-2'], ['AC-2#overall','exterior','gallery'])
+        history = self.state/'evidence/verification-feedback.json'
+        before = history.read_bytes()
+        host.hook(event, 'claude')
+        self.assertEqual(history.read_bytes(), before)
+
+        marker.write_text('exterior repaired')
+        (self.project/'answer').write_text('not delivered\n')
+        mechanical = context.show(self.project)
+        checked = subprocess.run(shlex.split(mechanical['verify_current']), capture_output=True, text=True, timeout=15)
+        self.assertEqual(checked.returncode, 2, checked.stdout+checked.stderr)
+        visual['views']['exterior'] = dict(self.image('exterior-repaired.png', b'repaired facade'), verdict='PASS')
+        visual['findings'] = ['The gallery still lacks a visible part.']
+        offer = context.show(self.project)['submissions']['close']['review']
+        progress, _ = self.native_visual_return(offer, visual, 'second')
+        self.assertEqual(progress['feedback']['open_checks'], ['AC-1'])
+        self.assertEqual((progress['feedback']['visual_review']['action'], progress['feedback']['visual_review']['trend']),
+                         ('repair', 'advanced'))
+        checked = subprocess.run(shlex.split(context.show(self.project)['verify_current']),
+                                 capture_output=True, text=True, timeout=15)
+        self.assertEqual(checked.returncode, 2, checked.stdout+checked.stderr)
+        self.assertIn('"open_checks": ["AC-1"]', checked.stdout)
+
+        (self.project/'answer').write_text('delivered\n')
+        marker.write_text('unrelated project change')
+        visual['views']['gallery']['verdict'] = 'PASS'
+        visual['findings'] = []
+        offer = context.show(self.project)['submissions']['close']['review']
+        conflict, _ = self.native_visual_return(offer, visual, 'third')
+        self.assertEqual(conflict['feedback']['conflicts'], ['gallery'])
+        self.assertEqual(conflict['next'], 'resolve-review-conflict')
+        self.assertNotIn('prepare_command', context.show(self.project)['submissions']['close']['review'])
+        self.close(expected=2)
+
+        marker.write_text('gallery structurally repaired')
+        visual['views']['gallery'] = dict(self.image('gallery-repaired.png', b'repaired gallery'), verdict='PASS')
+        offer = context.show(self.project)['submissions']['close']['review']
+        ready, _ = self.native_visual_return(offer, visual, 'fourth')
+        self.assertEqual(ready['feedback']['action'], 'review', ready)
+        self.close()
+        self.assertTrue(context.receipt(self.project)['completion_verified'])
+        saved = json.loads(history.read_bytes())
+        visuals = [row for row in saved['observations'] if row['source'] == 'review']
+        self.assertEqual([row['action'] for row in visuals],
+                         ['repair', 'repair', 'resolve-review-conflict', 'review'])
+        for row in visuals:
+            self.assertEqual(context.feedback.decision_digest(row['before']), row['before_sha256'])
+            self.assertTrue((self.project/row['visual']['report']).is_file())
 
     def test_original_visual_intent_cannot_stamp_an_all_mechanical_contract(self):
         self.author('用 THREE.JS 构建尽可能逼真的圣索菲亚大教堂，并交付可信的自我验证系统。', False)

@@ -53,7 +53,8 @@ def approval_path(root, objective):
 
 def implementation():
     names = ('goal_delivery.py', 'goal_host.py', 'goal_ctl.sh', 'goal_gate.sh', 'goal_audit.sh', 'goal_parse.sh',
-             'goal_store.py', 'goal_context.py', 'goal_feedback.py', 'goal_quality.py', 'goal_tree_digest.py', 'goal_runner.py')
+             'goal_store.py', 'goal_context.py', 'goal_feedback.py', 'goal_quality.py', 'goal_tree_digest.py', 'goal_runner.py',
+             'goal_improve.py', 'goal_evolve.py')
     return checksum([(name, file_hash(HERE/name)) for name in names])
 
 
@@ -586,6 +587,43 @@ def tool_return(root, record, payload):
         host.save(root/RECEIPT, live)
 
 
+def local_trial_tool(root, record, payload):
+    kind = payload.get('tool_name')
+    call = payload.get('tool_use_id')
+    inputs = payload.get('tool_input')
+    target = inputs.get('file_path') if isinstance(inputs, dict) else None
+    if (kind not in ('Read', 'Edit', 'Write') or not isinstance(target, str) or not isinstance(call, str)
+            or payload.get('agent_id') or not any(d.get('local_trial') for d in record.get('decisions', []))):
+        return
+    with host.locked(root):
+        live = current(root)
+        if not live or live['run'] != record['run']:
+            return
+        improve = context.improvement_module()
+        rows = live['decisions']
+        origin = improve.pending_trial(rows)
+        native = ['claude', payload.get('session_id'), payload.get('transcript_path')]
+        owner = dict(generation=live['turn']['generation'], run=live['run'], contract=live['contract'])
+        if (not origin or not improve.same_decision_owner(origin, owner) or live['turn'] != record['turn']
+                or live['state'] not in ('active', 'continuing') or (host.goal_control(root) or {}).get('mode') == 'paused'
+                or native[1:] != [live['turn']['session'], live['turn']['transcript']]):
+            if improve.late_tool_return(rows, payload, native):
+                host.save(root/RECEIPT, live)
+            return
+        rule = approved(root, live['objective'], live['authorization'])
+        resolved = (root/target).resolve()
+        if not resolved.is_relative_to(root):
+            return
+        relative = resolved.relative_to(root).as_posix()
+        if kind != 'Read' and relative not in rule['files']:
+            return
+        response = payload.get('tool_response')
+        valid = kind != 'Read' or origin['files'] == host.crew.scope_digest(root, rule['files'])
+        if improve.trial_tool(root, rows, owner, kind, call, relative, improve.tool_phase(payload), inputs=inputs,
+                              native=native, response=response, product_current=valid):
+            host.save(root/RECEIPT, live)
+
+
 def freeze_review_history(root, record, artifact):
     """Publish only observed writes and check results. The caller holds the host lock."""
     rows = [dict(type='binding', run=record['run'], contract=record['contract'], artifact=artifact,
@@ -835,7 +873,7 @@ def observe_check(root, selection, generation, call, execution):
                         or not submission_readiness(root, path, record, prior)[0]):
                     print('Goal Loop check '+identity[:12]+' was already recorded. Use the latest registered evidence.')
                 else:
-                    emit_observation(prior)
+                    emit_observation(root, prior)
                 return prior['code']
             print('Goal Loop check '+identity[:12]+' already recorded. Await the original result or inspect its status.')
             return 75
@@ -911,16 +949,29 @@ def observe_check(root, selection, generation, call, execution):
             if ready:
                 event.update(action='submit', guidance=SUBMIT_GUIDANCE)
         freeze_check_decision(root, live, rule, event, pending=pending, review=review)
+        if (root/'.goal/proposals/improvement.json').is_file() or any(d.get('local_trial') for d in decisions):
+            improve = context.improvement_module()
+            local = improve.local_check(root, decisions, event, live['run'], live['contract'],
+                                        publish=lambda: host.save(root/RECEIPT, live))
+            if local and 'result' not in local:
+                event['baseline_action'] = event['action']
+                event['baseline_guidance'] = event.get('guidance')
+                event.update(action='diagnose', guidance=improve.trial_guidance(local))
+            elif local:
+                event['guidance'] = (event.get('guidance') or '') + ' Local diagnostic trial '+local['result']['status']+'.'
         host.save(root/RECEIPT, live)
     sys.stdout.write(report['stdout'])
     sys.stderr.write(report['stderr'])
     if 'guidance' in event:
-        emit_observation(event)
+        emit_observation(root, event)
     return code
 
 
-def emit_observation(event):
+def emit_observation(root, event):
     message = event.get('guidance') or f"Registered observation recorded with route {event['action']}."
+    local = event.get('local_trial') or {}
+    if local and not context.improvement_module().local_status(root, [event])['next']:
+        message = event.get('baseline_guidance') or 'Use the current registered check evidence.'
     print('Goal Loop '+event['id'][:12]+'. '+message)
 
 
@@ -1222,6 +1273,8 @@ def update(root, before, **changes):
                 outcome = dict(id=receipt['result'], at=receipt['at'], state=record['state'],
                                action='submit' if record['state'] == 'completed' else 'handoff')
                 record['decisions'] = [dict(d, terminal=outcome) if d is decision else d for d in record['decisions']]
+                if record['state'] in ('completed', 'expired') and any(d.get('local_trial') for d in record['decisions']):
+                    context.improvement_module().close_trial(record['decisions'], decision, outcome)
         host.save(root/RECEIPT, record)
         return record
 
@@ -1233,6 +1286,16 @@ def dashboard(root, record, head, expired):
                 artifact=record.get('artifact'), completion_verified=False, next=RESUME)
     if 'diagnostic_mode' in record:
         view['diagnostic_mode'] = 'withdrawn' if record.get('trial_withdrawn') else record['diagnostic_mode']
+    if any(d.get('local_trial') for d in record.get('decisions', [])):
+        improve = context.improvement_module()
+        status = improve.local_status(root, record['decisions'])
+        if expired or state not in ('active', 'continuing') or (host.goal_control(root) or {}).get('mode') == 'paused':
+            status['next'] = None
+        elif status['next'] and (origin := improve.pending_trial(record['decisions'])):
+            if (origin['generation'] != record['turn']['generation']
+                    or origin['files'] != host.crew.scope_digest(root, origin['files'])):
+                status['next'] = None
+        view['local_trial'] = status
     review = record.get('review') or (record.get('stop') or {}).get('review')
     if review:
         view['original_review'] = {key: value for key, value in review.items() if key != 'prepare_review'}

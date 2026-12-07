@@ -31,6 +31,18 @@ def natural(value, label):
     return int(value)
 
 
+def iteration_budget(counters):
+    used = natural(counters.get('iteration', '0'), 'iteration')
+    limit = natural(counters.get('max_iterations', '12'), 'max-iterations')
+    return dict(used=used, limit=limit, exhausted=used >= limit)
+
+
+def require_iteration(state):
+    counters = dict(line.split('=', 1) for line in (Path(state)/'state.rec').read_text().splitlines() if '=' in line)
+    if iteration_budget(counters)['exhausted']:
+        raise store.StoreError('iteration-budget-exhausted; use check or clear')
+
+
 def earliest(*limits):
     """Absent limits impose no deadline."""
     return min((limit for limit in limits if limit is not None), default=None)

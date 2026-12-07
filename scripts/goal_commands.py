@@ -153,15 +153,15 @@ def status(project):
         return result
 
 
-def publish_control(state, control):
+def publish_control(state, control, *, archive_unapproved=False):
     """Publish control intent at the existing immutable commit point."""
     require(not (state/'store/pending').exists(), 'recovery-required: run recover before changing goal control')
-    head = store.verify_views(state)
+    head = store.verify_views(state, archive_unapproved=archive_unapproved)
     raw = store._encode(dict(payload=control, sha256=store._hash(store._encode(control))))
     store.publish_views(state, 'control', {store.CONTROL_FILE:raw},
                         'control-'+uuid.uuid4().hex, store._encode(control),
                         expected_head=head, fault=lambda stage:fault('control-'+stage),
-                        preserve_receipts=True)
+                        preserve_receipts=True, archive_unapproved=archive_unapproved)
     fault('control-installed')
 
 
@@ -182,7 +182,7 @@ def record_pause_decision(root, state, path, control, sessions):
               decisions=[event], control_head=store.verify_views(state)))
 
 
-def pause_locked(root, state, *, except_session=None):
+def pause_locked(root, state, *, except_session=None, archive_unapproved=False):
     value = runner(state)
     control = dict(version=1, project=str(root), run=value['run'] if value else None,
                    mode='paused', updated=time.time())
@@ -191,12 +191,13 @@ def pause_locked(root, state, *, except_session=None):
     if previous and previous['run'] == control['run'] and previous['mode'] == 'paused':
         control = previous
     else:
-        publish_control(state, control)
+        publish_control(state, control, archive_unapproved=archive_unapproved)
     if (state/'evidence/host').exists():
         with host.locked(root) as (_, path):
             sessions, rows = records(root)
-            with contextlib.suppress(*host.ERRORS):
-                record_pause_decision(root, state, path, control, sessions)
+            if not archive_unapproved:
+                with contextlib.suppress(*host.ERRORS):
+                    record_pause_decision(root, state, path, control, sessions)
             for row in rows:
                 host._cancel(path, path/('attempt-'+row['id']+'.json'), row)
             for session in sessions:
@@ -367,15 +368,21 @@ def clear(project):
         if store.empty_ledger(state):
             return dict(state='none', cleared=False), 0
         require(not (state/'store/pending').exists(), 'recovery-required: run recover before clear')
+        if (control := store.archive_pause_projection(state)) is not None:
+            store._restore_views(state, {store.CONTROL_FILE:control})
+        archive_unapproved = False
         try:
             store.verify_views(state)
         except store.ApprovalMismatch:
-            store.restore_approval_line(state)
-        paused = pause_locked(root, state)
+            _, snapshot = store.Store(state/'store/commits').read()
+            archive_unapproved = json.loads(snapshot[store._VIEW_META])['approved'] is None
+            if not archive_unapproved:
+                store.restore_approval_line(state)
+        paused = pause_locked(root, state, archive_unapproved=archive_unapproved)
         if paused['cancellation_pending']:
             return dict(paused, cleared=False), 3
         with archive_locks(state):
-            head = store.verify_views(state)
+            head = store.verify_views(state, archive_unapproved=archive_unapproved)
             value = runner(state)
             entries = [dict(name=p.name, device=p.lstat().st_dev, inode=p.lstat().st_ino)
                        for p in sorted(state.iterdir()) if p.name not in store.retained_fields()]
@@ -398,6 +405,11 @@ def recover(project):
             return finish_clear(state)
     if store.empty_ledger(root/'.goal'):
         return dict(recovered=False, status=status(root))
+    if not (root/'.goal/store/pending').exists():
+        with access(root, True) as (_, state, _):
+            if (control := store.archive_pause_projection(state)) is not None:
+                store._restore_views(state, {store.CONTROL_FILE:control})
+                return dict(recovered=True, state='paused', next='Run clear to finish archiving the draft.')
     result = subprocess.run(['bash', str(HERE/'goal_ctl.sh'), 'recover', '--project', str(root)],
                             capture_output=True, text=True, timeout=30)
     require(result.returncode == 0, result.stdout+result.stderr)

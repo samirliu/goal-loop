@@ -2,6 +2,7 @@
 """Compile current ledger facts into a small action map; no new state authority."""
 import argparse
 import contextlib
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -135,7 +136,86 @@ def ordinary_feedback(state, contract, log, artifact=None):
     if (summary and summary['source'] == 'verify' and summary.get('artifact_current')
             and rows and rows[-1].get('focus')):
         summary['focus'] = rows[-1]['focus']
+    review = feedback.visual_feedback([row for row in rows if row.get('visual')], artifact)
+    return choose_feedback(summary, review)
+
+
+def choose_feedback(summary, review):
+    if review is not None:
+        if review['artifact_current'] and not (summary and summary.get('artifact_current') and summary['open_checks'] != []):
+            return dict(review, mechanical=summary)
+        if summary is not None:
+            summary['visual_review'] = review
     return summary
+
+
+def record_visual_decision(state, session, ticket):
+    scope, result = ticket['review'], ticket['review_result']
+    path = store._close_path(state, VERIFICATION_FEEDBACK)
+    saved = verification_receipt(read_input(path), strict=True)
+    history = saved.get('observations', []) if saved.get('run') == session['run'] else []
+    if any(row.get('review_ticket') == ticket['id'] for row in history):
+        return
+    control = read_input(state/store.CONTROL_FILE)
+    visual = result['visual']
+    measurement = {key:visual[key] for key in ('criterion', 'verdict', 'views')}
+    event = dict(id=uuid.uuid4().hex, run=session['run'], contract=scope['contract'],
+                 controller=[session['backend'], session['session'], store._hash(control) if control else None],
+                 source='review', iteration=scope['iteration'], artifact=scope['artifact'],
+                 at=time.time(), observation=measurement, operations=[], review_ticket=ticket['id'],
+                 tool_use_id=ticket['call_id'], checks=[scope['visual']['ac']], visual=visual)
+    contract = (state/'goal.md').read_text()
+    observations = verification_records(saved, scope['contract']) if history else []
+    mechanical = feedback.ledger(state, contract, (state/'loop-log.md').read_text(),
+                                 verifications=observations, artifact=scope['artifact'])
+    prior = [row for row in observations if row.get('visual')]
+    advice = choose_feedback(mechanical, feedback.visual_feedback([*prior, event], scope['artifact']))
+    if mechanical and mechanical['artifact_current']:
+        measurement['mechanical'] = {key:mechanical[key] for key in
+                                     ('source', 'trend', 'open_checks', 'failing_cases', 'failing_metrics')}
+    event.update({k:advice[k] for k in ('action', 'trend', 'open_checks', 'regressed_checks', 'failing_cases')})
+    previous = history[-1] if history else None
+    if previous and previous.get('contract') == scope['contract'] and previous.get('controller') == event['controller']:
+        previous['outcome'] = dict(decision=event['id'], at=event['at'], artifact=event['artifact'],
+                                   trend=event['trend'], open_checks=event['open_checks'])
+    requirements = [line for line in contract.splitlines() if line.startswith('- AC-')]
+    pending = [line for line in (state/'work-plan.md').read_text().splitlines() if line.startswith('- [ ]')]
+    feedback.freeze_decision(event, run=session['run'], contract=scope['contract'],
+                             objective=session.get('request') or contract, requirements=requirements,
+                             previous=history, pending=pending, control=dict(paused=False))
+    save_verification(path, session['run'], scope['contract'], [*history, event])
+
+
+def close_feedback(project):
+    """Read the committed observation from a direct close without rerunning checks."""
+    with access(project) as (_, state, _):
+        committed_close_feedback(state)
+
+
+def committed_close_feedback(state):
+    contract = (state/'goal.md').read_text()
+    log = (state/'loop-log.md').read_text()
+    revision = re.split(r'^## iteration ([1-9][0-9]*)[ \t]*$', log, flags=re.M)
+    if len(revision) < 3:
+        return
+    number, block = revision[-2:]
+    artifact = re.search(r'^digest=(\S+)$', block, re.M)[1]
+    summary = ordinary_feedback(state, contract, log, artifact)
+    if not summary or not summary['artifact_current'] or not summary['open_checks'] or summary['source'] == 'review':
+        return
+    contract_ids, ids = feedback.feedback_scope(contract)
+    raw = state/'evidence/raw'/(number+'.txt')
+    output = raw.read_text(errors='replace')
+    measured = feedback.observation(ids, output, contract_ids=contract_ids)
+    details = feedback.verifier_details(output, measured, ids)
+    if focus := feedback.repair_focus(summary, details):
+        summary['focus'] = focus
+    reported = re.search(r'^checks_fail=([0-9]+)$', block, re.M)
+    if reported and int(reported[1]) < len(summary['open_checks']):
+        summary['reported_failures'] = int(reported[1])
+    summary.update(artifact=artifact, evidence=raw.relative_to(state.parent).as_posix(),
+                   next=feedback.REPAIR_STEPS.get(summary['action']))
+    print('CONTEXT: FEEDBACK ' + json.dumps(summary, ensure_ascii=False))
 
 
 def ordinary_tool_event(root, session, payload):
@@ -152,7 +232,8 @@ def ordinary_tool_event(root, session, payload):
     inputs = payload.get('tool_input')
     event = dict(kind=name, tool_use_id=call, at=time.time())
     command = inputs.get('command', inputs.get('cmd')) if isinstance(inputs, dict) else inputs
-    returned = payload.get('tool_response', payload.get('error'))
+    response = payload.get('tool_response')
+    returned = response if response is not None else payload.get('error')
     if isinstance(returned, dict):
         returned = returned.get('stdout') or returned.get('content')
     verification = None
@@ -176,9 +257,12 @@ def ordinary_tool_event(root, session, payload):
             if not isinstance(target, str):
                 return
             path = (root/target).resolve()
-            if not path.is_relative_to(root) or path.is_relative_to(root/'.goal'):
+            if not path.is_relative_to(root):
                 return
             event['path'] = path.relative_to(root).as_posix()
+            if path.is_relative_to(root/'.goal') and (name != 'Read' or not re.fullmatch(
+                    r'\.goal/evidence/host/quality-[0-9a-f]{64}\.json', event['path'])):
+                return
         elif name not in ('Grep', 'Glob'):
             command = inputs.get('command', inputs.get('cmd', inputs.get('patch', inputs.get('input')))) if isinstance(inputs, dict) else inputs
             if not isinstance(command, str) or not command or re.search(r'\bgoal_\w+\.(?:py|sh)\b|\.goal/', command):
@@ -186,7 +270,7 @@ def ordinary_tool_event(root, session, payload):
             event['input_sha256'] = store._hash(command.encode())
             if isinstance(inputs, dict) and isinstance(inputs.get('description'), str):
                 event['description'] = inputs['description'][:160]
-    with access(root, write=True, verify=False) as (_, state, _):
+    with access(root, write=True, verify=False) as (_, state, fd):
         path = store._close_path(state, VERIFICATION_FEEDBACK)
         data = read_input(path)
         receipt = verification_receipt(data) if data else {}
@@ -195,9 +279,35 @@ def ordinary_tool_event(root, session, payload):
             return
         control = read_input(state/store.CONTROL_FILE)
         owner = [session['backend'], session['session'], store._hash(control) if control is not None else None]
+        native = [*owner[:2], payload.get('transcript_path')]
         rows = receipt['observations']
-        if not rows or rows[-1].get('controller') != owner:
+        trial_call = name in ('Read', 'Edit', 'Write') and any(row.get('local_trial') for row in rows)
+        paused = control is not None and json.loads(control)['payload']['mode'] == 'paused'
+        if not rows or rows[-1].get('controller') != owner or not session.get('active') or paused:
+            if trial_call and improvement_module().late_tool_return(rows, payload, native):
+                save_verification(path, receipt['run'], receipt['contract'], rows)
             return
+        if trial_call:
+            improve = improvement_module()
+            origin = improve.pending_trial(rows)
+            identity = dict(controller=owner, contract=receipt['contract'], run=session['run'])
+            if not origin or not improve.same_decision_owner(origin, identity):
+                changed = improve.late_tool_return(rows, payload, native)
+            else:
+                current = name != 'Read'
+                trial = origin['local_trial']
+                step = trial.get('calls', {}).get(call)
+                if name == 'Read' and not trial.get('read') and (
+                        kind == 'PreToolUse' and step is None and event.get('path') == trial['action']['path']
+                        or kind == 'PostToolUse' and step and 'ok' not in step):
+                    cap, expired = budget.gate_limit(state, settlement=False)
+                    if not expired and (cap is None or cap > time.monotonic()):
+                        digest = protected(root, ['bash', str(HERE/'goal_gate.sh'), '--digest', '--project', str(root)], cap, fd)
+                        current = digest['result'] == 0 and digest['stdout'].strip() == origin['artifact']
+                changed = improve.trial_tool(root, rows, identity, name, call, event.get('path'), improve.tool_phase(payload),
+                                             inputs=inputs, native=native, response=response, product_current=current)
+            if changed:
+                save_verification(path, receipt['run'], receipt['contract'], rows)
         if isinstance(verification, dict) and verification.get('decision'):
             checked = next((row for row in reversed(rows) if row.get('id') == verification['decision']
                             and row.get('controller') == owner), None)
@@ -217,6 +327,8 @@ def ordinary_tool_event(root, session, payload):
         found = next(matches, None)
         if kind == 'PreToolUse':
             row = rows[-1]
+            if event.get('path', '').startswith('.goal/') and event['path'] != (row.get('visual') or {}).get('report'):
+                return
             if (found or row.get('action') not in feedback.REPAIR_STEPS or 'outcome' in row
                     or any(prior.get('pending_tool', {}).get('tool_use_id') == call for prior in rows)):
                 return
@@ -252,6 +364,8 @@ def ordinary_terminal_event(root, session, native, delivered):
             return
         action = 'submit' if delivered else 'wait' if decision.get('action') == 'wait' and decision.get('external_pending') else 'handoff'
         decision['terminal'] = dict(native, action=action)
+        if delivered and any(row.get('local_trial') for row in rows):
+            improvement_module().close_trial(rows, decision, decision['terminal'])
         save_verification(path, receipt['run'], receipt['contract'], rows)
 
 
@@ -550,13 +664,19 @@ def instrument_view(root, state, fd, cap):
         next='Restore the stamped instrument bytes, or use the authorized contract amendment protocol. Do not edit check_freeze or reset the budget.')
 
 
+@cache
+def improvement_module():
+    spec = importlib.util.spec_from_file_location('context_improve', HERE/'goal_improve.py')
+    improve = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(improve)
+    return improve
+
+
 def improvement_view(root, ledger_fd):
     source = root/'.goal/proposals/improvement.json'
     if not source.exists():
         return None, {}
-    spec = importlib.util.spec_from_file_location('context_improve', HERE/'goal_improve.py')
-    improve = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(improve)
+    improve = improvement_module()
     try:
         return improve.view(root, ledger_fd=ledger_fd)
     except (ValueError, OSError, KeyError, TypeError, improve.engine.ExperimentError) as exc:
@@ -564,7 +684,7 @@ def improvement_view(root, ledger_fd):
                     binding=dict(input=store._hash(read_input(source)))), {}
 
 
-def review_requirements(root, fd, cap, acceptance, tracked, iteration, artifact, quality_ac):
+def review_requirements(root, fd, cap, acceptance, tracked, iteration, artifact, quality_ac, visual):
     """Use the Gate's judgment checks for the next claim without running an instrument."""
     if len(tracked) == len(acceptance):
         return [], [], {}
@@ -584,6 +704,12 @@ def review_requirements(root, fd, cap, acceptance, tracked, iteration, artifact,
         external = re.search(r'\bexternal:', re.sub(r'`[^`]*`', '', line))
         if criterion in rows:
             verdict, good, bad, reason = rows[criterion]
+            if visual and criterion == visual['criterion'] and visual['artifact_current'] and visual['action'] in (
+                    'resolve-review-conflict', 'resolve-review-evidence'):
+                outstanding.append(dict(criterion=line, status='unverifiable', reason=visual['action'],
+                                        action='Resolve the finding from the frozen report and capture current evidence.',
+                                        report=visual['report']))
+                continue
             if verdict == 'PASS':
                 bound.append(criterion)
             else:
@@ -645,6 +771,7 @@ def compile_view(root, state, fd, auto=False):
     contract = contract_path.read_text() if contract_path.exists() else ''
     authored = bool(contract.strip())
     counters = dict(line.split('=', 1) for line in (state / 'state.rec').read_text().splitlines() if '=' in line)
+    rounds = budget.iteration_budget(counters)
     cap, expired = budget.gate_limit(state, settlement=False)
     expired |= cap is not None and cap <= time.monotonic()
     runner_file = state/'runner.json'
@@ -749,7 +876,7 @@ def compile_view(root, state, fd, auto=False):
     if expired or not authored:
         commands = {'status': commands['status']}
     objective = re.search(r'^## (?:Goal|Objective)[^\n]*\n+([^#<][^\n]*)', contract, re.M)
-    review_ready = (stamped and not expired and not paused and not claimed and not unbooked_wave
+    review_ready = (stamped and not expired and not rounds['exhausted'] and not paused and not claimed and not unbooked_wave
                     and not instruments['error'] and not quality_info['error']
                     and not any(w['finished'] is None for w in waves))
     _, tracked = feedback.feedback_scope(contract)
@@ -757,7 +884,9 @@ def compile_view(root, state, fd, auto=False):
     if review_ready:
         bound, outstanding, templates = review_requirements(
             root, fd, cap, acceptance, tracked, iteration, artifact,
-            (quality_info['declaration'] or {}).get('ac', ''))
+            (quality_info['declaration'] or {}).get('ac', ''),
+            (loop_feedback if loop_feedback.get('source') == 'review' else loop_feedback.get('visual_review'))
+            if loop_feedback else None)
     needs_review = outstanding or coverage_open
     next_step = ('settle-or-stop' if expired else 'author-contract-and-smoke' if not stamped else
                  'close-unbooked-wave' if unbooked else
@@ -765,10 +894,9 @@ def compile_view(root, state, fd, auto=False):
                  'review-and-close-iteration' if len(blocks) > 1 else 'implement-or-dispatch')
     if (not expired and not claimed and not unbooked_wave and loop_feedback and loop_feedback['artifact_current']
             and not any(w['finished'] is None for w in waves)):
-        legacy_repair = (next_step == 'review-and-close-iteration' and not claim_intent
-                         and counters.get('last_reason') in (None, 'ok', 'not-claimed'))
-        if loop_feedback['source'] == 'verify' or legacy_repair:
-            if loop_feedback['action'] == 'review' and loop_feedback['source'] == 'verify':
+        legacy_repair = loop_feedback['source'] == 'close' and loop_feedback['open_checks']
+        if loop_feedback['source'] in ('review', 'verify') or legacy_repair:
+            if loop_feedback['action'] == 'review' and loop_feedback['source'] in ('review', 'verify'):
                 next_step = 'review-remaining-criteria-and-close' if needs_review else 'review-and-submit-close'
             else:
                 next_step = feedback.REPAIR_STEPS.get(loop_feedback['action'], next_step)
@@ -823,6 +951,11 @@ def compile_view(root, state, fd, auto=False):
         commands['recover-improvement'] = improvement_commands['recover-improvement']
     if end_command:
         commands['end'] = end_command
+    if rounds['exhausted']:
+        commands['receipt'] = [sys.executable, '-I', str(HERE/'goal_context.py'), 'receipt', str(root)]
+        commands = {k:v for k, v in commands.items() if k in ('status', 'receipt', 'retry-close', 'recover-improvement', 'end')}
+        if not claimed:
+            next_step = 'iteration-budget-exhausted'
     if paused:
         commands = {k:v for k, v in commands.items() if k in ('status', 'receipt', 'close', 'retry-close', 'recover-improvement', 'end')}
         next_step = 'paused-use-resume-or-clear'
@@ -830,6 +963,7 @@ def compile_view(root, state, fd, auto=False):
                  goal=objective[1].strip() if objective else (contract.splitlines() or ['Goal contract not authored'])[0], stamped=stamped,
                  acceptance=acceptance,
                  iteration=counters.get('iteration'), breaker=counters.get('breaker'),
+                 iteration_budget=rounds,
                  deadline_epoch=None if cap is None else time.time()+cap-time.monotonic(), deadline_monotonic=cap,
                  budget_scope=runner['scope'] if runner else 'contract-only',
                  paused=paused, claim_intent=claim_intent, claim_current=bool(claimed),
@@ -849,6 +983,16 @@ def compile_view(root, state, fd, auto=False):
         value['instruments'] = instruments
     if loop_feedback is not None:
         value['loop_feedback'] = loop_feedback
+    if improvement is not None:
+        rows = verification_records(verification_receipt(read_input(store._close_path(state, VERIFICATION_FEEDBACK))),
+                                    binding['contract'])
+        if status := improvement_module().local_status(root, rows):
+            origin = improvement_module().pending_trial(rows)
+            if (paused or expired or rounds['exhausted'] or not origin or origin['artifact'] != artifact
+                    or origin['controller'] not in [[r['backend'], r['session'], binding['control']]
+                                                    for r in sessions if r.get('active')]):
+                status['next'] = None
+            value['local_trial'] = status
     if 'verify' in commands:
         verify = [sys.executable, '-I', str(HERE/'goal_context.py'), 'verify', str(root), binding['verification_scope']]
         value['verify_current'] = shlex.join(verify+(['--auto'] if auto else []))
@@ -1027,7 +1171,10 @@ def verify_with_feedback(root, state, fd, command, value):
         event['work_key'] = feedback.decision_digest([run, controller, binding['contract'], artifact, contract_ids])
         previous = history[-1] if history else {}
         observations.append(event)
-        recent = feedback.ledger(state, contract, (state/'loop-log.md').read_text(), verifications=observations)
+        recent = feedback.ledger(state, contract, (state/'loop-log.md').read_text(),
+                                 verifications=observations, artifact=artifact)
+        review = feedback.visual_feedback([row for row in observations if row.get('visual')], artifact)
+        recent = choose_feedback(recent, review)
         if recent is None:
             action = 'review' if result['result'] == 0 else 'observe'
             recent = dict(feedback.evaluate([], []), action=action, other_checks=contract_ids)
@@ -1067,9 +1214,23 @@ def verify_with_feedback(root, state, fd, command, value):
                                  requirements=value['acceptance'], previous=history, pending=value['pending'],
                                  control=dict(paused=value['paused'], expired=value['expired'],
                                               deadline=value['deadline_epoch']))
+        if (root/'.goal/proposals/improvement.json').is_file() or any(row.get('local_trial') for row in history):
+            improve = improvement_module()
+            trial = improve.local_check(root, observations, event, run, binding['contract'], ledger_fd=fd,
+                                        allow_offer=not value['iteration_budget']['exhausted'],
+                                        publish=lambda: save_verification(path, run, binding['contract'], [*history, event]))
+            if trial and 'result' not in trial:
+                event['baseline_action'] = event['action']
+                event['action'] = summary['action'] = 'diagnose'
+                summary['instruction'] = improve.trial_guidance(trial)
+                recent = dict(recent, action='diagnose')
+            if status := improve.local_status(root, observations):
+                summary['local_trial'] = status
         save_verification(path, run, binding['contract'], [*history, event])
         summary.update(artifact=artifact, decision=event['id'], verify=value['verify_current'],
                        next=feedback.REPAIR_STEPS.get(recent['action']))
+        if recent.get('report'):
+            summary.update(report=recent['report'], conflicts=recent['conflicts'])
         if recent['action'] == 'wait':
             summary.update(next='wait-for-external-result', external_pending=external,
                            instruction='Use the registered source and its freshness window for the next observation.')
@@ -1220,12 +1381,19 @@ def receipt(project):
                       unresolved=[name for name, r in checks.items() if r['result'] != 0], tokens=None, money=None)
         if result['completion_verified']:
             result['next'] = 'report-verified-delivery'
+            path = store._close_path(state, VERIFICATION_FEEDBACK)
+            if saved := verification_receipt(read_input(path)):
+                observations = saved.get('observations', [])
+                if any(row.get('local_trial') and 'result' not in row['local_trial'] for row in observations):
+                    improve = improvement_module()
+                    improve.close_trial(observations, observations[-1], dict(head=before, action='submit'))
+                    save_verification(path, saved['run'], saved['contract'], observations)
         return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('show', 'run', 'verify', 'submit', 'receipt'))
+    parser.add_argument('action', choices=('show', 'run', 'verify', 'submit', 'receipt', 'close-feedback'))
     parser.add_argument('project')
     parser.add_argument('revision', nargs='?')
     parser.add_argument('operation', nargs='?')
@@ -1252,6 +1420,9 @@ def main():
         if not args.revision or args.operation is not None:
             parser.error('verify requires the current goal scope')
         return run(args.project, args.revision, 'verify', args.auto, current_check=True)
+    if args.action == 'close-feedback':
+        close_feedback(args.project)
+        return 0
     result = show(args.project, args.auto) if args.action == 'show' else receipt(args.project)
     if args.brief:
         result = brief_view(result)

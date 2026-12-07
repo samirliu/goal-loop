@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -484,6 +485,27 @@ class Host(unittest.TestCase):
         run = subprocess.run(host.shlex.split(item['owned_ready_command']), capture_output=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stdout+run.stderr)
         self.assertEqual(self.attempt(item)['ready'], after['ready'])
+
+    def test_claude_worker_accepts_ticket_commands_from_the_preparing_installation(self):
+        temp = tempfile.TemporaryDirectory(prefix='goal-cached-plugin-')
+        self.addCleanup(temp.cleanup)
+        scripts = Path(temp.name)/'scripts'
+        shutil.copytree(SCRIPT.parent, scripts, ignore=shutil.ignore_patterns('__pycache__'))
+        host.begin(self.project, 'claude', 'launcher-test', 60)
+        item = json.loads(subprocess.check_output([
+            sys.executable, '-I', str(scripts/SCRIPT.name), 'prepare', str(self.project), self.wave, 'T1',
+            '--session', 'launcher-test'], timeout=12))
+        self.assertEqual(self.launcher_hook(item), {})
+        subprocess.run(host.shlex.split(item['launcher_command']), check=True, capture_output=True, timeout=10)
+        self.assertIsNotNone(self.attempt(item)['ready'])
+        (self.project/'1.out').write_text('valid')
+        for command in (item['ready_command'], item['check_command'], item['tool_prefix']+'printf check'):
+            with self.subTest(command=command):
+                payload = self.payload('PreToolUse', session_id='launcher-test', agent_id='launcher-worker',
+                                       tool_name='Bash', tool_input={'command':command})
+                self.assertEqual(self.cli_hook(payload, 'claude'), {})
+        subprocess.run(host.shlex.split(item['check_command']), check=True, capture_output=True, timeout=10)
+        self.assertIsNone(self.job()['adopted'])
 
     def rejected_launcher(self, mutation):
         item = self.launcher_item()

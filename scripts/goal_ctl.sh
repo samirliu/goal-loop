@@ -497,10 +497,15 @@ case "$cmd" in
     if [ "${GOAL_CLOSE_EXEC_PID:-}" != "$$" ]; then
       exec python3 -I "$here/goal_store.py" writer-exec "$sd" "$here/goal_ctl.sh" "${_goal_ctl_args[@]}"
     fi
+    it=$(state_get iteration); [ -n "$it" ] || it=0
+    mi=$(state_get max_iterations); [ -n "$mi" ] || mi=$max_iterations
+    if [ "$it" -ge "$mi" ]; then
+      echo "CTL: BLOCKED iteration-budget-exhausted:iter=$it max=$mi; use check or clear" >&2
+      exit 3
+    fi
     digest=$(bash "$here/goal_gate.sh" --digest --project "$project") || { echo "CTL: ERROR digest-unavailable" >&2; exit 4; }
     [ -z "$expected_artifact" ] || [ "$digest" = "$expected_artifact" ] \
       || { echo 'CTL: ERROR delivery-artifact-changed' >&2; exit 4; }
-    it=$(state_get iteration); [ -n "$it" ] || it=0
     new=$((it+1))
     if [ "$checks_from_verify" -eq 1 ] && [ -n "$measured_seats" ]; then
       measured_reviews=$(gp_review_status "$project" "$new" "$digest" '')
@@ -567,7 +572,6 @@ case "$cmd" in
         echo "CTL: NOTE false-complete-flag-ignored (the gate ratchet counts catches mechanically)" >&2
       fi
     fi
-    mi=$(state_get max_iterations); [ -n "$mi" ] || mi=$max_iterations
     drys=$(state_get dry_streak); [ -n "$drys" ] || drys=0
     # Raw observations stay in scores.rec. Only the full quality qualification
     # below may advance the objective water mark; an infeasible score cannot.
@@ -679,6 +683,7 @@ case "$cmd" in
     if [ "$no_gate" -eq 1 ]; then
       python3 -I "$here/goal_store.py" close-journal "$sd" finish 0 || exit 4
       echo "CTL: CLOSE ok iter=$new digest=$digest operation=$GOAL_CLOSE_OPERATION"
+      [ "$verify_rc" -ne 2 ] || python3 -I "$here/goal_context.py" close-feedback "$project"
       exit 0
     fi
     # False-complete ratchet, mechanized: a claim that the gate catches failing
@@ -724,6 +729,7 @@ case "$cmd" in
     fi
     python3 -I "$here/goal_store.py" close-journal "$sd" finish "$grc" || exit 4
     echo "CTL: CLOSE ok iter=$new digest=$digest operation=$GOAL_CLOSE_OPERATION"
+    [ "$verify_rc" -ne 2 ] || python3 -I "$here/goal_context.py" close-feedback "$project"
     [ "$close_receipt" -eq 0 ] || exec python3 -I "$here/goal_context.py" receipt "$project"
     exit "$grc" ;;
 

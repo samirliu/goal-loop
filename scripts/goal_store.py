@@ -851,7 +851,22 @@ def _committed_views(snapshot):
     return files
 
 
-def verify_views(state):
+def archive_pause_projection(state):
+    """Return the missing projection of a committed archive fence, if it is the only drift."""
+    _, snapshot = Store(state/'store/commits').read()
+    expected = _committed_views(snapshot)
+    control = expected.get(CONTROL_FILE)
+    meta = json.loads(snapshot[_VIEW_META])
+    if (meta['version'] != 2 or meta['approved'] is not None or current_approval(state) is None
+            or not control or json.loads(control)['payload']['mode'] != 'paused'):
+        return None
+    actual = _capture_files(state, set(expected).union(_view_names(state, bool(_RUNNER_FILES.intersection(expected)))))
+    if actual.pop(CONTROL_FILE, None) != expected.pop(CONTROL_FILE) and actual == expected:
+        return control
+    return None
+
+
+def verify_views(state, *, archive_unapproved=False):
     state = Path(state)
     if (state/CLEAR_PENDING).exists():
         raise StoreError('clear-recovery-required: run goal_commands.py recover')
@@ -865,7 +880,9 @@ def verify_views(state):
     if actual != expected:
         changed = sorted(name for name in set(actual).union(expected) if actual.get(name) != expected.get(name))
         raise StoreError('ledger-view-mismatch: ' + ','.join(changed) + '; run goal_ctl.sh recover')
-    _assert_approval(state, snapshot)
+    meta = json.loads(snapshot[_VIEW_META])
+    if not (archive_unapproved and meta.get('version') == 2 and meta['approved'] is None):
+        _assert_approval(state, snapshot)
     return head
 
 
@@ -881,7 +898,7 @@ def guard_digest(state):
 
 
 def publish_views(state, writer, files, operation, intent, *, expected_head,
-                  fault=None, preserve_receipts=False):
+                  fault=None, preserve_receipts=False, archive_unapproved=False):
     """Caller holds the ledger writer lock; one commit point publishes a group.
 
     The registry owns the exact write scope. Recovery uses the same view
@@ -894,7 +911,9 @@ def publish_views(state, writer, files, operation, intent, *, expected_head,
     if (not scope or set(files) != scope or any(not _is_view(name) for name in scope)
             or any(data is not None and not isinstance(data, bytes) for data in files.values())):
         raise StoreError('invalid managed writer scope: '+writer)
-    head = verify_views(state)
+    if archive_unapproved and (writer != 'control' or json.loads(files[CONTROL_FILE])['payload']['mode'] != 'paused'):
+        raise StoreError('only an archive pause can bypass the draft approval check')
+    head = verify_views(state, archive_unapproved=archive_unapproved)
     commits = Store(state/'store/commits')
     current, snapshot = commits.read()
     if current != head or head != expected_head:

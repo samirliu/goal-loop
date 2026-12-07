@@ -1,6 +1,7 @@
 """Exercise ordinary tool admission and original recovery on a real committed ledger."""
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -106,6 +107,15 @@ class OrdinaryViewRecovery(unittest.TestCase):
         state = (self.state / 'state.rec').read_bytes()
         self.assertIn(b'iteration=1\n', state)
         self.assertIn(b'max_iterations=1\n', state)
+        next_close = subprocess.run([*ctl, 'close-iteration', '--project', str(self.root), '--task', 'T1',
+                                     '--files', 'answer.txt', '--checks-pass', '1', '--checks-fail', '0',
+                                     '--checks-unverifiable', '0', '--exit-signal', 'no', '--no-gate'],
+                                    capture_output=True, text=True)
+        self.assertEqual(next_close.returncode, 3, next_close.stdout + next_close.stderr)
+        self.assertEqual((self.state / 'state.rec').read_bytes(), state)
+        self.assertIn('iteration-budget-exhausted', self.bash('pwd')['permissionDecisionReason'])
+        self.assertEqual(self.hook(tool_name='Read', tool_input={'file_path':'answer.txt'}), {})
+        self.assertEqual(self.bash(self.management('check')), {})
         original_runner = (self.state / 'runner.json').read_bytes()
         original = goal.read_bytes()
         goal.write_bytes(re.sub(rb'^approved: [0-9a-f]+', b'approved: deadbeef', original, flags=re.M))
@@ -132,6 +142,40 @@ class OrdinaryViewRecovery(unittest.TestCase):
         subprocess.run([*HOST, 'enter', str(self.root)], capture_output=True, check=True)
         replacement = json.loads((self.state / 'runner.json').read_bytes())
         self.assertNotEqual(replacement['run'], json.loads(original_runner)['run'])
+
+    def test_clear_preserves_a_copied_stamp_in_an_unapproved_draft(self):
+        goal = self.state / 'goal.md'
+        previous = b'# Draft\n\napproved: deadbeef 2025-01-01\n'
+        goal.write_bytes(previous)
+        (self.root/'answer.txt').write_text('work in progress')
+        self.assert_denied(self.bash('pwd'))
+        command = self.management('clear')
+        self.assertEqual(self.bash(command), {})
+        result = subprocess.run(shlex.split(command), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        archive = Path(json.loads(result.stdout)['archive'])
+        self.assertEqual((archive/'goal.md').read_bytes(), previous)
+        self.assertFalse((archive/'check_freeze').exists())
+        self.assertEqual((self.root/'answer.txt').read_text(), 'work in progress')
+
+    def test_clear_can_resume_after_archive_fence_and_archive_publication(self):
+        goal = self.state/'goal.md'
+        original = b'# Draft\n\napproved: deadbeef 2025-01-01\n'
+        goal.write_bytes(original)
+        clear = self.management('clear')
+        for stage in ('control-pointer-published', 'archive-published'):
+            result = subprocess.run(shlex.split(clear), env=dict(os.environ, GOAL_COMMAND_FAULT=stage),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 91, result.stdout + result.stderr)
+            self.assertEqual(self.bash(clear if stage == 'control-pointer-published' else self.management()), {})
+            if stage == 'control-pointer-published':
+                recovered = subprocess.run(shlex.split(self.management()), capture_output=True, text=True)
+                self.assertEqual(recovered.returncode, 0, recovered.stdout + recovered.stderr)
+                self.assertEqual(json.loads(recovered.stdout)['state'], 'paused')
+        result = subprocess.run(shlex.split(self.management()), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        archive = Path(json.loads(result.stdout)['archive'])
+        self.assertEqual((archive/'goal.md').read_bytes(), original)
 
     def test_recover_restores_the_original_stamp_and_refuses_contract_body_changes(self):
         goal = self.stamped_contract()

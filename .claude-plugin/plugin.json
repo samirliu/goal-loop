@@ -1,6 +1,6 @@
 {
   "name": "goal-loop-host",
-  "version": "4.6.7",
+  "version": "4.6.10",
   "author": { "name": "goal-loop maintainers" },
   "skills": [
     "./skills",

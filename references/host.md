@@ -80,7 +80,8 @@ GOAL_REQUEST
   使用 `launcher_command`：prepare 原子写入含完整 owned READY 参数的脚本，
   hook 在绑定 agent 前验证其 SHA；模型只复制短脚本入口。缺失、篡改和
   符号链接替换均拒绝，不重新生成或延长预算。原 `owned_ready_command`
-  及 Work/Codex 简报保持兼容。新 ticket 固定 prepare 时的解释器路径。
+  及 Work/Codex 简报保持兼容。新 ticket 固定 prepare 时的解释器和脚本路径，
+  marketplace 目录加载的 hook 也能识别安装缓存生成的原命令。
   它是 first-tool-ready，
   不是首 token，也不是 first-valid。禁止 worker 直接编辑 `.goal/`；仅由
   这个固定适配命令记录观测。后续 shell 沿用 `tool_prefix`，整个所属进程组

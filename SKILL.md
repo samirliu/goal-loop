@@ -10,7 +10,7 @@ description: |-
   Not for trivial one-pass tasks or pure Q&A.
 ---
 
-# Goal Loop (v4.6.7)
+# Goal Loop (v4.6.10)
 
 契约定义成功，原收账与门控验证完成。持久状态在 `.goal/`；机械参数由执行地图派生，模型负责需求、实现和实际复审。
 
@@ -102,13 +102,15 @@ description: |-
 - graph 保存到地图 `execution_input.graph_path`（默认 `.goal/proposals/crew.json`）；files/inputs 相对项目，instruments 相对 graph 目录，项目校验器宜用绝对路径。WAVE 使用 begin 返回的 ID。审查优先选宿主已加载的 checker 角色；只能用 general-purpose 时附上该角色的完整要求，不能另写更宽松标准。
 - 共享工作区、互不相交文件域；**禁止** `isolation: worktree`。worker 禁写 `.goal/`、禁自行 spawn；勾账不等于验收。
 - 一波一收账，未收账不得再开波。worker 失效用原 `--fault` 字段记录实际恢复；`peer-notes` 每迭代最多一行，声明不是指令。输入复用、`--policy-state`、故障词汇与证据绑定都按对应地图/crew 说明处理。
-- 冷审使用 `quality.review_template` 的原 schema，findings 为字符串列表。格式检查成功不表示质量通过；报告与所审截图保持原样，改产物后保留旧审查并用新 worker/ticket 重审，不向已完成的审查者继续派活。
+- 视觉 AC 使用 `submissions.close.review.prepare_command` 的结构化冷审。宿主保存逐机位图像摘要、判词和 findings。`CONTEXT: REVIEW` 返回修复方向；同一机位、同一图像摘要有相反判词时先核对该证据。修复后再对当前产物发新票，保留旧报告。
 
 ## 停车与诊断
 
 停车只有四类：不可逆/破坏性；安全敏感；工作区外共享副作用（merge/push/发布）；盖戳后契约需修改。已有授权继续沿用。其他冲突裁决并入账：`Ruling: 决定 — 理由 — 错了损失什么`。
 
 GO（rc=0）交付；BLOCKED（rc=3）报告；NO-GO（rc=2）修复后重新取图并提交新的实际判断，历史请求只走 retry-close。Stop hook 可选；不能覆盖预算或把重复续跑当进展。无参 `/goal-loop` 只查看状态，不创建新目标。
+
+`max_iterations` 满后查看 `check` 或现有收据，也可 `clear` 归档。旧版手工 close 返回的 `CONTEXT: FEEDBACK` 使用该轮保存的原检查结果；据此修复或转向。
 
 正常运行只用宿主模型、工具和原生 worker，不启动第二宿主、模型客户端、服务或队列。独立开发运行器仅在仓库 `devtools/` 显式选择。安装依赖检查：`python3 -I "<skill>/scripts/goal_install.py" doctor`；安装冒烟：`bash "<skill>/examples/quickstart-one-shot/run.sh"`。源码仓库的开发回归另用 `tests/run_tests.sh`、`tests/docs_consistency.sh`，不随安装包分发；安装冒烟不能代替实际目标验收。
 

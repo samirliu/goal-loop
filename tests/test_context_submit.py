@@ -284,8 +284,22 @@ class ContextSubmit(unittest.TestCase):
     def test_committed_checks_change_the_next_action_even_if_controller_claims_progress(self):
         for index, next_step in enumerate(('repair-open-check', 'change-approach-on-open-check')):
             (self.f.project/'answer').write_text(f'wrong version {index}')
-            result = self.submit(self.f.view(), dict(progress='yes', exit_signal='no'))
+            if index == 0:
+                result = subprocess.run(['bash', str(ROOT/'scripts/goal_ctl.sh'), 'close-iteration',
+                                         '--project', str(self.f.project), '--task', 'T1', '--files', 'answer',
+                                         '--checks-pass', '1', '--checks-fail', '0', '--checks-unverifiable', '0',
+                                         '--progress', 'yes', '--exit-signal', 'no'],
+                                        capture_output=True, text=True, timeout=30)
+            else:
+                result = self.submit(self.f.view(), dict(progress='yes', exit_signal='no'))
             self.assertEqual(result.returncode, 2, result.stdout+result.stderr)
+            self.assertIn('CONTEXT: FEEDBACK ', result.stdout)
+            summary = next(json.loads(line.removeprefix('CONTEXT: FEEDBACK ')) for line in result.stdout.splitlines()
+                           if line.startswith('CONTEXT: FEEDBACK '))
+            self.assertEqual(summary['next'], next_step)
+            if index == 0:
+                self.assertEqual(summary['reported_failures'], 0)
+                self.assertEqual(summary['open_checks'], ['AC-1'])
             view = self.f.view()
             self.assertEqual(view['next'], next_step)
             self.assertEqual(view['loop_feedback']['open_checks'], ['AC-1'])

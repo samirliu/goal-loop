@@ -7,7 +7,8 @@ import re
 
 STALL_LIMIT = 3
 REPAIR_STEPS = {'repair': 'repair-open-check', 'change-approach': 'change-approach-on-open-check',
-                'diagnose': 'diagnose-one-open-check', 'report-gap': 'report-stalled-checks'}
+                'diagnose': 'diagnose-one-open-check', 'report-gap': 'report-stalled-checks',
+                'resolve-review-conflict': 'resolve-review-conflict', 'resolve-review-evidence': 'resolve-review-evidence'}
 CASE_REPORT = re.compile(r'GOAL_CASES all=([^ ]+) failed=([^ ]+)')
 CASE_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}')
 SPECIALIZED = re.compile(r'^exit: *forge|^objective: *(?:minimize|maximize) ', re.M)
@@ -17,7 +18,7 @@ METRIC_REPORT = re.compile(rf'observed=({DECIMAL}) expect=(<=|>=|==|<|>)({DECIMA
 
 
 BEFORE_FIELDS = ('id', 'at', 'source', 'controller', 'generation', 'iteration', 'artifact', 'files',
-                 'checks', 'selection', 'observation', 'evidence', 'details', 'external_pending')
+                 'checks', 'selection', 'observation', 'evidence', 'details', 'external_pending', 'visual')
 
 
 def decision_digest(facts):
@@ -330,6 +331,8 @@ def ledger(state, contract, log, *, verifications=(), artifact=None):
         return None
     by_iteration = {}
     for receipt in verifications:
+        if receipt.get('visual'):
+            continue
         by_iteration.setdefault(receipt['iteration'], []).append((receipt['artifact'], receipt['observation']))
     blocks = re.split(r'^## iteration ([1-9][0-9]*)[ \t]*$', log, flags=re.M)
     rows, last_iteration = [], 0
@@ -350,4 +353,55 @@ def ledger(state, contract, log, *, verifications=(), artifact=None):
     result['source'] = 'verify' if live else 'close' if rows else None
     if artifact is not None:
         result['artifact_current'] = bool(rows and rows[-1][0] == artifact)
+    return result
+
+
+def visual_conflicts(rows, current):
+    """A new review cannot settle opposite judgments of the very same evidence."""
+    conflicts = set()
+    for row in rows:
+        if row['criterion'] != current['criterion']:
+            continue
+        for name, view in current['views'].items():
+            old = row['views'].get(name)
+            if (old and old['sha256'] == view['sha256']
+                    and {old['verdict'], view['verdict']} == {'PASS', 'FAIL'}):
+                conflicts.add(name)
+    return sorted(conflicts)
+
+
+def visual_feedback(rows, artifact=None):
+    if not rows:
+        return None
+    latest = rows[-1]
+    current = latest['visual']
+    key = current['criterion']
+    samples, previous = [], None
+    for row in rows:
+        visual = row['visual']
+        if visual['criterion'] != key:
+            continue
+        views, verdict = visual['views'], visual['verdict']
+        identity = (row['artifact'], views, verdict, visual.get('conflicts'))
+        if identity == previous:
+            continue
+        previous = identity
+        if verdict == 'UNVERIFIABLE':
+            samples.append(None)
+            continue
+        failed = [name for name, view in views.items() if view['verdict'] == 'FAIL']
+        # The whole criterion can remain open even after all named views pass.
+        overall = key+'#overall'
+        if verdict == 'FAIL':
+            failed.append(overall)
+        samples.append(dict(passed=[key] if verdict == 'PASS' else [],
+                            cases={key:dict(all=sorted([*views, overall]), failed=sorted(failed))}))
+    result = evaluate([key], samples)
+    if current.get('conflicts'):
+        result.update(action='resolve-review-conflict', trend='conflicting', open_checks=[key])
+    elif current['verdict'] == 'UNVERIFIABLE':
+        result.update(action='resolve-review-evidence', trend='unmeasured', open_checks=[key])
+    result.update(source='review', artifact_current=latest['artifact'] == artifact,
+                  other_checks=[], criterion=key, report=current['report'],
+                  conflicts=current.get('conflicts', []))
     return result

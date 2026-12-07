@@ -146,7 +146,8 @@ def coverage_required(root):
 
 
 def native_review_supported(origin, info, text):
-    return (origin.get('backend') == 'claude' and origin.get('kind') == 'prompt' and not info['required']
+    return (origin.get('backend') == 'claude'
+            and (origin.get('kind') == 'prompt' or info.get('declaration'))
             and not re.search(r'^(?:exit: *forge|objective: *(?:maximize|minimize)\b)', text, re.M))
 
 
@@ -169,7 +170,7 @@ def coverage_at_stamp(root, info, text):
         record = json.loads(read_file(root, desktop.relative_to(root).as_posix()))['payload']
         return bool(record.get('review_phrases'))
     origin = json.loads(runner.read_bytes()).get('origin') or {}
-    if not native_review_supported(origin, info, text):
+    if info['required'] or not native_review_supported(origin, info, text):
         return False
     for item in info['original_requests']:
         source = item['source']
@@ -396,16 +397,17 @@ def review(project, evidence):
     validate_review(root, info['declaration']['views'], value)
 
 
-def validate_review(root, views, value):
-    """Additional observations are retained, but cannot override core findings."""
+def validate_review(root, views, value, *, observation=False):
+    """Validate the observed images in a negative report as rigorously as a passing report."""
     require(isinstance(value, dict) and {'version', 'views', 'findings', 'summary'} <= set(value)
             and type(value['version']) is int and value['version'] == 1, 'quality-review: invalid review record')
     require(isinstance(value['findings'], list) and all(isinstance(x, str) and x.strip() for x in value['findings']),
             'quality-review: findings must be a list of nonempty strings describing unresolved goal-related defects; '
             'preserve the original report and request a correctly shaped cold review, never erase defects to pass')
-    require(not value['findings'], 'quality-open-findings: '+str(value['findings']))
-    require(value.get('verdict', 'PASS') == 'PASS' and value.get('completion_eligible', True) is True,
-            'quality-review-conflict: review does not grant a quality PASS')
+    if not observation:
+        require(not value['findings'], 'quality-open-findings: '+str(value['findings']))
+        require(value.get('verdict', 'PASS') == 'PASS' and value.get('completion_eligible', True) is True,
+                'quality-review-conflict: review does not grant a quality PASS')
     require(isinstance(value['summary'], str) and value['summary'].strip(), 'quality-review: missing observed comparison')
     require(isinstance(value['views'], dict) and set(value['views']) == set(views),
             'quality-review: cover every declared view exactly')
@@ -413,7 +415,12 @@ def validate_review(root, views, value):
     for name, item in value['views'].items():
         require(isinstance(item, dict) and {'artifact', 'sha256'} <= set(item)
                 and isinstance(item['sha256'], str) and SHA.fullmatch(item['sha256']), 'quality-review: invalid view evidence '+name)
-        require(item.get('verdict', 'PASS') == 'PASS', 'quality-review-conflict: declared view did not pass: '+name)
+        if observation:
+            require(item.get('verdict') in ('PASS', 'FAIL', 'UNVERIFIABLE'),
+                    'quality-review-conflict: invalid view verdict: '+name)
+        else:
+            require(item.get('verdict', 'PASS') == 'PASS',
+                    'quality-review-conflict: declared view did not pass: '+name)
         data = read_file(root, item['artifact'])
         require(data.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff')) or
                 (data.startswith(b'RIFF') and data[8:12] == b'WEBP'), 'quality-review: actual image required for '+name)

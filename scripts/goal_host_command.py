@@ -65,6 +65,7 @@ def main():
                      'invalid cancel token path')
         with host.crew.read_ledger(root) as (state, _):
             cap, expired = host.budget.gate_limit(state, settlement=False)
+            host.budget.require_iteration(state)
             runner = host.budget.runner_data((state / 'runner.json').read_bytes())
         end = host.budget.earliest(cap, row['deadline_monotonic'])
         epoch = host.budget.earliest(runner['deadline'], row['deadline_epoch'])

@@ -381,6 +381,7 @@ def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None):
     with read_ledger(project) as (state, _):
         cap, expired = budget.gate_limit(state, settlement=False)
         require(not expired and (cap is None or cap > time.monotonic()), 'time-budget-exhausted; no dispatch')
+        budget.require_iteration(state)
         if policy is not None and policy['decision']['choice'] == 'crew' and mode == 'crew':
             require(graph['capacity'] > 1 and parallel_possible(ordered, edges), 'qualified crew is dependency-or-scope-bound')
             require(policy_fits(policy, cap), 'insufficient-qualified-budget; no dispatch')
@@ -462,6 +463,7 @@ class Wave:
                 require(row['returned'] is None, 'worker was already cancelled')
                 with read_ledger(self.project) as (state, _):
                     require(not self.refresh_deadline(value, state), 'time-budget-exhausted; no dispatch')
+                    budget.require_iteration(state)
                 require(value['deadline'] is None or time.monotonic() < value['deadline'], 'time-budget-exhausted; no dispatch')
                 require(all(value['jobs'][d]['adopted'] is not None for d in value['edges'][task]), 'dependency not adopted')
                 for parent in value['edges'][task]:
