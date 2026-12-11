@@ -52,8 +52,16 @@ def boot_identity():
     if sys.platform.startswith('linux'):
         data = Path('/proc/sys/kernel/random/boot_id').read_bytes().strip()
     elif sys.platform == 'darwin':
-        # Binary timeval, independent of locale/timezone and wall-clock edits.
-        data = subprocess.check_output(['/usr/sbin/sysctl', '-b', 'kern.boottime'], timeout=1)
+        # A pinned local Codex package runs both inside the tool sandbox and in
+        # native hooks. Both sides must use the same OS boot record.
+        adapter = Path(__file__).with_name('goal_codex_darwin_boot.py')
+        if adapter.is_file():
+            spec = importlib.util.spec_from_file_location('goal_codex_darwin_boot', adapter)
+            clock = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(clock)
+            data = clock.boot_record()
+        else:
+            data = subprocess.check_output(['/usr/sbin/sysctl', '-b', 'kern.boottime'], timeout=1)
     else:
         raise store.StoreError('persistent-monotonic-budget-unavailable')
     if not data:

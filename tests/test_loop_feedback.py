@@ -73,6 +73,26 @@ class LoopFeedback(unittest.TestCase):
         changed_suite = feedback.evaluate(ids, [initial, observe('a', 'a,b')])
         self.assertEqual(changed_suite['advances'], 0)
 
+    def test_checkpoint_matches_replay_after_a_gap_and_retains_best_sources(self):
+        ids = ['AC-1']
+        names = list('abcdefgh')
+        rows = [None if n is None else dict(passed=[], cases={'AC-1': dict(all=names, failed=names[:n])})
+                for n in (4, None, 8, 7, 6, 8, 6, 5, 3)]
+        checkpoint = None
+        trends = []
+        for i, row in enumerate(rows):
+            ids_seen = [str(n) for n in range(i+1)]
+            full = feedback.evaluate(ids, rows[:i+1], capture=True, receipts=ids_seen)
+            warm = feedback.evaluate(ids, [row], checkpoint=checkpoint, capture=True, receipts=[str(i)])
+            self.assertEqual(warm, full)
+            checkpoint = warm['checkpoint']
+            self.assertEqual(feedback.evaluate(ids, [], checkpoint=checkpoint, capture=True), full)
+            trends.append(full['trend'])
+        self.assertEqual(trends[2:], ['baseline','recovering','recovering','regressed','no-new-pass','recovering','advanced'])
+        key = feedback.decision_digest([ids[0], names])
+        self.assertEqual(checkpoint['sources']['best'][key], '8')
+        self.assertEqual(checkpoint['sources']['segment']['boundary'], '1')
+
     def test_mixed_and_optimization_contracts_keep_their_domain_judgment(self):
         line = '- AC-1 | complete | check: `check` | expected: exit=0'
         self.assertEqual(feedback.exit_checks(line), ['AC-1'])

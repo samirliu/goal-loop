@@ -146,7 +146,7 @@ def coverage_required(root):
 
 
 def native_review_supported(origin, info, text):
-    return (origin.get('backend') == 'claude'
+    return (origin.get('backend') in ('claude', 'codex')
             and (origin.get('kind') == 'prompt' or info.get('declaration'))
             and not re.search(r'^(?:exit: *forge|objective: *(?:maximize|minimize)\b)', text, re.M))
 
@@ -176,7 +176,8 @@ def coverage_at_stamp(root, info, text):
         source = item['source']
         if Path(source).name.startswith('prompt-'):
             prompt = json.loads(read_file(root, source))['payload']
-            if prompt.get('origin') == origin and prompt.get('native_transcript'):
+            if prompt.get('origin') == origin and (prompt.get('native_transcript') or
+                                                    origin['backend'] == 'codex' and prompt.get('codex_turn')):
                 return True
     return False
 
@@ -205,7 +206,158 @@ def coverage_fields(scope):
     return fields
 
 
-def coverage_rows(root, scope, rows):
+def coverage_row(scope, row):
+    """A signed PASS can omit the nullable counterexample; preserve every supplied finding."""
+    if (scope.get('coverage_version') == 2 and isinstance(row, dict)
+            and row.get('verdict') == 'PASS' and 'counterexample' not in row):
+        return dict(row, counterexample=None)
+    return row
+
+
+def qualified_reading(row):
+    """Find an explicit substitution the reviewer used to justify a passing row."""
+    observation = row.get('observation')
+    if row.get('verdict') != 'PASS' or row.get('counterexample') is not None or not isinstance(observation, str):
+        return None
+    text = ' '.join(observation.translate(QUOTES).split())
+    # Require two quoted readings joined by the reviewer's restrictive assertion.
+    # A caveat, hedge, or stylistic suggestion by itself is not a finding.
+    match = re.search(
+        r"""(?P<q>['"`])(?P<claim>[^'"`]{1,512})(?P=q)\s*(?:\([^()]{1,160}\)\s*)?"""
+        r"""(?:is (?:only (?:defensible|correct|supported|true) (?:as|if (?:read|interpreted) as))|"""
+        r"""只有(?:理解|解读|解释)为|仅在(?:理解|解读|解释)为)\s*(?P<r>['"`])(?P<reading>[^'"`]{1,512})(?P=r)""",
+        text, re.I)
+    if match and match['claim'].strip() != match['reading'].strip():
+        return dict(claim=match['claim'], reading=match['reading'])
+    return None
+
+
+def cited_qualification(root, row):
+    reading = qualified_reading(row)
+    if reading:
+        try:
+            source = read_file(root, row['artifact']).decode('utf-8').translate(QUOTES)
+        except (OSError, QualityError, UnicodeDecodeError):
+            return None
+        if reading['claim'] in ' '.join(source.split()):
+            return reading
+    return None
+
+
+def supplement_items(scope, report, *, root=None):
+    """Identify incomplete coverage and ancillary observations in the original signed return."""
+    rows = report.get('coverage')
+    if not scope.get('coverage') or not isinstance(rows, list):
+        return {}
+    items = {}
+    fields = coverage_fields(scope)
+    for index, row in enumerate(rows):
+        row = coverage_row(scope, row)
+        if isinstance(row, dict) and set(row) < fields:
+            items[f'R{index+1}'] = dict(row=row, missing=sorted(fields-set(row)))
+        elif not isinstance(row, dict) or set(row) != fields:
+            items[f'R{index+1}'] = dict(replace=row)
+        if (root is not None and scope.get('coverage_version') == 2 and isinstance(row, dict)
+                and isinstance(row.get('artifact'), str) and row.get('requirement')
+                and (reading := cited_qualification(root, row))):
+            items[f'R{index+1}'] = dict(replace=row, as_written=reading)
+    # Keep the accepted rows. A missing clause cannot be repaired by supplying
+    # a counterexample field on a different, already quoted obligation.
+    excerpts = [row['requirement'].strip().translate(QUOTES) for row in rows
+                if isinstance(row, dict) and isinstance(row.get('requirement'), str)]
+    for index, phrase in enumerate(scope.get('review_phrases', []), 1):
+        folded = phrase.translate(QUOTES)
+        if not any(folded in excerpt for excerpt in excerpts) and uncovered_phrases(folded, excerpts):
+            items[f'C{index}'] = dict(requirement=phrase)
+    for section in ('findings', 'discoveries'):
+        notes = report.get(section, [])
+        require(isinstance(notes, list), 'review-report: invalid '+section)
+        for index, note in enumerate(notes, 1):
+            items[f'{section}-{index}'] = dict(finding=note)
+    return items
+
+
+def cited_versions(root, report):
+    versions = {}
+    for row in report.get('coverage', []):
+        name = row.get('artifact') if isinstance(row, dict) else None
+        if isinstance(name, str) and name not in versions:
+            try:
+                versions[name] = digest(read_file(root, name))
+            except (OSError, QualityError):
+                versions[name] = None
+    return versions
+
+
+def supplement_questions(root, scope, original, parent):
+    items = dict(parent['items'])
+    current = cited_versions(root, original)
+    for index, row in enumerate(original['coverage'], 1):
+        if not isinstance(row, dict):
+            continue
+        name = row.get('artifact')
+        if isinstance(name, str) and (not current.get(name) or current[name] != parent.get('cited_versions', {}).get(name)):
+            key = f'R{index}'
+            if 'as_written' not in items.get(key, {}):
+                items[key] = dict(replace=row)
+            items[key] = dict(items[key], reason='Reinspect the changed or unavailable evidence.')
+        elif set(coverage_row(scope, row)) >= coverage_fields(scope):
+            try:
+                coverage_rows(root, scope, [row], complete=False)
+            except (QualityError, OSError) as exc:
+                items[f'R{index}'] = dict(replace=row, reason=str(exc))
+    return items
+
+
+def apply_supplement(scope, original, items, answers):
+    require(isinstance(answers, dict) and set(answers) == set(items),
+            'review-supplement: answer every assigned ID exactly once')
+    rows = list(original['coverage'])
+    dispositions = []
+    for key, item in items.items():
+        answer = answers[key]
+        require(isinstance(answer, dict), 'review-supplement: expected an object for '+key)
+        if 'missing' in item:
+            require(set(answer) == set(item['missing']), 'review-supplement: fill only the missing fields for '+key)
+            rows[int(key[1:])-1] = dict(item['row'], **answer)
+            continue
+        if 'replace' in item:
+            if reading := item.get('as_written'):
+                prior = item['replace']
+                require(all(answer.get(k) == prior[k] for k in ('requirement', 'artifact'))
+                        and (answer.get('verdict') != 'FAIL' or answer.get('counterexample') is not None),
+                        'review-supplement: settle the same claim and cite its counterexample on failure')
+                if answer.get('verdict') == 'PASS':
+                    evidence = answer.get('observation')
+                    require(isinstance(evidence, str) and reading['claim'] in ' '.join(evidence.translate(QUOTES).split())
+                            and not qualified_reading(answer),
+                            'review-supplement: support the literal claim in context or report the remaining gap')
+            rows[int(key[1:])-1] = answer
+            continue
+        if 'requirement' in item:
+            require(answer.get('requirement') == item['requirement'],
+                    'review-supplement: cover the assigned original wording for '+key)
+            rows.append(answer)
+            continue
+        kind = answer.get('kind')
+        finding = answer.get('row')
+        expected = {'defect': 'FAIL', 'unverified': 'UNVERIFIABLE', 'checker-gap': 'PASS', 'resolved': 'PASS'}
+        if isinstance(kind, str) and '/' in kind:
+            label, _, verdict = kind.partition('/')
+            if expected.get(label) == verdict:
+                kind = label
+        require(isinstance(kind, str) and kind in expected and isinstance(finding, dict)
+                and finding.get('verdict') == expected[kind]
+                and isinstance(finding.get('requirement'), str) and finding['requirement'].strip()
+                and finding['requirement'] in scope['request']
+                and (kind != 'defect' or finding.get('counterexample') is not None),
+                'review-supplement: classify and cite evidence for '+key)
+        rows.append(finding)
+        dispositions.append(dict(id=key, finding=item['finding'], kind=kind, row=finding))
+    return dict(original, coverage=rows), dispositions
+
+
+def coverage_rows(root, scope, rows, *, complete=True):
     require(isinstance(rows, list) and rows, 'review-coverage: missing observations on the original request')
     observations = []
     request = scope['request']
@@ -213,6 +365,7 @@ def coverage_rows(root, scope, rows):
     titles = scope.get('criterion_titles', {})
     fields = coverage_fields(scope)
     for number, row in enumerate(rows, 1):
+        row = coverage_row(scope, row)
         if not isinstance(row, dict) or set(row) != fields:
             missing = fields.difference(row) if isinstance(row, dict) else fields
             details = ('missing '+', '.join(sorted(missing)) if missing
@@ -247,10 +400,13 @@ def coverage_rows(root, scope, rows):
             continue
         require(start >= 0, 'review-coverage: quote the original request')
         require(artifact is not None or verdict != 'PASS', 'review-coverage: PASS needs a reviewed file')
+        if complete and scope.get('coverage_version') == 2 and verdict == 'PASS':
+            require(not cited_qualification(root, row), 'review-coverage: settle the cited claim as written')
         observations.append(dict(row, verdict=verdict, requirement=request[start:start+len(quoted)],
                                  sha256=digest(read_file(root, artifact)) if artifact is not None else None))
-    require(observations, 'review-coverage: missing observations on the original request')
-    for phrase in scope.get('review_phrases', []):
+    if complete:
+        require(observations, 'review-coverage: missing observations on the original request')
+    for phrase in scope.get('review_phrases', []) if complete else ():
         excerpts = [row['requirement'] for row in observations]
         require(any(phrase in excerpt for excerpt in excerpts) or not uncovered_phrases(phrase, excerpts),
                 'review-coverage: missing original wording: '+phrase)
@@ -291,11 +447,23 @@ def judged_rows(root, scope, rows):
     return list(observations.values())
 
 
+def process_basis(root, host, runner):
+    path = host/('ordinary-process-'+runner['run']+'.json')
+    if path.exists():
+        saved = json.loads(read_file(root, path.relative_to(root).as_posix()))
+        payload = saved['payload']
+        require(digest(encode(payload)) == saved['sha256'] and payload['run'] == runner['run'],
+                'review-coverage: corrupt ordinary process receipt')
+        return payload['basis']
+    return None
+
+
 def coverage_status(root, contract, artifact, iteration):
     if not coverage_required(root):
         return None
     runner = json.loads(read_file(root, '.goal/runner.json'))
     reports = []
+    pending_supplements = set()
     host = root/'.goal/evidence/host'
     ordinary = not (host/'desktop-delivery.json').exists()
     basis_loaded, basis = False, None
@@ -304,6 +472,14 @@ def coverage_status(root, contract, artifact, iteration):
         record = envelope['payload']
         scope = record.get('review') or {}
         result = record.get('review_result') or {}
+        pending = record.get('supplement_needed')
+        if (pending and record['phase'] == 'returned' and not record.get('stale_return')
+                and record.get('run') == runner['run'] and scope.get('contract') == contract
+                and scope.get('iteration') == iteration and scope.get('artifact') == artifact):
+            require(digest(encode(record)) == envelope['sha256'] and pending['return_sha256'] in record['receipts'],
+                    'review-coverage: corrupt supplement request')
+            if 'process_basis' not in scope or scope['process_basis'] == process_basis(root, host, runner):
+                pending_supplements.add(record['id'])
         if not (record['phase'] == 'returned' and record.get('run') == runner['run']
                 and scope.get('contract') == contract and scope.get('artifact') == artifact
                 and isinstance(scope.get('iteration'), int) and scope['iteration'] <= iteration and result.get('coverage')):
@@ -320,13 +496,7 @@ def coverage_status(root, contract, artifact, iteration):
             continue
         if evidence_gap or (ordinary and 'process_basis' in scope and verdicts == {'PASS'}):
             if not basis_loaded:
-                path = host/('ordinary-process-'+runner['run']+'.json')
-                if path.exists():
-                    saved = json.loads(read_file(root, path.relative_to(root).as_posix()))
-                    payload = saved['payload']
-                    require(digest(encode(payload)) == saved['sha256'] and payload['run'] == runner['run'],
-                            'review-coverage: corrupt ordinary process receipt')
-                    basis = payload['basis']
+                basis = process_basis(root, host, runner)
                 basis_loaded = True
             if ('process_basis' in scope or basis is not None) and scope.get('process_basis') != basis:
                 continue
@@ -337,10 +507,11 @@ def coverage_status(root, contract, artifact, iteration):
             current = False
         if current:
             reports.append((record['id'], result))
-    if not reports:
-        return dict(status='pending')
+    outstanding = pending_supplements.difference(result.get('supplements') for _, result in reports)
     # A later same-version review cannot discard an open contrary finding.
     defects = [row for _, result in reports for row in result['coverage'] if row['verdict'] != 'PASS']
+    if not reports or outstanding and not any(row['verdict'] == 'FAIL' for row in defects):
+        return dict(status='pending', supplements=sorted(outstanding)) if outstanding else dict(status='pending')
     ambiguities = [row for _, result in reports for row in result.get('ambiguities', [])]
     status = ('failed' if any(row['verdict'] == 'FAIL' for row in defects) else
               'unverifiable' if defects or ambiguities else 'passed')
@@ -349,7 +520,7 @@ def coverage_status(root, contract, artifact, iteration):
     if ordinary and status == 'unverifiable':
         unique = {}
         for observation in defects:
-            unique.setdefault(observation['requirement'], observation)
+            unique.setdefault(encode(observation), observation)
         result['observations'] = list(unique.values())
         result['instruction'] = ('Use the quoted observations below. Supply a missing, scoped check or repair the '
                                  'deliverable, then refresh. A new iteration alone does not provide evidence. '

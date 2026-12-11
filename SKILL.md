@@ -10,13 +10,15 @@ description: |-
   Not for trivial one-pass tasks or pure Q&A.
 ---
 
-# Goal Loop (v4.6.10)
+# Goal Loop (v4.7.0)
 
 契约定义成功，原收账与门控验证完成。持久状态在 `.goal/`；机械参数由执行地图派生，模型负责需求、实现和实际复审。
 
 ## 管理命令：先分流，再执行
 
-参数首词是 `status / pause / resume / clear / check / recover / doctor / help` 时，先执行管理命令，不进入新目标流程；无参数等同 `status`，`continue / 继续` 等同 `resume`。管理子命令不接行内目标或其他参数，多余参数只显示 help。完整插件调用 `/goal-loop-host:goal-loop <命令>`，独立 skill 调用 `/goal-loop <命令>`。
+参数首词是 `status / pause / resume / clear / check / recover / doctor / help` 时，先执行管理命令，不进入新目标流程；无参数等同 `status`，`continue / 继续` 等同 `resume`。clear 可附带 --project 与绝对项目路径。其他管理子命令多余参数只显示 help。完整插件调用 `/goal-loop-host:goal-loop <命令>`，独立 skill 调用 `/goal-loop <命令>`。
+
+在 cc-haha 插件中，宿主直接处理 status、pause、clear、doctor 和 help，向用户显示回执后结束该次输入。如果模型收到上述插件管理请求，说明宿主未接管；报告该状态并结束回合。需要人工排查时，终端可直接运行下述管理 CLI。
 
 优先复制 UserPromptSubmit 提供的准确命令，它已绑定实际项目及宿主身份。无 hook 时用 `python3 -I "<skill>/scripts/goal_commands.py" <命令> --project "<project>"`；`resume` 必须另传实际 `--backend BACKEND --session SESSION`，不得猜身份。已有自动批准授权时，resume 可加 `--auto` 沿用该授权。
 
@@ -71,7 +73,7 @@ description: |-
 - `command:null` 或提交缺字段表示必要事实未知；补真实输入，不猜。旧请求文件、直接 CLI 与完整 status 均兼容，正常路径无需手工维护它们；细节见 `references/host.md`。
 - NO-GO：按 `hint=` 修复实际问题；`bind-seat` 需要判读席，不能用 coder 自述替代。一次失败不意味着重写契约或重置预算；假完成两次会 BLOCKED，deferred-pending 由程序区分。
 - 有明确时限时，最早预算包括协议阅读、工具、全部 worker 与验收；不从 stamp/resume 重新起表。过半仍 iteration=0 时停止加派，取消未落盘 worker，收账或降级。到期不没收已通过的交付，按原有限结算验证，不授予新工作预算。
-- 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。Stop 只是回合结束；SessionEnd 才释放会话。
+- 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。普通控制器在本次输入中新记下一轮可修复失败并有进展时，Stop 可按剩余预算续修一次；再次续修需要新一轮记账。SessionEnd 释放会话，继续原目标用 resume。
 
 ## 只在对应能力出现时加载
 

@@ -70,7 +70,7 @@ class LoopIntegration(unittest.TestCase):
         self.entry_outputs[key] = payload
         return self.registry.item(key)
 
-    def test_shortcut_policy_travels_on_the_original_successful_tool_return(self):
+    def test_fresh_run_leaves_project_policy_out_of_every_shortcut(self):
         rule = 'Read the source revision before reporting the result.'
         tools = [('Read', dict(file_path='answer')), ('Glob', dict(pattern='*.md')),
                  ('Grep', dict(path='.', pattern='revision')), ('Write', dict(file_path='.goal/goal.md', content='goal')),
@@ -103,30 +103,31 @@ class LoopIntegration(unittest.TestCase):
                 with ThreadPoolExecutor(2) as executor:
                     first, duplicate = list(executor.map(lambda _: returned(), range(2)))
                 self.assertEqual(first, duplicate)
-                message = first['hookSpecificOutput']['additionalContext']
-                ticket = self.entry_ticket(project, run['run'], first)
-                self.assertEqual(ticket['frame']['bundle']['items'], [rule])
-                self.assertEqual(message.splitlines()[0], policy.host.read_policy_text(ticket['frame']))
+                self.assertNotIn('GOAL_LOOP_POLICY', json.dumps(first))
+                self.assertEqual(r.status(project)['tickets'], [])
                 if name == 'Write':
-                    self.assertIn('Record the original objective', message)
-                block = dict(type='tool_use', name=name, input=args, id=call['tool_use_id'])
-                self.assertTrue(policy.host.read_launch(block, ticket))
-                self.assertFalse(policy.host.read_launch(dict(block, id='other'), ticket))
-                result = dict(type='tool_result', tool_use_id=block['id'], content='ok')
-                reminder = dict(type='text', text='<system-reminder>\nPostToolUse:'+name+
-                                ' hook additional context: '+message+'\n</system-reminder>')
-                def loaded(*blocks):
-                    return policy.host.executor_slot(dict(messages=[dict(role='user', content=list(blocks))]),
-                                                     block['id'], ticket)
-                self.assertTrue(loaded(result, reminder))
-                self.assertFalse(loaded(result))
-                self.assertFalse(loaded(result, reminder, reminder))
-                self.assertFalse(loaded(dict(result, is_error=True), reminder))
-                self.assertFalse(loaded(dict(result, content=reminder['text'])))
+                    self.assertIn('Record the original objective', json.dumps(first))
                 if name == 'Read':
                     subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'pause',
                                     '--project', str(project)], check=True, capture_output=True)
                     self.assertEqual(returned(), {})
+
+    def test_registered_desktop_with_old_project_policy_starts_goal_local(self):
+        desk = self.desktop
+        desk.env['HOME'] = os.environ['HOME']
+        self.register(desk.root)
+        delivery.authorize(desk.root, dict(objective=desk.objective, files=['cli.py'], checks=[
+            dict(name='Explicit value', covers=[desk.objective], inputs=['check.py'],
+                 argv=[sys.executable, '-I', 'check.py', 'cli.py'])]))
+        r.stage_demo(desk.root, policy.h('Check the previous project revision.'))
+        desk.hook('UserPromptSubmit', prompt=desk.prompt)
+        record = delivery.current(desk.root)
+        self.assertEqual(record['method_scope'], 'goal')
+        for _ in range(2):
+            result = desk.hook('PostToolUse', tool_name='Read', tool_input=dict(file_path=str(desk.artifact)),
+                               tool_use_id='registered-read', tool_response=desk.artifact.read_text())
+            self.assertNotIn('GOAL_LOOP_POLICY', json.dumps(result))
+        self.assertEqual(r.status(desk.root)['tickets'], [])
 
     def test_failed_shortcut_keeps_explicit_entry_available(self):
         fixture = self.ordinary
@@ -142,12 +143,19 @@ class LoopIntegration(unittest.TestCase):
         self.assertFalse(r.status(project)['tickets'])
         explicit = json.loads(subprocess.check_output([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'),
                                                         'enter', str(project), '--context']))
-        self.assertEqual(explicit['_rsi']['bundle']['items'], ['Check the source revision.'])
+        self.assertFalse(explicit.get('_rsi'))
+        self.assertEqual(r.status(project)['tickets'], [])
 
     def native_entry(self, fixture, request):
         project = fixture.f.project.resolve()
         self.register(project)
         fixture.native_hook('UserPromptSubmit', prompt='/goal-loop '+request)
+        # Resume a host binding written before goal-local methods were introduced.
+        delivery.host.begin(project, 'claude', fixture.review_session, request=request)
+        path, = (project/'.goal/evidence/host').glob('session-*.json')
+        legacy = delivery.host.load(path)
+        legacy.pop('method_scope', None)
+        delivery.host.save(path, legacy)
         output = json.loads(subprocess.check_output([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'),
                                                     'enter', str(project), '--context']))
         return self.entry_ticket(project, output['host']['run'], output)
@@ -355,6 +363,8 @@ print(service.r.encode(service.Inbox(inbox).receive(project, service.r.configure
         admitted = desk.hook('UserPromptSubmit', prompt=desk.prompt)
         current = delivery.current(desk.root)
         self.assertIsNotNone(current, admitted)
+        current.pop('method_scope', None)
+        delivery.host.save(desk.root/delivery.RECEIPT, current)
         initial = desk.artifact.read_text()
         read = desk.hook('PostToolUse', tool_name='Read', tool_input=dict(file_path=str(desk.artifact)),
                          tool_use_id='b-entry', tool_response=initial)

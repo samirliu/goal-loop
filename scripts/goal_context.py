@@ -33,6 +33,19 @@ QUALITY_SPEC.loader.exec_module(quality)
 FEEDBACK_SPEC = importlib.util.spec_from_file_location('context_feedback', HERE/'goal_feedback.py')
 feedback = importlib.util.module_from_spec(FEEDBACK_SPEC)
 FEEDBACK_SPEC.loader.exec_module(feedback)
+@cache
+def method_module():
+    spec = importlib.util.spec_from_file_location('goal_methods', HERE/'goal_methods.py')
+    methods = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(methods)
+    return methods
+
+
+def planned_files(state):
+    return {name.strip() for _, names in PLAN_SCOPE.findall((state/'work-plan.md').read_text())
+            for name in names.split(',') if name.strip()}
+
+
 FROM_DISK = object()
 VERIFICATION_FEEDBACK = 'evidence/verification-feedback.json'
 PLAN_SCOPE = re.compile(r'^- \[[ x]\] (T[0-9]+)\b[^\n]*?\bfiles[=:] *([^|\n]+)', re.M)
@@ -137,7 +150,10 @@ def ordinary_feedback(state, contract, log, artifact=None):
             and rows and rows[-1].get('focus')):
         summary['focus'] = rows[-1]['focus']
     review = feedback.visual_feedback([row for row in rows if row.get('visual')], artifact)
-    return choose_feedback(summary, review)
+    result = choose_feedback(summary, review)
+    if result and rows and rows[-1].get('guidance') and result.get('artifact_current'):
+        result = dict(result, instruction=rows[-1]['guidance'])
+    return result
 
 
 def choose_feedback(summary, review):
@@ -183,6 +199,10 @@ def record_visual_decision(state, session, ticket):
     feedback.freeze_decision(event, run=session['run'], contract=scope['contract'],
                              objective=session.get('request') or contract, requirements=requirements,
                              previous=history, pending=pending, control=dict(paused=False))
+    if session.get('method_scope')=='goal' and not (state/'proposals/improvement.json').exists():
+        instruction = method_module().decide(state.parent, history, event, planned_files(state))
+        if instruction:
+            event['guidance'] = instruction
     save_verification(path, session['run'], scope['contract'], [*history, event])
 
 
@@ -287,6 +307,11 @@ def ordinary_tool_event(root, session, payload):
             if trial_call and improvement_module().late_tool_return(rows, payload, native):
                 save_verification(path, receipt['run'], receipt['contract'], rows)
             return
+        if rows[-1].get('method_work') and not payload.get('agent_id'):
+            relative = (root/(inputs.get('file_path') or '.')).resolve() if isinstance(inputs,dict) else root
+            if relative.is_relative_to(root) and method_module().observe_tool(
+                    root, rows[-1], payload, relative.relative_to(root).as_posix()):
+                save_verification(path, receipt['run'], receipt['contract'], rows)
         if trial_call:
             improve = improvement_module()
             origin = improve.pending_trial(rows)
@@ -321,6 +346,8 @@ def ordinary_tool_event(root, session, payload):
                         following.update(tool_use_id=call, ok=checked['observation'] is not None)
                         break
                 save_verification(path, receipt['run'], receipt['contract'], rows)
+                if checked is rows[-1] and session.get('method_scope') == 'goal' and checked.get('open_checks'):
+                    return checked['id']
             return
         matches = ((row, step) for row in reversed(rows) if row.get('controller') == owner
                    for step in row.get('operations', []) if step['tool_use_id'] == call)
@@ -661,7 +688,8 @@ def instrument_view(root, state, fd, cap):
     frozen = {k: v for k, v in frozen.items() if k.endswith(('.sh', '.py', '.rb', '.js', '.mjs', '.cjs'))}
     changed = sorted(k for k in set(current) | set(frozen) if current.get(k) != frozen.get(k))
     return dict(error='check-script-tampered' if changed else None, changed=changed,
-        next='Restore the stamped instrument bytes, or use the authorized contract amendment protocol. Do not edit check_freeze or reset the budget.')
+        next='Restore the exact stamped checker if the edit was accidental. If its original expectation was wrong, '
+             'show the user the check, the source and the proposed correction for approval. Preserve this run and its original Gate.')
 
 
 @cache
@@ -751,7 +779,10 @@ def author_contract(state):
                 first_step='When the requested outcome, target and evidence are clear, take the smallest useful '
                            'business action: reproduce the issue, check the source value, or make the scoped edit. '
                            'Capture any required before-change baseline first. If a missing fact would change '
-                           'that action, inspect that fact, then proceed.',
+                           'that action, inspect that fact, then proceed. The host already created the ledger '
+                           'for this run. A missing goal.md at this stage is expected. Use the project sources '
+                           'and the template below; the edit receipt supplies the exact stamp command. Consult '
+                           'plugin internals when a concrete plugin error or the commission calls for it.',
                 template='# Goal\n\n## Objective\n\n<outcome>\n\n## Acceptance criteria\n\n'
                          '- AC-1 | <yes/no statement> | check: `<command>` | expected: exit=0\n\n'
                          '## Approval\n\napproved: PENDING\n',
@@ -759,6 +790,7 @@ def author_contract(state):
                 task_line='- [ ] T1 <deliverable> | owner=controller | files=<project-relative files>',
                 next='Record the original objective and its acceptance checks, then the work-plan task line. '
                      'Keep each check command on its AC line; put multiline code in a named check script. '
+                     'Confirm the expected results of newly authored checks against known examples before stamping. '
                      'Use the stamp command returned by the edit, or refresh the map after both saves.')
 
 
@@ -1045,7 +1077,8 @@ def compile_view(root, state, fd, auto=False):
                     review['coverage'] = coverage
                 active_sessions = [session for session in sessions if session.get('active')]
                 if ((templates or coverage_open) and (not coverage_open or coverage['status'] == 'pending')
-                        and len(active_sessions) == 1 and active_sessions[0]['backend'] == 'claude'):
+                        and len(active_sessions) == 1
+                        and (active_sessions[0]['backend'] == 'claude' or active_sessions[0].get('codex_hooks'))):
                     prepare = [sys.executable, '-I', str(HERE/'goal_host.py'), 'prepare-review', str(root), revision]
                     review['prepare_command'] = shlex.join(prepare+(['--auto'] if auto else []))
                     origin = (runner or {}).get('origin') or {}
@@ -1054,6 +1087,10 @@ def compile_view(root, state, fd, auto=False):
                                           'Keep the reviewed artifact fixed. ' +
                                           ('Follow CONTEXT: REVIEW from the tool return.' if review['native_binding']
                                            else 'Use the returned observation with the named bind command.'))
+                    if active_sessions[0].get('codex_hooks'):
+                        review['dispatch'] = ('Run prepare_command. Send its exact spawn_message to a fresh Codex '
+                                              'reviewer without inherited context. Wait for its native terminal '
+                                              'result, then use CONTEXT: REVIEW or refresh this map.')
                 if templates and not review.get('native_binding'):
                     show = [sys.executable, '-I', str(HERE/'goal_context.py'), 'show', str(root), '--brief']
                     review['bind'] = dict(
@@ -1172,7 +1209,7 @@ def verify_with_feedback(root, state, fd, command, value):
         previous = history[-1] if history else {}
         observations.append(event)
         recent = feedback.ledger(state, contract, (state/'loop-log.md').read_text(),
-                                 verifications=observations, artifact=artifact)
+                                 verifications=observations, artifact=artifact, record=event)
         review = feedback.visual_feedback([row for row in observations if row.get('visual')], artifact)
         recent = choose_feedback(recent, review)
         if recent is None:
@@ -1226,6 +1263,13 @@ def verify_with_feedback(root, state, fd, command, value):
                 recent = dict(recent, action='diagnose')
             if status := improve.local_status(root, observations):
                 summary['local_trial'] = status
+        if (len(controllers)==1 and controllers[0].get('method_scope')=='goal'
+                and not (root/'.goal/proposals/improvement.json').exists()
+                and (feedback.case_results(measured) or previous.get('method_work'))):
+            instruction = method_module().decide(root, history, event, planned_files(state),
+                enabled=not value['iteration_budget']['exhausted'] and not external)
+            if instruction:
+                event['guidance'] = summary['instruction'] = instruction
         save_verification(path, run, binding['contract'], [*history, event])
         summary.update(artifact=artifact, decision=event['id'], verify=value['verify_current'],
                        next=feedback.REPAIR_STEPS.get(recent['action']))
@@ -1285,6 +1329,9 @@ def run_bound_action(project, revision, action, auto, *, current_check):
         if action not in ('recover', 'end'):
             _, expired_now = budget.gate_limit(state, settlement=False)
             value['expired'] = value.get('expired', False) or expired_now
+        if action == 'verify' and value.get('next') == 'repair-instrument-freeze' and not value.get('expired'):
+            instruments = value['instruments']
+            raise ValueError(instruments['error']+': '+', '.join(instruments['changed'])+'. '+instruments['next'])
         crew.require(action in commands and commands[action] is not None and (not value.get('expired') or action in ('status', 'close', 'retry-close', 'receipt', 'recover', 'recover-improvement', 'end')),
                      'action unavailable; settle with goal_context.py receipt')
         submissions = value.get('submissions', {})

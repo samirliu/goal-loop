@@ -32,11 +32,30 @@ def decision_inputs(event):
 def freeze_decision(event, *, run, contract, objective, requirements, previous=(), pending=(), control=None):
     """Capture facts already visible, excluding the resulting advice and later tool activity."""
     scope = ('controller', 'generation')
-    history = [decision_inputs(row) for row in previous if row is not event and 'at' in row
+    history = []
+    for row in reversed(previous):
+        if (row is not event and 'at' in row
                and row['at'] <= event['at'] and row.get('contract', contract) == contract
-               and all(row.get(key) == event.get(key) for key in scope)]
+               and all(row.get(key) == event.get(key) for key in scope)):
+            history.append(decision_inputs(row))
+            if len(history) == 3:
+                break
+    history.reverse()
     before = dict(control_run=run, contract=contract, objective=objective, requirements=requirements,
                   current=decision_inputs(event), previous=history[-3:], pending=list(pending), control=control)
+    if 'measurement_basis' in event:
+        before['measurement_basis'] = event['measurement_basis']
+    elif event.get('visual'):
+        samples = visual_samples((row for row in previous if row.get('visual') and row is not event
+                                  and row.get('contract', contract) == contract
+                                  and all(row.get(k) == event.get(k) for k in scope)), event['visual']['criterion'])
+        before['measurement_basis'] = evaluate(event['checks'], samples, capture=True)['checkpoint']
+    elif event.get('checks') and previous:
+        comparable = [r['observation'] for r in previous if r is not event and 'observation' in r and not r.get('visual')
+                      and r.get('at', float('inf')) <= event['at']
+                      and r.get('contract', contract) == contract and r.get('checks') == event['checks']
+                      and all(r.get(key) == event.get(key) for key in scope)]
+        before['measurement_basis'] = evaluate(event['checks'], comparable, capture=True)['checkpoint']
     event.update(before=before, before_sha256=decision_digest(before))
 
 
@@ -234,7 +253,7 @@ def observation(ids, output, returncode=None, *, contract_ids=None):
     return sample
 
 
-def evaluate(ids, observations):
+def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None):
     """Track passing criteria, fixed-suite cases and fixed-threshold metrics."""
     previous = None
     best = None
@@ -244,11 +263,38 @@ def evaluate(ids, observations):
     streak = measured = comparisons = advances = regressions = 0
     after_change = dict(measured=0, advanced=0, unknown=0)
     action, trend, open_ids, lost = 'observe', 'unmeasured', None, []
-    for row in observations:
+    segment_pass = None
+    segment_cases, segment_metrics = {}, {}
+    offset = 0
+    if checkpoint:
+        if checkpoint['checks'] != list(ids):
+            raise ValueError('measurement checkpoint belongs to different checks')
+        offset = checkpoint['count']
+        best, segment_pass, streak = checkpoint['best'], checkpoint['segment_pass'], checkpoint['streak']
+        measured, comparisons, advances, regressions = checkpoint['counts']
+        after_change = checkpoint['after_change'].copy()
+        action = checkpoint['previous_action']
+        trend, open_ids, lost, metrics = checkpoint.get('last_result', ('unmeasured', None, [], {}))
+        previous_row = checkpoint['previous']
+        if previous_row is not None:
+            previous = set(passed_checks(previous_row))
+            prior_cases = case_results(previous_row)
+            prior_metrics = metric_distances(previous_row.get('metrics', {}) if isinstance(previous_row, dict) else {}, previous)
+        best_failures = checkpoint['case_min'].copy()
+        segment_cases = checkpoint['segment_case_min'].copy()
+        best_metrics = {k: Decimal(v) for k, v in checkpoint['metric_min'].items()}
+        segment_metrics = {k: Decimal(v) for k, v in checkpoint['segment_metric_min'].items()}
+    sources = {name: values.copy() for name, values in (checkpoint or {}).get('sources', {}).items()}
+    for index, row in enumerate(observations):
+        source = (receipts[index] if receipts is not None else None) or (
+            [offset + index, decision_digest(row)] if capture else None)
         follows_change = action == 'change-approach'
         if row is None:
             if follows_change:
                 after_change['unknown'] += 1
+            segment_pass, segment_cases, segment_metrics = None, {}, {}
+            if capture:
+                sources['segment'] = {'boundary': source}
             previous, streak = None, 0
             prior_cases, prior_metrics, metrics = {}, {}, {}
             action, trend, open_ids, lost = 'observe', 'unmeasured', None, []
@@ -267,6 +313,7 @@ def evaluate(ids, observations):
             comparable = all(cases.get(key, {}).get('all') == prior_cases.get(key, {}).get('all')
                              for key in still_open)
             partial_advance = False
+            recovering = len(passed) > segment_pass
             for key, result in cases.items():
                 prior = prior_cases.get(key)
                 if not prior or prior['all'] != result['all']:
@@ -274,16 +321,20 @@ def evaluate(ids, observations):
                 failures = set(result['failed'])
                 if failures.difference(prior['failed']) and key not in lost:
                     lost.append(key)
-                elif len(failures) < best_failures[key, tuple(result['all'])]:
+                elif len(failures) < best_failures[decision_digest([key, result['all']])]:
                     partial_advance = True
+                elif failures < set(prior['failed']) and len(failures) < segment_cases[decision_digest([key, result['all']])]:
+                    recovering = True
             for metric, gap in distances.items():
                 if metric not in prior_metrics:
                     continue
                 key = metric[0]
                 if gap > prior_metrics[metric] and key not in lost:
                     lost.append(key)
-                elif gap < best_metrics[metric]:
+                elif gap < best_metrics[decision_digest(metric)]:
                     partial_advance = True
+                elif gap < segment_metrics[decision_digest(metric)]:
+                    recovering = True
             if lost:
                 trend = 'regressed'
                 regressions += 1
@@ -292,6 +343,8 @@ def evaluate(ids, observations):
             elif len(passed) > best or partial_advance:
                 trend = 'advanced'
                 advances += 1
+            elif recovering:
+                trend = 'recovering'
             else:
                 trend = 'no-new-pass'
             comparisons += int(trend != 'incomparable')
@@ -310,30 +363,70 @@ def evaluate(ids, observations):
         else:
             action = 'repair'
         for key, result in cases.items():
-            suite = key, tuple(result['all'])
+            suite = decision_digest([key, result['all']])
             count = len(result['failed'])
+            if capture and count < best_failures.get(suite, count+1):
+                sources.setdefault('best', {})[suite] = source
+            if capture and count < segment_cases.get(suite, count+1):
+                sources.setdefault('segment', {})[suite] = source
+            segment_cases[suite] = min(segment_cases.get(suite, count), count)
             best_failures[suite] = min(best_failures.get(suite, count), count)
         for metric, gap in distances.items():
+            metric = decision_digest(metric)
+            if capture and (metric not in best_metrics or gap < best_metrics[metric]):
+                sources.setdefault('best', {})[metric] = source
+            if capture and (metric not in segment_metrics or gap < segment_metrics[metric]):
+                sources.setdefault('segment', {})[metric] = source
+            segment_metrics[metric] = min(segment_metrics.get(metric, gap), gap)
             best_metrics[metric] = min(best_metrics.get(metric, gap), gap)
+        if capture and (best is None or len(passed) > best):
+            sources.setdefault('best', {})['passed'] = source
+        if capture and (segment_pass is None or len(passed) > segment_pass):
+            sources.setdefault('segment', {})['passed'] = source
+        segment_pass = len(passed) if segment_pass is None else max(segment_pass, len(passed))
         previous, prior_cases, prior_metrics = passed, cases, distances
         best = len(passed) if best is None else max(best, len(passed))
-    return dict(action=action, trend=trend, open_checks=open_ids, regressed_checks=lost,
+    result = dict(action=action, trend=trend, open_checks=open_ids, regressed_checks=lost,
                 no_gain_streak=streak, best_pass_count=best, total_checks=len(ids),
-                observations=len(observations), measured=measured, comparisons=comparisons,
+                observations=offset + len(observations), measured=measured, comparisons=comparisons,
                 advances=advances, regressions=regressions, after_change=after_change,
                 failing_cases={key: result['failed'] for key, result in prior_cases.items() if result['failed']},
                 failing_metrics={key: metrics[key] for key in open_ids or () if key in metrics})
 
+    if capture:
+        result['checkpoint'] = dict(checks=list(ids), count=result['observations'], best=best, sources=sources,
+            previous=observations[-1] if observations else (checkpoint or {}).get('previous'),
+            last_result=[trend, open_ids, lost, metrics], previous_action=action, segment_pass=segment_pass, streak=streak, case_min=best_failures,
+            segment_case_min=segment_cases, metric_min={k:str(v) for k,v in best_metrics.items()},
+            segment_metric_min={k:str(v) for k,v in segment_metrics.items()},
+            counts=[measured, comparisons, advances, regressions], after_change=after_change)
+    return result
 
-def ledger(state, contract, log, *, verifications=(), artifact=None):
+
+def ledger(state, contract, log, *, verifications=(), artifact=None, record=None):
     contract_ids, ids = feedback_scope(contract)
     if not ids:
         return None
+    log_id = hashlib.sha256(log.encode()).hexdigest()
+    latest = next((r for r in reversed(verifications) if not r.get('visual') and r is not record), {})
+    cache = latest.get('measurement_cache', {})
+    if cache.get('log') == log_id and cache.get('checks') == ids and (record is None or
+            record['iteration'] == latest['iteration'] and record.get('controller') == latest.get('controller')):
+        if record is None:
+            return dict(cache['summary'], artifact_current=latest['artifact'] == artifact)
+        basis = cache['checkpoint']
+        result = evaluate(ids, [record['observation']], checkpoint=basis, capture=True, receipts=[record.get('id')])
+        checkpoint = result.pop('checkpoint')
+        result.update(other_checks=[key for key in contract_ids if key not in ids], source='verify',
+                      artifact_current=record['artifact'] == artifact)
+        record.update(measurement_basis=basis, measurement_cache=dict(log=log_id, checks=ids,
+                      checkpoint=checkpoint, summary=result.copy()))
+        return result
     by_iteration = {}
     for receipt in verifications:
         if receipt.get('visual'):
             continue
-        by_iteration.setdefault(receipt['iteration'], []).append((receipt['artifact'], receipt['observation']))
+        by_iteration.setdefault(receipt['iteration'], []).append((receipt['artifact'], receipt['observation'], receipt.get('id')))
     blocks = re.split(r'^## iteration ([1-9][0-9]*)[ \t]*$', log, flags=re.M)
     rows, last_iteration = [], 0
     for number, block in zip(blocks[1::2], blocks[2::2]):
@@ -344,15 +437,24 @@ def ledger(state, contract, log, *, verifications=(), artifact=None):
         measured = observation(ids, raw.read_text(errors='replace'), contract_ids=contract_ids) if raw.is_file() else None
         closed = (digest[1] if digest else None, measured)
         # A close that confirms the last verification adds no repair evidence.
-        if not by_iteration.get(last_iteration) or rows[-1] != closed:
-            rows.append(closed)
+        if not by_iteration.get(last_iteration) or rows[-1][:2] != closed:
+            rows.append((*closed, 'close:'+number))
     live = by_iteration.get(last_iteration + 1, ())
     rows.extend(live)
-    result = evaluate(ids, [observed for _, observed in rows])
+    samples = [r[1] for r in rows]
+    if record is not None and live and rows[-1][:2] == (record['artifact'], record['observation']):
+        basis = evaluate(ids, samples[:-1], capture=True, receipts=[r[2] for r in rows[:-1]])['checkpoint']
+        record['measurement_basis'] = basis
+        result = evaluate(ids, samples[-1:], checkpoint=basis, capture=True, receipts=[record.get('id')])
+    else:
+        result = evaluate(ids, samples)
     result['other_checks'] = [key for key in contract_ids if key not in ids]
     result['source'] = 'verify' if live else 'close' if rows else None
     if artifact is not None:
         result['artifact_current'] = bool(rows and rows[-1][0] == artifact)
+    if 'checkpoint' in result:
+        checkpoint = result.pop('checkpoint')
+        record['measurement_cache'] = dict(log=log_id, checks=ids, checkpoint=checkpoint, summary=result.copy())
     return result
 
 
@@ -370,12 +472,7 @@ def visual_conflicts(rows, current):
     return sorted(conflicts)
 
 
-def visual_feedback(rows, artifact=None):
-    if not rows:
-        return None
-    latest = rows[-1]
-    current = latest['visual']
-    key = current['criterion']
+def visual_samples(rows, key):
     samples, previous = [], None
     for row in rows:
         visual = row['visual']
@@ -396,6 +493,16 @@ def visual_feedback(rows, artifact=None):
             failed.append(overall)
         samples.append(dict(passed=[key] if verdict == 'PASS' else [],
                             cases={key:dict(all=sorted([*views, overall]), failed=sorted(failed))}))
+    return samples
+
+
+def visual_feedback(rows, artifact=None):
+    if not rows:
+        return None
+    latest = rows[-1]
+    current = latest['visual']
+    key = current['criterion']
+    samples = visual_samples(rows, key)
     result = evaluate([key], samples)
     if current.get('conflicts'):
         result.update(action='resolve-review-conflict', trend='conflicting', open_checks=[key])

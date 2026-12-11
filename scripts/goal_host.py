@@ -228,7 +228,7 @@ def request_stdin(seconds):
 
 
 def begin(project, backend, session, seconds=None, origin=None, request=None, *, exclusive=False, reuse=False,
-          policy_tool=None):
+          policy_tool=None, codex_turn=None):
     """Bind an explicit goal session; manual entry observes tool entry only."""
     backend, session = identity(backend), identity(session)
     require(seconds is None or type(seconds) in (int, float) and math.isfinite(seconds) and seconds > 0, 'invalid host budget')
@@ -246,6 +246,21 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
                                 capture_output=True, timeout=30)
         require(result.returncode == 0, 'goal initialization failed')
     with locked(root, create=True) as (_, path):
+        cached = session_path(path, backend, session, 'prompt')
+        if codex_turn is not None:
+            require(backend == 'codex' and request and origin and origin['kind'] == 'prompt', 'invalid Codex goal entry')
+            previous_prompt = load(cached) if cached.is_file() else {}
+            if previous_prompt:
+                require(previous_prompt.get('codex_turn') == codex_turn and previous_prompt.get('request') == request,
+                        'a goal already owns this session; use $goal-loop status, resume or clear')
+                observed = previous_prompt['origin']
+                exclusive = not session_path(path, backend, session).is_file()
+            else:
+                require(not any(path.glob('prompt-*.json')), 'another goal has already entered this project')
+                exclusive = True
+        elif not session_path(path, backend, session).exists() and any(
+                load(p).get('codex_hooks') for p in path.glob('session-*.json')):
+            raise ValueError('this run belongs to its Codex controller; use the original host to resume or clear')
         if exclusive:
             require(not (state/'runner.json').exists() and not (state/'goal.md').exists(),
                     'an existing goal owns this project; use status or resume')
@@ -253,7 +268,8 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
         if registered.exists():
             require(load(registered)['turn']['session'] == session,
                     'registered desktop goal is bound to another session; use resume')
-        cached = session_path(path, backend, session, 'prompt')
+        if codex_turn is not None and not cached.exists():
+            save(cached, dict(version=1, project=str(root), origin=observed, request=request, codex_turn=codex_turn))
         captured_request = None
         receipt = None
         if not cached.exists():
@@ -274,12 +290,13 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
         target = session_path(path, backend, session)
         previous = load(target) if target.exists() else None
         require(previous is None or previous.get('active'),
-                'host session ended; its receipts and original budget are retained')
+                'host session ended; use /goal-loop-host:goal-loop resume to continue with the original budget')
         original_request = captured_request or request
         if previous and previous.get('request') is not None:
             require(reuse or original_request is None or original_request == previous['request'],
                     'original request changed; review the contract amendment instead of replacing the request')
             original_request = previous['request']
+        new_run = not (state/'runner.json').exists()
         if previous and reuse:
             seconds = previous['seconds']
             with crew.read_ledger(root):
@@ -296,6 +313,11 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
             require(previous['run'] == adopted['run'], 'session belongs to another run')
         value = dict(previous or {}, version=1, backend=backend, session=session, project=str(root), run=adopted['run'],
                      seconds=budget.earliest(seconds, previous['seconds']) if previous else seconds, active=True)
+        if codex_turn is not None:
+            value['codex_hooks'] = True
+        if new_run or (not previous and any(s.get('method_scope') == 'goal' and s.get('run') == adopted['run']
+                                            for s in map(load, path.glob('session-*.json')))):
+            value['method_scope'] = 'goal'
         if original_request is not None:
             value['request'] = original_request
         if (policy_tool is not None and exclusive and receipt and receipt['origin'] == observed
@@ -371,13 +393,8 @@ def bind_first_project_tool(root, path, backend, session, payload):
     if (receipt.get('project') != str(root) or not receipt.get('bind_on_first_tool')
             or not isinstance(transcript, str) or receipt.get('native_transcript') != transcript):
         return None
-    policy_tool = None
-    call = payload.get('tool_use_id')
-    if isinstance(call, str) and call and policy_registered(root):
-        policy_tool = dict(carrier=dict(tool_name=name, tool_use_id=call, file=str(target)),
-                           transcript=transcript, input_sha256=store._hash(store._encode(tool)))
     try:
-        return begin(root, backend, session, origin=receipt['origin'], exclusive=True, policy_tool=policy_tool)
+        return begin(root, backend, session, origin=receipt['origin'], exclusive=True)
     except ValueError as exc:
         if str(exc) != 'an existing goal owns this project; use status or resume':
             raise
@@ -514,9 +531,37 @@ def response(row):
     command = shlex.join(args)
     if row.get('review'):
         scope = row['review']
-        prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'
-                  'Then independently review the requested deliverable with Read, Grep or Glob. '
+        reading = ('Use cat FILE, ls DIRECTORY or view_image to inspect the project. '
+                   if row.get('codex_hooks') else 'Then independently review the requested deliverable with Read, Grep or Glob. ')
+        prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'+reading+
                   'Preserve any calibration requirements. Keep the report in your final response.\n'+scope['brief'])
+        if index := row.get('review_index'):
+            prompt += ('\nUse Bash only for the ready command above. Then use Read with offset and limit, '
+                       'or Grep with a specific path, for the files below. Use Glob for directory listings. '
+                       'Resolve every source path relative to the Project directory above. For process evidence use the frozen '
+                       'JSONL listed below in place of the mutable desktop-delivery.json. '
+                       'Line 1 binds the starting files, then one line per criterion, followed by timed events. '
+                       'The registered checker inputs include the original sources and actual assertions.\n'
+                       +json.dumps({k:index[k] for k in ('files', 'checks')}, ensure_ascii=False))
+            if order := index.get('ordered_stages'):
+                prompt += ('\nRegistered handoff scope: '+json.dumps(order, ensure_ascii=False)+
+                           '. initial applies through the first completed sequence; including-repairs also applies '
+                           'to revisions. For initial scope, initial_handoff_completed in the frozen history marks the '
+                           'last direct check of the first completed sequence. Distinguish events before and after '
+                           'that check. Verify the sequence and later product requirements independently.')
+            prompt += (' Report each material factual contradiction or unsupported claim in its assigned row '
+                       'on this review. A PASS row should give decisive evidence. Omit optional rewriting suggestions. '
+                       'For a genuine ambiguity in a registered source, include an ambiguities entry with a stable '
+                       'id, source (project-relative input), quote (exact source excerpt) and readings (the competing '
+                       'interpretations). If the current product cannot satisfy a requirement even with conditional wording, '
+                       'cite the exact requirement and include decision_needed (the specific external decision) and '
+                       'why_conditional_fails. Mark only the affected requirement UNVERIFIABLE. Fixable omissions '
+                       'remain defects. On retry, retain the id and source excerpt if the same decision is missing.')
+            if retry := index.get('retry'):
+                prompt += ('\nFor this revision start with the changed files, the prior findings and their '
+                           'dependencies. Inspect shared inputs and neighboring obligations they could affect. '
+                           'Confirm every required verdict against this revision. Prior verdicts are leads only.\n'
+                           +json.dumps(retry, ensure_ascii=False))
         if scope.get('structured'):
             prompt += ('\nReturn one JSON object with the assigned arrays below. Keep each observation to one or two '
                        'decisive sentences. Cite project-relative files and lines. The host supplies the hashes and '
@@ -525,12 +570,22 @@ def response(row):
             prompt += (
                 '\nCoverage assignment for this ticket: compare every material obligation in the original request '
                 'with the actual frozen checks and deliverable, including deterministic criteria. '
-                'Use coverage rows for the wording of the original request itself. '
-                'Read the actual assertions. Check boundary cases from the literal user requirement and identify '
+                'Copy requirement as one exact substring of User request. For detail from a referenced file, '
+                'quote the user clause naming that file and put the detail in observation. Use the plan file '
+                'list to locate evidence. Record a process obligation only when the user asked for that process. '
+                'Read specifications explicitly referenced by the request. Check each material obligation in those '
+                'sources against its own artifact and the actual assertion. Report unsupported factual claims in '
+                'the affected coverage row. Test the literal claim in its surrounding context. If it holds only '
+                'after narrowing its meaning, report FAIL: in counterexample give the actual claim and the '
+                'expected conclusion supported by the source. A limitation already stated by the author can '
+                'support PASS. If the source cannot settle the claim, report UNVERIFIABLE. '
+                'If a check is weak but direct evidence establishes the result, '
+                'cite that evidence and the check limitation together in observation. Include every material '
+                'finding in its coverage row on this return. Check boundary cases from the literal user requirement and identify '
                 'any input allowed by the request that the implementation rejects or changes. The scope of the '
                 'current tests or the producer’s notes cannot narrow the user’s wording. Derive expected behavior '
                 'from the request before inspecting what the implementation does. Report FAIL for a contradiction. '
-                'A genuine ambiguity supported by the user wording is UNVERIFIABLE; quote both readings. '
+                'Compare the actual outcome under each plausible reading. If the delivered behavior satisfies them all, cite the evidence and mark PASS. If acceptance depends on the choice, mark UNVERIFIABLE and state the differing expected outcomes. '
                 'Include one coverage row per material obligation using all coverage_row_fields from the ready receipt. '
                 'Each row has requirement (exact excerpt from User request), '
                 'criteria (array of AC IDs whose checks directly test this obligation, possibly empty), verdict '
@@ -542,7 +597,8 @@ def response(row):
                 if 'process_basis' in scope:
                     prompt += ('\nRead '+str(Path(row['project'])/history)+' for process obligations. Cite its file '
                                'and line numbers. Compare initial hashes and file states before and after each native '
-                               'check. returned means a foreground tool returned successfully. It does not establish '
+                               'check using the hashes in that same receipt. The Gate verifies its own check freeze. '
+                               'returned means a foreground tool returned successfully. It does not establish '
                                'continuous immutability, an unobserved edit, or the correctness of the deliverable. '
                                'Inspect actual files for product requirements. Mark missing facts UNVERIFIABLE.')
                 else:
@@ -573,8 +629,43 @@ def response(row):
                        'current captured image and the frozen calibration fixtures. Use these view names exactly: '
                        +', '.join(visual['views'])+'. The host verifies image hashes. Grade both calibration fixtures '
                        'even when the visual criterion fails. Cite one of the reviewed images in its verdict row.')
+        if supplement := row.get('supplement'):
+            prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'
+                      f'Project: {row["project"]}\nOriginal requirement: {scope["request"]}\n'
+                      'Supplement the saved native report for this exact revision. Use the evidence below and '
+                      'read only the cited files needed for these questions. Return {"answers":{ID:answer,...}}. '
+                      'For R IDs return only the missing fields, counterexample=null only after checking the claim. '
+                      'If marked replace, return the corrected complete row. For a request-quote error, '
+                      'copy only a contiguous substring of Original requirement into requirement. Put context, '
+                      'source details and evidence in observation. '
+                      'For as_written, keep the requirement and artifact. Assess the quoted claim in context. '
+                      'For PASS, quote the literal claim in observation and cite direct evidence for that meaning. '
+                      'If it requires the proposed change, give FAIL with the actual and supported claims. '
+                      'For C IDs provide a complete coverage row quoting the assigned requirement. '
+                      'For finding IDs return {kind,row}, where row is a complete coverage row with requirement '
+                      '(exact request excerpt), criteria (AC IDs), verdict, artifact, observation and counterexample. '
+                      'Set kind to exactly "defect", "unverified", "checker-gap" or "resolved". Set row.verdict '
+                      'separately to FAIL, UNVERIFIABLE, PASS or PASS respectively. A defect needs a concrete '
+                      'counterexample. A passing disposition needs direct evidence establishing the current result '
+                      'or refuting the claim. For a proposed input outside the specified domain, check the exact '
+                      'domain in the source and the behavior on the nearest permitted input. If both settle '
+                      'the original obligation, report resolved with that evidence. An allowed input that fails '
+                      'is a defect. artifact contains ONE project-relative file path as a JSON string. '
+                      'Put line numbers, hashes, quotations and other supporting paths in observation. '
+                      'Previously cited project paths: '+json.dumps(sorted(supplement.get('cited_versions', {})), ensure_ascii=False)+'. '
+                      'Assigned criteria: '+json.dumps(scope.get('criterion_titles', {}), ensure_ascii=False)+
+                      '\nFrozen process evidence: '+str(supplement.get('history') or 'none')+
+                      '\nAssigned questions: '+json.dumps(row['supplement_questions'], ensure_ascii=False))
+            if rejection := row.get('supplement_feedback'):
+                prompt += '\nPrevious answer to these same questions was rejected by the validator: '+json.dumps(rejection, ensure_ascii=False)
         if not scope.get('structured'):
             prompt += '\nReturn the verdict, decisive observation and project-relative reviewed file for each item.'
+        if row.get('codex_hooks'):
+            dispatch = ('GOAL_HOST_TICKET '+ticket+'\nIndependently review the current deliverable. '
+                        'First run this exact command to get your full assignment:\n'+command+
+                        '\nRead project evidence with cat FILE or view_image, then return only the requested JSON.')
+            return dict(ticket=ticket, role='independent reviewer', header='GOAL_HOST_TICKET '+ticket,
+                        prompt=prompt, ready_command=command, spawn_message=dispatch)
         return dict(ticket=ticket, role=REVIEW_ROLE, header='GOAL_HOST_TICKET '+ticket,
                     prompt=prompt, ready_command=command,
                     deadline_epoch=row['deadline_epoch'], deadline_monotonic=row['deadline_monotonic'])
@@ -602,19 +693,22 @@ def prepare_review(project, revision, auto=False):
     if 'saved_return' in result:
         try:
             return capture_review(Path(project).resolve(), result['ticket'], result['saved_return'])
-        except ERRORS:
+        except ERRORS as exc:
             # An invalid or obsolete native return cannot satisfy this review.
             # Recheck the current map before dispatching its replacement.
-            return find_or_prepare_review(project, revision, auto, recover=False)
+            return find_or_prepare_review(project, revision, auto, recover=False,
+                                          recovered_ticket=result['ticket'], rejected_reason=str(exc))
     return result
 
 
-def find_or_prepare_review(project, revision, auto, recover=True):
+def find_or_prepare_review(project, revision, auto, recover=True, recovered_ticket=None, rejected_reason=None):
     with locked(project) as (root, path):
         current = active(path, root)
-        require(current['backend'] == 'claude', 'this host needs an independent verdict from its regular reviewer')
+        require(current['backend'] == 'claude' or current.get('codex_hooks'),
+                'this host needs an independent verdict from its regular reviewer')
         end, cap, budget_identity = limits(root, with_identity=True)
-        view = module('goal_context').show(root, auto)
+        context = module('goal_context')
+        view = context.show(root, auto)
         review = view.get('submissions', {}).get('close', {}).get('review', {})
         require('prepare_command' in review, 'no current independent review to dispatch')
         items = [item for item in review['requirements'] if item['status'] in ('missing', 'stale', 'invalid')]
@@ -624,8 +718,8 @@ def find_or_prepare_review(project, revision, auto, recover=True):
         require(not needs_coverage or originals, 'no original request for coverage review')
         request = originals[0]['text'] if needs_coverage else current.get('request') or view['goal']
         brief = ('Project: '+str(root)+'\nUser request: '+request+
-                 '\nRequirements:\n'+'\n'.join(requirements)+'\nWork plan paths:\n'+
-                 '\n'.join(view['accepted']+view['pending']))
+                 '\nAssigned judgment criteria:\n'+'\n'.join(requirements)+
+                 '\nProject files named in the work plan:\n'+'\n'.join(sorted(context.planned_files(root/'.goal'))))
         scope = dict(iteration=review['iteration'], artifact=review['artifact'],
                      contract=view['binding']['contract'], brief=brief)
         process_record = None
@@ -650,6 +744,10 @@ def find_or_prepare_review(project, revision, auto, recover=True):
             if desktop.exists():
                 record = load(desktop)
                 if record['run'] == current['run'] and record.get('review_phrases'):
+                    # The frozen Gate delegates to the registered business check. Show the reviewer
+                    # its criterion and actual project sources, not an out-of-project launcher.
+                    scope['brief'] = brief+'\nRegistered criteria:\n'+'\n'.join(
+                        criterion+' '+title for criterion, title in titles.items())
                     scope['review_phrases'] = record['review_phrases']
                     scope['brief'] += ('\nInclude an exact original quote for each outstanding obligation:\n'
                                        +'\n'.join(scope['review_phrases']))
@@ -665,11 +763,24 @@ def find_or_prepare_review(project, revision, auto, recover=True):
         if needs_coverage and not desktop.exists() and current.get('review_transcript'):
             ordinary = load(history.record_path(root, current['run']))
             scope['process_basis'] = ordinary['basis']
-        for earlier in attempts(path):
-            if (earlier.get('review') != scope or earlier['run'] != current['run']
-                    or earlier['session'] != current['session']):
+        earlier_attempts = attempts(path)
+        supplement = None
+        answered = {a['review_result'].get('supplements') for a in earlier_attempts
+                    if a.get('review_result') and not a.get('stale_return')}
+        # Resume live work before attempting recovery of a previous native return.
+        for earlier in sorted(earlier_attempts, key=lambda a: a['phase'] != 'prepared'):
+            prior_scope = earlier.get('review') or {}
+            if earlier['run'] != current['run']:
                 continue
-            if recover and scope.get('structured') and earlier['phase'] == 'returned' and not earlier.get('stale_return'):
+            if earlier.get('supplement_needed') and not earlier.get('stale_return'):
+                if earlier['id'] not in answered and all(prior_scope.get(k) == scope.get(k) for k in
+                        ('contract', 'iteration', 'artifact', 'process_basis', 'coverage_version', 'judgments')):
+                    supplement = earlier['supplement_needed']
+                continue
+            if prior_scope != scope or earlier['session'] != current['session'] or earlier['backend'] != current['backend']:
+                continue
+            if (recover and scope.get('structured') and earlier['phase'] == 'returned'
+                    and not earlier.get('stale_return') and not earlier.get('supplement_rejection')):
                 raw = safe(path/('review-return-'+earlier['id']+'.json'))
                 result = earlier.get('review_result')
                 if raw.is_file() and (result is None or result.get('verdicts') and not result.get('bound_at')):
@@ -681,7 +792,10 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                     return dict(response(earlier), state='in-flight', native_call=earlier['call_id'],
                                 next='Use the original in-flight review and wait for its native return.')
                 return response(earlier)
-        require(revision == view['revision'], 'stale review map')
+        # Capturing the recovered return can itself change the map from pending
+        # to pending-with-questions. Only the recovered parent authorizes that transition.
+        refreshed = (recovered_ticket and supplement and recovered_ticket.split(':')[0] == supplement['ticket'])
+        require(revision == view['revision'] or refreshed, 'stale review map')
         identity = uuid.uuid4().hex
         nonce = uuid.uuid4().hex
         span = trace.Trace(root, 'executor', 'host-independent-review', ['host-dispatch', current['backend']],
@@ -694,8 +808,27 @@ def find_or_prepare_review(project, revision, auto, recover=True):
                    before_sha256=None, after_sha256=None, deadline_epoch=end, deadline_monotonic=cap,
                    budget_identity=budget_identity, trace=span.identity, review=scope, review_revision=revision,
                    cancel_file=str(path/('cancel-'+identity+'-'+nonce)))
+        if current.get('codex_hooks'):
+            row['codex_hooks'] = True
+        if supplement:
+            row['supplement'] = supplement
+            quality = module('goal_quality')
+            raw = load(path/('review-return-'+supplement['ticket']+'.json'))
+            row['supplement_questions'] = quality.supplement_questions(
+                root, scope, quality.review_report(raw['result']), supplement)
+            if recovered_ticket and rejected_reason:
+                rejected_path, rejected = get(path, recovered_ticket)
+                if (rejected['session'] == row['session'] and rejected['run'] == row['run']
+                        and rejected.get('supplement') == supplement
+                        and rejected.get('supplement_questions') == row['supplement_questions']):
+                    row['supplement_feedback'] = dict(attempt=rejected['id'], reason=rejected_reason[:600])
+                    rejected['supplement_rejection'] = row['supplement_feedback']
+                    save(rejected_path, rejected)
         if process_record is not None:
-            row['review_history'] = module('goal_delivery').freeze_review_history(root, process_record, scope['artifact'])
+            delivery = module('goal_delivery')
+            rule = delivery.approved(root, process_record['objective'], process_record['authorization'])
+            row['review_history'] = delivery.freeze_review_history(root, process_record, scope['artifact'], rule)
+            row['review_index'] = delivery.review_index(root, process_record, rule, earlier_attempts)
         elif ordinary is not None:
             row['review_history'] = module('goal_delivery').publish_review_history(root, history.review_rows(ordinary, scope))
         save(path/('attempt-'+identity+'.json'), row)
@@ -788,16 +921,52 @@ def capture_review(root, ticket, receipt):
             result = row.get('review_result')
             if result is None:
                 report = quality.review_report(receipt)
+                dispositions = []
+                checked_coverage = None
+                if parent := row.get('supplement'):
+                    original = load(path/('review-return-'+parent['ticket']+'.json'))
+                    prior = load(path/('attempt-'+parent['ticket']+'.json'))
+                    require(all(prior['review'].get(k) == scope.get(k) for k in
+                                ('contract', 'iteration', 'artifact', 'process_basis', 'coverage_version', 'judgments'))
+                            and prior['run'] == row['run']
+                            and prior.get('supplement_needed') == parent and not prior.get('stale_return')
+                            and original['ticket'] == prior['id'] and original['return_sha256'] == parent['return_sha256']
+                            and store._hash(store._encode(original['result'])) == parent['return_sha256']
+                            and parent['return_sha256'] in prior['receipts'], 'review-supplement: original binding changed')
+                    require(set(report) == {'answers'}, 'review-supplement: return only the assigned answers')
+                    original_report = quality.review_report(original['result'])
+                    questions = quality.supplement_questions(root, scope, original_report, parent)
+                    require(row['supplement_questions'] == questions, 'review-supplement: evidence changed during review')
+                    report, dispositions = quality.apply_supplement(scope, original_report, questions, report['answers'])
+                elif scope.get('coverage') and isinstance(report.get('coverage'), list):
+                    items = quality.supplement_items(scope, report, root=root)
+                    if not items:
+                        try:
+                            checked_coverage = quality.coverage_rows(root, scope, report['coverage'])
+                        except (quality.QualityError, OSError):
+                            # A malformed row need not discard other signed observations.
+                            versions = quality.cited_versions(root, report)
+                            items = quality.supplement_questions(root, scope, report, dict(items={}, cited_versions=versions))
+                            if not items:
+                                raise
+                    if items:
+                        row['supplement_needed'] = dict(ticket=row['id'], return_sha256=return_sha, items=items,
+                            history=row.get('review_history'), cited_versions=quality.cited_versions(root, report))
+                        save(target, row)
+                        raise ValueError('review-supplement: saved the native observations; prepare the targeted supplement')
                 sections = ({'coverage'} if scope.get('coverage') else set()) | ({'verdicts'} if scope['judgments'] else set())
                 require(sections <= set(report), 'review-result: expected report sections '+', '.join(sorted(sections)))
                 ambiguities = report.get('ambiguities', [])
                 require(isinstance(ambiguities, list) and all(isinstance(item, dict) for item in ambiguities),
                         'review-result: invalid reported ambiguities')
                 result = dict(
-                    coverage=quality.coverage_rows(root, scope, report['coverage']) if 'coverage' in sections else [],
+                    coverage=(checked_coverage if checked_coverage is not None else
+                              quality.coverage_rows(root, scope, report['coverage']) if 'coverage' in sections else []),
                     verdicts=quality.judged_rows(root, scope, report['verdicts']) if 'verdicts' in sections else [],
                     ambiguities=ambiguities,
                     return_sha256=return_sha, recorded_at=time.time())
+                if row.get('supplement'):
+                    result.update(supplements=row['supplement']['ticket'], dispositions=dispositions)
                 if scope.get('visual'):
                     prior = [attempt['review_result']['visual'] for attempt in attempts(path)
                              if attempt['id'] != row['id'] and attempt['run'] == row['run']
@@ -823,9 +992,7 @@ def capture_review(root, ticket, receipt):
             if result.get('visual'):
                 context.record_visual_decision(state, current, row)
     if scope.get('review_phrases'):
-        return dict(receipt=row['id'], reviewed_artifact=scope['artifact'], observations=result['coverage'],
-                    ambiguities=result['ambiguities'], next='Repair any finding on the saved files, then report. '
-                    'The registered Stop hook verifies this revision before settlement.')
+        return module('goal_delivery').review_return(root, row, result)
     return review_handoff(root, scope, row['id'], context)
 
 
@@ -857,15 +1024,24 @@ def review_handoff(root, scope, attempt, context, *, error=None):
             result['submit'] = close
     elif 'review' in close:
         result['review'] = close['review']
+    if view['next'] in ('resolve-original-request-evidence', 'repair-original-request'):
+        result['instruction'] = (
+            'Start with the cited project file and requirement. For a demonstrated defect, repair the product '
+            'and run the failing example. For an evidence gap, test a concrete example that distinguishes the '
+            'readings or supply the missing original evidence. If all readings accept the same behavior, '
+            'demonstrate it with a scoped check. If outcomes differ and the sources cannot decide, ask for '
+            'that specific decision. Keep the stamped contract and frozen checks intact.')
+        if view.get('verify_current'):
+            result['verify_after_repair'] = view['verify_current']
+            result['verify'] = view['verify_current']
+        return result
     if (progress := view.get('loop_feedback')) and progress.get('artifact_current'):
         result['feedback'] = progress
         if progress.get('report') and progress['action'] != 'review':
             result['instruction'] = ('Read the frozen report at '+progress['report']+
                                      '. Act on the open view or conflicting observation before another full review.')
             return result
-    if view['next'] == 'resolve-original-request-evidence':
-        result['instruction'] = close['review']['coverage'].get('instruction', 'Resolve the cited evidence gap.')
-    elif 'verify_current' in view and 'deliver' not in result and 'submit' not in result:
+    if 'verify_current' in view and 'deliver' not in result and 'submit' not in result:
         result['verify'] = view['verify_current']
     return result
 
@@ -962,6 +1138,12 @@ def verified_delivery(root, response):
     return False
 
 
+def turn_markers(path, backend, session):
+    folder = safe(path/'turns')
+    return (session_path(folder, backend, session), session_path(folder, backend, session, 'close'),
+            session_path(folder, backend, session, 'verification'))
+
+
 def delivery_turn(root, path, current, payload):
     """Keep a verified ordinary delivery read-only until this session's next user request."""
     # A pending tool call must not change the revision of the command being submitted.
@@ -973,6 +1155,8 @@ def delivery_turn(root, path, current, payload):
     if not start and not marker.is_file():
         return None
     with locked(root):
+        if load(session_path(path, current['backend'], current['session'])) != current:
+            return None
         turn = load(marker) if marker.is_file() else {}
         if turn.get('run') != current['run']:
             turn = {}
@@ -996,6 +1180,96 @@ def delivery_turn(root, path, current, payload):
                 else:
                     marker.unlink()
     return None
+
+
+def ordinary_continuation(root, path, current, payload):
+    """A controller close can earn one continuation per newly booked, repairable round."""
+    event = payload['hook_event_name']
+    if payload.get('agent_id') or payload.get('permission_mode') == 'plan' or not current.get('request'):
+        return None
+    folder = safe(path/'turns')
+    marker = session_path(folder, current['backend'], current['session'], 'close')
+    if event == 'PreToolUse':
+        command = (payload.get('tool_input') or {}).get('command')
+        if (payload.get('tool_name') != 'Bash' or not isinstance(command, str) or 'close' not in command
+                or not any(script in command for script in ('goal_ctl.sh', 'goal_context.py')) or marker.exists()):
+            return None
+    elif not marker.is_file() and not session_path(folder, current['backend'], current['session'], 'verification').is_file():
+        return None
+    with locked(root), crew.read_ledger(root) as (state, ledger_fd):
+        owner = load(session_path(path, current['backend'], current['session']))
+        if owner != current or not owner['active'] or (goal_control(root) or {}).get('mode') == 'paused':
+            return None
+        counters = dict(line.split('=', 1) for line in (state/'state.rec').read_text().splitlines() if '=' in line)
+        rounds = budget.iteration_budget(counters)
+        cursor = dict(version=1, run=current['run'], iteration=rounds['used'])
+        if event == 'PreToolUse':
+            if not marker.exists():
+                folder.mkdir(mode=0o700, exist_ok=True)
+                save(marker, cursor)
+            return None
+        if rounds['exhausted'] or counters.get('breaker') != 'CLOSED':
+            return None
+        cap, expired = budget.gate_limit(state, settlement=False)
+        if expired or cap is not None and cap <= time.monotonic():
+            return None
+        delivered = session_path(folder, current['backend'], current['session'])
+        if delivered.is_file() and load(delivered).get('verified'):
+            return None
+        if any(s['active'] and s != owner for s in (load(p) for p in path.glob('session-*.json'))):
+            return None
+        if any(r['phase'] not in ('returned', 'failed', 'cancelled') and
+               (r.get('call_id') or r.get('agent_id') or r.get('ready') or r['outcome'] == 'cancel-requested')
+               for r in attempts(path)):
+            return None
+        ctx = module('goal_context')
+        before = load(marker) if marker.is_file() else {}
+        booked = before.get('run') == current['run'] and before['iteration'] < rounds['used']
+        if booked:
+            log = (state/'loop-log.md').read_text()
+            _, sep, last = ('\n'+log).rpartition('\n## iteration ')
+            number, _, body = last.partition('\n')
+            facts = dict(line.split('=', 1) for line in body.splitlines() if '=' in line)
+            if (not sep or number != str(rounds['used']) or counters.get('last_reason') != 'not-claimed'
+                    or facts.get('exit_signal') != 'no' or facts.get('progress') != 'yes'
+                    or int(facts['checks_fail']) < 1 or facts.get('checks_unverifiable') != '0'):
+                return None
+            feedback = ctx.ordinary_feedback(state, (state/'goal.md').read_text(), log, facts.get('digest')) or {}
+            if feedback.get('action') == 'report-gap':
+                return None
+            save(marker, cursor)
+            reason = f"Iteration {number} recorded {facts['checks_fail']} failed check(s). "
+        else:
+            if before or current.get('method_scope') != 'goal':
+                return None
+            spent = safe(folder/('preclose-'+current['run']+'.json'))
+            if spent.is_file() and load(spent).get('iteration') == rounds['used']:
+                return None
+            saved = ctx.verification_receipt(ctx.read_input(state/ctx.VERIFICATION_FEEDBACK))
+            rows = saved.get('observations', [])
+            if not rows or saved.get('run') != current['run']:
+                return None
+            row = rows[-1]
+            native = session_path(folder, current['backend'], current['session'], 'verification')
+            if (not native.is_file() or load(native) != dict(version=1, run=current['run'], decision=row['id'])
+                    or row.get('terminal') or not row.get('tool_use_id')):
+                return None
+            control = ctx.read_input(state/store.CONTROL_FILE)
+            binding = [current['backend'], current['session'], store._hash(control) if control else None]
+            if (row.get('controller') != binding or row.get('iteration') != rounds['used']+1
+                    or row.get('contract') != store._hash((state/'goal.md').read_bytes())
+                    or row.get('action') not in ('repair','change-approach','diagnose') or not row.get('open_checks')
+                    or row.get('pending_tool') or any('completed_at' not in op for op in row.get('operations', []))):
+                return None
+            digest = ctx.protected(root, ['bash', str(Path(__file__).with_name('goal_gate.sh')), '--digest', '--project', str(root)], cap, ledger_fd)
+            if digest['result'] or digest['stdout'].strip() != row.get('artifact'):
+                return None
+            folder.mkdir(mode=0o700, exist_ok=True)
+            save(spent, dict(cursor, decision=row['id']))
+            reason = 'A current verification still has an open criterion before closing this iteration. '
+        return dict(decision='block', reason=reason +
+                    "Continue the authorized repair using the current execution map and its evidence. "
+                    "Re-run the affected checks and any required independent review before claiming delivery.")
 
 
 def ordinary_stop(root, path, current, payload):
@@ -1147,6 +1421,24 @@ def ready(project, ticket):
             row['ready'] = observed
             save(target, row)
             runtime(row, 'first-tool-ready')
+        if row.get('codex_hooks') and row.get('review'):
+            # A live attempt changes when its result is recorded. A reviewer
+            # citing its own dispatch needs evidence that survives that write.
+            dispatch = dict(version=1, project=str(root), run=row['run'], ticket=row['id'],
+                            session=row['session'], call_id=row['call_id'], reviewer=row['agent_id'],
+                            ready=row['ready'], artifact=row['review']['artifact'], contract=row['review']['contract'])
+            record = safe(path/('review-dispatch-'+row['id']+'.json'))
+            if not record.exists():
+                save(record, dispatch)
+            require(load(record) == dispatch, 'independent dispatch evidence changed')
+            evidence = record.relative_to(root).as_posix()
+            return dict(ticket=ticket, dispatch_evidence=evidence, assignment=response(row)['prompt'],
+                        instructions='Read .goal/goal.md and .goal/work-plan.md, then the named project files. '
+                        'Use ls .goal/checks to discover frozen checks. Use a separate cat FILE, ls DIRECTORY or '
+                        'view_image call for each inspection. Cite business files for their behavior and .goal/goal.md '
+                        'for contract approval. If independent dispatch is material, cite '+evidence+
+                        '. The live attempt and runtime trace change when you return. The host runs the final Gate '
+                        'after your review. Return the requested report as your final response.')
         if (row.get('review') or {}).get('coverage'):
             return dict(row, coverage_row_fields=sorted(module('goal_quality').coverage_fields(row['review'])))
         return row
@@ -1206,7 +1498,7 @@ def _terminal(root, path, target, row, outcome, code, digest):
     return True
 
 
-def reconcile(project, receipt, session=None, backend=None):
+def reconcile(project, receipt, session=None, backend=None, *, native_wait=False):
     observed = statuses(receipt)
     digest = store._hash(store._encode(receipt))
     with locked(project) as (root, path):
@@ -1226,6 +1518,8 @@ def reconcile(project, receipt, session=None, backend=None):
                     runtime(row, 'native-status-observed')
                 continue
             outcome, code = TERMINAL[status]
+            if row.get('codex_hooks') and row.get('review') and outcome == 'returned':
+                require(native_wait, 'Codex review requires its native child completion receipt')
             if (row.get('review') and row['phase'] == 'prepared' and outcome == 'returned'
                     and receipt.get('agentId') == agent and receipt.get('status') == 'completed'):
                 save(path/('review-return-'+row['id']+'.json'), dict(version=1, ticket=row['id'],
@@ -1242,6 +1536,14 @@ def _cancel(path, target, row):
     require(token.parent == path and token.name == 'cancel-' + row['id'] + '-' + row['nonce'], 'invalid cancel token path')
     if not token.exists():
         store._atomic(token, b'cancel-requested\n')
+    # Claude binds the native call under this same lock before releasing Agent.
+    # Worker tickets and externally launched backends have other dispatch paths.
+    if ((row['backend'] == 'claude' or row.get('codex_hooks')) and row.get('review') and row['phase'] == 'prepared'
+            and row['call_id'] is None and row['agent_id'] is None and row['ready'] is None and row['receipts'] == []):
+        row.update(outcome='cancelled', phase='cancelled', cancellation_basis='review-never-dispatched')
+        runtime(row, 'cancelled-before-dispatch', 130 if row['boot'] == budget.boot_identity() else None)
+        save(target, row)
+        return row
     row['outcome'] = 'cancel-requested'
     save(target, row)
     runtime(row, 'cancel-requested')
@@ -1259,19 +1561,23 @@ def end(project, session=None, backend=None, *, goal_end=True):
     """Release the controller, retain the ledger, and fence outstanding workers."""
     with locked(project) as (root, path):
         current = active(path, root, session, backend, include_ended=True, recovery=True)
-        target = session_path(path, current['backend'], current['session'])
-        for row in attempts(path):
-            if row['session'] == current['session'] and row['backend'] == current['backend']:
-                _cancel(path, path / ('attempt-' + row['id'] + '.json'), row)
-        if goal_end:
-            other_sessions = (load(record) for record in path.glob('session-*.json') if record != target)
-            if not any(other['run'] == current['run'] and (other['active'] or other.get('paused'))
-                       for other in other_sessions):
-                current.setdefault('ended', time.time())
-        current.update(active=False, paused=False)
-        save(target, current)
-        return dict(current, cancellation='requested; observe actual native worker terminals separately',
-                    completion_verified=False)
+        return end_locked(path, current, goal_end)
+
+
+def end_locked(path, current, goal_end):
+    target = session_path(path, current['backend'], current['session'])
+    if goal_end:
+        other_sessions = (load(record) for record in path.glob('session-*.json') if record != target)
+        if not any(other['run'] == current['run'] and (other['active'] or other.get('paused'))
+                   for other in other_sessions):
+            current.setdefault('ended', time.time())
+    current.update(active=False, paused=False)
+    save(target, current)
+    for row in attempts(path):
+        if row['session'] == current['session'] and row['backend'] == current['backend']:
+            _cancel(path, path / ('attempt-' + row['id'] + '.json'), row)
+    return dict(current, cancellation='requested; observe actual native worker terminals separately',
+                completion_verified=False)
 
 
 def validate(project, ticket):
@@ -1339,6 +1645,26 @@ def managed_write(root, payload):
         return None
     target = (root/name).resolve()
     state = root/'.goal'
+    if target == state/'goal.md' and (approved := store.current_approval(state)):
+        # Predict only the native file edit. The stamp and ledger still verify
+        # the resulting file for every writer, including shell and external edits.
+        proposed = inputs.get('content') if payload['tool_name'] == 'Write' else target.read_text()
+        if payload['tool_name'] in ('Edit', 'MultiEdit'):
+            edits = inputs.get('edits') if payload['tool_name'] == 'MultiEdit' else [inputs]
+            if not isinstance(edits, list) or not all(isinstance(edit, dict) for edit in edits):
+                return deny('Expected native edits to the stamped contract.')
+            for edit in edits:
+                old, new = edit.get('old_string'), edit.get('new_string')
+                if not isinstance(old, str) or not old or old not in proposed or not isinstance(new, str):
+                    return deny('The stamped contract edit could not be matched. Read the current contract first.')
+                proposed = proposed.replace(old, new, -1 if edit.get('replace_all') else 1)
+        try:
+            intact = isinstance(proposed, str) and store._approval_from_text(proposed) == approved
+        except store.StoreError:
+            intact = False
+        if not intact or payload['tool_name'] == 'NotebookEdit':
+            return deny('Keep the current approval marker. Present a proposed contract amendment to the user '
+                        'and preserve this run for its original Gate.')
     if target.is_relative_to(state):
         field = target.relative_to(state).as_posix()
         if store._is_view(field) or target.is_relative_to(state/'store'):
@@ -1375,6 +1701,13 @@ def owned_shell(root, path, current, payload):
     command = tool.get(key) if isinstance(tool, dict) else None
     rows = [r for r in attempts(path) if r['session'] == current['session'] and r['backend'] == current['backend']]
     linked = [r for r in rows if r['agent_id'] == agent]
+    if not linked and current.get('codex_hooks') and any(r.get('codex_task_name') for r in rows):
+        task_name = module('goal_codex').child_task(root, payload)
+        named = [r for r in rows if task_name and r.get('codex_task_name') == task_name
+                 and r['run'] == current['run'] and r['phase'] == 'prepared' and r['agent_id'] is None]
+        if len(named) == 1:
+            row = named[0]
+            linked = [attach(root, row['id']+':'+row['nonce'], {'agentId': agent})]
     if not linked and shell and isinstance(command, str):
         for row in rows:
             brief = response(row)
@@ -1392,6 +1725,13 @@ def owned_shell(root, path, current, payload):
     if row.get('review'):
         require(row['call_id'] is not None and row['run'] == current['run'], 'review was not dispatched in this goal')
         if shell and command == response(row)['ready_command']:
+            return {}
+        if row.get('codex_hooks'):
+            if not row['ready']:
+                return deny('Start the assigned review by running this exact command: '+response(row)['ready_command'])
+            require(module('goal_codex').project_read(root, payload.get('tool_name'), tool),
+                    'Use the ticket ready command first. Inspect with a single cat FILE, ls DIRECTORY or view_image. '
+                    'Start with .goal/goal.md and .goal/work-plan.md. Use ls .goal/checks to find the actual filenames.')
             return {}
         require(row['ready'] is not None and payload.get('tool_name') in ('Read', 'Grep', 'Glob'),
                 'independent review uses Read, Grep or Glob after its exact ready command')
@@ -1427,15 +1767,26 @@ def owned_shell(root, path, current, payload):
     return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': updated}}
 
 
-def lifecycle(root, path, current, payload):
+def lifecycle(root, path, current, payload, decision=None):
     """Unpaired Start/Stop remains an unknown lifecycle observation."""
     fields = {key: payload.get(key) for key in ('hook_event_name', 'tool_use_id', 'agent_id', 'turn_id')}
     fields.update(backend=current['backend'], session=current['session'])
+    if current.get('binding_id'):
+        fields['binding_id'] = current['binding_id']
+    if fields['hook_event_name'] == 'Stop':
+        reply = payload.get('last_assistant_message')
+        if isinstance(reply, str):
+            fields['reply_sha256'] = store._hash(reply.encode())
+        fields['decision'] = decision or 'allow'
+    elif fields['hook_event_name'] == 'SessionEnd' and isinstance(payload.get('reason'), str):
+        fields['reason'] = payload['reason']
     digest = store._hash(store._encode(fields))
     target = path / ('event-' + digest + '.json')
     if not target.exists():
         event = dict(version=1, event=fields['hook_event_name'], known=False, agent_id=fields['agent_id'],
-                     backend=current['backend'], session=current['session'], receipt_sha256=digest)
+                     backend=current['backend'], session=current['session'], receipt_sha256=digest,
+                     observed_at=time.time(), **{k: fields[k] for k in
+                        ('turn_id', 'binding_id', 'reply_sha256', 'decision', 'reason') if fields.get(k) is not None})
         span = trace.Trace(root, 'command', 'host-lifecycle', ['host-event', fields['hook_event_name']],
                            host=host_fields(current, fields['hook_event_name'], agent_id=fields['agent_id'], receipt_sha256=digest))
         event['trace'] = span.identity
@@ -1568,21 +1919,115 @@ def observe_process_event(root, path, current, payload):
             save(target, record)
 
 
-def hook(payload, backend, project=None):
+def management_prompt(commands, action, prompt, target, session, payload, backend='claude'):
+    """Return a host receipt for controls which require no model or project command execution."""
+    try:
+        require(isinstance(target, (str, Path)) and Path(target).is_absolute(), 'missing absolute host project')
+        require(isinstance(session, str) and session and not payload.get('agent_id'), 'missing controller identity')
+        root = commands.root_path(target)
+        if action == 'clear':
+            selected = commands.clear_project(prompt)
+            if selected is not None and selected != root:
+                require((selected/'.goal/runner.json').is_file(), 'specified project has no bound goal')
+            root = selected or root
+            # An explicit destination also supports a fresh session after all old
+            # controllers have released the run. Worker cancellation still applies.
+            result, _ = commands.clear(root, backend, session, allow_released=selected is not None)
+            if result.get('cleared'):
+                message = 'Archived '+str(root)+' to '+result['archive']
+            elif pending := result.get('cancellation_pending'):
+                waiting = [w.get('agent_id') or w.get('ticket') or w.get('session') for w in pending]
+                message = 'Paused '+str(root)+'. Waiting for native worker termination: '+', '.join(map(str, waiting))
+            else:
+                message = 'No active goal to archive in '+str(root)+'. For a different project use clear --project /absolute/path.'
+        else:
+            require(len(prompt.split()) <= 2, action+' does not take arguments')
+            if action == 'pause':
+                result = commands.pause(root, backend, session)
+            elif action == 'status':
+                result = commands.status(root)
+            elif action == 'doctor':
+                result = commands.doctor()
+            else:
+                result = commands.command_help()
+                if backend == 'codex':
+                    result['usage'] = '$goal-loop <command>'
+            message = json.dumps(result, ensure_ascii=False, indent=2)
+    except Exception as exc:
+        # Storage errors must also consume the native management input.
+        message = action.capitalize()+' did not finish: '+str(exc)
+    return dict(decision='block', reason=message, systemMessage=message)
+
+
+def codex_prompt(arguments, target, session, payload):
+    backend = 'codex'
+    commands = module('goal_commands')
+    management = '/goal-loop '+arguments
+    action = commands.prompt_action(management)
+    if action in ('status', 'pause', 'clear', 'doctor', 'help'):
+        return management_prompt(commands, action, management, target, session, payload, backend)
+    try:
+        require(isinstance(target, (str, Path)) and Path(target).is_absolute() and not payload.get('agent_id'),
+                'missing native Codex project or parent identity')
+        root = commands.root_path(target)
+        session = identity(session)
+        if action:
+            require(len(arguments.split()) == 1, 'unexpected control arguments; use $goal-loop help')
+            if action == 'resume':
+                result, _ = commands.resume(root, backend, session, with_context=False)
+                require(result.get('resumed'), json.dumps(result, ensure_ascii=False))
+            else:
+                commands.check_controller(root, root/'.goal', backend, session, action)
+                result = commands.check(root) if action == 'check' else commands.recover(root)
+                message = json.dumps(result, ensure_ascii=False)
+                return dict(decision='block', reason=message, systemMessage=message)
+        else:
+            turn = identity(payload.get('turn_id'))
+            begin(root, backend, session, origin=capture(backend, session, 'prompt'),
+                  request=arguments, reuse=True, codex_turn=turn)
+        command = shlex.join([sys.executable, '-I', str(Path(__file__).with_name('goal_context.py')),
+                              'show', str(root), '--brief'])
+        instruction = 'Goal Loop / Codex bound this objective to the native session. '
+        if not (root/'.goal/goal.md').exists():
+            author = module('goal_context').author_contract(root/'.goal')
+            instruction += ('Inspect the relevant project files, reproduce any required baseline, then write '+
+                            author['path']+' from this template:\n'+author['template']+
+                            '\nWrite '+author['work_plan']+' with '+author['task_line']+'. ')
+        instruction += ('Run '+command+' for the current commands. Use the original checks, independent reviewer '
+                        'and Gate. Append --auto only with prior authorization.')
+        return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': instruction}}
+    except (*ERRORS, RuntimeError) as exc:
+        message = 'Goal Loop / Codex: '+str(exc)
+        return dict(decision='block', reason=message, systemMessage=message)
+
+
+def hook(payload, backend, project=None, *, plugin_entry=False):
     require(isinstance(payload, dict), 'hook input must be an object')
     event, session = payload.get('hook_event_name'), payload.get('session_id')
-    if not isinstance(session, str) or not session:
-        return {}
     target = project if project is not None else payload.get('cwd')
-    if not isinstance(target, (str, Path)):
-        return {}
-    root = Path(target).resolve(strict=True)
     prompt = payload.get('prompt', '')
-    delivery = None
-    desktop = None
-    commands = (module('goal_commands') if event == 'UserPromptSubmit' and isinstance(prompt, str)
+    codex = module('goal_codex') if backend == 'codex' else None
+    arguments = codex.arguments(prompt) if codex and event == 'UserPromptSubmit' else None
+    if arguments is not None:
+        return codex_prompt(arguments, target, session, payload)
+    if plugin_entry:
+        # A globally installed Codex plugin must be inert in every unbound thread.
+        if not isinstance(target, (str, Path)) or not isinstance(session, str) or not session:
+            return {}
+        directory = Path(target).resolve()/'.goal/evidence/host'
+        bound = session_path(directory, 'codex', session)
+        if not bound.is_file() or not load(bound).get('codex_hooks'):
+            return {}
+    commands = (module('goal_commands') if not plugin_entry and event == 'UserPromptSubmit' and isinstance(prompt, str)
                 and re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)(?:\s|$)', prompt) else None)
     action = commands.prompt_action(prompt) if commands else None
+    if backend == 'claude' and action in ('status', 'pause', 'clear', 'doctor', 'help'):
+        return management_prompt(commands, action, prompt, target, session, payload)
+    if not isinstance(session, str) or not session or not isinstance(target, (str, Path)):
+        return {}
+    root = Path(target).resolve(strict=True)
+    delivery = None
+    desktop = None
     requested = (commands is not None and action is None and len(prompt.split(maxsplit=1)) == 2
                  and prompt.split(maxsplit=1)[1].strip() not in ('status', 'continue', 'resume', '继续'))
     origin = capture(backend, session, 'prompt') if event == 'UserPromptSubmit' and (requested or project is not None) else None
@@ -1607,10 +2052,11 @@ def hook(payload, backend, project=None):
         desktop = delivery.current(root)
     if event == 'UserPromptSubmit' and isinstance(prompt, str):
         if prompt.strip() and backend == 'claude' and not desktop and (root/'.goal/evidence/host').is_dir():
-            marker = session_path(safe(root/'.goal/evidence/host/turns'), backend, session)
-            if marker.is_file():
+            markers = turn_markers(root/'.goal/evidence/host', backend, session)
+            if any(marker.is_file() for marker in markers):
                 with locked(root):
-                    marker.unlink(missing_ok=True)
+                    for marker in markers:
+                        marker.unlink(missing_ok=True)
         if desktop:
             try:
                 routed = delivery.on_prompt(root, desktop, backend, session, action, prompt, payload)
@@ -1636,6 +2082,9 @@ def hook(payload, backend, project=None):
         require(initialized.returncode == 0, 'goal initialization failed at prompt entry')
     if not (root / '.goal').is_dir() or (root / '.goal').is_symlink():
         return {}
+    if (codex and not requested and project is None and event != 'UserPromptSubmit'
+            and not session_path(root/'.goal/evidence/host', backend, session).is_file()):
+        return {}
     try:
         _, path = folder(root)
     except ValueError:
@@ -1646,6 +2095,9 @@ def hook(payload, backend, project=None):
     if event == 'UserPromptSubmit' and (requested or project is not None):
         bind_on_first_tool = False
         with locked(root):
+            if backend == 'claude' and requested and any(load(p).get('codex_hooks') for p in path.glob('session-*.json')):
+                message = 'This project has a Codex goal. Use its original controller to resume or archive it.'
+                return dict(decision='block', reason=message, systemMessage=message)
             cached = session_path(path, backend, session, 'prompt')
             if not cached.exists():
                 value = dict(version=1, project=str(root), origin=origin)
@@ -1678,13 +2130,13 @@ def hook(payload, backend, project=None):
             entry = [sys.executable, '-I', str(Path(__file__).resolve()), 'enter', str(root)]
             enter = shlex.join([*entry, '--context'])
             if bind_on_first_tool:
-                timed_enter = shlex.join([*entry, 'TOTAL_SECONDS', '--context'])
                 author = module('goal_context').author_contract(root/'.goal')
                 return delivery.context_message(
                     'Ordinary Goal Loop entry. The host has recorded the original request and start time. '
-                    'If the user gave a time limit, bind it before starting by replacing TOTAL_SECONDS with the requested duration in seconds.\n'
-                    +timed_enter+'\nOtherwise start with the first useful project Read, Glob, Grep, Write, or Edit. '
+                    'Start with the first useful project Read, Glob, Grep, Write, or Edit. '
                     'The host binds the session at that tool call with no overall time limit. '
+                    'Only if the user specified a deadline, run the bind command at the end first, inserting '
+                    'the requested duration in seconds immediately before --context. '
                     +author['first_step']+' Use Read, Grep and Glob for inspection. '
                     'Record the original objective and its checks in '+author['path']+' using this template:\n'
                     +author['template']+'Add the deliverable to '+author['work_plan']+' using '+author['task_line']+'.\n'
@@ -1749,13 +2201,38 @@ def hook(payload, backend, project=None):
         return {}
     if maintenance == 'recover':
         return {} if current.get('active') or current.get('paused') else deny('controller session ended')
+    codex_native = backend == 'codex' and current.get('codex_hooks')
+    ordinary_native = backend == 'claude' or codex_native
+    if codex_native:
+        if event == 'UserPromptSubmit' and prompt.strip() and not payload.get('agent_id'):
+            with locked(root):
+                for marker in turn_markers(path, backend, session):
+                    marker.unlink(missing_ok=True)
+        payload = codex.normalized(payload)
+        event = payload['hook_event_name']
+        if event == 'PreToolUse' and current.get('active'):
+            for name in codex.patch_paths(payload):
+                dest = (root/name).resolve()
+                if dest == root/'.goal/goal.md' and store.current_approval(root/'.goal'):
+                    return deny('This contract has already been stamped. Keep the approved version for the Gate.')
+                if guard := managed_write(root, dict(tool_name='Write', tool_input={'file_path': str(dest)})):
+                    return guard
+                if payload.get('agent_id'):
+                    members = [r for r in attempts(path) if r['agent_id'] == payload['agent_id']
+                               and r['backend'] == backend and r['session'] == session and r['phase'] == 'prepared']
+                    if len(members) != 1 or members[0].get('review'):
+                        return deny('Only a registered worker may edit its assigned files.')
+                    owned_write(root, members[0]['files'], name)
     if not desktop and event == 'PreToolUse' and current.get('active') and payload.get('agent_id') is None:
         if protected := managed_write(root, payload):
             return protected
-    if (backend == 'claude' and not desktop and current.get('active') and not payload.get('agent_id')
+    if (ordinary_native and not desktop and current.get('active') and not payload.get('agent_id')
             and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')):
         if handoff := delivery_turn(root, path, current, payload):
             return handoff
+        if event == 'PreToolUse':
+            with contextlib.suppress(*ERRORS):
+                ordinary_continuation(root, path, current, payload)
     if (backend == 'claude' and not desktop and current.get('active') and isinstance(payload.get('transcript_path'), str)
             and current.get('request') and not payload.get('agent_id')
             and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')):
@@ -1766,13 +2243,21 @@ def hook(payload, backend, project=None):
             and (current.get('active') or event != 'PreToolUse' and current.get('paused'))
             and not payload.get('agent_id') and (root/'.goal/evidence/verification-feedback.json').is_file()):
         try:
-            module('goal_context').ordinary_tool_event(root, current, payload)
+            evidence = codex.evidence_tool(root, payload) if codex_native else payload
+            verified = module('goal_context').ordinary_tool_event(root, current, evidence)
+            if verified:
+                with locked(root):
+                    if load(session_path(path, backend, session)) == current:
+                        turns = safe(path/'turns')
+                        turns.mkdir(mode=0o700, exist_ok=True)
+                        save(session_path(turns, backend, session, 'verification'), dict(version=1, run=current['run'], decision=verified))
         except ERRORS:
             pass  # Optional decision evidence cannot deny a business tool or manufacture a missing return.
     if event == 'PreToolUse':
         try:
             worker = payload.get('agent_id') is not None
-            dispatch = payload.get('tool_name') in ('Agent', 'Task', 'spawn_agent')
+            name = payload.get('tool_name')
+            dispatch = name in ('Agent', 'Task', 'spawn_agent', 'collaboration.spawn_agent') or (codex_native and name in codex.SPAWN)
             tool = payload.get('tool_input')
             message = tool.get('prompt', tool.get('message')) if dispatch and isinstance(tool, dict) else None
             ticket = HEADER.match(message) if isinstance(message, str) else None
@@ -1793,12 +2278,20 @@ def hook(payload, backend, project=None):
                 require(ticket is not None, 'unregistered agent dispatch; prepare a host ticket')
                 with locked(root):
                     require((goal_control(root) or {}).get('mode') != 'paused', 'goal paused; no dispatch')
+                    require(load(session_path(path, backend, session)) == current, 'controller changed; retry from the current session')
                     record, row = get(path, ticket[1])
                     require(row['backend'] == backend and row['session'] == session and row['phase'] == 'prepared', 'ticket/session scope mismatch')
                     if row.get('review'):
-                        require(not worker and row['run'] == current['run'] and tool.get('subagent_type') == REVIEW_ROLE
-                                and not any(tool.get(key) for key in ('resume', 'run_in_background', 'isolation')),
-                                'use the prepared independent reviewer role in a new foreground Agent call')
+                        require(not worker and row['run'] == current['run'], 'only the bound controller dispatches a review')
+                        if row.get('codex_hooks'):
+                            fresh = (tool.get('fork_turns') == 'none' if name in codex.NAMED_SPAWN
+                                     else not tool.get('fork_context') and tool.get('fork_turns', 'none') == 'none')
+                            require(name in codex.SPAWN and message == response(row)['spawn_message'] and fresh,
+                                    'use a fresh Codex reviewer with the exact spawn_message and no inherited context')
+                        else:
+                            require(tool.get('subagent_type') == REVIEW_ROLE
+                                    and not any(tool.get(key) for key in ('resume', 'run_in_background', 'isolation')),
+                                    'use the prepared independent reviewer role in a new foreground Agent call')
                     else:
                         crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
                     require(not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
@@ -1811,7 +2304,7 @@ def hook(payload, backend, project=None):
                         row['call_id'] = call
                         save(record, row)
                         runtime(row, 'native-pre-tool')
-                    if row.get('review') and message != response(row)['prompt']:
+                    if row.get('review') and not row.get('codex_hooks') and message != response(row)['prompt']:
                         updated = dict(tool, prompt=response(row)['prompt'])
                         return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': updated}}
         except ERRORS as exc:
@@ -1822,15 +2315,24 @@ def hook(payload, backend, project=None):
             return deny(reason)
         return {}
     if event in ('SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd'):
+        instruction = None
+        if event == 'Stop' and ordinary_native and not desktop and current.get('active'):
+            with contextlib.suppress(*ERRORS):
+                instruction = ordinary_continuation(root, path, current, payload)
         with locked(root):
-            lifecycle(root, path, current, payload)
+            if event == 'SessionEnd':
+                # A concurrent explicit resume can rebind the same native session id.
+                if load(session_path(path, backend, session)) != current:
+                    return {}
+                end_locked(path, current, goal_end=False)
+            lifecycle(root, path, current, payload, decision=instruction and instruction['decision'])
+        if instruction:
+            return instruction
         if (event == 'Stop' and backend == 'claude' and not desktop and current.get('active')
                 and (root/'.goal/evidence/verification-feedback.json').is_file()):
             with contextlib.suppress(*ERRORS):
                 if (goal_control(root) or {}).get('mode') != 'paused':
                     ordinary_stop(root, path, current, payload)
-        if event == 'SessionEnd':
-            end(root, session, backend, goal_end=False)
         return {}
     if event == 'Interrupt':
         with locked(root):
@@ -1839,6 +2341,39 @@ def hook(payload, backend, project=None):
                     _cancel(path, path / ('attempt-' + row['id'] + '.json'), row)
         return {}
     if event in ('PostToolUse', 'PostToolUseFailure'):
+        if codex_native and event == 'PostToolUse' and not payload.get('agent_id'):
+            handoffs = []
+            for agent, phase, content in codex.wait_results(payload):
+                matches = [r for r in attempts(path) if r['backend'] == backend and r['session'] == session
+                           and r['run'] == current['run'] and agent in (r['agent_id'], r.get('codex_task_name'))]
+                if len(matches) != 1:
+                    continue
+                row = matches[0]
+                if row['phase'] != 'prepared':
+                    continue
+                if row['agent_id'] is None:
+                    # A named worker may terminate before its first tool. Record the
+                    # terminal, but the missing ready receipt still prevents review.
+                    row = attach(root, row['id']+':'+row['nonce'], {'task_name': agent})
+                receipt = dict(agentId=row['agent_id'], status=phase, content=content)
+                if agent != row['agent_id']:
+                    receipt['task_name'] = agent
+                reconcile(root, receipt, session, backend, native_wait=True)
+                if phase == 'completed' and (row.get('review') or {}).get('structured'):
+                    try:
+                        result = capture_review(root, row['id']+':'+row['nonce'], receipt)
+                    except ERRORS as exc:
+                        result = dict(error=str(exc), instruction='Read the current map for the next review command.')
+                    handoffs.append('CONTEXT: REVIEW '+json.dumps(result, ensure_ascii=False))
+            if handoffs:
+                return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext': '\n'.join(handoffs)}}
+            if payload.get('tool_name') in codex.NAMED_WAIT:
+                notice = codex.body(payload.get('tool_response'))
+                if isinstance(notice, dict) and notice.get('timed_out') is False and any(
+                        r['run'] == current['run'] and r['session'] == session and r.get('codex_task_name')
+                        and r['phase'] == 'prepared' for r in attempts(path)):
+                    return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext':
+                            'Call collaboration.list_agents now to collect the registered worker’s actual terminal status and result.'}}
         if (event == 'PostToolUse' and backend == 'claude' and not desktop and current.get('active')
                 and not payload.get('agent_id')):
             handoff = None
@@ -1871,6 +2406,33 @@ def hook(payload, backend, project=None):
                     _terminal(root, path, target, row, 'failed', 1, digest)
             return {}
         receipt = payload.get('tool_response')
+        if codex_native and payload.get('tool_name') in codex.SPAWN:
+            ack = codex.body(receipt)
+            if isinstance(ack, dict) and isinstance(ack.get('agent_id'), str):
+                if row['phase'] == 'prepared':
+                    attach(root, ticket, {'agentId': ack['agent_id']})
+                return {}
+            if isinstance(ack, dict) and isinstance(ack.get('task_name'), str):
+                # Named collaboration acknowledges the task path; child tool
+                # hooks carry a distinct UUID and bind it via the exact ready command.
+                name = native_identity({'task_name': ack['task_name']})
+                with locked(root):
+                    target, live = get(path, ticket)
+                    require(live.get('codex_task_name') in (None, name), 'native task name changed')
+                    require(not any(r['id'] != live['id'] and r['session'] == session
+                                    and r.get('codex_task_name') == name for r in attempts(path)), 'native task name reused')
+                    live['codex_task_name'] = name
+                    save(target, live)
+                if row.get('review') and not payload.get('transcript_path'):
+                    message = ('Deliver the exact registered assignment to '+name+
+                               ' using collaboration.send_message, then wait and call list_agents.\n'+response(row)['spawn_message'])
+                    return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext': message}}
+                return {}
+            if isinstance(ack, dict) and ack.get('error'):
+                with locked(root):
+                    record, live = get(path, ticket)
+                    _terminal(root, path, record, live, 'failed', 1, store._hash(store._encode(ack)))
+                return {}
         if isinstance(receipt, dict) and ('agentId' in receipt or 'task_name' in receipt):
             if row['phase'] == 'prepared':
                 attach(root, ticket, receipt)
@@ -1882,7 +2444,8 @@ def hook(payload, backend, project=None):
                     message = 'CONTEXT: REVIEW '+json.dumps(handoff, ensure_ascii=False)
                 except ERRORS as exc:
                     if (row.get('review') or {}).get('review_phrases'):
-                        message = 'Native review handoff: '+str(exc)+'. Get the current map for the outstanding review.'
+                        retry = module('goal_delivery').review_retry(root, row, str(exc))
+                        message = 'CONTEXT: REVIEW '+json.dumps(retry, ensure_ascii=False)
                     else:
                         retry = review_handoff(root, row['review'], row['id'], module('goal_context'), error=str(exc))
                         message = 'CONTEXT: REVIEW '+json.dumps(retry, ensure_ascii=False)
@@ -1929,7 +2492,7 @@ def ordinary_policy_return(root, current, payload):
 
 def rsi_frame(host, view):
     """The optional pin cannot require recovery of the business ledger."""
-    if 'binding' not in view:
+    if host.get('method_scope') == 'goal' or 'binding' not in view:
         return None
     root = Path(host['project'])
     if not policy_registered(root):
@@ -1984,7 +2547,10 @@ def main():
     p.add_argument('project'); p.add_argument('receipt', type=Path); p.add_argument('--session'); p.add_argument('--backend')
     p = commands.add_parser('hook')
     p.add_argument('--backend', choices=('claude', 'codex'), required=True); p.add_argument('--project')
+    p.add_argument('--plugin-entry', action='store_true', help='observe only explicitly bound Codex plugin sessions')
     args = parser.parse_args()
+    if args.command == 'hook' and args.plugin_entry and (args.backend != 'codex' or args.project is not None):
+        parser.error('--plugin-entry uses the project reported by native Codex')
     if args.command in ('begin', 'enter') and args.auto and not args.context:
         parser.error('--auto requires --context')
     if args.command == 'enter' and args.brief and not args.context:
@@ -1992,7 +2558,7 @@ def main():
     if args.command == 'hook':
         payload = json.load(sys.stdin)
         try:
-            result = hook(payload, args.backend, args.project)
+            result = hook(payload, args.backend, args.project, plugin_entry=args.plugin_entry)
         except ERRORS as exc:
             if isinstance(payload, dict) and payload.get('hook_event_name') == 'PreToolUse':
                 result = deny(str(exc))

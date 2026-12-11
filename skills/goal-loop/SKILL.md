@@ -14,15 +14,17 @@ description: |-
 本插件的实施目录是 `${CLAUDE_PLUGIN_ROOT}`。下文 `<skill>`、`${GOAL_SKILL}` 和命令中的相对资源路径都以此目录为准。宿主显示的 Base directory 是发现入口。给 worker/checker 的资源路径须从实施目录构造为绝对路径。调用本插件的角色时使用 `goal-loop-host:goal-worker`、`goal-loop-host:goal-mech-worker`、`goal-loop-host:goal-critic`、`goal-loop-host:goal-checker-req`、`goal-loop-host:goal-adjudicator`；其余契约、预算、权限和终验协议不变。
 
 
-# Goal Loop (v4.6.10)
+# Goal Loop (v4.7.0)
 
 契约定义成功，原收账与门控验证完成。持久状态在 `.goal/`；机械参数由执行地图派生，模型负责需求、实现和实际复审。
 
 ## 管理命令：先分流，再执行
 
-参数首词是 `status / pause / resume / clear / check / recover / doctor / help` 时，先执行管理命令，不进入新目标流程；无参数等同 `status`，`continue / 继续` 等同 `resume`。管理子命令不接行内目标或其他参数，多余参数只显示 help。完整插件调用 `/goal-loop-host:goal-loop <命令>`，独立 skill 调用 `/goal-loop <命令>`。
+参数首词是 `status / pause / resume / clear / check / recover / doctor / help` 时，先执行管理命令，不进入新目标流程；无参数等同 `status`，`continue / 继续` 等同 `resume`。clear 可附带 --project 与绝对项目路径。其他管理子命令多余参数只显示 help。完整插件调用 `/goal-loop-host:goal-loop <命令>`，独立 skill 调用 `/goal-loop <命令>`。
 
-优先复制 UserPromptSubmit 提供的准确命令，它已绑定实际项目及宿主身份。无 hook 时用 `python3 -I "<skill>/scripts/goal_commands.py" <命令> --project "<project>"`；`resume` 必须另传实际 `--backend BACKEND --session SESSION`，不得猜身份。已有自动批准授权时，resume 可加 `--auto` 沿用该授权。
+在 cc-haha 插件中，宿主直接处理 status、pause、clear、doctor 和 help，向用户显示回执后结束该次输入。如果模型收到上述插件管理请求，说明宿主未接管；报告该状态并结束回合。需要人工排查时，终端可直接运行下述管理 CLI。
+
+优先复制 UserPromptSubmit 提供的准确命令，它已绑定实际项目及宿主身份。无 hook 时用 `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/goal_commands.py" <命令> --project "<project>"`；`resume` 必须另传实际 `--backend BACKEND --session SESSION`，不得猜身份。已有自动批准授权时，resume 可加 `--auto` 沿用该授权。
 
 | 命令 | 行为 |
 |---|---|
@@ -34,7 +36,7 @@ description: |-
 | `recover` | 恢复原账本事务或被打断的 clear，不重放外部工具、不续期 |
 | `doctor` / `help` | 检查安装、依赖与版本，或显示命令用法；不创建目标 |
 
-除 resume 成功后继续业务外，管理调用完成即报告本次结果，不自动启动目标工作。clear 返回未清除/取消待确认时，依据本次清除授权完成 interrupt/reconcile 后重试；不能删除账本或把“已请求取消”写成“已停止”。详细边界见 `references/commands.md`。
+除 resume 成功后继续业务外，管理调用完成即报告本次结果，不自动启动目标工作。clear 返回未清除/取消待确认时，依据本次清除授权完成 interrupt/reconcile 后重试；不能删除账本或把“已请求取消”写成“已停止”。详细边界见 `${CLAUDE_PLUGIN_ROOT}/references/commands.md`。
 
 控制状态由原不可变账本保护，校验器改动后不得交付。已有事务 pending 时先 recover，再 pause；控制提交中断同样通过 recover 恢复原已提交围栏，不改预算。
 
@@ -48,7 +50,7 @@ description: |-
 | **GRADIENT** | 优化不交付劣于水位；盲区显式；波次要归因。 |
 | **FENCE** | 写围栏/进度诚实/自审；树外事实走结算不走猜。 |
 
-规则冻结：新行为须是既有不变量的实例；编号只减不增。具体 schema/路由在 `references/gate.md`，按需能力见 `references/packs/README.md`。
+规则冻结：新行为须是既有不变量的实例；编号只减不增。具体 schema/路由在 `${CLAUDE_PLUGIN_ROOT}/references/gate.md`，按需能力见 `${CLAUDE_PLUGIN_ROOT}/references/packs/README.md`。
 
 ## 小任务快车道：默认串行路径
 
@@ -58,7 +60,7 @@ description: |-
 
 默认串行完成实际业务；多个文件不等于需要 crew。普通确定性任务只走下面四步，不额外填策略表、抄检查数或自行拼 CLI 参数。
 
-1. **进入并取图**。宿主提示首个项目工具会绑定时，直接用原生 Read、Glob、Grep、Write 或 Edit 开始第一项业务动作。用户明确给了时限时，先按宿主提示传总秒数。普通任务的手工入口用 `python3 -I "<skill>/scripts/goal_host.py" enter "<project>" --context --brief`。首次回执给出契约模板和工作计划行，两份都可直接填写。限时或带策略绑定的入口沿用宿主给出的命令。`<skill>` 是实施目录的绝对路径，路径加引号以支持空格。重复取图和续跑沿用原请求与时限，宿主已有硬截止继续生效。首次手动绑定才加 `--request-stdin` 传用户原文。无唯一真实回执时，用实际 backend/session 调用 `begin … --request-stdin --context`。已有自动执行授权才加 `--auto`。
+1. **进入并取图**。宿主提示首个项目工具会绑定时，直接用原生 Read、Glob、Grep、Write 或 Edit 开始第一项业务动作。用户明确给了时限时，先按宿主提示传总秒数。普通任务的手工入口用 `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/goal_host.py" enter "<project>" --context --brief`。首次回执给出契约模板和工作计划行，两份都可直接填写。限时或带策略绑定的入口沿用宿主给出的命令。`<skill>` 是实施目录的绝对路径，路径加引号以支持空格。重复取图和续跑沿用原请求与时限，宿主已有硬截止继续生效。首次手动绑定才加 `--request-stdin` 传用户原文。无唯一真实回执时，用实际 backend/session 调用 `begin … --request-stdin --context`。已有自动执行授权才加 `--auto`。
    普通入口按回执的 `first_step` 推进。目标、材料和可做的动作都明确时，直接复现问题、核对源数据或做范围内的修改。需要先冻结基线时先取基线。只有某个未知事实会改变下一步时才继续调查。每条已授权的验收命令单独原样运行。
    若入口返回 `_rsi.bundle.items`，在本目标中按适用项检查交付。原用户意图、权限、截止和 Gate 优先。
 2. **作者契约并盖戳**。Objective 保留用户原文。让每条影响交付的明确要求对应一项业务检查或可观察的判据，写入 AC 与 work-plan。先按请求加载相应能力说明。先保存其中一份，再按编辑回执补齐另一份。每条 AC 的命令写在同一行，多行检查放入具名脚本。两份写好后运行回执中的盖戳命令。回执缺失时取新地图的 `submissions.stamp.command`。盖戳会冒烟并冻结检查。初始业务 FAIL 可成为修复起点。BROKEN、树或账本变更、检查不完整会拒绝盖戳。用户明确限时才填写 `wallclock`，其值在盖戳时绑定。
@@ -72,22 +74,22 @@ description: |-
 ## 恢复与失败
 
 - 出现 pending/recovery-required：只执行地图的原 `recover`。提交前恢复后用 `actions.close` 沿用保存的请求；提交后用 `retry-close` 精确重放原 ID/argv。REPLAY 只确认历史，仍须当前原终验。
-- `command:null` 或提交缺字段表示必要事实未知；补真实输入，不猜。旧请求文件、直接 CLI 与完整 status 均兼容，正常路径无需手工维护它们；细节见 `references/host.md`。
+- `command:null` 或提交缺字段表示必要事实未知；补真实输入，不猜。旧请求文件、直接 CLI 与完整 status 均兼容，正常路径无需手工维护它们；细节见 `${CLAUDE_PLUGIN_ROOT}/references/host.md`。
 - NO-GO：按 `hint=` 修复实际问题；`bind-seat` 需要判读席，不能用 coder 自述替代。一次失败不意味着重写契约或重置预算；假完成两次会 BLOCKED，deferred-pending 由程序区分。
 - 有明确时限时，最早预算包括协议阅读、工具、全部 worker 与验收；不从 stamp/resume 重新起表。过半仍 iteration=0 时停止加派，取消未落盘 worker，收账或降级。到期不没收已通过的交付，按原有限结算验证，不授予新工作预算。
-- 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。Stop 只是回合结束；SessionEnd 才释放会话。
+- 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。普通控制器在本次输入中新记下一轮可修复失败并有进展时，Stop 可按剩余预算续修一次；再次续修需要新一轮记账。SessionEnd 释放会话，继续原目标用 resume。
 
 ## 只在对应能力出现时加载
 
 | 契约/执行出现 | 需要的说明 |
 |---|---|
-| 原始请求要求视觉品质、逼真、实物复刻或整体美观（即使 AC 暂时全写成 `exit=0`） | `references/packs/visual.md` 与 `references/packs/instrument.md` |
-| 原始请求的内容准确、完整或忠实等关键结果需要判断，尚无能直接验证它的业务检查（即使 AC 全为文件/格式自检） | `references/packs/instrument.md` |
-| `judged` / `calib:` / `probe:` / `metric:` / `sd:` / `var:` | `references/packs/instrument.md` |
-| 原始请求“尽可能好/逼真”等持续优化，或 `objective: maximize` / `minimize` / `exit: forge` / horizon / `--strategy` / 策略晋升或复用 | `references/packs/gradient.md` |
-| 用户选择递归策略研究（RSI），或正在接续已授权的这类实验 | `references/packs/improvement.md`，复用 gradient 的校准与比较协议 |
-| 原始请求依赖树外事实，如当前版本的外部审批、实际部署或生产结果；或 `external:` / `window:` | `references/packs/external.md` |
-| 实际需要原生 worker 协作 | `references/crew.md` 与 `references/host.md` |
+| 原始请求要求视觉品质、逼真、实物复刻或整体美观（即使 AC 暂时全写成 `exit=0`） | `${CLAUDE_PLUGIN_ROOT}/references/packs/visual.md` 与 `${CLAUDE_PLUGIN_ROOT}/references/packs/instrument.md` |
+| 原始请求的内容准确、完整或忠实等关键结果需要判断，尚无能直接验证它的业务检查（即使 AC 全为文件/格式自检） | `${CLAUDE_PLUGIN_ROOT}/references/packs/instrument.md` |
+| `judged` / `calib:` / `probe:` / `metric:` / `sd:` / `var:` | `${CLAUDE_PLUGIN_ROOT}/references/packs/instrument.md` |
+| 原始请求“尽可能好/逼真”等持续优化，或 `objective: maximize` / `minimize` / `exit: forge` / horizon / `--strategy` / 策略晋升或复用 | `${CLAUDE_PLUGIN_ROOT}/references/packs/gradient.md` |
+| 用户选择递归策略研究（RSI），或正在接续已授权的这类实验 | `${CLAUDE_PLUGIN_ROOT}/references/packs/improvement.md`，复用 gradient 的校准与比较协议 |
+| 原始请求依赖树外事实，如当前版本的外部审批、实际部署或生产结果；或 `external:` / `window:` | `${CLAUDE_PLUGIN_ROOT}/references/packs/external.md` |
+| 实际需要原生 worker 协作 | `${CLAUDE_PLUGIN_ROOT}/references/crew.md` 与 `${CLAUDE_PLUGIN_ROOT}/references/host.md` |
 
 判断类 AC 在 claim 前由全新冷席终验，生产者不自裁；校准必须识别好/坏样本。优化类先建立真实基线，再填地图要求的 score/strategy/dry；`pre-reg.md` 由 stamp 播种，实际策略与反证只在使用优化能力时补齐。forge 的**指标批评席**必须以证据检查盲区与刷分路径；读数或 dry 不能由代理指标/产量替代。EFFICIENCY 只作诊断，净交付收益仍需同预算留出对照。
 
@@ -116,7 +118,7 @@ GO（rc=0）交付；BLOCKED（rc=3）报告；NO-GO（rc=2）修复后重新取
 
 `max_iterations` 满后查看 `check` 或现有收据，也可 `clear` 归档。旧版手工 close 返回的 `CONTEXT: FEEDBACK` 使用该轮保存的原检查结果；据此修复或转向。
 
-正常运行只用宿主模型、工具和原生 worker，不启动第二宿主、模型客户端、服务或队列。独立开发运行器仅在仓库 `devtools/` 显式选择。安装依赖检查：`python3 -I "<skill>/scripts/goal_install.py" doctor`；安装冒烟：`bash "<skill>/examples/quickstart-one-shot/run.sh"`。源码仓库的开发回归另用 `tests/run_tests.sh`、`tests/docs_consistency.sh`，不随安装包分发；安装冒烟不能代替实际目标验收。
+正常运行只用宿主模型、工具和原生 worker，不启动第二宿主、模型客户端、服务或队列。独立开发运行器仅在仓库 `devtools/` 显式选择。安装依赖检查：`python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/goal_install.py" doctor`；安装冒烟：`bash "${CLAUDE_PLUGIN_ROOT}/examples/quickstart-one-shot/run.sh"`。源码仓库的开发回归另用 `tests/run_tests.sh`、`tests/docs_consistency.sh`，不随安装包分发；安装冒烟不能代替实际目标验收。
 
 ## 兼容的直接调用
 

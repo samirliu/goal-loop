@@ -60,6 +60,15 @@ def prompt_action(prompt):
     return first if first in COMMANDS else None
 
 
+def clear_project(prompt):
+    args = shlex.split(prompt.strip().split(maxsplit=1)[1])
+    if args == ['clear']:
+        return None
+    require(len(args) == 3 and args[:2] == ['clear', '--project'] and Path(args[2]).is_absolute(),
+            'clear accepts one absolute --project path')
+    return root_path(args[2])
+
+
 def root_path(project):
     root = Path(project).resolve(strict=True)
     require(root.is_dir() and not (root/'.goal').is_symlink(), 'invalid/symlink goal directory')
@@ -76,6 +85,41 @@ def access(root, write=False):
 def runner(state):
     path = host.safe(state/'runner.json')
     return budget.runner_data(path.read_bytes()) if path.exists() else None
+
+
+def check_controller(root, state, backend, session, action, *, allow_released=False):
+    if backend is None:
+        return
+    current = runner(state)
+    if current is None:
+        # Before a Claude prompt's first tool, its receipt already owns the
+        # draft. A partially moved archive can hold that same evidence.
+        folder = state/'evidence/host'
+        if (state/CLEAR_PENDING).is_file() and not folder.is_dir():
+            folder = archive_path(state, host.load(state/CLEAR_PENDING))/'evidence/host'
+        owners = [host.load(p).get('origin') or {} for p in folder.glob('prompt-*.json')]
+        if ((backend == 'codex' and not store.empty_ledger(state))
+                or any(o.get('backend') == 'codex' for o in owners)):
+            require(owners and all(o.get('backend') == backend for o in owners),
+                    'this draft belongs to another host or lacks a bound controller')
+        return
+    path = host.safe(host.session_path(state/'evidence/host', backend, session))
+    message = action+' target '+str(root)+' is not bound to this controller session; use the current controller'
+    if action == 'clear':
+        message += ', or clear --project /absolute/path after the previous controllers have released the run'
+    if not path.exists() and allow_released:
+        sessions, _ = records(root)
+        if sessions and all(s['run'] == current['run'] and s['backend'] == backend
+                            and not (s['active'] or s.get('paused')) for s in sessions):
+            return
+    require(path.is_file(), message)
+    row = host.load(path)
+    require((row['project'], row['run'], row['backend'], row['session'])
+            == (str(root), current['run'], backend, session), message)
+    if not (row.get('active') or row.get('paused')):
+        peers = (host.load(p) for p in path.parent.glob('session-*.json') if p != path)
+        require(not any(s['run'] == current['run'] and (s['active'] or s.get('paused')) for s in peers),
+                'another controller owns the current run; use '+action+' in that session')
 
 
 def records(root):
@@ -118,12 +162,13 @@ def status(project):
         plan = (state/'work-plan.md').read_text() if (state/'work-plan.md').exists() else ''
         goal = (state/'goal.md').read_text() if (state/'goal.md').exists() else ''
         objective = re.search(r'^## (?:Goal|Objective)[^\n]*\n+([^#<][^\n]*)', goal, re.M)
+        rounds = budget.iteration_budget(data)
         mode = ('paused' if control and control['mode'] == 'paused' else 'expired' if expired else
                 'active' if any(s.get('active') for s in sessions) else 'ended' if sessions else
                 'draft' if goal else 'none')
         result = dict(state=mode, project=str(root), goal=objective[1].strip() if objective else None,
             run=value['run'] if value else None, head=head, iteration=int(data['iteration']),
-            max_iterations=int(data['max_iterations']), breaker=data['breaker'],
+            max_iterations=int(data['max_iterations']), iteration_budget=rounds, breaker=data['breaker'],
             false_completes=int(data['false_completes']), no_progress_streak=int(data['no_progress_streak']),
             deadline_epoch=None if cap is None else time.time()+cap-time.monotonic(),
             remaining_seconds=None if cap is None else max(0, cap-time.monotonic()), expired=expired,
@@ -131,7 +176,9 @@ def status(project):
             pending=[s for s in plan.splitlines() if s.startswith('- [ ]')],
             accepted=[s for s in plan.splitlines() if s.startswith('- [x]')], workers=outstanding(rows),
             next=('Settle with check/close, or clear; no new work budget remains.' if expired else
+                  'Iteration limit reached. Use check for the current Gate or clear to archive.' if rounds['exhausted'] else
                   'Resume or clear the paused goal; its original deadline still applies.' if mode == 'paused' else
+                  'Use /goal-loop-host:goal-loop resume to continue this run with its original budget.' if mode == 'ended' else
                   'Inspect the current context and its actual acceptance evidence.'),
             completion_verified=False)
         if (state/'evidence/host/desktop-delivery.json').is_file():
@@ -141,7 +188,9 @@ def status(project):
             view = delivery.dashboard(root, record, head, expired)
             result.update(delivery=view, completion_verified=view['completion_verified'])
             if mode != 'paused':
-                result.update(state=view['state'], next=view['next'])
+                result['state'] = view['state']
+                if not rounds['exhausted'] or view['state'] in ('completed', 'closing', 'awaiting-terminal'):
+                    result['next'] = view['next']
             if view.get('worker'):
                 result['workers'].append(view['worker'])
             if 'loop_feedback' in view:
@@ -214,7 +263,7 @@ def pause_locked(root, state, *, except_session=None, archive_unapproved=False):
                 next='Interrupt pending native workers and reconcile their real terminal receipts before resume/clear.')
 
 
-def pause(project):
+def pause(project, backend=None, session=None):
     root = root_path(project)
     if not (root/'.goal').exists():
         return status(root)
@@ -224,6 +273,7 @@ def pause(project):
             return dict(state='none', project=str(root))
         require(not (state/'store/pending').exists(), 'recovery-required: run recover before pause')
         store.verify_views(state)
+        check_controller(root, state, backend, session, 'pause')
         if runner(state) is None:
             return dict(state='draft', paused=False, next='Bind the goal to its host session before pausing execution.')
         return pause_locked(root, state)
@@ -241,12 +291,21 @@ def resume(project, backend, session, auto=False, *, with_context=True):
         cap, expired = budget.gate_limit(state, settlement=False)
         if expired or cap is not None and cap <= time.monotonic():
             return dict(state='expired', resumed=False, budget_retained=True, next='Use check/close to settle or clear to archive.'), 3
+        counters = dict(line.split('=', 1) for line in (state/'state.rec').read_text().splitlines() if '=' in line)
+        rounds = budget.iteration_budget(counters)
+        if rounds['exhausted']:
+            return dict(state='iteration-budget-exhausted', resumed=False, budget_retained=True, iteration_budget=rounds,
+                        next='Use check for the current Gate or clear to archive.'), 3
         sessions, rows = records(root)
         require(sessions and all(s['run'] == value['run'] for s in sessions), 'missing/conflicting original host run')
+        if any(s.get('codex_hooks') for s in sessions) or backend == 'codex' and (value.get('origin') or {}).get('backend') == 'claude':
+            require(all(s['backend'] == backend for s in sessions),
+                    'this goal belongs to another host; resume from its original host')
         current = [s for s in sessions if s.get('active')]
         same = len(current) == 1 and (current[0]['backend'], current[0]['session']) == (backend, session)
         control = host.goal_control(root)
-        if not same or control and control['mode'] == 'paused':
+        already_active = same and not (control and control['mode'] == 'paused')
+        if not already_active:
             paused = pause_locked(root, state, except_session=session)
             if any(row.get('phase') == 'cancellation-pending' for row in paused['cancellation_pending']):
                 return dict(paused, resumed=False), 3
@@ -255,33 +314,43 @@ def resume(project, backend, session, auto=False, *, with_context=True):
         if waiting:
             return dict(state='paused', resumed=False, cancellation_pending=waiting,
                         next='Interrupt/reconcile these native workers, then resume again.'), 3
-        requests = {s['request'] for s in sessions if s.get('request') is not None}
-        require(len(requests) <= 1, 'conflicting original requests; retain the ledger and inspect before resuming')
-        with host.locked(root) as (_, path):
-            control = dict(version=1, project=str(root), run=value['run'], mode='paused', updated=time.time())
-            publish_control(state, control)
-            for old in sessions:
-                old.update(active=False, paused=False)
-                old.pop('ended', None)
-                host.save(host.session_path(path, old['backend'], old['session']), old)
-            bound = dict(version=1, backend=backend, session=session, project=str(root), run=value['run'],
-                         seconds=budget.earliest(*(s['seconds'] for s in sessions)), active=True, paused=False)
-            if requests:
-                bound['request'] = next(iter(requests))
-            transcripts = [s['review_transcript'] for s in sessions if s.get('review_transcript')]
-            if backend == 'claude' and transcripts and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', session):
-                # Resume keeps the original run. The new native callback still has to match
-                # the bound session's transcript in the same project directory.
-                bound['review_transcript'] = str(Path(transcripts[0]).with_name(session+'.jsonl'))
-                process_path = host.history.record_path(root, value['run'])
-                if process_path.exists():
-                    process = host.load(process_path)
-                    if process['pending']:
-                        host.save(process_path, dict(process, pending={}))
-            host.save(host.session_path(path, backend, session), bound)
-            control.update(mode='active', updated=time.time())
-            publish_control(state, control)
-    result = dict(state='active', resumed=True, budget_retained=True, host=bound)
+        if already_active:
+            bound = current[0]
+        else:
+            requests = {s['request'] for s in sessions if s.get('request') is not None}
+            require(len(requests) <= 1, 'conflicting original requests; retain the ledger and inspect before resuming')
+            with host.locked(root) as (_, path):
+                control = dict(version=1, project=str(root), run=value['run'], mode='paused', updated=time.time())
+                publish_control(state, control)
+                for old in sessions:
+                    old.update(active=False, paused=False)
+                    old.pop('ended', None)
+                    host.save(host.session_path(path, old['backend'], old['session']), old)
+                bound = dict(version=1, backend=backend, session=session, project=str(root), run=value['run'],
+                             binding_id=uuid.uuid4().hex, seconds=budget.earliest(*(s['seconds'] for s in sessions)),
+                             active=True, paused=False)
+                if any(s.get('method_scope') == 'goal' for s in sessions):
+                    bound['method_scope'] = 'goal'
+                if any(s.get('codex_hooks') for s in sessions):
+                    bound['codex_hooks'] = True
+                if requests:
+                    bound['request'] = next(iter(requests))
+                transcripts = [s['review_transcript'] for s in sessions if s.get('review_transcript')]
+                if backend == 'claude' and transcripts and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', session):
+                    # Resume keeps the original run. The new native callback still has to match
+                    # the bound session's transcript in the same project directory.
+                    bound['review_transcript'] = str(Path(transcripts[0]).with_name(session+'.jsonl'))
+                    process_path = host.history.record_path(root, value['run'])
+                    if process_path.exists():
+                        process = host.load(process_path)
+                        if process['pending']:
+                            host.save(process_path, dict(process, pending={}))
+                for marker in host.turn_markers(path, backend, session):
+                    marker.unlink(missing_ok=True)
+                host.save(host.session_path(path, backend, session), bound)
+                control.update(mode='active', updated=time.time())
+                publish_control(state, control)
+    result = dict(state='active', resumed=True, already_active=already_active, budget_retained=True, host=bound)
     if with_context:
         result['context'] = context_result('show', root, auto)
     return result, 0
@@ -359,7 +428,7 @@ def finish_clear(state):
                 next='Start a new goal; the archived run keeps its original budget and receipts.')
 
 
-def clear(project):
+def clear(project, backend=None, session=None, *, allow_released=False):
     root = root_path(project)
     if not (root/'.goal').exists():
         return status(root), 0
@@ -368,6 +437,7 @@ def clear(project):
         if store.empty_ledger(state):
             return dict(state='none', cleared=False), 0
         require(not (state/'store/pending').exists(), 'recovery-required: run recover before clear')
+        check_controller(root, state, backend, session, 'clear', allow_released=allow_released)
         if (control := store.archive_pause_projection(state)) is not None:
             store._restore_views(state, {store.CONTROL_FILE:control})
         archive_unapproved = False
@@ -462,6 +532,12 @@ def doctor():
                 hooks='bundled for plugin installs; standalone skills require the explicit host bridge')
 
 
+def command_help():
+    return dict(commands=list(COMMANDS), aliases=ALIASES, default='status',
+                usage='/goal-loop-host:goal-loop <command>',
+                budget='Pause and resume retain the original deadline. Clear archives the old run.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', nargs='?', default='status', choices=COMMANDS+tuple(ALIASES))
@@ -477,9 +553,9 @@ def main():
         parser.error('--auto is only valid for resume')
     rc = 0
     if action == 'help':
-        value = dict(commands=list(COMMANDS), aliases=ALIASES, default='status',
-                     usage='/goal-loop-host:goal-loop <command>',
-                     budget='Pause and resume retain the original deadline. Clear archives the old run.')
+        value = command_help()
+    elif action == 'pause':
+        value = pause(args.project, args.backend, args.session)
     elif action == 'doctor':
         value = doctor()
     elif action == 'check':
@@ -489,7 +565,7 @@ def main():
     elif action == 'resume':
         value, rc = resume(args.project, args.backend, args.session, args.auto)
     elif action == 'clear':
-        value, rc = clear(args.project)
+        value, rc = clear(args.project, args.backend, args.session)
     else:
         value = globals()[action](args.project)
     print(json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False))

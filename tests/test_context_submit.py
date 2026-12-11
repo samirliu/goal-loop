@@ -367,7 +367,7 @@ class ContextEntry(unittest.TestCase):
     def test_fresh_native_read_binds_original_goal_without_authorizing_tool(self):
         prompt = '/goal-loop Read the project answer and report its value.'
         entry = self.native_hook('UserPromptSubmit', prompt=prompt)
-        self.assertIn('start with the first useful project Read', entry['hookSpecificOutput']['additionalContext'])
+        self.assertIn('start with the first useful project read', entry['hookSpecificOutput']['additionalContext'].lower())
         runner = self.f.state/'runner.json'
         host = self.f.state/'evidence/host'
         [origin_file] = host.glob('prompt-*.json')
@@ -414,7 +414,8 @@ class ContextEntry(unittest.TestCase):
 
     def test_native_goal_with_deadline_can_bind_it_before_project_tools(self):
         entry = self.native_hook('UserPromptSubmit', prompt='/goal-loop Report the answer within 120 seconds.')
-        self.assertIn('TOTAL_SECONDS --context', entry['hookSpecificOutput']['additionalContext'])
+        self.assertIn('duration in seconds immediately before --context', entry['hookSpecificOutput']['additionalContext'])
+        self.assertNotIn('TOTAL_SECONDS', entry['hookSpecificOutput']['additionalContext'])
         runner = self.f.state/'runner.json'
         self.assertFalse(runner.exists())
         command = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'enter',
@@ -674,7 +675,10 @@ class ContextEntry(unittest.TestCase):
         redundant = dict(observations, counterexample=None,
                          observation='The ID A is returned unchanged.')
         captured = self.native_review(review, dict(coverage=[redundant, observations], notes='Common cases pass.'), 'review-bad-ids')
-        self.assertNotIn('next_command', json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW ')))
+        handoff = json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
+        self.assertNotIn('next_command', handoff)
+        self.assertEqual(handoff['review']['coverage']['observations'][0]['counterexample'], observations['counterexample'])
+        self.assertIn('verify', shlex.split(handoff['verify_after_repair']))
         blocked = self.f.view()
         self.assertEqual(blocked['next'], 'repair-original-request')
         self.assertIn('strip()', json.dumps(blocked['submissions']['close']['review']['coverage']))
@@ -858,14 +862,19 @@ class ContextEntry(unittest.TestCase):
         product.write_text('correct')
         self.f.execute(self.f.view(), 'verify')
         offer = self.f.view()['submissions']['close']['review']
-        handoff = self.native_review(offer, report, 'current-review', interrupt_binding=True)
+        recovered = self.native_review(offer, report, 'current-review', interrupt_binding=True)
+        self.assertIn('discoveries-1', recovered['prompt'])
+        supplement = dict(answers={'discoveries-1': dict(kind='checker-gap', row=report['coverage'][0])})
+        offer = self.f.view()['submissions']['close']['review']
+        captured = self.native_review(offer, supplement, 'supplement-review')
+        handoff = json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
         self.assertEqual(handoff['next'], 'review-and-submit-close')
         attempts = list((self.f.state/'evidence/host').glob('attempt-*.json'))
-        self.assertEqual(len(attempts), 2)  # stale and current, including the recovered return
-        self.native_hook('PostToolUse', tool_name='Agent', tool_use_id='current-review',
-                         tool_response=dict(agentId='current-review-agent', status='completed',
-                                            content=[{'type':'text', 'text':json.dumps(report)},
-                                                     {'type':'text', 'text':'agentId: current-review-agent (native metadata)\n'
+        self.assertEqual(len(attempts), 3)  # stale, recovered parent and supplement
+        self.native_hook('PostToolUse', tool_name='Agent', tool_use_id='supplement-review',
+                         tool_response=dict(agentId='supplement-review-agent', status='completed',
+                                            content=[{'type':'text', 'text':json.dumps(supplement)},
+                                                     {'type':'text', 'text':'agentId: supplement-review-agent (native metadata)\n'
                                                                            '<usage>tokens: 10</usage>'}]))
         self.assertEqual(len(verdicts.read_text().splitlines()), 1)
         ready = self.f.view()['submissions']['close']
@@ -909,13 +918,7 @@ class ContextEntry(unittest.TestCase):
             dict(id='AC-1', artifact='answer', verdict='PASS', observation='The file holds exactly "correct".')])
         missing = dict(report, coverage=[dict(report['coverage'][0])])
         del missing['coverage'][0]['counterexample']
-        rejected = self.native_review(feedback['submit']['review'], missing, 'incomplete-writing-review')
-        retry = json.loads(rejected['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
-        self.assertIn('row 1: missing counterexample', retry['error'])
-        self.assertNotIn('deliver', self.f.view()['submissions'])
-        self.assertIn('prepare-review', shlex.split(retry['next_command']))
-        captured = self.native_review(dict(feedback['submit']['review'], prepare_command=retry['next_command']),
-                                      report, 'writing-review')
+        captured = self.native_review(feedback['submit']['review'], missing, 'writing-review')
         handoff = json.loads(captured['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
         command = shlex.split(handoff['next_command'])
         def shell(event, call, **fields):
@@ -1111,6 +1114,48 @@ class ContextEntry(unittest.TestCase):
         legacy = json.loads(subprocess.check_output(command))
         self.assertEqual(legacy, dict(run=entry['host']['run'], decisions=None, legacy_observations=1))
 
+    def test_ended_review_ticket_resumes_only_before_native_dispatch(self):
+        spec = importlib.util.spec_from_file_location('review_controls', ROOT/'scripts/goal_commands.py')
+        commands = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(commands)
+        host = commands.host
+        root, session = self.f.project.resolve(), 'review-session'
+        host.begin(root, 'claude', session)
+        self.author(dict(context=self.f.view()))
+        contract = self.f.state/'goal.md'
+        contract.write_text(contract.read_text().replace('\n## Approval', '\n- AC-2 | judge wording | '
+                            'check: `cat answer` | expected: judged\n\n## Approval'))
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        first = host.prepare_review(root, self.f.view()['revision'], auto=True)
+        _, path = host.folder(root)
+        record, row = host.get(path, first['ticket'])
+        # Reproduce the two durable records left behind by 4.6.10.
+        token = Path(row['cancel_file'])
+        token.write_text('cancel-requested\n')
+        host.save(record, dict(row, outcome='cancel-requested'))
+        owner = host.session_path(path, 'claude', session)
+        host.save(owner, dict(host.load(owner), active=False))
+        original = (self.f.state/'runner.json').read_bytes()
+        resumed, code = commands.resume(root, 'claude', session, with_context=False)
+        self.assertEqual((code, resumed['resumed']), (0, True))
+        self.assertEqual((self.f.state/'runner.json').read_bytes(), original)
+        old = host.load(record)
+        self.assertEqual((old['phase'], old['cancellation_basis'], old['receipts']),
+                         ('cancelled', 'review-never-dispatched', []))
+        call = dict(hook_event_name='PreToolUse', session_id=session, cwd=str(root),
+                    tool_name='Agent', tool_use_id='native-call',
+                    tool_input=dict(prompt=first['header'], subagent_type=first['role']))
+        self.assertEqual(host.hook(call, 'claude')['hookSpecificOutput']['permissionDecision'], 'deny')
+        second = host.prepare_review(root, self.f.view()['revision'], auto=True)
+        call['tool_input']['prompt'] = second['header']
+        host.hook(call, 'claude')
+        prior = host.get(path, second['ticket'])[1]
+        self.assertEqual((prior['call_id'], prior['agent_id']), ('native-call', None))
+        host.hook(dict(hook_event_name='SessionEnd', session_id=session, cwd=str(root)), 'claude')
+        result, code = commands.resume(root, 'claude', session, with_context=False)
+        self.assertEqual((code, result['resumed']), (3, False))
+        self.assertEqual([r['ticket'] for r in result['cancellation_pending']], [second['ticket']])
+
     def test_mapped_independent_reviewer_has_a_native_ticket_and_no_write_scope(self):
         host = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py')]
         subprocess.run([*host, 'begin', str(self.f.project), 'claude', 'review-session'],
@@ -1123,6 +1168,8 @@ class ContextEntry(unittest.TestCase):
         review = self.f.view()['submissions']['close']['review']
         command = shlex.split(review['prepare_command'])
         ticket = json.loads(subprocess.check_output(command, timeout=20))
+        self.assertIn('Project files named in the work plan:\nanswer\n', ticket['prompt'])
+        self.assertNotIn('T1 answer | owner=controller', ticket['prompt'])
         self.assertEqual(json.loads(subprocess.check_output(command, timeout=20))['ticket'], ticket['ticket'])
 
         def hook(event, tool, tool_input, agent=None, **receipt):

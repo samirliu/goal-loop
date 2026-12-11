@@ -189,12 +189,17 @@ class HostSettlement(unittest.TestCase):
     def test_context_exposes_freeze_drift_before_further_dispatch(self):
         script = self.project/'check.py'
         saved = script.read_bytes()
+        verify = self.f.view()['verify_current']
         script.write_bytes(saved+b'\n# changed after stamp\n')
         view = self.f.view()
         self.assertEqual(view['next'], 'repair-instrument-freeze')
         self.assertEqual(view['instruments']['changed'], ['check.py'])
         self.assertNotIn('verify', view['actions'])
         self.assertIn('end', view['actions'])
+        refused = subprocess.run(shlex.split(verify), text=True, capture_output=True)
+        self.assertEqual(refused.returncode, 4)
+        self.assertIn('check-script-tampered: check.py', refused.stderr)
+        self.assertIn('proposed correction for approval', refused.stderr)
         script.write_bytes(saved)
         self.assertIsNone(self.f.view()['instruments']['error'])
 

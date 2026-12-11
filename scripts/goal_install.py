@@ -34,7 +34,9 @@ def plugin_entry(root=ROOT):
                '`goal-loop-host:goal-mech-worker`、`goal-loop-host:goal-critic`、'
                '`goal-loop-host:goal-checker-req`、`goal-loop-host:goal-adjudicator`；'
                '其余契约、预算、权限和终验协议不变。\n')
-    body = text[end:].replace('](references/', '](../../references/')
+    body = (text[end:].replace('](references/', '](../../references/')
+            .replace('`references/', '`${CLAUDE_PLUGIN_ROOT}/references/')
+            .replace('<skill>/', '${CLAUDE_PLUGIN_ROOT}/'))
     return text[:end]+binding+body
 
 

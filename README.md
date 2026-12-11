@@ -1,6 +1,6 @@
 # goal-loop
 
-**v4.6.10** 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
+**v4.7.0** 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
 
 默认先串行完成业务；只有测量支持净收益时才使用 crew。视觉逼真度、内容正确性和外部结果需要相应判读或结算，不能用文件存在、像素统计或生产者自评替代。
 
@@ -8,7 +8,7 @@
 
 普通 cc-haha 任务会把原委托点名的文件指纹、已观察到的业务写入和独立阶段命令的原生回执交给审阅员。相同产物上的缺证结论跨轮保留。取得新的过程证据或修改产物后可以复审。
 
-源码仓库提供 Loop、Evals、Metrics 和 Evolve 的交互图，以及与各自构建绑定的验收原件。[交互架构](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) · [v23 设计与实证记录](https://github.com/samirliu/goal-loop/blob/main/docs/agentic-loop-v23.md)
+当前开发聚焦单目标执行。源码仓库保留 Loop、Evals、Metrics 和 Evolve 的架构资料。[架构资料](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) · [v23 历史设计与实证记录](https://github.com/samirliu/goal-loop/blob/main/docs/agentic-loop-v23.md)
 
 ## Install / 安装
 
@@ -66,6 +66,35 @@ CLAUDE_CODE_USE_NATIVE_FILE_SEARCH=1 claude-haha
 
 默认包约 1 MiB，由 [运行清单](assets/install-files.json) 构建，仅携带运行资源、当前说明和可运行示例；开发评测资料、历史案例和归档单独保留。历史证据可通过 `goal_install.py history --output /ABS/history` 导出，或给 plugin/skill 安装加 `--with-history` 构建完整包；见[历史证据与分发](docs/history.md)。分发不携带 `.git`、未跟踪文件或本地配置，包含 [MIT 许可证](LICENSE)。原生 Windows Python 的锁/进程组能力未覆盖。
 
+### 在本地 Codex 中使用
+
+从本仓库构建 Codex 专用安装包。下面的命令生成一个新目录，注册本地 marketplace 并安装插件。请保留这个目录。
+
+```sh
+package="$HOME/.local/share/goal-loop/codex/$(date +%Y%m%d-%H%M%S)"
+python3 -I adapters/codex/build.py --output "$package"
+codex plugin marketplace add "$package"
+codex plugin add goal-loop@goal-loop-local
+```
+
+在 Codex 输入 `/hooks`，审阅并信任来源为 `goal-loop@goal-loop-local` 的命令。桌面端也可从设置里的 Hooks 完成审阅。打开业务项目的新会话，输入：
+
+```text
+$goal-loop help
+$goal-loop 修复订单导出的日期排序。相同日期保留原顺序。验收用现有导出样本和回归测试，允许自动批准这份验收契约并调用独立审阅者。
+```
+
+普通目标从原生用户回执进入同一套契约、执行地图、失败续修、局部方法试用和最终 Gate。独立审阅依赖宿主开放原生子代理，插件按票据关联派发、就绪与真实终态。当前版本缺审或检查失败时，交付保持待验收。登记桌面目标继续使用 cc-haha 的授权和结算入口。同一项目的一次运行由发起它的宿主控制；要换宿主，先在原宿主中归档该目标。
+
+| Codex 中的输入 | 用途 |
+| --- | --- |
+| `$goal-loop status`、`$goal-loop check` | 查看状态、运行原终验 |
+| `$goal-loop pause`、`$goal-loop resume` | 暂停或按原预算恢复 |
+| `$goal-loop clear` | 用脚本归档当前目标，保留历史 |
+| `$goal-loop recover`、`$goal-loop doctor` | 恢复中断的账本事务、检查运行依赖 |
+
+明确的管理命令由宿主 hook 执行，恢复成功后模型接着执行原目标。已有其他同名 skill 时可用 `$goal-loop:goal-loop`。更新构建后按 Codex 提示重新审阅 hooks。[宿主接入细节](references/host.md#原生配置) · [Codex 官方 hooks 说明](https://learn.chatgpt.com/docs/hooks)
+
 ## 使用与完成判定
 
 插件入口支持以下管理子命令，无参数等同 `status`：
@@ -95,7 +124,7 @@ check 实际执行原 audit/Gate，recover 不重放外部工具。管理调用�
         → 收账 → audit + Gate → GO 交付 / NO-GO 继续 / BLOCKED 停车
 ```
 
-普通 Claude Code 和 cc-haha 会话可用第一个项目文件工具绑定目标。材料齐备后先复现问题、核对源数据或做范围内的修改。项目已登记适用策略时，首个工具成功返回即携带规则，按原生调用 ID 重送仍复用同一张执行票。填写验收契约和工作计划时，工具回执会给出缺项或下一条盖戳命令。`submissions.stamp` 合并冒烟与盖戳。[普通任务的四步流程](SKILL.md#小任务快车道默认串行路径)
+普通 Claude Code 和 cc-haha 会话可用第一个项目文件工具绑定目标。材料齐备后先复现问题、核对源数据或做范围内的修改。新目标从自己的默认方法开始。固定用例或独立审阅暴露重复的来源查找时，插件可在当前验收项内建议局部试用。账本分别记录建议、原生读写、原检查和后继复用。填写验收契约和工作计划时，工具回执会给出缺项或下一条盖戳命令。`submissions.stamp` 合并冒烟与盖戳。[普通任务的四步流程](SKILL.md#小任务快车道默认串行路径)
 
 实际检查和独立审阅齐备时，宿主返回当前版本的交付命令。执行后凭原 audit 和 Gate 回执向用户报告。普通 Claude 会话通过此路径完成终验后进入只读收尾，下一条用户请求可恢复写入。计划仍有待办、检查失败或产物版本变化时，按当前地图修复并复验。[普通入口的审阅与交付](references/commands.md#普通入口的审阅与交付)
 
@@ -109,7 +138,7 @@ python3 -I "/ABS/goal-loop-package/scripts/goal_host.py" enter /ABS/project --co
 
 `enter` 从唯一真实宿主回执取会话身份。用户明确限时时，在项目路径之后传总秒数。没有 hook 时用显式 bridge 传入实际 backend、session 和原始请求。[宿主适配](references/host.md)
 
-启用跨目标策略的项目可以查看所用版本、验算谱系并停用策略。具体命令与见证要求见[跨目标策略](references/rsi.md)。
+历史跨目标策略运行可以查看所用版本、验算谱系并停用策略。具体命令与见证要求见[跨目标策略](references/rsi.md)。
 
 | 返回码 | 结果 | 后续动作 |
 | --- | --- | --- |

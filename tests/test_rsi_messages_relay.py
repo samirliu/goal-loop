@@ -311,6 +311,8 @@ class Relay(unittest.TestCase):
         bridge = SCRIPTS/'goal_host.py'
         subprocess.run([sys.executable, '-I', str(bridge), 'hook', '--backend', 'claude'],
                        input=json.dumps(hook), text=True, env=env, capture_output=True, check=True, timeout=8)
+        from test_rsi_policy import legacy_session
+        legacy_session(project, [sys.executable, '-I', str(bridge)], seconds=90, env=env)
         entry = self.command(bridge, 'enter', project, '90', '--context', env=env)
         state = self.command(SCRIPTS/'goal_policy.py', 'status', project, env=env)
         [ticket] = state['tickets']

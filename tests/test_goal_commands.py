@@ -4,11 +4,13 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT/'scripts/goal_commands.py'
@@ -27,6 +29,19 @@ fixtures = module('controls_fixture', ROOT/'tests/test_context_actions.py')
 
 
 class CommandPrompts(unittest.TestCase):
+    def test_clear_consumes_invalid_input_without_a_model_or_state_change(self):
+        with tempfile.TemporaryDirectory() as project:
+            payload = dict(hook_event_name='UserPromptSubmit', prompt='/goal-loop-host:goal-loop clear',
+                           cwd=project, session_id='controller')
+            for change in ({'session_id': None}, {'cwd': None}, {'agent_id': 'child'},
+                           {'prompt': '/goal-loop-host:goal-loop clear --project .'},
+                           {'prompt': '/goal-loop-host:goal-loop clear and start another task'}):
+                with self.subTest(change=change):
+                    result = host.hook(dict(payload, **change), 'claude')
+                    self.assertEqual(result['decision'], 'block')
+                    self.assertIn('Clear did not finish', result['reason'])
+                    self.assertFalse((Path(project)/'.goal').exists())
+
     def test_controls_and_aliases_never_initialize_or_capture_a_goal(self):
         with tempfile.TemporaryDirectory(prefix='goal-control-prompts-') as directory:
             root = Path(directory)
@@ -35,6 +50,14 @@ class CommandPrompts(unittest.TestCase):
                     with self.subTest(prefix=prefix, word=word):
                         output = host.hook(dict(hook_event_name='UserPromptSubmit', session_id='actual-session',
                             cwd=directory, prompt=prefix+(' '+word if word else '')), 'claude')
+                        if word in ('', 'status', 'pause', 'help', 'doctor', 'clear'):
+                            self.assertEqual(output['decision'], 'block')
+                            if word == 'clear':
+                                self.assertIn('No active goal', output['reason'])
+                            else:
+                                self.assertIsInstance(json.loads(output['reason']), dict)
+                            self.assertFalse((root/'.goal').exists())
+                            continue
                         text = output['hookSpecificOutput']['additionalContext']
                         action = commands.ALIASES.get(word, word) if word else 'status'
                         self.assertIn(commands.command(action, root.resolve(), 'claude', 'actual-session'), text)
@@ -87,6 +110,75 @@ class GoalCommands(unittest.TestCase):
     def budget_bytes(self):
         return {name:(self.state/name).read_bytes() for name in ('runner.json', 'runner.clock', 'runner.deadline')}
 
+    def test_clear_targets_the_explicit_bound_project_from_a_different_launcher_directory(self):
+        with tempfile.TemporaryDirectory(prefix='goal-clear-launcher-') as launcher:
+            prompt = '/goal-loop-host:goal-loop clear --project ' + shlex.quote(str(self.root))
+            payload = dict(cwd=launcher, session_id=self.session, hook_event_name='UserPromptSubmit', prompt=prompt)
+            reply = host.hook(payload, self.backend)
+            self.assertEqual(reply['decision'], 'block')
+            archive = next((self.state/'history').iterdir())
+            self.assertIn(str(archive), reply['reason'])
+            self.assertTrue((archive/'runner.json').is_file())
+            self.assertFalse((self.state/'runner.json').exists())
+            self.assertFalse((Path(launcher)/'.goal').exists())
+
+    def test_clear_for_an_unbound_session_leaves_the_launcher_goal_unchanged(self):
+        session = 'different-launcher-session'
+        prompt = host.hook(dict(cwd=str(self.root), session_id=session, hook_event_name='UserPromptSubmit',
+                                prompt='/goal-loop-host:goal-loop clear'), self.backend)
+        result = subprocess.run(shlex.split(commands.command('clear', self.root, self.backend, session)),
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 4, result.stdout+result.stderr)
+        self.assertFalse((self.state/'control.json').exists())
+        self.assertFalse((self.state/'history').exists())
+        self.assertEqual(prompt['decision'], 'block')
+        self.assertIn('not bound', prompt['reason'])
+
+    def test_historical_controller_cannot_clear_a_resumed_run(self):
+        newer = 'new-controller'
+        commands.resume(self.root, self.backend, newer, with_context=False)
+        reply = host.hook(dict(cwd=str(self.root), session_id=self.session, hook_event_name='UserPromptSubmit',
+                               prompt='/goal-loop-host:goal-loop clear'), self.backend)
+        self.assertEqual(reply['decision'], 'block')
+        self.assertIn('another controller', reply['reason'])
+        self.assertEqual(commands.status(self.root)['state'], 'active')
+        self.assertFalse((self.state/'history').exists())
+
+    def test_fresh_session_can_archive_an_explicit_released_project(self):
+        host.end(self.root, self.session, self.backend)
+        payload = dict(cwd=str(self.root), session_id='fresh', hook_event_name='UserPromptSubmit',
+                       prompt='/goal-loop-host:goal-loop clear --project '+shlex.quote(str(self.root)))
+        self.assertIn('Archived', host.hook(payload, self.backend)['reason'])
+        self.assertTrue(next((self.state/'history').glob('*/runner.json')).is_file())
+
+    @unittest.skipUnless(shutil.which('claude-haha'), 'cc-haha CLI required')
+    def test_cc_haha_management_receipts_with_zero_model_turns(self):
+        with tempfile.TemporaryDirectory(prefix='goal-clear-native-') as directory:
+            temp = Path(directory)
+            config, plugin = temp/'config', temp/'plugin'
+            config.mkdir()
+            subprocess.run([sys.executable, '-I', ROOT/'scripts/goal_install.py', 'plugin', '--output', plugin],
+                           check=True, capture_output=True)
+            session = str(uuid.uuid4())
+            commands.resume(self.root, self.backend, session, with_context=False)
+            env = dict(os.environ, CLAUDE_CONFIG_DIR=str(config), ANTHROPIC_BASE_URL='http://127.0.0.1:1',
+                       ANTHROPIC_API_KEY='test', ANTHROPIC_AUTH_TOKEN='test', API_MAX_RETRIES='0',
+                       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1')
+            for action in ('help', 'doctor', 'status', 'pause', 'clear --project '+shlex.quote(str(self.root))):
+                with self.subTest(action=action):
+                    native_session = session if action == 'pause' else str(uuid.uuid4())
+                    run = subprocess.run([shutil.which('claude-haha'), '-p', '--session-id', native_session, '--verbose',
+                        '--output-format', 'stream-json', '--plugin-dir', plugin, '--', '/goal-loop-host:goal-loop '+action],
+                        cwd=self.root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    receipt = json.loads(run.stdout.splitlines()[-1])
+                    self.assertEqual((receipt['num_turns'], receipt['modelUsage']), (0, {}))
+                    if action == 'pause':
+                        self.assertEqual(commands.status(self.root)['state'], 'paused')
+            self.assertEqual(len(list((self.state/'history').glob('*/runner.json'))), 1)
+            self.assertFalse((self.state/'runner.json').exists())
+            self.assertEqual((self.root/'answer').read_bytes(), b'correct')
+
     def worker(self):
         graph = self.root/'graph.json'
         graph.write_text(json.dumps(dict(version=1, context={}, capacity=1, inputs=[], instruments=[],
@@ -115,6 +207,47 @@ class GoalCommands(unittest.TestCase):
         self.assertEqual(old.returncode, 0, old.stdout+old.stderr)
         self.assertNotIn('time_left=off', old.stdout)
         self.assertEqual(before, {str(p):p.read_bytes() for p in self.state.rglob('*') if p.is_file()})
+
+    def test_old_close_cannot_continue_after_pause_and_same_id_resume(self):
+        view, _ = self.f.request(claim='no', correct=False)
+        payload = dict(cwd=str(self.root), session_id=self.session)
+        host.hook(dict(payload, hook_event_name='PreToolUse', tool_name='Bash',
+                       tool_input=dict(command=view['actions']['close']['command'])), self.backend)
+        self.f.execute(self.f.view(), 'close', expected=2)
+        self.cli('pause')
+        self.cli('resume')
+        reply = host.hook(dict(payload, hook_event_name='Stop', last_assistant_message='Old round.'), self.backend)
+        self.assertEqual(reply, {})
+
+    def test_active_resume_preserves_owner_and_map(self):
+        initial = self.f.view()
+        owner_path = host.session_path(self.state/'evidence/host', self.backend, self.session)
+        owner = owner_path.read_bytes()
+        before = (self.state/'store/commits/current').read_bytes()
+        result = json.loads(self.cli('resume').stdout)
+        self.assertTrue(result['resumed'])
+        self.assertEqual(owner_path.read_bytes(), owner)
+        self.assertEqual((self.state/'store/commits/current').read_bytes(), before)
+        self.assertEqual(self.f.view()['revision'], initial['revision'])
+
+    def test_native_pause_is_immediate_and_unowned_session_cannot_clear_it(self):
+        payload = dict(hook_event_name='UserPromptSubmit', session_id=self.session, cwd=str(self.root))
+        reply = host.hook(dict(payload, prompt='/goal-loop-host:goal-loop pause'), self.backend)
+        self.assertEqual(commands.status(self.root)['state'], 'paused')
+        self.assertEqual(reply['decision'], 'block')
+        self.check_paused_owner(payload)
+
+    def test_paused_controller_retains_archive_ownership(self):
+        self.cli('pause')
+        self.check_paused_owner(dict(hook_event_name='UserPromptSubmit', cwd=str(self.root)))
+
+    def check_paused_owner(self, payload):
+        denied = host.hook(dict(payload, session_id='other-controller',
+            prompt='/goal-loop-host:goal-loop clear --project '+shlex.quote(str(self.root))), self.backend)
+        self.assertTrue((self.state/'runner.json').is_file(), denied['reason'])
+        self.assertFalse((self.state/'history').exists())
+        allowed = host.hook(dict(payload, session_id=self.session, prompt='/goal-loop-host:goal-loop clear'), self.backend)
+        self.assertIn('Archived', allowed['reason'])
 
     def test_pause_resume_same_session_preserves_budget_request_and_invalidates_old_map(self):
         original, old = self.budget_bytes(), self.f.view()
@@ -161,6 +294,22 @@ class GoalCommands(unittest.TestCase):
         self.assertEqual(result['state'], 'expired')
         self.assertEqual(self.budget_bytes(), original)
         self.assertEqual(commands.status(self.root)['state'], 'paused')
+
+    def test_ordinary_stop_requires_a_new_failed_close_in_the_current_turn(self):
+        view, _ = self.f.request(claim='no', correct=False)
+        command = view['actions']['close']['command']
+        payload = dict(session_id=self.session, cwd=str(self.root))
+        stop = dict(payload, hook_event_name='Stop', last_assistant_message='Round booked.')
+        self.assertEqual(host.hook(dict(payload, hook_event_name='PreToolUse', tool_name='Bash',
+                                        tool_input={'command':command}), self.backend), {})
+        self.assertEqual(host.hook(stop, self.backend), {})
+        self.f.execute(self.f.view(), 'close', expected=2)
+        self.assertEqual(host.hook(dict(stop, permission_mode='plan'), self.backend), {})
+        self.assertEqual(host.hook(dict(stop, agent_id='child'), self.backend), {})
+        self.assertEqual(host.hook(stop, self.backend)['decision'], 'block')
+        self.assertEqual(host.hook(dict(stop, stop_hook_active=True), self.backend), {})
+        host.hook(dict(payload, hook_event_name='UserPromptSubmit', prompt='What is the status?'), self.backend)
+        self.assertEqual(host.hook(stop, self.backend), {})
 
     def test_pause_cancels_real_owned_process_but_waits_for_native_terminal_before_resume(self):
         item = self.worker()

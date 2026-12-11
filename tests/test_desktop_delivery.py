@@ -99,8 +99,247 @@ class DesktopDelivery(unittest.TestCase):
 
     def test_registered_goal_without_seconds_runs_checks_and_settles(self):
         delivery.authorize(self.root, dict(objective=self.objective, files=['cli.py'], checks=[
-            dict(name='Explicit value', covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+            dict(name='Explicit value', covers=[self.objective], reuse=True, argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
         self.check_native_settlement(unlimited=True)
+
+    def exercise_stages(self, scope):
+        clause = 'First verify cli.py separately, then verify notice.txt.'
+        objective = self.objective + ' ' + clause
+        names = ['cli.py', 'notice.txt']
+        checks = [dict(name='Verify '+name, argv=[sys.executable, '-I', 'check.py', name],
+                       inputs=['check.py'], covers=[objective]) for name in names]
+        stages = [dict(check=i, files=[name]) for i, name in enumerate(names, 1)]
+        manifest = dict(objective=objective, files=names+['notes.md'], checks=checks,
+                        ordered_stages=dict(requirement=clause, scope=scope, stages=stages))
+        delivery.authorize(self.root, manifest)
+        self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+objective)
+        commands = [shlex.join(c['argv']) for c in delivery.approved(self.root, objective)['checks']]
+        def guard(name):
+            reply = self.hook('PreToolUse', tool_name='Write', tool_input=dict(file_path=str(self.root/name)))
+            return reply.get('hookSpecificOutput', {}).get('permissionDecisionReason')
+        self.assertIsNone(guard('cli.py'))
+        self.assertIsNone(guard('notes.md'))
+        (self.root/'notes.md').write_text('Supporting notes.\n')
+        self.assertIn(commands[0], guard('notice.txt'))
+        self.assertIn(commands[0], self.run_check_tool(shlex.join(delivery.observe_argv(self.root))).stderr)
+        self.assertNotEqual(self.run_check_tool(commands[0]).returncode, 0)
+        self.assertIn(commands[0], guard('notice.txt'))
+        self.artifact.write_text('print("fixed")\n')
+        self.assertEqual(self.run_check_tool(commands[0]).returncode, 0)
+        self.assertIsNone(guard('notice.txt'))
+        self.artifact.write_text('print("fixed")\n# revised\n')
+        self.assertIn(commands[0], guard('notice.txt'))
+        self.assertEqual(self.run_check_tool(commands[0]).returncode, 0)
+        (self.root/'notice.txt').write_text('print("fixed")\n')
+        self.assertEqual(self.run_check_tool(commands[1]).returncode, 0)
+        record = delivery.current(self.root)
+        self.assertEqual(set(record['stage_passes']), {'1', '2'})
+        group = shlex.join(delivery.observe_argv(self.root))
+        self.assertIn('Finish this turn', self.run_check_tool(group).stdout)
+        self.artifact.write_text('print("fixed")\n# repair\n')
+        record = delivery.current(self.root)
+        history = delivery.freeze_review_history(self.root, record, 'reviewed-artifact')
+        rows = [json.loads(line) for line in (self.root/history).read_text().splitlines()]
+        marked = [row['decision'] for row in rows if row.get('initial_handoff_completed')]
+        self.assertEqual(marked, [record['initial_handoff']] if scope == 'initial' else [])
+        if scope == 'initial':
+            self.assertIsNone(guard('notice.txt'))
+        else:
+            self.assertIn(commands[0], guard('notice.txt'))
+            self.assertEqual(self.run_check_tool(commands[0]).returncode, 0)
+            self.assertIn(commands[1], self.run_check_tool(group).stderr)
+            self.assertEqual(self.run_check_tool(commands[1]).returncode, 0)
+            self.assertIn('Finish this turn', self.run_check_tool(group).stdout)
+
+    def test_settlement_reuse_requires_latest_real_group_on_identical_files(self):
+        files = {'one.txt': [420, 'a'], 'two.txt': [420, 'b']}
+        ids = ['AC-1', 'AC-2']
+        rule = dict(checks=[{'reuse': True}, {'reuse': True}])
+        report = dict(result=0, stdout='GATE: VERIFY-OK checked=2\n', stderr='')
+        group = dict(id='group', generation='turn', at=1, source='tool', selection='all', code=0,
+                     files=files, checks=ids, observation=ids, verification_report=report)
+        record = dict(turn=dict(generation='turn'), decisions=[group])
+        self.assertEqual(delivery.settlement_report(record, rule, files), ('group', report))
+        self.assertIsNone(delivery.settlement_report(record, dict(checks=[{'reuse': True}, {}]), files))
+        self.assertIsNone(delivery.settlement_report(record, rule, dict(files, extra=None)))
+        single = dict(group, id='single', at=2, selection='1', checks=ids[:1], observation=ids[:1])
+        self.assertIsNone(delivery.settlement_report(dict(record, decisions=[group, single]), rule, files))
+        self.assertIsNone(delivery.settlement_report(dict(record, turn=dict(generation='resumed')), rule, files))
+
+    def test_recurring_source_question_needs_distinct_reviews_versions_and_pinned_quote(self):
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        record = delivery.current(self.root)
+        rule = delivery.approved(self.root, self.objective)
+        question = dict(id='source-question', source='check.py', quote='splitlines()[0]',
+                        readings=['Use only the first line.', 'Apply the rule to every line.'])
+        attempts = []
+        for i in range(delivery.context.feedback.STALL_LIMIT+1):
+            files = dict(record['last_files']) if i == delivery.context.feedback.STALL_LIMIT else {'cli.py': [420, str(i)]}
+            attempts.append(dict(id=str(i), agent_id='reader-'+str(i), run=record['run'], session=self.session,
+                review=dict(contract=record['contract'], artifact='version-'+str(i)),
+                phase='returned', review_index=dict(files=files, generation=record['turn']['generation'],
+                                                    authorization=record['authorization']),
+                review_result=dict(coverage=[dict(verdict='PASS')], ambiguities=[question], recorded_at=i)))
+        ticket = attempts[-1]
+        def gap(rows):
+            return delivery.recurring_ambiguities(self.root, rule, rows, ticket)
+        self.assertIsNone(gap(attempts[1:]))
+        self.assertIsNone(gap([dict(attempts[0], agent_id=ticket['agent_id']), *attempts[1:]]))
+        self.assertIsNone(gap([dict(attempts[0], review_index=ticket['review_index']), *attempts[1:]]))
+        different = dict(attempts[0]['review_result'], ambiguities=[dict(question, quote='import sys')])
+        self.assertIsNone(gap([dict(attempts[0], review_result=different), *attempts[1:]]))
+        failed = dict(attempts[0]['review_result'], coverage=[dict(verdict='FAIL')])
+        self.assertIsNone(gap([dict(attempts[0], review_result=failed), *attempts[1:]]))
+        self.assertEqual(gap(attempts)['issues'], ['source-question'])
+        with patch.object(delivery.host, 'attempts', return_value=attempts):
+            outcome = delivery.review_return(self.root, ticket, ticket['review_result'])
+        self.assertEqual(outcome['next'], 'report-gap')
+        self.assertEqual(len(outcome['evidence']), len(attempts))
+        guarded = self.hook('PreToolUse', tool_name='Edit', tool_input=dict(file_path=str(self.artifact)))
+        self.assertIn('source-question', guarded['hookSpecificOutput']['permissionDecisionReason'])
+        question['quote'] = 'This sentence does not occur in the input.'
+        self.assertIsNone(gap(attempts))
+
+    def test_external_decision_requires_a_sourced_unfixable_gap_and_passing_checks(self):
+        clause = 'Resolve the documented source decision.'
+        objective = self.objective + ' ' + clause
+        delivery.authorize(self.root, dict(objective=objective, files=['cli.py'], checks=[
+            dict(name='Explicit value', covers=[self.objective],
+                 argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+objective)
+        self.artifact.write_text('print("fixed")\n')
+        group = shlex.join(delivery.observe_argv(self.root))
+        self.assertEqual(self.run_check_tool(group).returncode, 0)
+        self.hook('Stop', last_assistant_message='Saved.', stop_hook_active=False)
+        prep = delivery.current(self.root)['stop']['prepare_review']
+        ticket = json.loads(self.run_check_tool(prep).stdout)
+        native = dict(prompt=ticket['header'], subagent_type=ticket['role'])
+        self.hook('PreToolUse', tool_name='Agent', tool_input=native, tool_use_id='source-review')
+        ready = dict(command=ticket['ready_command'])
+        self.hook('PreToolUse', tool_name='Bash', tool_input=ready, agent_id='source-reader')
+        subprocess.run(shlex.split(ready['command']), env=self.env, check=True, capture_output=True)
+        row = dict(requirement=clause, criteria=[], verdict='UNVERIFIABLE', artifact='check.py',
+                   observation='The owner must choose one reading.', counterexample=None)
+        gap = dict(id='source', source='check.py', quote='splitlines()[0]', requirement=clause,
+                   readings=['First line only.', 'Every line.'], decision_needed='Owner must choose the input scope.',
+                   why_conditional_fails='One unconditional scope must be applied to the delivered decision.')
+        msg = self.hook('PostToolUse', tool_name='Agent', tool_input=native, tool_use_id='source-review',
+            tool_response=dict(agentId='source-reader', status='completed',
+                               content=json.dumps(dict(coverage=[row], ambiguities=[gap]))))
+        self.assertIn('"report-gap"', msg['hookSpecificOutput']['additionalContext'])
+        saved = delivery.current(self.root)['review_gap']
+        self.assertEqual(saved['questions'], [gap])
+        self.assertEqual(len(saved['receipts']), 1)
+        path = self.root/'.goal/evidence/host'
+        _, attempt = delivery.host.get(path, ticket['ticket'])
+        rule = delivery.approved(self.root, objective)
+        for change in (dict(decision_needed=''), dict(requirement='another requirement'), dict(quote='absent from source')):
+            updated = dict(attempt, review_result=dict(attempt['review_result'], ambiguities=[dict(gap, **change)]))
+            self.assertIsNone(delivery.recurring_ambiguities(self.root, rule, [updated], updated))
+        earlier = dict(attempt, id='first', review_result=dict(attempt['review_result'], recorded_at=0,
+                                                                coverage=[dict(row, verdict='FAIL')]))
+        self.assertIsNone(delivery.recurring_ambiguities(self.root, rule, [earlier, attempt], attempt))
+
+    def dispatch_coverage_report(self, command, call, report):
+        folder = self.root/'.goal/evidence/host'
+        prepared = self.run_check_tool(command)
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        ticket = json.loads(prepared.stdout)
+        agent = dict(prompt=ticket['header'], subagent_type=ticket['role'])
+        self.hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call)
+        ready = dict(command=ticket['ready_command'])
+        self.hook('PreToolUse', tool_name='Bash', tool_input=ready, agent_id=call)
+        subprocess.run(shlex.split(ready['command']), env=self.env, check=True, capture_output=True)
+        observed = self.hook('PostToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call,
+                  tool_response=dict(agentId=call, status='completed', content=json.dumps(report)))
+        handoff = json.loads(observed['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
+        return delivery.host.get(folder, ticket['ticket'])[1], handoff
+
+    def test_unquoted_review_row_returns_bound_repair_and_accepts_one_corrected_row(self):
+        clause = 'Confirm the printed value independently.'
+        objective = self.objective+' '+clause
+        delivery.authorize(self.root, dict(objective=objective, files=['cli.py'], checks=[
+            dict(name='Explicit value', covers=[self.objective],
+                 argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+objective)
+        self.artifact.write_text('print("fixed")\n')
+        self.assertEqual(self.run_check_tool(shlex.join(delivery.observe_argv(self.root))).returncode, 0)
+        self.hook('Stop', last_assistant_message='Saved.', stop_hook_active=False)
+        command = delivery.current(self.root)['stop']['prepare_review']
+        valid = dict(requirement=clause, criteria=[], verdict='PASS', artifact='cli.py',
+                     counterexample=None, observation='The saved program prints fixed.')
+        good = dict(valid, requirement=self.objective, criteria=['AC-1'])
+        first, retry = self.dispatch_coverage_report(command, 'wrong-quote', dict(coverage=[
+            good, valid, dict(valid, requirement='A paraphrase which the requester never wrote.')]))
+        self.assertEqual((retry['next'], retry['next_command']), ('request-review', command))
+        self.assertEqual(list(first['supplement_needed']['items']), ['R3'])
+        corrected, handoff = self.dispatch_coverage_report(command, 'correct-quote', dict(answers={'R3':valid}))
+        self.assertEqual(len(corrected['review_result']['coverage']), 3)
+        self.assertEqual(handoff['next'], 'submit')
+        self.artifact.write_text('print("another revision")\n')
+        self.assertNotIn('next_command', delivery.review_retry(self.root, first, 'obsolete'))
+
+    def test_incomplete_native_review_preserves_findings_through_targeted_supplement(self):
+        clause = 'Independently confirm the printed value.'
+        objective = self.objective+' '+clause
+        delivery.authorize(self.root, dict(objective=objective, files=['cli.py'], checks=[
+            dict(name='Explicit value', covers=[self.objective],
+                 argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+objective)
+        self.artifact.write_text('print("fixed")\n')
+        self.assertEqual(self.run_check_tool(shlex.join(delivery.observe_argv(self.root))).returncode, 0)
+        self.hook('Stop', last_assistant_message='Saved.', stop_hook_active=False)
+        command = delivery.current(self.root)['stop']['prepare_review']
+        folder = self.root/'.goal/evidence/host'
+
+        def dispatch(call, report):
+            return self.dispatch_coverage_report(command, call, report)[0]
+
+        observed = dict(requirement=clause, criteria=[], verdict='PASS', artifact='cli.py', observation='Prints fixed.')
+        qualified = dict(observed, counterexample=None,
+                         observation="The value 'fixed' is only defensible as 'temporarily fixed'.")
+        incomplete = {key: value for key, value in observed.items() if key != 'observation'}
+        parent = dispatch('original', dict(coverage=[incomplete, qualified], findings=['The claim lacks a source.'],
+                                           discoveries=['The check omits a boundary.']))
+        self.assertEqual(parent['supplement_needed']['items']['R2']['as_written']['claim'], 'fixed')
+        scope = parent['review']
+        def status():
+            return delivery.context.quality.coverage_status(self.root, scope['contract'], scope['artifact'], scope['iteration'])
+        self.assertEqual(status()['supplements'], [parent['id']])
+        raw = folder/('review-return-'+parent['id']+'.json')
+        saved = raw.read_bytes()
+        answers = {'R1': {'observation': observed['observation']}, 'R2': dict(observed, counterexample=None,
+                   observation="cli.py prints the exact literal 'fixed' unconditionally."),
+                   'findings-1': dict(kind='unverified',
+                   row=dict(observed, verdict='UNVERIFIABLE', observation='No source establishes that claim.', counterexample=None)),
+                   'discoveries-1': dict(kind='checker-gap', row=dict(observed, counterexample=None))}
+        rejected = dispatch('partial', dict(answers={'R1': answers['R1']}))
+        self.assertNotIn('review_result', rejected)
+        self.assertEqual(status()['status'], 'pending')
+        malformed = dict(answers)
+        key = 'discoveries-1'
+        malformed[key] = dict(answers[key], row=dict(answers[key]['row'], artifact=str(self.artifact)+' (source)'))
+        invalid = dispatch('malformed-path', dict(answers=malformed))
+        self.assertEqual(invalid['supplement_feedback']['attempt'], rejected['id'])
+        self.assertNotIn('review_result', invalid)
+        self.assertEqual(status()['status'], 'pending')
+        child = dispatch('supplement', dict(answers=answers))
+        self.assertEqual(child['supplement_feedback']['attempt'], invalid['id'])
+        self.assertIn('project-relative file', child['supplement_feedback']['reason'])
+        instruction = delivery.host.response(child)['prompt']
+        self.assertIn('ONE project-relative file path', instruction)
+        self.assertIn(child['supplement_feedback']['reason'], instruction)
+        self.assertEqual(child['review_result']['supplements'], parent['id'])
+        self.assertEqual({d['id']: d['kind'] for d in child['review_result']['dispositions']},
+                         {'findings-1': 'unverified', 'discoveries-1': 'checker-gap'})
+        self.assertEqual(status()['status'], 'unverifiable')
+        self.assertEqual(raw.read_bytes(), saved)
+
+    def test_ordered_initial_handoff(self):
+        self.exercise_stages('initial')
+
+    def test_ordered_handoff_with_revisions(self):
+        self.exercise_stages('including-repairs')
 
     def test_pause_refuses_dispatch_of_a_prepared_review(self):
         objective = self.objective + ' Review the wording independently.'
@@ -212,9 +451,19 @@ class DesktopDelivery(unittest.TestCase):
             prepared = self.run_check_tool(command)
             self.assertEqual(prepared.returncode, 0, prepared.stderr)
             ticket = json.loads(prepared.stdout)
+            index = delivery.host.get(self.root/'.goal/evidence/host', ticket['ticket'])[1]['review_index']
+            self.assertEqual(index['checks'][0]['inputs'], [checker.name])
+            if verdict == 'PASS':
+                self.assertIn(artifact.name, index['retry']['changed'])
+                self.assertTrue(index['retry']['findings'])
+            else:
+                self.assertNotIn('retry', index)
             agent = dict(prompt=ticket['header'], subagent_type=ticket['role'])
             bound = self.hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call)
-            self.assertIn(clause, bound['hookSpecificOutput']['updatedInput']['prompt'])
+            assigned = bound['hookSpecificOutput']['updatedInput']['prompt']
+            self.assertIn(clause, assigned)
+            self.assertNotIn('goal_delivery.py check', assigned)
+            self.assertIn(checker.name, assigned)
             ready = dict(command=ticket['ready_command'])
             worker = dict(agent_id=call+'-agent')
             self.assertEqual(self.hook('PreToolUse', tool_name='Bash', tool_input=ready, **worker), {})
@@ -232,6 +481,9 @@ class DesktopDelivery(unittest.TestCase):
             message = captured['hookSpecificOutput']['additionalContext']
             self.assertTrue(message.startswith('CONTEXT: REVIEW '), message)
             handoff = json.loads(message.removeprefix('CONTEXT: REVIEW '))
+            self.assertEqual(handoff['next'], 'repair-review' if verdict == 'FAIL' else 'submit')
+            if verdict == 'PASS':
+                self.assertIn('Finish this turn', handoff['instruction'])
             return handoff['reviewed_artifact']
 
         group = shlex.join(delivery.observe_argv(self.root))
@@ -247,8 +499,16 @@ class DesktopDelivery(unittest.TestCase):
             self.assertIn(bad, reason)
             self.assertIn('devtools/release_evidence.py', reason)
             artifact.write_text(json.dumps(corrected))
-            self.assertIn('foreground Agent', stop()['reason'])
+            # A repaired revision due for review at the idle limit gets one real ticket.
+            current = delivery.current(self.root)
+            delivery.update(self.root, current, idle_rounds=delivery.context.feedback.STALL_LIMIT+1)
+            self.assertIn('final review', stop()['reason'])
             good = review('good', 'PASS', None)
+            final_review = delivery.current(self.root)['final_review']
+            self.assertEqual(final_review['artifact'], good)
+            self.assertTrue(final_review['ready'])
+            polished = self.hook('PreToolUse', tool_name='Edit', tool_input=dict(file_path=str(artifact)))
+            self.assertIn('Finish this turn', polished['hookSpecificOutput']['permissionDecisionReason'])
             self.assertNotEqual(bad, good)
             self.assertIn('Finish this turn', self.run_check_tool(group).stdout)
             before = delivery.current(self.root)['decisions'][-1]['before']
@@ -345,6 +605,9 @@ class DesktopDelivery(unittest.TestCase):
         result = delivery.current(self.root)
         self.assertEqual(result['state'], 'completed', result.get('last_error'))
         self.assertTrue(result['gate']['completion_verified'])
+        self.assertEqual(result['verification_source'], observation['decisions'][-1]['id'] if unlimited else 'fresh')
+        self.assertTrue({'native_wait', 'verification', 'original_close', 'publication_check'} <= result['settlement_seconds'].keys())
+        self.assertTrue(all(seconds >= 0 for seconds in result['settlement_seconds'].values()))
         self.assertEqual((self.root/'.goal/loop-log.md').read_text().count('## iteration '), 1)
         # The digest must become stale even when the checked behavior stays the same.
         self.artifact.write_text('print("fixed")\n# unrelated change\n')
@@ -353,6 +616,13 @@ class DesktopDelivery(unittest.TestCase):
         observed = self.command('goal_commands.py', 'check', '--project', self.root)
         self.assertNotEqual(observed.returncode, 0)
         self.assertFalse(json.loads(observed.stdout)['completion_verified'])
+
+    def test_resume_in_running_desktop_session_preserves_generation_and_feedback(self):
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        before = delivery.current(self.root)
+        reply = self.hook('UserPromptSubmit', prompt=delivery.RESUME)
+        self.assertEqual(delivery.current(self.root), before)
+        self.assertIn('hookSpecificOutput', reply)
 
     def test_three_empty_automatic_rounds_and_resume_keep_original_run(self):
         self.hook('UserPromptSubmit', prompt=self.prompt)

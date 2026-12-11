@@ -39,6 +39,10 @@ class OrdinaryViewRecovery(unittest.TestCase):
         self.assertEqual(output.get('permissionDecision'), 'deny', output)
 
     def management(self, action='recover'):
+        if action == 'clear':
+            # The standalone CLI remains available for maintenance and fault injection.
+            return shlex.join([sys.executable, '-I', str(SCRIPTS/'goal_commands.py'), action,
+                               '--project', str(self.root), '--backend', 'claude', '--session', self.session])
         message = self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+action)['additionalContext']
         return message.split('Run exactly: ', 1)[1].splitlines()[0]
 
@@ -96,6 +100,39 @@ class OrdinaryViewRecovery(unittest.TestCase):
         subprocess.run([*ctl, 'stamp', '--auto', '--project', str(self.root)], capture_output=True, check=True)
         return goal
 
+    def test_controller_cannot_replace_a_stamped_approval_with_native_edits(self):
+        goal = self.stamped_contract()
+        original = goal.read_text()
+        marker = re.search(r'^approved: .+$', original, re.M).group()
+        reset = dict(old_string=marker, new_string='approved: PENDING')
+        for tool, fields in [('Edit', reset), ('MultiEdit', dict(edits=[reset])),
+                             ('Write', dict(content=original.replace(marker, 'approved: deadbeef'))),
+                             ('Write', dict(content=original+'\n'+marker+'\n'))]:
+            with self.subTest(tool=tool, fields=fields):
+                result = self.hook(tool_name=tool, tool_input=dict(file_path=str(goal), **fields))
+                self.assert_denied(result)
+                self.assertIn('approval marker', result['permissionDecisionReason'])
+        self.assertEqual(self.hook(tool_name='Write', tool_input=dict(file_path=str(goal), content=original)), {})
+        self.assertEqual(self.hook(tool_name='Read', tool_input=dict(file_path='answer.txt')), {})
+        self.assertEqual(goal.read_text(), original)
+
+    def test_resume_and_status_agree_with_dispatch_at_iteration_limit(self):
+        self.stamped_contract()
+        subprocess.run(['bash', str(SCRIPTS/'goal_ctl.sh'), 'close-iteration', '--project', str(self.root),
+                        '--task', 'T1', '--files', 'answer.txt', '--checks-pass', '1', '--checks-fail', '0',
+                        '--checks-unverifiable', '0', '--exit-signal', 'no', '--no-gate'], capture_output=True, check=True)
+        cli = [sys.executable, '-I', str(SCRIPTS/'goal_commands.py')]
+        head = self.state/'store/commits/current'
+        before = head.read_bytes()
+        response = subprocess.run([*cli, 'resume', '--project', str(self.root), '--backend', 'claude',
+                                   '--session', self.session], capture_output=True, text=True)
+        self.assertEqual(response.returncode, 3)
+        self.assertFalse(json.loads(response.stdout)['resumed'])
+        self.assertEqual(head.read_bytes(), before)
+        status = json.loads(subprocess.check_output([*cli, 'status', '--project', str(self.root)]))
+        self.assertTrue(status['iteration_budget']['exhausted'])
+        self.assertIn('check', status['next'])
+
     def test_clear_can_archive_a_run_with_an_approval_from_a_previous_run(self):
         goal = self.stamped_contract()
         ctl = ['bash', str(SCRIPTS / 'goal_ctl.sh')]
@@ -128,9 +165,13 @@ class OrdinaryViewRecovery(unittest.TestCase):
         self.assert_denied(self.bash(clear, agent_id='worker'))
         self.assert_denied(self.bash(clear+' && pwd'))
         self.assertEqual(self.bash(clear), {})
-        result = subprocess.run(shlex.split(clear), capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        archived = Path(json.loads(result.stdout)['archive'])
+        payload = dict(hook_event_name='UserPromptSubmit', session_id=self.session, cwd=str(self.root),
+                       prompt='/goal-loop-host:goal-loop clear')
+        reply = json.loads(subprocess.check_output([*HOST, 'hook', '--backend', 'claude'],
+                                                   input=json.dumps(payload).encode()))
+        self.assertEqual(reply['decision'], 'block')
+        archived, = (self.state/'history').iterdir()
+        self.assertIn(str(archived), reply['reason'])
         self.assertEqual((archived / 'goal.md').read_bytes(), original)
         self.assertEqual((archived / 'runner.json').read_bytes(), original_runner)
         self.assertEqual((archived / 'state.rec').read_bytes(), state)

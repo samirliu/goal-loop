@@ -1,0 +1,95 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).resolve().parents[1]/'scripts/goal_quality.py'
+spec = importlib.util.spec_from_file_location('quality_supplement', SCRIPT)
+quality = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(quality)
+
+
+class ReviewSupplement(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.file = self.root/'answer'
+        self.file.write_text('confirmed')
+        self.scope = dict(coverage=True, coverage_version=2, criteria=['AC-1'],
+                          request='Deliver the answer. Confirm its source.',
+                          review_phrases=['Confirm its source.'])
+        self.row = dict(requirement='Deliver the answer.', artifact='answer', criteria=['AC-1'],
+                        observation='Read the delivered answer.', verdict='PASS', counterexample=None)
+        incomplete = dict(self.row)
+        del incomplete['observation']
+        self.report = dict(coverage=[incomplete], discoveries=['The mechanical check omits source attribution.'])
+        self.parent = dict(items=quality.supplement_items(self.scope, self.report),
+                           cited_versions=quality.cited_versions(self.root, self.report))
+        self.source = dict(self.row, requirement='Confirm its source.', verdict='UNVERIFIABLE',
+                           observation='No attributable source is available.')
+
+    def test_preserve_native_verdict_and_fill_exact_missing_clause(self):
+        questions = quality.supplement_questions(self.root, self.scope, self.report, self.parent)
+        self.assertEqual(set(questions), {'R1','C1','discoveries-1'})
+        answers = {'R1': {'observation': self.row['observation']}, 'C1': self.source,
+                   'discoveries-1': dict(kind='unverified/UNVERIFIABLE', row=self.source)}
+        combined, dispositions = quality.apply_supplement(self.scope, self.report, questions, answers)
+        rows = quality.coverage_rows(self.root, self.scope, combined['coverage'])
+        self.assertEqual([r['verdict'] for r in rows], ['PASS','UNVERIFIABLE','UNVERIFIABLE'])
+        self.assertEqual(dispositions[0]['kind'], 'unverified')
+        self.assertNotIn('observation', self.report['coverage'][0])
+        for invalid in (dict(kind='checker-gap/FAIL', row=self.row), dict(kind='checker-gap', row=self.source),
+                        dict(kind='defect/FAIL', row=dict(self.row, verdict='FAIL', counterexample=None))):
+            with self.assertRaises(quality.QualityError):
+                quality.apply_supplement(self.scope, self.report, questions, dict(answers, **{'discoveries-1': invalid}))
+
+    def test_only_a_signed_pass_can_omit_the_nullable_counterexample(self):
+        scope = dict(self.scope, review_phrases=[])
+        for verdict in ('PASS', 'FAIL', 'UNVERIFIABLE'):
+            row = dict(self.row, verdict=verdict)
+            del row['counterexample']
+            items = quality.supplement_items(scope, dict(coverage=[row]), root=self.root)
+            if verdict == 'PASS':
+                self.assertEqual(items, {})
+                observed, = quality.coverage_rows(self.root, scope, [row])
+                self.assertIsNone(observed['counterexample'])
+            else:
+                self.assertEqual(items['R1']['missing'], ['counterexample'])
+                with self.assertRaises(quality.QualityError):
+                    quality.coverage_rows(self.root, scope, [row])
+
+    def test_changed_citation_requires_a_new_full_observation(self):
+        self.file.write_text('revised')
+        questions = quality.supplement_questions(self.root, self.scope, self.report, self.parent)
+        self.assertIn('replace', questions['R1'])
+        self.assertNotIn('missing', questions['R1'])
+        self.file.unlink()
+        self.assertIn('replace', quality.supplement_questions(self.root, self.scope, self.report, self.parent)['R1'])
+
+    def test_material_reinterpretation_needs_a_bound_answer(self):
+        literal = 'all routes are step-free'
+        self.file.write_text('Access guide: all routes\nare step-free. The west entrance has stairs.')
+        scope = dict(self.scope, review_phrases=[])
+        row = dict(self.row, observation="The phrase 'all routes are step-free' (guide:1) is only defensible as "
+                                         "'the east route is step-free'. The west entrance has stairs.")
+        original = dict(coverage=[row])
+        items = quality.supplement_items(scope, original, root=self.root)
+        self.assertEqual(items['R1']['as_written']['claim'], literal)
+        with self.assertRaises(quality.QualityError):
+            quality.coverage_rows(self.root, scope, [row])
+        defect = dict(row, verdict='FAIL', counterexample=dict(subject='west route', expected='step-free', actual='stairs'))
+        for bad in (row, dict(row, observation='The east entrance works.'),
+                    dict(defect, artifact='elsewhere'), dict(defect, counterexample=None)):
+            with self.subTest(bad=bad), self.assertRaises(quality.QualityError):
+                quality.apply_supplement(scope, original, items, {'R1': bad})
+        merged, _ = quality.apply_supplement(scope, original, items, {'R1': defect})
+        self.assertEqual(quality.coverage_rows(self.root, scope, merged['coverage'])[0]['verdict'], 'FAIL')
+        self.file.write_text('East building (two routes, both ramps): all routes are step-free.')
+        items = quality.supplement_items(scope, original, root=self.root)
+        supported = dict(row, observation="The heading 'east building' scopes 'all routes are step-free' to its two ramps.")
+        merged, _ = quality.apply_supplement(scope, original, items, {'R1': supported})
+        self.assertEqual(quality.coverage_rows(self.root, scope, merged['coverage'])[0]['verdict'], 'PASS')
+        for clean in (supported, dict(row, observation="The checker has a caveat. Both ramps are verified directly."),
+                      dict(row, observation=row['observation'].replace(literal, 'a claim absent from this guide'))):
+            self.assertEqual(quality.supplement_items(scope, dict(coverage=[clean]), root=self.root), {})

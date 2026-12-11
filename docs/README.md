@@ -1,14 +1,19 @@
 # 文档索引
 
-当前版本 **4.6.10**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
+当前版本 **4.7.0**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
 
-## 当前实现
+## 架构资料
+
+源码仓库保留目标执行的设计说明和各版本架构图。[架构资料目录](https://github.com/samirliu/goal-loop/tree/main/docs/architecture)
+
+## 4.7.0 使用手册
 
 | 范围 | 入口 |
 | --- | --- |
 | 安装、依赖、模式差异、验证 | [README](../README.md#install--安装) / [安装器](../scripts/goal_install.py) |
-| 两种入口、Loop、Evals、Metrics、Evolve | [源码仓库交互架构与子图](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) |
 | 四步工作流和恢复路由 | [SKILL](../SKILL.md) |
+| 在 Codex 启动普通目标 | [Codex 安装和命令](../README.md#在本地-codex-中使用) |
+| 在 cc-haha 编写普通目标 | [可复制的目标模板与示例](objective-template.md) |
 | status / pause / resume / clear / check / recover / doctor | [管理命令](../references/commands.md) |
 | 独立审阅、交付命令与只读收尾 | [普通入口的审阅与交付](../references/commands.md#普通入口的审阅与交付) |
 | 登记检查通过、Stop、原生终态和结算 | [登记桌面入口](../references/commands.md#登记可自动验收的桌面目标) |
@@ -16,15 +21,16 @@
 | 按原始需求选择能力 | [Packs](../references/packs/README.md) |
 | 执行策略的递归改进、实际消费、反例回退 | [Improvement](../references/packs/improvement.md) / [可运行例子](../examples/recursive-improvement/README.md) |
 | 目标内定向诊断、实际使用、收益与回退 | [局部试用配置](../references/packs/improvement.md#goal-local-diagnostic-trial) |
-| 跨目标学习与宿主迁移 | [注册、使用与回滚](../references/rsi.md) |
 | crew、角色、宿主预算与事件 | [Crew](../references/crew.md) / [Host](../references/host.md) |
 | 主账本、锁、提交身份与恢复边界 | [事务状态](transaction-state.md) |
 | 可执行示例和历史压力案例 | [Examples](../examples/README.md) |
 | 冻结实验、原始反例与复验范围 | [历史证据与分发](history.md) |
 
-普通入口可随首个成功的项目工具回执送达已登记策略，并记录从起步、契约补齐、审阅纠错到最终交付的过程。`loop_feedback` 根据当前产物和验收证据建议继续修复、换路、诊断或交接。`local_trial` 记录已授权诊断候选的实际使用和裁决。真实任务的结果归属实际运行构建，回放结果归属复验构建。[查看循环反馈](../references/commands.md#查看循环反馈) · [评分方法与历史记录](history.md)
+普通入口在当前目标内根据原要求和已观察到的损失选择方法，并记录从起步、契约补齐、审阅纠错到最终交付的过程。`loop_feedback` 根据当前产物和验收证据建议继续修复、换路、诊断或交接。`local_trial` 记录已授权诊断候选的实际使用和裁决。真实任务的结果归属实际运行构建，回放结果归属复验构建。[查看循环反馈](../references/commands.md#查看循环反馈) · [评分方法与历史记录](history.md)
 
 ## 历史资料
+
+已有项目的策略注册、宿主迁移与回滚可查[既有功能手册](../references/rsi.md)。
 
 - [历史资料入口](history.md)提供在线索引、独立历史包与完整离线包的构建方式。
 - 源码中的 `optimization-plan-v4.1.1.md`、`p0-p1-status.md`、`deepening-execution.md`、

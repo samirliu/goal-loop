@@ -220,11 +220,18 @@ def check(harness, output, bun):
                                   extra=hook_env, stdin=json.dumps(payload)))
         argv = [sys.executable, '-I', (relocated/'scripts/goal_commands.py').resolve(), action, '--project', controls,
                 '--backend', 'claude', '--session', 'management-replay']
-        expected_command = shlex.join([str(x) for x in argv])
-        require(expected_command in decision['hookSpecificOutput']['additionalContext'], action+' did not route with actual identity')
-        # A successful script exit and a hook hint alone do not prove that
-        # the installed lifecycle or fresh acceptance commands work.
-        result = json.loads(run('management-'+action, argv, expected=2 if action == 'check' else 0))
+        if action in ('status', 'pause', 'doctor', 'clear'):
+            require(decision.get('decision') == 'block', action+' was forwarded to the model')
+            if action == 'clear':
+                archived = list((controls/'.goal/history').iterdir())
+                require(len(archived) == 1 and str(archived[0]) in decision['reason'], 'missing archive receipt')
+                result = dict(archive=str(archived[0]))
+            else:
+                result = json.loads(decision['reason'])
+        else:
+            expected_command = shlex.join([str(x) for x in argv])
+            require(expected_command in decision['hookSpecificOutput']['additionalContext'], action+' lost host identity')
+            result = json.loads(run('management-'+action, argv, expected=2 if action == 'check' else 0))
         if action == 'pause':
             require(result['state'] == 'paused', 'installed pause did not fence the goal')
         if action == 'resume':

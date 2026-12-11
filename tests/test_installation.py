@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -63,6 +64,16 @@ class Installation(unittest.TestCase):
         manifest=json.loads((self.relocated/'.claude-plugin/plugin.json').read_text())
         self.assertEqual(manifest['version'],(ROOT/'VERSION').read_text().strip())
         self.assertEqual(manifest['skills'],['./skills','./companions/contract-forge'])
+
+    def test_plugin_reference_instructions_resolve_from_the_installed_root(self):
+        entry = (self.relocated/'skills/goal-loop/SKILL.md').read_text()
+        prefix = '${CLAUDE_PLUGIN_ROOT}/'
+        resources = re.findall(r'`' + re.escape(prefix) + r'(references/[^`]+)`', entry)
+        self.assertIn('references/packs/instrument.md', resources)
+        self.assertNotIn('`references/', entry)
+        self.assertNotIn('<skill>/', entry)
+        for name in resources:
+            self.assertTrue((self.relocated/name).is_file(), name)
 
     def test_skill_resources_and_global_roles_survive_source_relocation(self):
         self.assertFalse(self.source.exists())

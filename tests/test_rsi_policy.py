@@ -36,6 +36,18 @@ service = importlib.util.module_from_spec(SERVICE_SPEC)
 SERVICE_SPEC.loader.exec_module(service)
 
 
+def legacy_session(project, command, seconds=60, env=None):
+    """Restore the pre-4.7 host binding for a historical evaluation."""
+    subprocess.check_call([*command, 'enter', str(project), str(seconds)], stdout=subprocess.DEVNULL, env=env)
+    path, = (project/'.goal/evidence/host').glob('session-*.json')
+    spec = importlib.util.spec_from_file_location('legacy_goal_host', SCRIPTS/'goal_host.py')
+    adapter = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(adapter)
+    session = adapter.load(path)
+    session.pop('method_scope', None)
+    adapter.save(path, session)
+
+
 def profile(adapter=host.REPLAY, mode='calibration', witnesses=None):
     return dict(v=1, adapter=adapter, backend='claude', build='a'*64, route='fixture',
                 model='fixture-model', permissions='b'*64, family='CLI compatibility',
@@ -1265,11 +1277,11 @@ class Registry(unittest.TestCase):
         command = [*python, 'enter', str(self.project), '60', '--context']
         original = r.decode(subprocess.check_output(command))
         reentered = r.decode(subprocess.check_output(command))
-        self.assertIn('_rsi', original)
+        self.assertNotIn('_rsi', original)
         self.assertNotIn('_rsi', reentered)
         self.assertEqual(reentered['host']['run'], original['host']['run'])
         self.assertLessEqual(reentered['host']['deadline_monotonic'], original['host']['deadline_monotonic'])
-        self.assertEqual(len(r.status(self.project)['tickets']), 1)
+        self.assertEqual(r.status(self.project)['tickets'], [])
 
     def test_entry_dispatches_by_registered_adapter_and_checks_its_backend(self):
         alternate = 'alternate-claude-fixture'
@@ -1323,6 +1335,7 @@ class Registry(unittest.TestCase):
         subprocess.run([*command, 'hook', '--backend', 'claude'], input=r.encode(prompt), text=True,
                        check=True, capture_output=True)
         self.assertEqual(smoke.inspect(self.project, ROOT)['stage'], 'hook-observed')
+        legacy_session(self.project, command)
         args = [*command, 'enter', str(self.project), '60', '--context']
         output = r.decode(subprocess.check_output(args))
         ticket = self.item(output['_rsi']['ticket'])
@@ -1511,7 +1524,7 @@ class Registry(unittest.TestCase):
                 original = r.decode(subprocess.check_output([second, *entry], env=env, timeout=12))
                 repeated = r.decode(subprocess.check_output([first, *entry], env=env, timeout=12))
                 self.assertEqual(original['host']['scope'], 'host-prompt-entry')
-                self.assertIn('_rsi', original)
+                self.assertNotIn('_rsi', original)
                 self.assertNotIn('_rsi', repeated)
                 self.assertEqual(repeated['host']['run'], original['host']['run'])
                 self.assertLessEqual(repeated['host']['deadline_monotonic'], original['host']['deadline_monotonic'])
@@ -1703,6 +1716,7 @@ class Registry(unittest.TestCase):
         python = [sys.executable, '-I', str(SCRIPTS/'goal_host.py')]
         subprocess.run([*python, 'hook', '--backend', 'claude'], input=r.encode(entry), text=True, check=True,
                        capture_output=True)
+        legacy_session(native, python)
         result = r.decode(subprocess.check_output([*python, 'enter', str(native), '60', '--context']))
         self.assertNotIn('_rsi', result)
         [reserved] = [row for row in r.status(native)['tickets'] if row['run'] == result['host']['run']]
