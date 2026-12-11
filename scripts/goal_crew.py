@@ -442,6 +442,19 @@ class Wave:
     def now(self, value):
         return time.monotonic() - value['origin']
 
+    def release_prepared(self, task, ticket):
+        """Resolve a reserved slot without measuring a worker that never launched."""
+        with self.locked() as value:
+            row = value['jobs'][task]
+            if row['returned'] is not None:
+                return (row.get('fault') or {}).get('unlaunched_ticket') == ticket
+            if row['started'] is not None:
+                return False
+            row.update(reserved=row['dispatch'], dispatch=None, returned=self.now(value),
+                       fault=dict(kind='not-dispatched', note='Host ticket retired before native dispatch',
+                                  unlaunched_ticket=ticket))
+            return True
+
     def refresh_deadline(self, value, state):
         require(store._hash((state / 'goal.md').read_bytes()) == value['contract_sha256'], 'contract changed during wave')
         require(scope_digest(self.project, value['graph']['inputs']) == value['inputs'], 'frozen inputs changed')

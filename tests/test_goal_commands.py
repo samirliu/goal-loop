@@ -179,13 +179,14 @@ class GoalCommands(unittest.TestCase):
             self.assertFalse((self.state/'runner.json').exists())
             self.assertEqual((self.root/'answer').read_bytes(), b'correct')
 
-    def worker(self):
+    def worker(self, *, attach=True):
         graph = self.root/'graph.json'
         graph.write_text(json.dumps(dict(version=1, context={}, capacity=1, inputs=[], instruments=[],
             jobs=[dict(id='T1', files=['answer'], deps=[], check=['true'])], final_check=['true'])))
         wave = host.crew.begin(self.root, graph, 'crew', 'controls-worker')
         item = host.prepare(self.root, wave, 'T1')
-        host.attach(self.root, item['ticket'], {'agentId':'controlled-worker'})
+        if attach:
+            host.attach(self.root, item['ticket'], {'agentId':'controlled-worker'})
         return item
 
     def hook(self, command, agent=None):
@@ -283,6 +284,126 @@ class GoalCommands(unittest.TestCase):
                        cwd=str(self.root), prompt='/goal-loop another real prompt'), self.backend)
         with self.assertRaisesRegex(ValueError, 'ambiguous recorded host identity'):
             host.enter(self.root, 60)
+
+    def test_resume_uses_run_origin_across_rephrased_followups(self):
+        original = 'Deliver the exact answer bytes.'
+        followup = '/goal-loop-host:goal-loop 在当前仓库下继续交付原来的答案。'
+        host.end(self.root, self.session, self.backend)
+        host.hook(dict(hook_event_name='UserPromptSubmit', session_id='followup', cwd=str(self.root),
+                       prompt=followup), self.backend)
+        host.begin(self.root, self.backend, 'followup')
+        host.end(self.root, 'followup', self.backend)
+        before = self.budget_bytes()
+        folder = host.folder(self.root)[1]
+        receipt = host.session_path(folder, self.backend, 'followup', 'prompt')
+        self.assertEqual(host.load(receipt)['request'], followup)
+        for session in ('new-owner', 'followup', 'followup', self.session):
+            result = json.loads(self.cli('resume', session=session).stdout)
+            self.assertEqual(result['host']['request'], original)
+            self.assertEqual(host.enter(self.root)['request'], original)
+            self.assertEqual(host.load(receipt)['request'], followup)
+            self.assertEqual(self.budget_bytes(), before)
+
+    def test_unresolved_request_conflict_does_not_pause_or_cancel_live_work(self):
+        item = self.worker()
+        origin = host.session_path(host.folder(self.root)[1], self.backend, self.session)
+        missing = host.load(origin)
+        del missing['request']
+        host.save(origin, missing)
+        host.begin(self.root, self.backend, 'one', request='Deliver A')
+        host.begin(self.root, self.backend, 'two', request='Deliver B')
+        before = {p:p.read_bytes() for p in self.state.rglob('*') if p.is_file()}
+        with self.assertRaisesRegex(ValueError, 'conflicting original requests'):
+            commands.resume(self.root, self.backend, 'other', with_context=False)
+        self.assertFalse(Path(item['cancel_file']).exists())
+        self.assertEqual({p:p.read_bytes() for p in self.state.rglob('*') if p.is_file()}, before)
+
+    def test_legacy_request_aliases_do_not_change_embedded_text(self):
+        run = dict(run='legacy')
+        text = 'Test exact bytes\n  keep  two spaces'
+        rows = [dict(run='legacy', backend='claude', session=str(i), request=request)
+                for i, request in enumerate((text, '/goal-loop-host:goal-loop '+text.replace('\n','\r\n'),
+                                              '$goal-loop '+text+'\n', '/goal-loop '+text))]
+        self.assertEqual(commands.original_request(self.root, run, rows), text)
+        rows[-1]['request'] = text.replace('keep  two', 'keep two')
+        with self.assertRaisesRegex(ValueError, 'conflicting original requests'):
+            commands.original_request(self.root, run, rows)
+
+    def test_active_followup_resume_keeps_worker_and_corrects_objective(self):
+        host.end(self.root, self.session, self.backend)
+        session = 'already-running'
+        host.begin(self.root, self.backend, session, request='Continue previous work')
+        item = self.worker()
+        result, code = commands.resume(self.root, self.backend, session, with_context=False)
+        self.assertEqual((code, result['already_active']), (0, True))
+        self.assertEqual(host.enter(self.root)['request'], 'Deliver the exact answer bytes.')
+        self.assertFalse(Path(item['cancel_file']).exists())
+
+    def test_external_worker_without_launch_callback_stays_fenced_until_ack(self):
+        item = self.worker(attach=False)
+        host.end(self.root, self.session, self.backend)
+        self.assertTrue(Path(item['cancel_file']).exists())
+        paused, code = commands.resume(self.root, self.backend, 'next', with_context=False)
+        self.assertEqual((code, paused['cancellation_pending'][0]['ticket']), (3, item['ticket']))
+        self.assertEqual(commands.clear(self.root)[1], 3)
+        host.attach(self.root, item['ticket'], {'agentId':'deferred'})
+        host.reconcile(self.root, {'agentId':'deferred', 'status':'interrupted'}, self.session, self.backend)
+        self.assertEqual(commands.resume(self.root, self.backend, 'next', with_context=False)[1], 0)
+
+    def test_end_releases_unlaunched_hook_worker_and_wave_slot(self):
+        host.end(self.root, self.session, self.backend)
+        session = 'worker-controller'
+        host.hook(dict(hook_event_name='UserPromptSubmit', session_id=session, cwd=str(self.root),
+                       prompt='/goal-loop Continue this task'), self.backend)
+        host.begin(self.root, self.backend, session)
+        ticket = self.worker(attach=False)
+        path = host.folder(self.root)[1]
+        marker = self.root/'unexpected'
+        attempt = subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host_command.py'), str(self.root),
+                                  ticket['ticket'], '--', 'touch', str(marker)], capture_output=True, timeout=10)
+        self.assertNotEqual(attempt.returncode, 0)
+        self.assertFalse(marker.exists())
+        for _ in range(2):
+            host.end(self.root, session, self.backend)
+        row = host.get(path, ticket['ticket'])[1]
+        self.assertEqual((row['phase'], row['receipts']), ('cancelled', []))
+        self.assertFalse(Path(ticket['cancel_file']).exists())
+        self.assertFalse(commands.status(self.root)['workers'])
+        job = host.crew.load(host.crew.Wave(self.root, row['wave']).path)['jobs']['T1']
+        self.assertEqual(job['fault']['kind'], 'not-dispatched')
+        self.assertIsNone(job['started'])
+        self.assertIsNone(job['result'])
+        self.assertEqual(commands.resume(self.root, self.backend, session, with_context=False)[1], 0)
+        with self.assertRaisesRegex(ValueError, 'not dispatched'):
+            host.attach(self.root, ticket['ticket'], {'agentId':'late'})
+        with self.assertRaisesRegex(ValueError, 'not active'):
+            host.ready(self.root, ticket['ticket'])
+        self.assertEqual(commands.clear(self.root)[1], 0)
+
+    def test_pause_reclaims_legacy_native_reservation_but_keeps_cancellation_evidence(self):
+        host.end(self.root, self.session, self.backend)
+        session = 'legacy-native'
+        host.hook(dict(hook_event_name='UserPromptSubmit', session_id=session, cwd=str(self.root),
+                       prompt='/goal-loop Deliver the exact answer bytes.'), self.backend)
+        host.begin(self.root, self.backend, session)
+        item = self.worker(attach=False)
+        path = host.folder(self.root)[1]
+        target, row = host.get(path, item['ticket'])
+        row.pop('hook_dispatch')
+        token = Path(row['cancel_file'])
+        token.write_text('cancel-requested\n')
+        host.save(target, dict(row, outcome='cancel-requested'))
+        self.assertEqual(commands.pause(self.root)['cancellation_pending'], [])
+        self.assertEqual(host.load(target)['cancellation_basis'], 'worker-never-dispatched')
+        self.assertEqual(token.read_text(), 'cancel-requested\n')
+        self.assertEqual(commands.resume(self.root, self.backend, 'new-controller', with_context=False)[1], 0)
+        proposals = self.state/'proposals'
+        proposals.mkdir(exist_ok=True)
+        shutil.copyfile(self.root/'graph.json', proposals/'crew.json')
+        actions = self.f.view()['actions']
+        self.assertNotIn('attach-T1', actions)
+        self.assertNotIn('prepare-T1', actions)
+        self.assertIn('finish-wave', actions)
 
     def test_expired_resume_never_reopens_or_renews_the_run(self):
         self.cli('pause')

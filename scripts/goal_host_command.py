@@ -51,6 +51,8 @@ def main():
         host.require(not row.get('review'), 'independent reviewer has read tools only')
         session = host.active(path, root, row['session'], row['backend'])
         host.require(row['phase'] == 'prepared' and row['run'] == session['run'], 'attempt is not active')
+        host.require(not row.get('hook_dispatch') or row['call_id'] or row['agent_id'] or row['ready'],
+                     'owned command requires a native dispatch')
         host.require(row['boot'] == host.budget.boot_identity(), 'boot changed during host attempt')
         graph = host.crew.load(host.crew.Wave(root, row['wave']).path)
         host.crew.policy_current(graph.get('policy'))
@@ -63,6 +65,7 @@ def main():
         token = host.safe(Path(row['cancel_file']))
         host.require(token.parent == path and token.name == 'cancel-' + row['id'] + '-' + row['nonce'],
                      'invalid cancel token path')
+        host.require(row['outcome'] == 'running' or token.exists(), 'attempt cancellation requested')
         with host.crew.read_ledger(root) as (state, _):
             cap, expired = host.budget.gate_limit(state, settlement=False)
             host.budget.require_iteration(state)

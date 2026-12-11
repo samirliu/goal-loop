@@ -111,7 +111,11 @@ unknown。上下文、原始推理和 prompt 不写入 runtime 元数据；只�
 
 ## 取消
 
-`cancel PROJECT TICKET` 先落该尝试的取消标记，然后由控制器调用真实宿主的
+原生 hook 在放行派发前登记调用编号。`end`、`pause`、`clear` 会在同一把锁下区分未派发的票和可能已运行的任务。
+确认未派发时只在本地注销票，记录 `review-never-dispatched` 或 `worker-never-dispatched`，释放 crew 名额。旧票不能再启动，历史取消文件仍保留。
+只要已登记调用、收到启动或 READY 回执，或使用了可能先启动后回执的外部入口，就必须等待真实宿主终态。单凭 `prepared` 或缺少 agent_id 无法判断是否已派发。
+
+`cancel PROJECT TICKET` 同样先核对派发状态。对可能已启动的任务，先写入该尝试的取消标记，再由控制器调用真实宿主的
 interrupt。必须再读取 interrupted/cancelled 终态；取消请求的确认不能
 充当 worker 已停止。工具 wrapper 在宿主进程仍存活时也清理所属子孙组。
 它不终止共享 daemon、不按进程名杀人；主动脱离所属进程组或监督器自身

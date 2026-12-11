@@ -134,8 +134,34 @@ def records(root):
 
 def outstanding(rows):
     return [dict(ticket=r['id']+':'+r['nonce'], agent_id=r['agent_id'], backend=r['backend'],
+                 call_id=r['call_id'], task_name=r.get('codex_task_name'),
                  session=r['session'], phase=r['phase'], cancellation=r['outcome'])
             for r in rows if r['phase'] not in ('returned', 'failed', 'cancelled')]
+
+
+def original_request(root, run, sessions):
+    """Use the original receipt verbatim. Later controllers can have follow-up prompts."""
+    origin = run.get('origin') or {}
+    owner = (origin.get('backend'), origin.get('session'))
+    prompt = host.origin_prompt(root, run).get('request')
+    bound = [s for s in sessions if s['run'] == run['run'] and s.get('request') is not None]
+    initial = [s['request'] for s in bound if (s['backend'], s['session']) == owner]
+    if prompt is not None:
+        initial.insert(0, prompt)
+    candidates = initial or [s['request'] for s in bound]
+    if not candidates:
+        return None
+    # Old ledgers may lack an origin request. Compare only transport differences,
+    # preserving case, punctuation and whitespace within the objective.
+    def body(text):
+        require(isinstance(text, str) and text.strip(), 'invalid original request')
+        return re.sub(r'^(?:/(?:goal-loop-host:)?goal-loop|\$goal-loop(?::goal-loop)?)\s+', '',
+                      text.replace('\r\n', '\n').strip())
+
+    key = body(candidates[0])
+    require(all(body(text) == key for text in candidates[1:]),
+            'conflicting original requests; retain the ledger and inspect before resuming')
+    return candidates[0]
 
 
 def status(project):
@@ -214,13 +240,12 @@ def publish_control(state, control, *, archive_unapproved=False):
     fault('control-installed')
 
 
-def record_pause_decision(root, state, path, control, sessions):
+def record_pause_decision(root, state, path, control, sessions, run):
     if not control['run'] or not (state/'goal.md').is_file():
         return
     contract = (state/'goal.md').read_text()
     requirement = [line for line in contract.splitlines() if line.startswith('- AC-')]
-    requests = [s['request'] for s in sessions if s['run'] == control['run'] and s.get('request')]
-    objective = requests[0] if requests else next((line for line in contract.splitlines() if line.strip()), '')
+    objective = original_request(root, run, sessions) or next((line for line in contract.splitlines() if line.strip()), '')
     stamp = store._hash(store._encode(control))
     event = dict(id=stamp, at=control['updated'], source='control', action='paused', observation=None,
                  checks=[], operations=[], terminal=dict(id='control-'+stamp, at=control['updated'], action='wait'))
@@ -246,7 +271,7 @@ def pause_locked(root, state, *, except_session=None, archive_unapproved=False):
             sessions, rows = records(root)
             if not archive_unapproved:
                 with contextlib.suppress(*host.ERRORS):
-                    record_pause_decision(root, state, path, control, sessions)
+                    record_pause_decision(root, state, path, control, sessions, value)
             for row in rows:
                 host._cancel(path, path/('attempt-'+row['id']+'.json'), row)
             for session in sessions:
@@ -260,7 +285,8 @@ def pause_locked(root, state, *, except_session=None, archive_unapproved=False):
         delivery = module('goal_delivery')
         pending.extend(delivery.cancel_native(root, delivery.current(root), except_session=except_session))
     return dict(state='paused', cancellation_pending=pending, budget_retained=True,
-                next='Interrupt pending native workers and reconcile their real terminal receipts before resume/clear.')
+                next=('Interrupt pending native workers and reconcile their real terminal receipts before resume/clear.'
+                      if pending else 'Use resume to continue this goal or clear to archive it.'))
 
 
 def pause(project, backend=None, session=None):
@@ -296,32 +322,45 @@ def resume(project, backend, session, auto=False, *, with_context=True):
         if rounds['exhausted']:
             return dict(state='iteration-budget-exhausted', resumed=False, budget_retained=True, iteration_budget=rounds,
                         next='Use check for the current Gate or clear to archive.'), 3
-        sessions, rows = records(root)
+        sessions, _ = records(root)
         require(sessions and all(s['run'] == value['run'] for s in sessions), 'missing/conflicting original host run')
         if any(s.get('codex_hooks') for s in sessions) or backend == 'codex' and (value.get('origin') or {}).get('backend') == 'claude':
             require(all(s['backend'] == backend for s in sessions),
                     'this goal belongs to another host; resume from its original host')
+        # Resolve before publishing a pause or interrupting another controller's workers.
+        request = original_request(root, value, sessions)
         current = [s for s in sessions if s.get('active')]
         same = len(current) == 1 and (current[0]['backend'], current[0]['session']) == (backend, session)
         control = host.goal_control(root)
         already_active = same and not (control and control['mode'] == 'paused')
-        if not already_active:
-            paused = pause_locked(root, state, except_session=session)
-            if any(row.get('phase') == 'cancellation-pending' for row in paused['cancellation_pending']):
-                return dict(paused, resumed=False), 3
-            sessions, rows = records(root)
-        waiting = outstanding([r for r in rows if r['outcome'] == 'cancel-requested'])
-        if waiting:
-            return dict(state='paused', resumed=False, cancellation_pending=waiting,
-                        next='Interrupt/reconcile these native workers, then resume again.'), 3
         if already_active:
-            bound = current[0]
-        else:
-            requests = {s['request'] for s in sessions if s.get('request') is not None}
-            require(len(requests) <= 1, 'conflicting original requests; retain the ledger and inspect before resuming')
             with host.locked(root) as (_, path):
-                control = dict(version=1, project=str(root), run=value['run'], mode='paused', updated=time.time())
-                publish_control(state, control)
+                target = host.session_path(path, backend, session)
+                bound = current[0]
+                require(host.load(target) == bound, 'controller changed; retry resume')
+                # Older cancellation records can outlive a controller. Repair
+                # only those tickets, never a live or reusable preparation.
+                pending = []
+                for row in host.attempts(path):
+                    if row['run'] == value['run'] and row['phase'] in ('preparing', 'prepared') and (
+                            row['outcome'] == 'cancel-requested' or host.safe(Path(row['cancel_file'])).exists()):
+                        pending.append(host._cancel(path, path/('attempt-'+row['id']+'.json'), row))
+                if waiting := outstanding(pending):
+                    return dict(state='active', resumed=False, cancellation_pending=waiting,
+                                next='Interrupt/reconcile these native workers, then resume again.'), 3
+                if request is not None and request != bound.get('request'):
+                    bound = dict(bound, request=request)
+                    host.save(target, bound)
+        else:
+            paused = pause_locked(root, state, except_session=session)
+            if paused['cancellation_pending']:
+                return dict(paused, resumed=False), 3
+            with host.locked(root) as (_, path):
+                # pause_locked already installed the durable fence.
+                control = host.goal_control(root)
+                require(control and control['mode'] == 'paused' and control['run'] == value['run'],
+                        'controller changed; retry resume')
+                sessions, _ = records(root)
                 for old in sessions:
                     old.update(active=False, paused=False)
                     old.pop('ended', None)
@@ -333,8 +372,8 @@ def resume(project, backend, session, auto=False, *, with_context=True):
                     bound['method_scope'] = 'goal'
                 if any(s.get('codex_hooks') for s in sessions):
                     bound['codex_hooks'] = True
-                if requests:
-                    bound['request'] = next(iter(requests))
+                if request is not None:
+                    bound['request'] = request
                 transcripts = [s['review_transcript'] for s in sessions if s.get('review_transcript')]
                 if backend == 'claude' and transcripts and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', session):
                     # Resume keeps the original run. The new native callback still has to match
@@ -348,8 +387,7 @@ def resume(project, backend, session, auto=False, *, with_context=True):
                 for marker in host.turn_markers(path, backend, session):
                     marker.unlink(missing_ok=True)
                 host.save(host.session_path(path, backend, session), bound)
-                control.update(mode='active', updated=time.time())
-                publish_control(state, control)
+                publish_control(state, dict(control, mode='active', updated=time.time()))
     result = dict(state='active', resumed=True, already_active=already_active, budget_retained=True, host=bound)
     if with_context:
         result['context'] = context_result('show', root, auto)

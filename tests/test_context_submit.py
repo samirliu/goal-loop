@@ -1131,8 +1131,18 @@ class ContextEntry(unittest.TestCase):
         contract.write_text(contract.read_text().replace('\n## Approval', '\n- AC-2 | judge wording | '
                             'check: `cat answer` | expected: judged\n\n## Approval'))
         self.assertEqual(self.stamp(self.f.view()).returncode, 0)
-        first = host.prepare_review(root, self.f.view()['revision'], auto=True)
+        original = (self.f.state/'runner.json').read_bytes()
+        unused = host.prepare_review(root, self.f.view()['revision'], auto=True)
         _, path = host.folder(root)
+        for _ in range(2):
+            ended = host.end(root, session, 'claude')
+            self.assertEqual(ended['pending_tickets'], [])
+        retired = host.get(path, unused['ticket'])[1]
+        self.assertFalse(Path(retired['cancel_file']).exists())
+        self.assertEqual((retired['phase'], retired['receipts']), ('cancelled', []))
+        self.assertEqual(commands.resume(root, 'claude', session, with_context=False)[1], 0)
+        first = host.prepare_review(root, self.f.view()['revision'], auto=True)
+        self.assertNotEqual(first['ticket'], unused['ticket'])
         record, row = host.get(path, first['ticket'])
         # Reproduce the two durable records left behind by 4.6.10.
         token = Path(row['cancel_file'])
@@ -1140,13 +1150,17 @@ class ContextEntry(unittest.TestCase):
         host.save(record, dict(row, outcome='cancel-requested'))
         owner = host.session_path(path, 'claude', session)
         host.save(owner, dict(host.load(owner), active=False))
-        original = (self.f.state/'runner.json').read_bytes()
         resumed, code = commands.resume(root, 'claude', session, with_context=False)
         self.assertEqual((code, resumed['resumed']), (0, True))
         self.assertEqual((self.f.state/'runner.json').read_bytes(), original)
         old = host.load(record)
         self.assertEqual((old['phase'], old['cancellation_basis'], old['receipts']),
                          ('cancelled', 'review-never-dispatched', []))
+        self.assertTrue(token.is_file())
+        # Same-session resume used to skip interrupted cancellation repair.
+        host.save(record, dict(row, outcome='cancel-requested'))
+        self.assertTrue(commands.resume(root, 'claude', session, with_context=False)[0]['already_active'])
+        self.assertEqual(host.load(record)['phase'], 'cancelled')
         call = dict(hook_event_name='PreToolUse', session_id=session, cwd=str(root),
                     tool_name='Agent', tool_use_id='native-call',
                     tool_input=dict(prompt=first['header'], subagent_type=first['role']))
@@ -1160,6 +1174,11 @@ class ContextEntry(unittest.TestCase):
         result, code = commands.resume(root, 'claude', session, with_context=False)
         self.assertEqual((code, result['resumed']), (3, False))
         self.assertEqual([r['ticket'] for r in result['cancellation_pending']], [second['ticket']])
+        self.assertEqual(result['cancellation_pending'][0]['call_id'], 'native-call')
+        host.attach(root, second['ticket'], {'agentId':'late-ack'})
+        host.reconcile(root, [{'agentId':'late-ack', 'status':'completed'}], session, 'claude')
+        self.assertEqual(commands.resume(root, 'claude', session, with_context=False)[1], 0)
+        self.assertEqual((self.f.state/'runner.json').read_bytes(), original)
 
     def test_mapped_independent_reviewer_has_a_native_ticket_and_no_write_scope(self):
         host = [sys.executable, '-I', str(ROOT/'scripts/goal_host.py')]

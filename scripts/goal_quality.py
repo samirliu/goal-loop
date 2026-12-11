@@ -67,7 +67,7 @@ def requests(root):
     folder = root/'.goal/evidence/host'
     require(not folder.is_symlink(), 'quality-request: symlink host directory')
     runner = root/'.goal/runner.json'
-    origin = json.loads(runner.read_bytes()).get('origin', {}) if runner.exists() else {}
+    origin = (json.loads(runner.read_bytes()).get('origin') or {}) if runner.exists() else {}
     rows, seen = [], set()
     for path in [*sorted(folder.glob('prompt-*.json')), *sorted(folder.glob('session-*.json'))]:
         envelope = json.loads(read_file(root, path.relative_to(root).as_posix()))
@@ -75,7 +75,9 @@ def requests(root):
                 'quality-request: corrupt host receipt')
         row = envelope['payload']
         session = row.get('origin', {}).get('session', row.get('session'))
-        if row.get('project') != str(root) or (origin.get('session') and session != origin['session']):
+        backend = row.get('origin', {}).get('backend', row.get('backend'))
+        if (row.get('project') != str(root) or (origin.get('session') and session != origin['session'])
+                or (origin.get('backend') and backend != origin['backend'])):
             continue
         text = row.get('request')
         if text is not None:

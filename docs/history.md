@@ -4,7 +4,7 @@
 
 ## 4.7 目标执行实测
 
-4.7.1 的现行图随包提供。源码仓库另有单目标执行规格和冻结业务样例。12 月 11 日的跨场景复核保留了零接手交付、模型限流和未关 Gate 的任务。更早的 v23 桌面三笔交付归属构建 `04508095…`。[现行交互图](architecture/goal-loop.html) · [跨场景收尾](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/cross-business-close.md) · [运费结算双宿主验证](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-local-source-reuse.md) · [v23 验收记录](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-acceptance.md)
+4.7.1 的架构快照随包提供。源码仓库另有单目标执行规格和冻结业务样例。12 月 11 日的跨场景复核保留了零接手交付、模型限流和未关 Gate 的任务。更早的 v23 桌面三笔交付归属构建 `04508095…`。[4.7.1 交互图](architecture/goal-loop.html) · [跨场景收尾](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/cross-business-close.md) · [运费结算双宿主验证](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-local-source-reuse.md) · [v23 验收记录](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-acceptance.md)
 
 4.6.x 图稿和早期的一次性实施计划可在旧提交中查阅。[封存架构目录](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/architecture) · [早期实施计划](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/superpowers)
 

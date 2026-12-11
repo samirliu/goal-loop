@@ -149,7 +149,10 @@ def staged_review_rows(root, session, scope):
     if (receipt.get('source') != 'ordinary-verify' or receipt.get('run') != session['run']
             or receipt.get('contract') != scope['contract']):
         return []
-    controller = [session['backend'], session['session'], None]
+    # verify_with_feedback binds each observation to this exact control
+    # generation, including when resume reuses the native session ID.
+    control = read_input(root/'.goal'/store.CONTROL_FILE)
+    controller = [session['backend'], session['session'], store._hash(control) if control is not None else None]
     stages = []
     for row in verification_records(receipt, scope['contract']):
         if row.get('source') != 'tool' or row.get('controller') != controller or row.get('run') != session['run']:
@@ -678,7 +681,8 @@ def execution_view(root, state, head, waves, enabled, default_policy_state=None)
             continue
         found = [r for r in attempts if r['wave'] == wave['id'] and r['task'] == task]
         if not found:
-            ready = row['dispatch'] is None and all(wave['jobs'][d]['adopted'] is not None for d in wave['edges'][task])
+            ready = row['dispatch'] is None and row['returned'] is None and all(
+                wave['jobs'][d]['adopted'] is not None for d in wave['edges'][task])
             capacity = 1 if wave['mode'] == 'inline' else wave['graph']['capacity']
             ready &= sum(r['dispatch'] is not None and r['returned'] is None for r in wave['jobs'].values()) < capacity
             if ready:
@@ -693,7 +697,7 @@ def execution_view(root, state, head, waves, enabled, default_policy_state=None)
             commands['validate-'+task] = host_command+['validate', str(root), ticket]
             if row['validations'] and row['validations'][-1]['result'] == 0:
                 commands['adopt-'+task] = host_command+['adopt', str(root), ticket]
-        else:
+        elif phase not in ('cancelled', 'failed'):
             name = 'attach-'+task if attempt.get('agent_id') is None else 'reconcile-'+task
             kind = 'launch' if name.startswith('attach') else 'terminal'
             receipt = request.get('receipts', {}).get(task, {}).get(kind)

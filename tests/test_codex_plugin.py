@@ -72,7 +72,8 @@ class CodexGoal(unittest.TestCase):
         run = json.loads((self.state/'runner.json').read_text())['run']
         self.assertEqual(self.prompt('$goal-loop pause')['decision'],'block')
         self.session = 'new-session'
-        self.assertIn('hookSpecificOutput', self.prompt('$goal-loop resume'))
+        resumed = self.prompt('$goal-loop resume')
+        self.assertIn(self.request, resumed['hookSpecificOutput']['additionalContext'])
         root, path = host.folder(self.root)
         owner = host.active(path, root)
         self.assertTrue(owner['codex_hooks'])
@@ -104,12 +105,20 @@ class CodexGoal(unittest.TestCase):
     def test_named_collaboration_keeps_ticket_uuid_and_native_task_path_together(self):
         self.finish_review(named=True)
 
-    def finish_review(self, *, named):
+    def test_resumed_review_retains_original_files_and_new_controller_checks(self):
+        self.finish_review(named=False, resume=True)
+
+    def finish_review(self, *, named, resume=False):
         basis = self.root/'basis.tsv'
         basis.write_text('expected\tcorrect\n')
         self.request += ' Consult basis.tsv.'
         self.start()
         project, state = self.root, self.state
+        if resume:
+            (project/'answer.txt').write_text('partial output')
+            self.assertEqual(self.prompt('$goal-loop pause')['decision'], 'block')
+            self.session = 'resumed-controller'
+            self.assertIn('hookSpecificOutput', self.prompt('$goal-loop resume'))
         check = project/'check.py'
         check.write_text("from pathlib import Path\nraise SystemExit(0 if Path('answer.txt').read_text() == 'correct' else 1)\n")
         artifact = project/'answer.txt'

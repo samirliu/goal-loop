@@ -1,14 +1,14 @@
 # goal-loop
 
-**v4.7.1** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
+**v4.7.2** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
 
-4.7.1 修复会话中断后的恢复提示，减少重复终验，并补齐目标内方法复用的证据。
+4.7.2 修复跨会话恢复时因措辞变化引发的请求冲突。结束会话时，插件会释放确认未派发的任务。Codex 恢复后仍能把初始文件快照和新会话的检查记录交给独立审阅。详见[管理命令](references/commands.md)。
 
 ## 目标怎样执行
 
 [![Goal Loop 单目标执行架构。两个入口进入执行循环，验收与进展反馈决定下一步，方法试用按条件开启，原 Gate 核实最终交付。](docs/architecture/goal-loop-preview.png)](docs/architecture/goal-loop.html)
 
-下载或克隆仓库后，直接用浏览器打开 **`docs/architecture/goal-loop.html`**。点击节点可看实现依据。GitHub 文件页可直接查看上方截图。[交互图文件](docs/architecture/goal-loop.html) · [目标模板](docs/objective-template.md)
+下载或克隆仓库后，直接用浏览器打开 **`docs/architecture/goal-loop.html`**。图中的源码链接指向 4.7.1 架构快照。GitHub 文件页可直接查看上方截图。[交互图文件](docs/architecture/goal-loop.html) · [目标模板](docs/objective-template.md)
 
 | 环节 | 在一笔目标里实际做什么 |
 | --- | --- |

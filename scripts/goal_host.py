@@ -122,6 +122,20 @@ def session_path(path, backend, session, prefix='session'):
     return path / (prefix + '-' + store._hash(store._encode([identity(backend), identity(session)])) + '.json')
 
 
+def origin_prompt(root, run):
+    """Only the prompt actually adopted by this runner can supply its initial evidence."""
+    origin = run.get('origin') or {}
+    if origin.get('kind') != 'prompt':
+        return {}
+    target = safe(session_path(root/'.goal/evidence/host', origin['backend'], origin['session'], 'prompt'))
+    if not target.exists():
+        return {}
+    prompt = load(target)
+    require(prompt.get('project') == str(root) and prompt.get('origin') == origin,
+            'original prompt does not match this project and run')
+    return prompt
+
+
 def method_sources(root, path, backend, session, run, payload, *, initial, generation=None):
     """Keep a bounded index of initial native returns outside the execution-map revision."""
     name = payload.get('tool_name')
@@ -880,8 +894,8 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
         elif needs_coverage and current.get('codex_hooks') and not desktop.exists():
             staged = context.staged_review_rows(root, current, scope)
             if staged:
-                prompt_path = session_path(path, current['backend'], current['session'], 'prompt')
-                prompt = load(prompt_path) if prompt_path.is_file() else {}
+                with crew.read_ledger(root) as (state, _):
+                    prompt = origin_prompt(root, budget.runner_data((state/'runner.json').read_bytes()))
                 initial = prompt.get('initial_files')
                 if (initial and prompt.get('codex_turn') and prompt.get('project') == str(root)
                         and prompt.get('request') == current.get('request')):
@@ -1354,6 +1368,24 @@ def ordinary_stop(root, path, current, payload):
         verified.get('run') == current['run'] and verified.get('verified') is True)
 
 
+def hook_dispatch(path, session):
+    """External/manual launchers can start a worker before sending any receipt."""
+    if session['backend'] == 'codex':
+        return bool(session.get('codex_hooks'))
+    if session['backend'] != 'claude':
+        return False
+    if session.get('review_transcript'):
+        return True
+    receipt = safe(session_path(path, 'claude', session['session'], 'prompt'))
+    if not receipt.exists():
+        return False
+    prompt = load(receipt)
+    origin = prompt.get('origin') or {}
+    return (prompt.get('project') == session['project'] and bool(prompt.get('request'))
+            and (origin.get('kind'), origin.get('backend'), origin.get('session')) ==
+                ('prompt', 'claude', session['session']))
+
+
 def prepare(project, wave, task, session=None, call_id=None):
     with locked(project) as (root, path):
         current = active(path, root, session)
@@ -1380,6 +1412,8 @@ def prepare(project, wave, task, session=None, call_id=None):
             row = prior[0]
             require(row['session'] == current['session'] and row['backend'] == current['backend'], 'attempt/session mismatch')
             require(row['phase'] in ('preparing', 'prepared'), 'host task already terminal')
+            require(row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(),
+                    'attempt cancellation requested')
             if call_id is not None:
                 require(row['call_id'] in (None, call_id), 'native call identity changed')
                 row['call_id'] = identity(call_id)
@@ -1397,6 +1431,7 @@ def prepare(project, wave, task, session=None, call_id=None):
                 row['context'] = dict(inputs=job['inputs'], check=job['check'], repair=graph['jobs'][task].get('repair'),
                                       policy=graph.get('policy'))
             row['cancel_file'] = str(path / ('cancel-' + row['id'] + '-' + row['nonce']))
+            row['hook_dispatch'] = hook_dispatch(path, current)
             span = trace.Trace(root, 'executor', 'host-worker:' + task, ['host-dispatch', current['backend']],
                                host=host_fields(current, 'dispatch-requested', task=task, files=job['files'],
                                                 call_id=row['call_id'], before_sha256=row['before_sha256'],
@@ -1500,7 +1535,7 @@ def ready(project, ticket):
             crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
         else:
             require(row['call_id'] and row['agent_id'], 'review readiness requires a native launch')
-        require(not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
+        require(row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
         sources = review_sources(root, row) if (row.get('review') or {}).get('coverage') else {}
         if row['ready'] is None:
             if not row.get('review'):
@@ -1545,6 +1580,7 @@ def statuses(receipt):
     if isinstance(receipt, list):
         rows = []
         for row in receipt:
+            require(isinstance(row, dict), 'invalid native status entry')
             if 'agent_name' in row:
                 agent = native_identity({'task_name': row['agent_name']})
                 status = row.get('agent_status')
@@ -1607,7 +1643,7 @@ def reconcile(project, receipt, session=None, backend=None, *, native_wait=False
                 continue
             require(len(rows) == 1, 'ambiguous native agent identity')
             row = rows[0]
-            if status not in TERMINAL:
+            if not isinstance(status, str) or status not in TERMINAL:
                 if digest not in row['receipts']:
                     row['receipts'].append(digest)
                     save(path / ('attempt-' + row['id'] + '.json'), row)
@@ -1617,7 +1653,7 @@ def reconcile(project, receipt, session=None, backend=None, *, native_wait=False
             if row.get('codex_hooks') and row.get('review') and outcome == 'returned':
                 require(native_wait, 'Codex review requires its native child completion receipt')
             if (row.get('review') and row['phase'] == 'prepared' and outcome == 'returned'
-                    and receipt.get('agentId') == agent and receipt.get('status') == 'completed'):
+                    and isinstance(receipt, dict) and receipt.get('agentId') == agent and receipt.get('status') == 'completed'):
                 save(path/('review-return-'+row['id']+'.json'), dict(version=1, ticket=row['id'],
                      return_sha256=digest, result=receipt))
             _terminal(root, path, path / ('attempt-' + row['id'] + '.json'), row, outcome, code, digest)
@@ -1625,20 +1661,48 @@ def reconcile(project, receipt, session=None, backend=None, *, native_wait=False
         return result
 
 
+def _retire_unlaunched(path, target, row):
+    """Under the dispatch lock, invalidate a ticket without signalling a worker."""
+    if (row['phase'] not in ('preparing', 'prepared') or row['outcome'] not in ('running', 'cancel-requested')
+            or row['call_id'] is not None or row['agent_id'] is not None or row.get('parent_agent_id') is not None
+            or row.get('codex_task_name') is not None or row['ready'] is not None or row['receipts'] != []):
+        return False
+    if row.get('review'):
+        if row['backend'] != 'claude' and not row.get('codex_hooks'):
+            return False
+        basis = 'review-never-dispatched'
+    else:
+        root = path.parents[2]
+        require(row['project'] == str(root), 'host ticket target mismatch')
+        guarded = row.get('hook_dispatch')
+        if guarded is None and row['phase'] == 'prepared':
+            # Pre-upgrade tickets have no dispatch-mode field. Only accept
+            # evidence from their own controller, never the incoming session.
+            owner = safe(session_path(path, row['backend'], row['session']))
+            session = load(owner) if owner.is_file() else {}
+            guarded = (all(session.get(k) == row[k] for k in ('backend', 'session', 'project', 'run'))
+                       and hook_dispatch(path, session))
+        if not guarded and row['phase'] != 'preparing':
+            return False
+        if not crew.Wave(root, row['wave']).release_prepared(row['task'], row['id']):
+            return False
+        basis = 'worker-never-dispatched'
+    row.update(outcome='cancelled', phase='cancelled', cancellation_basis=basis)
+    save(target, row)
+    runtime(row, 'cancelled-before-dispatch', 130 if row['boot'] == budget.boot_identity() else None)
+    return True
+
+
 def _cancel(path, target, row):
     if row['phase'] in ('returned', 'failed', 'cancelled'):
         return row
     token = safe(Path(row['cancel_file']))
     require(token.parent == path and token.name == 'cancel-' + row['id'] + '-' + row['nonce'], 'invalid cancel token path')
+    if _retire_unlaunched(path, target, row):
+        return row
     if not token.exists():
         store._atomic(token, b'cancel-requested\n')
-    # Claude binds the native call under this same lock before releasing Agent.
-    # Worker tickets and externally launched backends have other dispatch paths.
-    if ((row['backend'] == 'claude' or row.get('codex_hooks')) and row.get('review') and row['phase'] == 'prepared'
-            and row['call_id'] is None and row['agent_id'] is None and row['ready'] is None and row['receipts'] == []):
-        row.update(outcome='cancelled', phase='cancelled', cancellation_basis='review-never-dispatched')
-        runtime(row, 'cancelled-before-dispatch', 130 if row['boot'] == budget.boot_identity() else None)
-        save(target, row)
+    if row['outcome'] == 'cancel-requested':
         return row
     row['outcome'] = 'cancel-requested'
     save(target, row)
@@ -1669,10 +1733,14 @@ def end_locked(path, current, goal_end):
             current.setdefault('ended', time.time())
     current.update(active=False, paused=False)
     save(target, current)
+    pending = []
     for row in attempts(path):
-        if row['session'] == current['session'] and row['backend'] == current['backend']:
+        if (row['session'], row['backend'], row['run']) == (current['session'], current['backend'], current['run']):
             _cancel(path, path / ('attempt-' + row['id'] + '.json'), row)
-    return dict(current, cancellation='requested; observe actual native worker terminals separately',
+            if row['outcome'] == 'cancel-requested':
+                pending.append(row['id']+':'+row['nonce'])
+    return dict(current, cancellation='requested; observe actual native worker terminals separately' if pending else 'none',
+                pending_tickets=pending,
                 completion_verified=False)
 
 
@@ -1815,7 +1883,7 @@ def owned_shell(root, path, current, payload):
                 break
     require(len(linked) == 1, 'unregistered native worker; execute its exact owned_ready_command first')
     row = linked[0]
-    require(row['phase'] == 'prepared' and not safe(Path(row['cancel_file'])).exists(),
+    require(row['phase'] == 'prepared' and row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(),
             'attempt is not active or cancellation requested; retain this receipt, book the wave, '
             'and prepare a fresh ticket/worker for new evidence; do not resume a completed reviewer')
     if row.get('review'):
@@ -2085,6 +2153,8 @@ def codex_prompt(arguments, target, session, payload):
                               'show', str(root), '--brief'])
         instruction = 'Goal Loop / Codex bound this objective to the native session. '
         if not (root/'.goal/goal.md').exists():
+            if action == 'resume' and result['host'].get('request'):
+                instruction += 'Original objective: '+json.dumps(result['host']['request'], ensure_ascii=False)+'\n'
             author = module('goal_context').author_contract(root/'.goal')
             instruction += ('Inspect the relevant project files, then write '+
                             author['path']+' from this template:\n'+author['template']+
@@ -2389,7 +2459,8 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                     require((goal_control(root) or {}).get('mode') != 'paused', 'goal paused; no dispatch')
                     require(load(session_path(path, backend, session)) == current, 'controller changed; retry from the current session')
                     record, row = get(path, ticket[1])
-                    require(row['backend'] == backend and row['session'] == session and row['phase'] == 'prepared', 'ticket/session scope mismatch')
+                    require(row['backend'] == backend and row['session'] == session and row['run'] == current['run']
+                            and row['phase'] == 'prepared', 'ticket/session scope mismatch')
                     if row.get('review'):
                         require(not worker and row['run'] == current['run'], 'only the bound controller dispatches a review')
                         if row.get('codex_hooks'):
@@ -2403,7 +2474,8 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                                     'use the prepared independent reviewer role in a new foreground Agent call')
                     else:
                         crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
-                    require(not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
+                    require(row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(),
+                            'attempt cancellation requested')
                     require('files' not in tool or tool['files'] == row['files'], 'native owned scope differs from registered task')
                     call = identity(payload.get('tool_use_id'))
                     require(row['call_id'] in (None, call), 'ticket already bound to another native call')

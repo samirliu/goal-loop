@@ -17,7 +17,7 @@
 
 ## 复核与重建
 
-[图稿](src/goal-loop.json)引用控制器、宿主和评分器的实际源码。[校验索引](checks.json)保存源码修订、图稿、HTML 和截图的摘要。源码固定在只包含所引文件的 Git 快照。下列命令在新克隆中也可以重建该快照；运行后核对输出与图稿的 `meta.repository.revision` 一致。脚本使用独立 Git 索引，不影响暂存区。
+[图稿](src/goal-loop.json)引用控制器、宿主和评分器的实际源码。[校验索引](checks.json)保存源码修订、图稿、HTML 和截图的摘要。源码固定在只包含所引文件的 Git 快照。在 4.7.1 发布提交 `a25e836` 的检出目录运行下列命令可重建该快照。核对输出与图稿的 `meta.repository.revision` 一致。脚本使用独立 Git 索引，不影响暂存区。
 
 ```sh
 python3 docs/architecture/source_revision.py
