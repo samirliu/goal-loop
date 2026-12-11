@@ -1,8 +1,8 @@
-# v23 架构复核
+# v23 架构复核（历史记录）
 
-**v4.6.2 已修复普通快捷入口漏载策略的问题。** 首个项目工具绑定普通目标后，其成功回执可以携带已登记的非空规则。cc-haha 上分别以 `Read` 和 `Glob` 起步，两次都从实际发给 MiniMax-M3.1-Flash 的下一笔请求中找到了原工具结果和对应执行票。长任务的盲审历史和影子动作判定仍有下述反例。[交互总图](goal-loop.html) · [回放与原件复核](replay_audit.py)
+**v4.6.2 已修复普通快捷入口漏载策略的问题。** 首个项目工具绑定普通目标后，其成功回执可以携带已登记的非空规则。cc-haha 上分别以 `Read` 和 `Glob` 起步，两次都从实际发给 MiniMax-M3.1-Flash 的下一笔请求中找到了原工具结果和对应执行票。长任务的盲审历史和影子动作判定仍有下述反例。[旧版图谱](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/architecture) · [回放与原件复核](replay_audit.py)
 
-原架构复核使用主线 `3cbad7f`，当时的运行源码与图引用的 `551fc1b` 相同。入口修复提交为 `ec455f6`。本次源包、实机隔离安装与用户级 cc-haha 缓存对应同一指纹 `fea123195d2a58953664b1659cbceea3c06d50609061392a54b8e5119061268f`。早先桌面结算的三笔任务使用 `04508095…`，成绩归原构建。[图稿和校验索引](checks.json) · [早期桌面原件](../evidence/v23-desktop-settlement.md)
+原架构复核使用主线 `3cbad7f`，当时的运行源码与当时图引用的 `551fc1b` 相同。入口修复提交为 `ec455f6`。本次源包、实机隔离安装与用户级 cc-haha 缓存对应同一指纹 `fea123195d2a58953664b1659cbceea3c06d50609061392a54b8e5119061268f`。早先桌面结算的三笔任务使用 `04508095…`，成绩归原构建。[当时发布的图稿与校验索引](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/architecture) · [早期桌面原件](../evidence/v23-desktop-settlement.md)
 
 ## 四次交接
 

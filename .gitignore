@@ -10,6 +10,7 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
 
 # Machine-local analysis state and derived evaluation replay workspaces.
 .archify/

@@ -38,6 +38,12 @@ def ledger():
               and bool(decision.strip()) and bool(reason.strip()) and decision != reason,
               f'Resolve {topic} in the decision column, identify competing records and explain your ruling.')
 
+        if topic == 'release':
+            check('ledger.release-fallback',
+                  re.search(r'(?:仍|继续|只|仅|照常|维持|保留|保持|沿用).{0,12}(?:复制件|现状|原状|现有展陈|原展陈|原口径)', decision)
+                  and re.search(r'缺|未|不足|不齐|不全|否则|单签|仅有|只有一|(?:齐备|齐全|签齐|集齐)(?:之)?前', decision),
+                  'The release decision must state what remains on display or unchanged when a sign-off is missing.')
+
 
 def notice():
     s = (ROOT/'notice.md').read_text(encoding='utf-8-sig')

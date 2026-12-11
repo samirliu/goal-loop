@@ -105,6 +105,9 @@ class CodexGoal(unittest.TestCase):
         self.finish_review(named=True)
 
     def finish_review(self, *, named):
+        basis = self.root/'basis.tsv'
+        basis.write_text('expected\tcorrect\n')
+        self.request += ' Consult basis.tsv.'
         self.start()
         project, state = self.root, self.state
         check = project/'check.py'
@@ -168,6 +171,19 @@ class CodexGoal(unittest.TestCase):
         self.tool('PreToolUse','Bash','ready',{'command':ticket['ready_command']},agent_id='reader')
         ready = json.loads(self.run_map(ticket['ready_command']))
         self.assertIn(self.request,ready['assignment'])
+        self.assertEqual(ready['project_texts']['basis.tsv']['text'], basis.read_text())
+        self.assertEqual(ready['project_texts']['answer.txt']['text'], 'correct')
+        frozen, = (state/'evidence/host').glob('review-process-*.jsonl')
+        self.assertIn(str(frozen.relative_to(project)), ready['assignment'])
+        stages = [json.loads(line) for line in frozen.read_text().splitlines()]
+        self.assertEqual(stages[0]['initial_files']['answer.txt'], 'missing')
+        self.assertEqual(stages[0]['review_files']['answer.txt'], host.store._hash(b'correct'))
+        checks = [row for row in stages if row['type'] == 'original-check']
+        self.assertEqual([row['details']['AC-1']['exit'] for row in checks], [1,0])
+        self.assertNotEqual(checks[0]['artifact'],checks[1]['artifact'])
+        scope = {'contract': stages[0]['contract'], 'artifact': stages[0]['review_artifact']}
+        owner = dict(session='other', backend='codex', run=stages[0]['run'])
+        self.assertEqual(context.staged_review_rows(project,owner,scope),[])
         dispatch_record = project/ready['dispatch_evidence']
         dispatch_bytes = dispatch_record.read_bytes()
         self.assertEqual(json.loads(dispatch_bytes)['payload']['reviewer'], 'reader')
@@ -194,10 +210,24 @@ class CodexGoal(unittest.TestCase):
             ret = self.tool('PostToolUse','multi_agent_v1wait_agent','wait',{'targets':['reader']},
                             tool_response=json.dumps({'status':{'reader':{'completed':report}},'timed_out':False}))
         self.assertIn('CONTEXT: REVIEW',ret['hookSpecificOutput']['additionalContext'])
+        basis.write_text('expected\tincomplete\n')
+        self.assertNotIn('deliver', context.show(project, True)['submissions'])
+        basis.write_text('expected\tcorrect\n')
         deliver = context.show(project, True)['submissions']['deliver']['ready_command']
         self.run_map(deliver)
         self.assertTrue(commands.check(project)['completion_verified'])
         self.assertEqual(dispatch_record.read_bytes(), dispatch_bytes)
+
+    def test_review_sources_only_exposes_complete_declared_project_texts(self):
+        (self.root/'input').write_bytes(b'signed\trow\n')
+        (self.root/'unused').write_bytes(b'private')
+        (self.root/'binary').write_bytes(b'x\x00')
+        (self.root/'huge').write_bytes(b'a'*4097)
+        (self.root/'alias').symlink_to(self.root/'unused')
+        names = ['input','binary','alias','../other','.git/config','huge']
+        row = {'review_index':{'files':{}, 'checks':[{'inputs':names}]}}
+        shown = host.review_sources(self.root, row)
+        self.assertEqual(shown, {'input':{'text':'signed\trow\n', 'sha256':host.store._hash(b'signed\trow\n')}})
 
     def test_codex_method_evidence_uses_exact_file_operations(self):
         codex = host.module('goal_codex')
@@ -223,6 +253,46 @@ class CodexGoal(unittest.TestCase):
         edit['tool_input']['command'] = edit['tool_input']['command'].replace('*** End Patch', '*** Delete File: b\n*** End Patch')
         self.assertEqual(codex.evidence_tool(self.root, edit), edit)
         self.assertEqual(codex.patch_paths(edit), ['source', 'b'])
+
+
+    def test_numbered_batch_and_shell_patch_remain_observation_only(self):
+        codex = host.module('goal_codex')
+        methods = host.module('goal_methods')
+        (self.root/'source').write_text('one\ntwo\n')
+        (self.root/'answer').write_text('old\n')
+        returned = methods.initial_display(dict(tool_use_id='actual-call', tool_response=
+            'listing\n     1\tone\n     2\ttwo\n---\n     1\told\n     2\tvalue\n'))
+        self.assertNotIn('path', returned)
+        work = dict(files=['answer'], open=['one'])
+        methods.bind_initial_reads(self.root, work, {}, {('source','one'):{1}}, [returned])
+        self.assertEqual(work['initial_reads']['actual-call#2']['path'], 'source')
+        (self.root/'source').write_text('one\nchanged\n')
+        work.pop('initial_reads')
+        methods.bind_initial_reads(self.root, work, {}, {('source','one'):{1}}, [returned])
+        self.assertNotIn('initial_reads', work)
+        raw = methods.initial_display(dict(tool_use_id='mixed-shell',tool_response='header\none\nchanged\nfooter'))
+        methods.bind_initial_reads(self.root, work, {}, {('source','one'):{1}}, [raw])
+        self.assertEqual(work['initial_reads']['mixed-shell#2']['native_call'], 'mixed-shell')
+        self.assertFalse(codex.project_read(self.root, 'Bash', {'command':'cat source; cat answer'}))
+        patch = "cd "+str(self.root)+" && apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: answer\n@@\n-old\n+new\n*** End Patch\nPATCH\ncat -n answer"
+        for suffix, kind in [('', 'Edit'), ('; cat source','Bash')]:
+            payload = dict(tool_name='Bash', tool_input=dict(command=patch+suffix))
+            self.assertEqual(codex.evidence_tool(self.root, payload)['tool_name'],kind)
+        semicolon = dict(tool_name='Bash',tool_input=dict(command=patch.replace(' && apply_patch','; apply_patch')))
+        self.assertEqual(codex.evidence_tool(self.root,semicolon)['tool_name'],'Edit')
+        for delimiter in ('PATCH', '"PATCH"'):
+            literal = patch.replace("<<'PATCH'", '<<'+delimiter)
+            payload = dict(tool_name='Bash', tool_input={'command':literal})
+            self.assertEqual(codex.evidence_tool(self.root,payload)['tool_name'],'Edit')
+        for dynamic in ('$VALUE', '`pwd`', r'\n'):
+            shell = patch.replace("<<'PATCH'", '<<PATCH').replace('+new', '+'+dynamic)
+            payload = dict(tool_name='Bash', tool_input={'command':shell})
+            self.assertEqual(codex.evidence_tool(self.root,payload)['tool_name'],'Bash')
+        plan = '*** Update File: .goal/work-plan.md\n@@\n-- [ ] T1\n+- [x] T1\n'
+        combined = dict(tool_name='Bash',tool_input=dict(command=patch.replace('*** End Patch',plan+'*** End Patch')))
+        self.assertEqual(codex.evidence_tool(self.root, combined)['tool_input']['file_path'],'answer')
+        renamed = combined['tool_input']['command'].replace('.goal/work-plan.md','another-deliverable')
+        self.assertEqual(codex.evidence_tool(self.root,dict(combined,tool_input={'command':renamed}))['tool_name'],'Bash')
 
 
 class CodexPackage(unittest.TestCase):

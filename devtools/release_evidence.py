@@ -24,25 +24,39 @@ def submit_package(command, project):
     words.commenters = ''
     words.whitespace = ' \t'
     args = list(words)
-    # Native callers sometimes concatenate stderr and retain the last lines.
-    if args[-6:-1] == ['2', '>&', '1', '|', 'tail'] and re.fullmatch(r'-[1-9][0-9]*', args[-1]):
+    cwd = None
+    if len(args) >= 3 and args[0] == 'cd' and args[2] == '&&':
+        cwd = Path(args[1])
+        if not cwd.is_absolute() or not cwd.is_dir() or cwd != cwd.resolve():
+            return None
+        del args[:3]
+    # Native callers sometimes bound the display. gate_receipt still requires
+    # both the original GO line and the complete matching audit/Gate receipt.
+    if (args[-6:-2] == ['2', '>&', '1', '|'] and args[-2] in ('head', 'tail')
+            and re.fullmatch(r'-[1-9][0-9]*', args[-1])):
         del args[-6:]
     if len(args) == 10 and args[7] == '--auto':
         del args[7]
     if (len(args) != 9 or '\n' in command
             or not re.fullmatch(r'python3(?:\.\d+)?', Path(args[0]).name)
-            or args[1] != '-I' or args[3:5] != ['submit', project] or not SHA256.fullmatch(args[5])
+            or args[1] != '-I' or args[3] != 'submit' or not SHA256.fullmatch(args[5])
             or args[6:8] != ['deliver', '--review-note'] or not args[8].strip()):
         return None
-    script = Path(args[2])
-    if script.is_absolute() and script.parts[-2:] == ('scripts', 'goal_context.py'):
+    script, target = Path(args[2]), Path(args[4])
+    if cwd is not None:
+        script, target = cwd/script, cwd/target
+    if (script.is_absolute() and target.is_absolute() and target.resolve() == Path(project)
+            and script.parts[-2:] == ('scripts', 'goal_context.py')):
         return script.resolve().parents[1]
 
 
 def gate_receipt(content, project, package):
     if not isinstance(content, str) or not content.strip():
         return None
-    receipt = json.loads(content.strip().splitlines()[-1])
+    lines = content.strip().splitlines()
+    if len(lines) > 1 and lines[-1] == 'Shell cwd was reset to '+project:
+        lines.pop()
+    receipt = json.loads(lines[-1])
     if (receipt['version'] != 1 or receipt['project'] != project or receipt['completion_verified'] is not True
             or receipt['unresolved'] != [] or not SHA256.fullmatch(receipt['head'])):
         return None

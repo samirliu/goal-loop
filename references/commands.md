@@ -78,6 +78,9 @@ bash scripts/goal_ctl.sh context --project /path/to/project
 
 ## 登记可自动验收的桌面目标
 
+当 cc-haha 报告原会话 `failed` 或 `error`、目标仍在执行且预算未过期时，`status` 显示 `needs-resume`，并保留原账本。服务可用后用 `/goal-loop-host:goal-loop resume` 继续同一目标。独立检查通过但原 Gate 尚未确认时，交付仍待验收。
+
+
 同一产物的单项检查通过、整组检查在该项失败时，宿主保存两次执行的决定编号、命令和失败原文。默认只记录建议。要在一个已登记目标上试用定向诊断，在其授权清单加入 `"diagnostic_trial": true`。模型会收到本次冲突记录的项目相对路径。整组检查有已验证推进时继续修复。运行中可用 `python3 -I scripts/goal_delivery.py withdraw-trial PROJECT RUN` 撤回后续提示，`RUN` 取该项目桌面回执的控制运行编号。重复撤回沿用同一记录。下次登记可省略试用字段。
 
 项目维护者从已安装的插件目录调用 `python3 -I scripts/goal_delivery.py authorize PROJECT MANIFEST.json`。登记覆盖该目标全部验收项的项目检查，检查须可重复运行并只读业务产物。通过返回 `0`，可复验的业务不符返回 `1`，执行器或检查失效保留真实错误。`files` 列出允许编辑的项目相对路径，`inputs` 列出每条检查依赖的独立文件。`argv` 首项使用可执行文件的绝对路径。登记时冻结检查输入、可执行文件与插件构建。`seconds` 可选。提供时从首次提交计时，省略时任务不限总时长。

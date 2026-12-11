@@ -2,9 +2,13 @@
 
 默认插件和独立 skill 携带运行资源、当前说明及可运行示例。源码仓库还保留公开的历史报告、日志、快照及压缩归档。历史结论适用于各自的冻结版本。
 
-源码仓库记录 v23 的运行规则、逐决定盲审、发布指标及策略试用。交互图中的源码链接固定到实际实现提交。[v23 设计](https://github.com/samirliu/goal-loop/blob/main/docs/agentic-loop-v23.md) · [交互架构](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) · [评分说明](https://github.com/samirliu/goal-loop/blob/main/devtools/README.md)
+## 4.7 目标执行实测
 
-登记桌面收尾修复的三笔自拟实机任务均通过独立验收，额外接手为零。该结果归属构建 `04508095…`。正式业务窗为 0/20。[收尾实测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-desktop-settlement.md) · [v23 七项验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-acceptance.md) · [历史评估索引](https://github.com/samirliu/goal-loop/tree/main/docs/evals)
+4.7.1 的现行图随包提供。源码仓库另有单目标执行规格和冻结业务样例。12 月 11 日的跨场景复核保留了零接手交付、模型限流和未关 Gate 的任务。更早的 v23 桌面三笔交付归属构建 `04508095…`。[现行交互图](architecture/goal-loop.html) · [跨场景收尾](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/cross-business-close.md) · [运费结算双宿主验证](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-local-source-reuse.md) · [v23 验收记录](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-acceptance.md)
+
+4.6.x 图稿和早期的一次性实施计划可在旧提交中查阅。[封存架构目录](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/architecture) · [早期实施计划](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/superpowers)
+
+在源码仓库和历史包中可以离线打开[跨场景逐笔结果](evidence/cross-business-close.md)、[双宿主方法复核](evidence/goal-local-source-reuse.md)和[结构化运费摘要](evidence/goal-local-source-reuse.json)。精简安装包可使用上方在线报告。
 
 常用证据入口：
 

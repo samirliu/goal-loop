@@ -1,19 +1,19 @@
 # 文档索引
 
-当前版本 **4.7.0**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
+当前版本 **4.7.1**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
 
 ## 架构资料
 
-源码仓库保留目标执行的设计说明和各版本架构图。[架构资料目录](https://github.com/samirliu/goal-loop/tree/main/docs/architecture)
+从同一张图可以追踪两个入口、验收与进展反馈、目标内方法试用和最终交付。图和截图均随默认插件包提供。[离线交互图](architecture/goal-loop.html) · [架构截图](architecture/goal-loop-preview.png) · [源码仓库中的设计与复验](https://github.com/samirliu/goal-loop/tree/main/docs/architecture)
 
-## 4.7.0 使用手册
+## 4.7.1 使用手册
 
 | 范围 | 入口 |
 | --- | --- |
 | 安装、依赖、模式差异、验证 | [README](../README.md#install--安装) / [安装器](../scripts/goal_install.py) |
 | 四步工作流和恢复路由 | [SKILL](../SKILL.md) |
 | 在 Codex 启动普通目标 | [Codex 安装和命令](../README.md#在本地-codex-中使用) |
-| 在 cc-haha 编写普通目标 | [可复制的目标模板与示例](objective-template.md) |
+| 在 cc-haha 或 Codex 编写普通目标 | [可复制的目标模板与示例](objective-template.md) |
 | status / pause / resume / clear / check / recover / doctor | [管理命令](../references/commands.md) |
 | 独立审阅、交付命令与只读收尾 | [普通入口的审阅与交付](../references/commands.md#普通入口的审阅与交付) |
 | 登记检查通过、Stop、原生终态和结算 | [登记桌面入口](../references/commands.md#登记可自动验收的桌面目标) |
@@ -34,7 +34,7 @@
 
 - [历史资料入口](history.md)提供在线索引、独立历史包与完整离线包的构建方式。
 - 源码中的 `optimization-plan-v4.1.1.md`、`p0-p1-status.md`、`deepening-execution.md`、
-  `evaluation-design.md`、`deepen-2026-10-24.md`、研究笔记、`superpowers/` 与 `run-friction/`
+  `evaluation-design.md`、`deepen-2026-10-24.md`、研究笔记、`run-friction/`
   保留当时的设计、失败和结论，不能作为当前调用手册。
 
 默认运行包由 `assets/install-files.json` 定义。随历史包发布的记录列入 `assets/history-files.json`。开发复跑与原始会话输出保存在仓库外。修改根 SKILL 后运行 `goal_install.py sync-entry`。源码回归命令见仓库 README 和 CI。

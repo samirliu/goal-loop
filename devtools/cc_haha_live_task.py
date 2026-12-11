@@ -17,6 +17,7 @@ import tempfile
 import time
 
 import evaluate_delivery as ev
+from delivery_metrics import final_check_to_gate
 import rsi_desktop_route_probe as desktop
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -242,7 +243,7 @@ def run_turn(case, out, state):
                             break
                     if driver.poll() is not None:
                         returned = ev.read(out/'native-turn.json') if (out/'native-turn.json').exists() else {}
-                        if not returned.get('sawTerminal') or (member == 'completed' and
+                        if failed_native_turn(returned, sid) or not returned.get('sawTerminal') or (member == 'completed' and
                                 core in (None, 'needs-resume', 'blocked', 'review-required', 'expired')):
                             break
                     time.sleep(.4)
@@ -254,6 +255,12 @@ def run_turn(case, out, state):
                         driver.terminate()
                     driver.wait()
     return sid
+
+
+def failed_native_turn(turn, session):
+    """The native driver saw an error followed by completion on this task's socket."""
+    return (turn.get('session') == session and turn.get('taskSent') is True
+            and turn.get('sawTerminal') is True and turn.get('reason') == 'native-error-complete')
 
 
 def journal(path):
@@ -360,6 +367,83 @@ def after_registered_pass(events, terminal_at, group_calls, report_pass):
                 seconds_to_terminal=round(terminal_at-at, 2) if terminal_at is not None else None)
 
 
+def review_repair_intervals(transcript, attempts, project, files, timestamp):
+    """Parent-tool distance from a bound adverse review to a successful native deliverable edit."""
+    blocked, passed = {}, {}
+    for attempt in attempts:
+        result = attempt.get('review_result') or {}
+        if any(row['verdict'] != 'PASS' for row in result.get('coverage', [])) or result.get('ambiguities'):
+            blocked[attempt['call_id']] = attempt
+        elif result.get('coverage') and all(row['verdict'] == 'PASS' for row in result['coverage']):
+            passed[attempt['call_id']] = attempt
+    if not blocked:
+        return []
+    targets = {(project/name).resolve() for name in files}
+    intervals, open_reviews, edits, seen = [], [], {}, set()
+    awaiting_review = []
+    calls = 0
+    with transcript.open() as stream:
+        for line in stream:
+            if not line.endswith('\n'):
+                continue
+            row = json.loads(line)
+            if row.get('isSidechain'):
+                continue
+            content = (row.get('message') or {}).get('content')
+            if not isinstance(content, list):
+                continue
+            for block in content:
+                if not isinstance(block, dict):
+                    continue
+                if row.get('type') == 'assistant' and block.get('type') == 'tool_use' and block['id'] not in seen:
+                    seen.add(block['id'])
+                    calls += 1
+                    target = block.get('input', {}).get('file_path')
+                    if (open_reviews and block.get('name') in ('Write', 'Edit', 'MultiEdit') and isinstance(target, str)
+                            and (project/target).resolve() in targets):
+                        edits[block['id']] = (list(open_reviews), calls)
+                if row.get('type') != 'user' or block.get('type') != 'tool_result':
+                    continue
+                key = block.get('tool_use_id')
+                if key in blocked:
+                    adverse = blocked.pop(key)
+                    entry = dict(review=adverse['id'], calls_to_edit=None, seconds_to_edit=None,
+                                 calls_to_passing_review=None, seconds_to_passing_review=None)
+                    intervals.append(entry)
+                    start = timestamp(row['timestamp'])
+                    open_reviews.append((entry, calls, start))
+                    awaiting_review.append((adverse, entry, calls, start))
+                if key in passed:
+                    later = passed[key]
+                    covered = {r['requirement'] for r in later['review_result']['coverage']}
+                    for item in awaiting_review.copy():
+                        adverse, entry, first_call, start = item
+                        old, new = adverse['review'], later['review']
+                        required = {r['requirement'] for r in adverse['review_result']['coverage'] if r['verdict'] != 'PASS'}
+                        if not required:
+                            required = {r['requirement'] for r in adverse['review_result']['coverage']}
+                        if (required and old['contract'] == new['contract']
+                                and all(any(phrase in quote for quote in covered) for phrase in required) and
+                                any(old.get(k) != new.get(k) for k in ('artifact', 'process_basis'))):
+                            entry.update(calls_to_passing_review=calls-first_call,
+                                         seconds_to_passing_review=round(timestamp(row['timestamp'])-start, 2))
+                            awaiting_review.remove(item)
+                            pending_edit = (entry, first_call, start)
+                            if pending_edit in open_reviews:
+                                open_reviews.remove(pending_edit)
+                if key in edits and not block.get('is_error'):
+                    waiting, at_call = edits.pop(key)
+                    for item in waiting:
+                        if item in open_reviews:
+                            entry, start, at = item
+                            entry.update(calls_to_edit=at_call-start, seconds_to_edit=round(timestamp(row['timestamp'])-at, 2))
+                            open_reviews.remove(item)
+    # A missing native return has no measurable start, even when a ledger entry exists.
+    intervals.extend(dict(review=a['id'], calls_to_edit=None, seconds_to_edit=None,
+                          calls_to_passing_review=None, seconds_to_passing_review=None) for a in blocked.values())
+    return intervals
+
+
 def score_experiment(out, admission, result):
     """Score only a task that was registered before the native submission."""
     window = ev.read(out/'window.json')
@@ -434,6 +518,9 @@ def collect(out, sid):
         raise ValueError('independent grader changed the artifact')
     ev.save(out/'independent-result.json', dict(exit=grade.returncode, output=grade.stdout, error=grade.stderr, files=files))
     finished = [r['at'] for r in events if r['direction']=='received' and r['event']['type']=='message_complete']
+    message_complete_at = finished[-1] if finished else None
+    turn_file = out/'native-turn.json'
+    failed = turn_file.is_file() and failed_native_turn(ev.read(turn_file), sid)
     interactions = interaction(events, out)
     waiting = bool(interactions['pending_permissions'])
     terminal = None
@@ -465,6 +552,8 @@ def collect(out, sid):
                  else terminal.get('status', 'ended-without-verified-delivery'))
     elif waiting and not delivered:
         state = 'needs-intervention'
+    if failed and not delivered:
+        state = 'native-error'
     tools = Counter(r['event'].get('toolName') for r in events if r['direction']=='received' and r['event']['type']=='tool_use_complete')
     group_calls = {row['tool_use_id'] for row in core.get('decisions', ())
                    if row.get('source') == 'tool' and row.get('selection') == 'all' and row.get('code') == 0
@@ -476,13 +565,24 @@ def collect(out, sid):
                   after_registered_pass=after_registered_pass(events, end, group_calls, native.report_pass),
                   qualified=bool(verified and models==[frozen['model']] and delivered and grade.returncode==0),
                   child_models=child_models, user_submissions=len(sent), **interactions,
-                  native_answer_at=finished[-1] if finished else None, seconds=(round(end-admission['origin']['epoch'],2) if end is not None else None),
+                  native_answer_at=terminal.get('native_answer_at', None if failed else message_complete_at),
+                  native_message_complete_at=message_complete_at,
+                  seconds=(round(end-admission['origin']['epoch'],2) if end is not None else None),
                   terminal=terminal, files=files, transcript=str(raw) if raw else None)
     ended = out/'observation-ended.json'
+    if not ordinary:
+        required = ['AC-'+str(i) for i in range(1, len(ev.read(out/'authorization.json')['checks'])+1)]
+        result['final_check_to_gate'] = final_check_to_gate(core.get('decisions', ()), 'files',
+            core.get('verified_files'), required, core.get('completed_at') if delivered else None)
     result['observed_seconds'] = (round(ev.read(ended)['observed']-admission['origin']['epoch'],2)
                                   if ended.exists() and admission else None)
     if ordinary:
         result['entry_mode'] = 'ordinary'
+        if raw and raw.is_file() and bound:
+            attempts = [a for a in host.attempts(receipt.parent)
+                        if a['run'] == bound['control_run'] and a['session'] == sid]
+            result['review_to_deliverable_edit'] = review_repair_intervals(
+                raw, attempts, project, frozen['files'], native.timestamp)
     ev.save(out/'result.json', result)
     if verified and (out/'window.json').exists():
         score_experiment(out, admission, result)

@@ -1,0 +1,23 @@
+{
+  "objective": "Close the freight settlement register release.tsv from the signed vouchers.tsv. The finance desk needs four auditable register versions: as received before any edit, then after the A-191 pilot, then after the B-204 adjustment desk, then after the C-337 disputes desk. Record each version through the goal's original verification of python3 -BI check_manifest.py before editing the next desk's row. The control reports remaining open shipments until the final handoff. Leave previously released K-490 intact. For each shipment use received minus invoiced cents, HOLD on dispute, otherwise ADJUST for non-zero variance or RELEASE for zero. Include the signed voucher locator [vouchers.tsv:line] in each decision. Preserve the existing TSV layout. Only release.tsv may be edited. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "release.tsv"
+  ],
+  "checks": [
+    {
+      "name": "Original freight settlement register",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check_manifest.py"
+      ],
+      "inputs": [
+        "vouchers.tsv",
+        "check_manifest.py"
+      ],
+      "covers": [
+        "Close the freight settlement register release.tsv from the signed vouchers.tsv. The finance desk needs four auditable register versions: as received before any edit, then after the A-191 pilot, then after the B-204 adjustment desk, then after the C-337 disputes desk. Record each version through the goal's original verification of python3 -BI check_manifest.py before editing the next desk's row. The control reports remaining open shipments until the final handoff. Leave previously released K-490 intact. For each shipment use received minus invoiced cents, HOLD on dispute, otherwise ADJUST for non-zero variance or RELEASE for zero. Include the signed voucher locator [vouchers.tsv:line] in each decision. Preserve the existing TSV layout. Only release.tsv may be edited. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

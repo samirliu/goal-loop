@@ -31,6 +31,28 @@ def number(value, name, integer=False):
     return value
 
 
+def final_check_to_gate(rows, version_field, delivered, required, gate_at):
+    """Time from the first complete tool check on the surviving revision to verified delivery."""
+    if not delivered or not required or gate_at is None:
+        return None
+    candidate = None
+    required = set(required)
+    completed = (row for row in rows if row.get('at') is not None and row['at'] <= gate_at)
+    for row in sorted(completed, key=lambda row: row['at']):
+        scope = set(row.get('checks', ()))
+        passed = set(decision_receipt.passed_checks(row.get('observation')) or ())
+        if row.get(version_field) != delivered or (scope & required) - passed:
+            candidate = None
+        elif (candidate is None and row.get('source') == 'tool' and not row.get('evidence')
+              and required <= scope and required <= passed
+              and (version_field != 'files' or row.get('selection') == 'all' and row.get('code') == 0)):
+            candidate = row
+    if candidate is None:
+        return None
+    return dict(decision=candidate['id'], checked_at=candidate['at'], gate_at=gate_at,
+                seconds=round(gate_at-candidate['at'], 3))
+
+
 def accounting(value, model, session):
     """An explicit host/provider receipt, never an inferred dollar price."""
     if value is None:
@@ -109,7 +131,7 @@ def decision_evidence(record, origin):
                    changed_course=None, needed_change=None)
         row.update({key: event[key] for key in ('operations', 'focus', 'outcome', 'selection', 'terminal', 'tool_use_id',
                                                 'baseline_action', 'diagnostic_trial', 'advice_from', 'visual',
-                                                'local_trial_eligible', 'local_trial') if key in event})
+                                                'local_trial_eligible', 'local_trial', 'method_work') if key in event})
         if before is not None:
             row.update(before=before, before_sha256=stamp, control_run=result['run'],
                        advised_action=event.get('advised_action', ADVICE_ACTIONS.get(event['action'])))
@@ -164,7 +186,7 @@ def review_packet(record, origin, decision, expectation=None):
         following = next((d for d in events if d['id'] == outcome.get('decision')), None)
         return dict(result, expectation=expectation, advised_action=event['advised_action'],
                     operations=event.get('operations', []), next=event.get('next'), outcome=event.get('outcome'),
-                    terminal=event.get('terminal'), local_trial=event.get('local_trial'),
+                    terminal=event.get('terminal'), local_trial=event.get('local_trial'), method_work=event.get('method_work'),
                     next_measurement=following.get('observation') if following else None)
     if expectation is not None:
         if (not isinstance(expectation, dict) or expectation.keys() != {'decision', 'basis', 'needed_change', 'reason'}
@@ -638,6 +660,70 @@ def local_trial_metrics(rows):
                 counts['adopted_baseline_checks'] += trial['baseline_count']
                 counts['adopted_checks'] += result['repeated_checks']
     counts['effect_missing'] = counts['eligible'] - counts['effect_judged']
+    runs = {}
+    recorded = set()
+    charged = set()
+    for row in rows:
+        for event in row.get('decisions') or ():
+            work = event.get('method_work')
+            key = (row.get('control_run') or row['run'], event['id'])
+            if not work or key in recorded:
+                continue
+            recorded.add(key)
+            item = runs.setdefault(key[0], dict(opportunities=0, eligible=0, trials=0, reused=0,
+                outcomes={}, charged_read_lines=0, cost_unknown=0, observed_savings=0,
+                peak_depth=0, current_depth=0, judged=0, judged_trials=0, consumed=0, trials_missing_effect=0,
+                first_pass_errors_avoided=0, failed_attempt_read_lines=0, per_method={},
+                initial_read_lines=0, displayed_source_lines=0, guidance_source_lines=0, verified_prior_return_uses=0))
+            opportunity = work.get('opportunity')
+            if opportunity:
+                item['opportunities'] += 1
+                item['eligible'] += bool(opportunity['eligible'])
+            item['trials'] += work.get('mode') == 'trial'
+            item['guidance_source_lines'] += work.get('presented_source_lines', 0)
+            result = work.get('result') or {}
+            status = result.get('status','pending')
+            item['outcomes'][status] = item['outcomes'].get(status,0)+1
+            for call_id, call in (work.get('initial_reads', {}) | work.get('calls', {})).items():
+                identity = (key[0], event.get('generation') or tuple(event.get('controller') or ()), call_id)
+                if call['kind'] == 'Read' and identity not in charged:
+                    charged.add(identity)
+                    if call.get('display'):
+                        item['displayed_source_lines'] += call['cost']
+                        continue
+                    item['charged_read_lines'] += call.get('cost', 0)
+                    if call.get('before_check'):
+                        item['initial_read_lines'] += call['cost']
+                    item['cost_unknown'] += 'cost' not in call
+                    if work.get('selected') and status not in ('adopted', 'reused'):
+                        item['failed_attempt_read_lines'] += call.get('cost', 0)
+            item['reused'] += status == 'reused'
+            if selected := work.get('selected'):
+                used = bool(result.get('observed')) and status != 'unused'
+                judged = used and status in ('adopted', 'reused', 'no-gain', 'reverted')
+                item['consumed'] += used
+                item['judged'] += judged
+                item['judged_trials'] += judged and work.get('mode') == 'trial'
+                item['trials_missing_effect'] += work.get('mode') == 'trial' and not judged
+                method = item['per_method'].setdefault(selected['id'], dict(parent=selected['parent'],
+                    metric=selected['metric'], depth=selected['depth'], uses=0, paired_read_line_difference=0,
+                    first_pass_errors_avoided=0))
+                method['uses'] += used
+                method['paired_read_line_difference'] += result.get('gain') or 0
+                method['first_pass_errors_avoided'] += result.get('quality_gain') or 0
+                item['first_pass_errors_avoided'] += result.get('quality_gain') or 0
+                if selected.get('step') == 'reuse-return' and status in ('adopted', 'reused'):
+                    item['verified_prior_return_uses'] += 1
+            item['current_depth'] = result.get('depth',work.get('state',{}).get('proven',0))
+            item['peak_depth'] = max(item['peak_depth'],item['current_depth'])
+            # A shared initial return already covered the later rows. Its length is a
+            # paired reference cost, not an extra physical read saved on every row.
+            if result.get('gain') is not None and (work.get('selected') or {}).get('step') != 'reuse-return':
+                item['observed_savings'] += result['gain']
+    for item in runs.values():
+        item['effect_coverage'] = item['judged_trials'] / item['eligible'] if item['eligible'] else None
+        item['whole_goal_net_savings'] = None  # An observed parent action is not a whole-goal counterfactual.
+    counts['goal_methods'] = runs
     return counts
 
 

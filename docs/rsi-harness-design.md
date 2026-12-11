@@ -2,7 +2,7 @@
 
 设计 v22 · 适用版本 4.6.1。用户输入一次目标，插件应在原授权和预算内交付可用结果。如果做不到，用户应拿到已有产物、具体缺口，以及谁能采取什么行动。[v22 研发提示词](rsi-goal-prompt.txt)
 
-当前实现、评估与试用流程见 v23。本页保留 v22 的运行约定及历史验收依据。[v23 当前设计](agentic-loop-v23.md) · [交互架构](architecture/README.md)
+本页保留 v22 的运行约定及历史验收依据。[当前执行架构](architecture/README.md) · [v23 历史设计](agentic-loop-v23.md) · [交互架构](architecture/README.md)
 
 ## 1. 用什么判断插件好用
 

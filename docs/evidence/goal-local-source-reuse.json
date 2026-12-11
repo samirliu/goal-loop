@@ -1,0 +1,1194 @@
+{
+  "scenario": "self-authored freight settlement, one objective with staged approvals",
+  "model": "MiniMax-M3.1-Flash",
+  "business_source": "self-authored scenario executed on real, isolated hosts",
+  "development": [
+    {
+      "run_folder": "goal-loop-freight-01",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [],
+      "package": "8334414bc03a6500ac4f8b090ab45036fd990941237f9067fd93587c4393290c",
+      "qualified": true,
+      "seconds": 52.55,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "goal-loop-freight-02",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [],
+      "package": "328495f749904502bf22366ae016db0167bd7db2d89322c3319177415a506d8f",
+      "qualified": true,
+      "seconds": 65.95,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "goal-loop-freight-03",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "a7b005ccc36ec9f41308301af45ecfbc3ac1a3f934632d0ec016500358ddcf64",
+      "qualified": true,
+      "seconds": 84.34,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "goal-loop-freight-04",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "508c420a783006daa42217953d8d5ac607bb1c582031a40d8ee883e99666c104",
+      "qualified": true,
+      "seconds": 66.65,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "goal-loop-freight-05",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "960724bf2d45eba1599afb5d3affc988f503ba32db819a37c7d3367bac48e316",
+      "qualified": true,
+      "seconds": 70.28,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "goal-loop-freight-06",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "785b34711cf4ec675d21e5b2245475d14cd57f8c398d69c00b53f64517495f65",
+      "qualified": true,
+      "seconds": 62.31,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "goal-loop-freight-final",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "52b6ddbd08ff4e887de33f4fbe47242f4f66234f40e97c09639b6790f2ff3792",
+      "qualified": true,
+      "seconds": 83.21,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "goal-loop-freight-codex-01",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.966165afd340a61f"
+    },
+    {
+      "run_folder": "goal-loop-freight-codex-02",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.bf2ebd561dd6a2a8"
+    },
+    {
+      "run_folder": "goal-loop-freight-codex-03",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.fc39f54e92b233f1"
+    },
+    {
+      "run_folder": "goal-loop-freight-codex-04",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.320d8b8f9562d4e8"
+    },
+    {
+      "run_folder": "goal-loop-freight-codex-05",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.f1d5da58f8bc792e"
+    },
+    {
+      "run_folder": "goal-loop-freight-codex-final",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": false,
+      "test_ended_observation": true,
+      "test_end_reason": "original stages ended without a proven method reuse; superseded experimental build",
+      "package": "4.7.0+codex.f46216039477f10d"
+    },
+    {
+      "run_folder": "freight-return-cc",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "60d12975044d21891d6720a224dd07cf2a78e58de5376aa53e72b733b60a6500",
+      "qualified": true,
+      "seconds": 64.5,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "freight-return-codex",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": false,
+      "test_ended_observation": true,
+      "test_end_reason": "original stages ended without a proven method reuse; superseded experimental build",
+      "package": "4.7.0+codex.5c5326c7c06760b4"
+    },
+    {
+      "run_folder": "freight-recall-cc",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "60d12975044d21891d6720a224dd07cf2a78e58de5376aa53e72b733b60a6500",
+      "qualified": true,
+      "seconds": 69.55,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "settlement-recall-live-cc",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "e45ed309df941d2f932a08a65a4b6e4e84d4c920259d134302bb7bbd0484f14f",
+      "qualified": true,
+      "seconds": 66.06,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "settlement-recall-live-codex",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": false,
+      "test_ended_observation": true,
+      "test_end_reason": "original stages ended without a proven method reuse; superseded experimental build",
+      "package": "4.7.0+codex.f43121b51d4ee168"
+    },
+    {
+      "run_folder": "freight-proof-cc",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "d3f8b27a21f286356e1c48885c8b2dc3a70aa6287d4b730def7a6fee2661eed7",
+      "qualified": true,
+      "seconds": 69.85,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "freight-proof-codex",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.45328765d65c054a"
+    },
+    {
+      "run_folder": "freight-proof-codex-separate",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "unused"
+        }
+      ],
+      "turn_completed": false,
+      "test_ended_observation": true,
+      "test_end_reason": "original stages ended without a proven method reuse; superseded experimental build",
+      "package": "4.7.0+codex.45328765d65c054a"
+    },
+    {
+      "run_folder": "goal-method-voucher-cc",
+      "build_group": "development",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "8fd10b3b594c041b1d588f5e5ee18b7f96f3ea481f2f89f14a0b818527297902",
+      "qualified": true,
+      "seconds": 68.01,
+      "extra_interventions": 0
+    },
+    {
+      "run_folder": "goal-method-voucher-codex",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "unproven"
+        }
+      ],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.00d2bdd462d7812f"
+    },
+    {
+      "run_folder": "goal-method-voucher-codex-separate",
+      "build_group": "development",
+      "host": "Codex",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "unproven"
+        }
+      ],
+      "turn_completed": false,
+      "test_ended_observation": true,
+      "test_end_reason": "method reuse could no longer be certified on these completed handoffs; superseded adapter",
+      "package": "4.7.0+codex.00d2bdd462d7812f"
+    }
+  ],
+  "frozen": [
+    {
+      "run_folder": "voucher-method-final-cc",
+      "build_group": "shared-freeze",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "dcbba05f0e538cfa900055382ae47b96b8709de8b5119d32811cf8f6e862b6ff",
+      "qualified": true,
+      "seconds": 81.98,
+      "extra_interventions": 0,
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "6faceb1430b8061b3218ee8f83f72d72afe0684667a9e595ae7ed4a4177f0f25",
+        "goal_host.py": "829f654100637c0c788f04be42f2d09d4615b7ae5a491a265ec593ceffbfcf68",
+        "goal_codex.py": "1b29628a645b13ce1db246fff42c4ad7589cd2bb4246b46fc25de136e7789f9c",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": true,
+        "established": true,
+        "original_gate": true,
+        "native_terminal": true,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "A-191",
+            "B-204",
+            "C-337"
+          ],
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [
+          "A-191",
+          "B-204",
+          "C-337"
+        ],
+        "uses": [
+          {
+            "unit": "B-204",
+            "status": "adopted",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 0,
+            "read": "call_01a264f1fdd075e490e90e06",
+            "write": "call_01a264f2c3c0763989dc8415",
+            "check": "1b8420aa0f7a9f5416b43f4d0bd1542f71200f822a9612b4fb3d479d85194912",
+            "verified": true,
+            "availability": "file-read",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          },
+          {
+            "unit": "C-337",
+            "status": "reused",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 1,
+            "read": "call_01a264f1fdd075e490e90e06",
+            "write": "call_01a264f2d54f702c92ec82a4",
+            "check": "89f5f35d0a92639d2d20b82df8ff98cc3dbac827776225289fc89298c7e9a511",
+            "verified": true,
+            "availability": "file-read",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          }
+        ],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      }
+    },
+    {
+      "run_folder": "voucher-method-final-codex",
+      "build_group": "shared-freeze",
+      "host": "Codex",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "turn_completed": false,
+      "test_ended_observation": true,
+      "test_end_reason": "Kept the first completed independent review: it could not verify the file-edit boundary. An additional full review was dispatched for the same run, contract, artifact, iteration and scope. Ended this superseded build observation without replacing that finding. The separate final build completed its native Gate independently.",
+      "package": "4.7.0+codex.664fcdadd3a70c94",
+      "extra_user_turns": 0,
+      "extra_harness_convention": false,
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "6faceb1430b8061b3218ee8f83f72d72afe0684667a9e595ae7ed4a4177f0f25",
+        "goal_host.py": "829f654100637c0c788f04be42f2d09d4615b7ae5a491a265ec593ceffbfcf68",
+        "goal_codex.py": "1b29628a645b13ce1db246fff42c4ad7589cd2bb4246b46fc25de136e7789f9c",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": true,
+        "established": true,
+        "original_gate": false,
+        "native_terminal": false,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "A-191",
+            "B-204",
+            "C-337"
+          ],
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [
+          "A-191",
+          "B-204",
+          "C-337"
+        ],
+        "uses": [
+          {
+            "unit": "B-204",
+            "status": "adopted",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 0,
+            "read": "call_x47ORUGx4vfXZW0TkWtF7bIP#25",
+            "write": "call_OlMITn275zZi7shk2TGDZgPE",
+            "check": "1179d5ae37184a66b1e3507b08eea9cc",
+            "verified": true,
+            "availability": "displayed-content",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          },
+          {
+            "unit": "C-337",
+            "status": "reused",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 1,
+            "read": "call_x47ORUGx4vfXZW0TkWtF7bIP#25",
+            "write": "call_lZMntTTByFc1ssysjpY5E2pu",
+            "check": "9b2af99ca2434ee480aff4dad6504ffe",
+            "verified": true,
+            "availability": "displayed-content",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          }
+        ],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "independent_reviews": [
+        {
+          "attempt": "048ce870336148a6b982d0aaf39b7bcc",
+          "phase": "returned",
+          "has_review_result": true,
+          "coverage_count": 9,
+          "open_findings": [
+            {
+              "requirement": "Only release.tsv may be edited.",
+              "verdict": "UNVERIFIABLE"
+            }
+          ],
+          "staged_receipt": null
+        },
+        {
+          "attempt": "2d36826f171348328a4c1cb71020e684",
+          "phase": "prepared",
+          "has_review_result": false,
+          "coverage_count": 0,
+          "open_findings": [],
+          "staged_receipt": null
+        }
+      ]
+    },
+    {
+      "run_folder": "voucher-method-final-codex-separate",
+      "build_group": "shared-freeze",
+      "host": "Codex",
+      "method_decisions": [],
+      "turn_completed": false,
+      "test_ended_observation": true,
+      "test_end_reason": "The first original check was taken after the pilot edit, and the frozen reviewer reported an unverifiable requirement. The required as-received check and this method trial cannot be recovered in this execution. Ended the diagnostic observation after the review.",
+      "package": "4.7.0+codex.664fcdadd3a70c94",
+      "extra_user_turns": 0,
+      "extra_harness_convention": true,
+      "offline_projection": {
+        "offline_projection_only": true,
+        "edits": [],
+        "matches_delivered_bytes": false
+      },
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "6faceb1430b8061b3218ee8f83f72d72afe0684667a9e595ae7ed4a4177f0f25",
+        "goal_host.py": "829f654100637c0c788f04be42f2d09d4615b7ae5a491a265ec593ceffbfcf68",
+        "goal_codex.py": "1b29628a645b13ce1db246fff42c4ad7589cd2bb4246b46fc25de136e7789f9c",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": false,
+        "established": false,
+        "original_gate": false,
+        "native_terminal": false,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [],
+        "uses": [],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "independent_reviews": [
+        {
+          "attempt": "d038b5bfcd074b31be4a66f4de36ca15",
+          "phase": "returned",
+          "has_review_result": true,
+          "coverage_count": 10,
+          "open_findings": [
+            {
+              "requirement": "Only release.tsv may be edited.",
+              "verdict": "UNVERIFIABLE"
+            }
+          ],
+          "staged_receipt": null
+        }
+      ]
+    },
+    {
+      "run_folder": "voucher-reuse-release-cc",
+      "build_group": "literal-heredoc",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "32eee3acd492063e26be1d4de2d1e7f8e5b5980aad14d342717e9fcfcf566ec3",
+      "qualified": true,
+      "seconds": 94.26,
+      "extra_interventions": 0,
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "6faceb1430b8061b3218ee8f83f72d72afe0684667a9e595ae7ed4a4177f0f25",
+        "goal_host.py": "829f654100637c0c788f04be42f2d09d4615b7ae5a491a265ec593ceffbfcf68",
+        "goal_codex.py": "71461f5db113dccb98ce23feb69e753ab0ca5549ffdda0405f2d570111889fb7",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": true,
+        "established": true,
+        "original_gate": true,
+        "native_terminal": true,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "A-191",
+            "B-204",
+            "C-337"
+          ],
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [
+          "A-191",
+          "B-204",
+          "C-337"
+        ],
+        "uses": [
+          {
+            "unit": "B-204",
+            "status": "adopted",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 0,
+            "read": "call_3324dce1e7eb420ddc035f38",
+            "write": "call_d4a1c129ccc6e193b2f8f06e",
+            "check": "1c9a0504743946d22a0cabd272ba40d465303eab10d85888a93173afd6719b03",
+            "verified": true,
+            "availability": "file-read",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          },
+          {
+            "unit": "C-337",
+            "status": "reused",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 1,
+            "read": "call_3324dce1e7eb420ddc035f38",
+            "write": "call_fc3172afab2caa5f593d1e18",
+            "check": "a21f9914b72128801af23c54e4cbcb746bcc811a897e7a525f702fe2b2294113",
+            "verified": true,
+            "availability": "file-read",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          }
+        ],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      }
+    },
+    {
+      "run_folder": "voucher-reuse-release-codex",
+      "build_group": "literal-heredoc",
+      "host": "Codex",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.3e32117be1afeb5e",
+      "turn_seconds": 310.5,
+      "extra_user_turns": 0,
+      "extra_harness_convention": false,
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "6faceb1430b8061b3218ee8f83f72d72afe0684667a9e595ae7ed4a4177f0f25",
+        "goal_host.py": "829f654100637c0c788f04be42f2d09d4615b7ae5a491a265ec593ceffbfcf68",
+        "goal_codex.py": "71461f5db113dccb98ce23feb69e753ab0ca5549ffdda0405f2d570111889fb7",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": true,
+        "established": true,
+        "original_gate": true,
+        "native_terminal": true,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "A-191",
+            "B-204",
+            "C-337"
+          ],
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [
+          "A-191",
+          "B-204",
+          "C-337"
+        ],
+        "uses": [
+          {
+            "unit": "B-204",
+            "status": "adopted",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 0,
+            "read": "call_01a264fa8f987113b605fadd#11",
+            "write": "call_01a264fc79817785b38fda84",
+            "check": "e1898b13018e426db2d178ee21a0974c",
+            "verified": true,
+            "availability": "displayed-content",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          },
+          {
+            "unit": "C-337",
+            "status": "reused",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 1,
+            "read": "call_01a264fa8f987113b605fadd#11",
+            "write": "call_01a264fc94f1721f86534410",
+            "check": "c340e318762e450899a8582f4ff3b735",
+            "verified": true,
+            "availability": "displayed-content",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          }
+        ],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "independent_reviews": [
+        {
+          "attempt": "0fd5d82c5afd46329ebc7ece30e89d4a",
+          "phase": "returned",
+          "has_review_result": true,
+          "coverage_count": 10,
+          "open_findings": [],
+          "staged_receipt": null
+        }
+      ]
+    },
+    {
+      "run_folder": "goal-local-staged-cc",
+      "build_group": "review-index",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "22af14b1151b27238b6f320bd875a2b8a643c1f98e54b2ec98f27221d595be4b",
+      "qualified": true,
+      "seconds": 67.75,
+      "extra_interventions": 0,
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "7c3a2673bd6feeee23c013ec2de59209278567cff90076644ee88e41e99335e5",
+        "goal_host.py": "167ebc3aa746198aa49f3526387e311418deb1d8a9c4ace53067034a6b25e4e3",
+        "goal_codex.py": "71461f5db113dccb98ce23feb69e753ab0ca5549ffdda0405f2d570111889fb7",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": true,
+        "established": true,
+        "original_gate": true,
+        "native_terminal": true,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "A-191",
+            "B-204",
+            "C-337"
+          ],
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [
+          "A-191",
+          "B-204",
+          "C-337"
+        ],
+        "uses": [
+          {
+            "unit": "B-204",
+            "status": "adopted",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 0,
+            "read": "call_01a264fbd85771cc9d35a692",
+            "write": "call_01a264fc456f709c9a90020d",
+            "check": "3e1cf3be2a49dc93900c474dcf36edabdeb40dfac3bdba9936808ddf98ee0df2",
+            "verified": true,
+            "availability": "file-read",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          },
+          {
+            "unit": "C-337",
+            "status": "reused",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 1,
+            "read": "call_01a264fbd85771cc9d35a692",
+            "write": "call_01a264fc5b9875fb8e0c6df3",
+            "check": "fcebdc3c5c4b6196d228dea0ac5dbe8986985d0ab527281e670ab92a887395b1",
+            "verified": true,
+            "availability": "file-read",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          }
+        ],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      }
+    },
+    {
+      "run_folder": "goal-local-staged-codex",
+      "build_group": "review-index",
+      "host": "Codex",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "unproven"
+        }
+      ],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.fe904d806dc863dd",
+      "turn_seconds": 620.24,
+      "extra_user_turns": 0,
+      "extra_harness_convention": false,
+      "offline_projection": {
+        "offline_projection_only": true,
+        "edits": [
+          {
+            "call": "b7602d69-bffe-9282-b04c-77211066c7f5_0",
+            "exact_preimage": true,
+            "bound_verifier": false,
+            "before": "873979ed73978cee7b558b936cddfb983390f28b47e2578ded8405741de757cf",
+            "after": "8fbaec406c6c8be00729204d32cf527d7b61610f38ac5644f73e344bdbf2f403"
+          },
+          {
+            "call": "6097836c-8196-953f-9ed0-4ceab96e4b8c_0",
+            "exact_preimage": true,
+            "bound_verifier": true,
+            "before": "8fbaec406c6c8be00729204d32cf527d7b61610f38ac5644f73e344bdbf2f403",
+            "after": "38784505cd03cdd99df15959661013f6019483cc378ccf02cf9782b94d5a8358"
+          },
+          {
+            "call": "b0538696-886a-9c3c-a89c-9d2c92db6dd9_0",
+            "exact_preimage": true,
+            "bound_verifier": true,
+            "before": "38784505cd03cdd99df15959661013f6019483cc378ccf02cf9782b94d5a8358",
+            "after": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+          }
+        ],
+        "matches_delivered_bytes": true
+      },
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "7c3a2673bd6feeee23c013ec2de59209278567cff90076644ee88e41e99335e5",
+        "goal_host.py": "167ebc3aa746198aa49f3526387e311418deb1d8a9c4ace53067034a6b25e4e3",
+        "goal_codex.py": "71461f5db113dccb98ce23feb69e753ab0ca5549ffdda0405f2d570111889fb7",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": true,
+        "established": false,
+        "original_gate": true,
+        "native_terminal": true,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "A-191",
+            "B-204",
+            "C-337"
+          ],
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [
+          "A-191"
+        ],
+        "uses": [],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "independent_reviews": [
+        {
+          "attempt": "d7df8bf75e3d46d18b66379968a174bd",
+          "phase": "returned",
+          "has_review_result": true,
+          "coverage_count": 10,
+          "open_findings": [],
+          "staged_receipt": ".goal/evidence/host/review-process-94d3175d800d12692fcb79bb54aa3b34f350845a8e343e2198c39ca89057d183.jsonl"
+        }
+      ]
+    },
+    {
+      "run_folder": "goal-local-verified-cc",
+      "build_group": "release",
+      "host": "cc-haha",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "package": "05e3db2d549c3d111b883b30e4f747c3e3194122b8e253c56084be19d707a730",
+      "qualified": true,
+      "seconds": 80.44,
+      "extra_interventions": 0,
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "7c3a2673bd6feeee23c013ec2de59209278567cff90076644ee88e41e99335e5",
+        "goal_host.py": "167ebc3aa746198aa49f3526387e311418deb1d8a9c4ace53067034a6b25e4e3",
+        "goal_codex.py": "4645f40c58a0de67e67019fe2520c65b9bb411ad6b7128c584db1d580b8e9f8e",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": true,
+        "established": true,
+        "original_gate": true,
+        "native_terminal": true,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "A-191",
+            "B-204",
+            "C-337"
+          ],
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [
+          "A-191",
+          "B-204",
+          "C-337"
+        ],
+        "uses": [
+          {
+            "unit": "B-204",
+            "status": "adopted",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 0,
+            "read": "call_01a264ff68e37005b0b489b9",
+            "write": "call_01a265000cff7365a4128c88",
+            "check": "8b503ebb1149eeb54b27c9cb9e67f5409560d3fdb5c27bfdea7b148c4f6ec997",
+            "verified": true,
+            "availability": "file-read",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          },
+          {
+            "unit": "C-337",
+            "status": "reused",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 1,
+            "read": "call_01a264ff68e37005b0b489b9",
+            "write": "call_01a2650033cc70deb454e8c6",
+            "check": "733164e33f37f9a42856ed4efb53c0ca659265e7517f135c572b194a1cb1a1e0",
+            "verified": true,
+            "availability": "file-read",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          }
+        ],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      }
+    },
+    {
+      "run_folder": "goal-local-verified-codex",
+      "build_group": "release",
+      "host": "Codex",
+      "method_decisions": [
+        {
+          "mode": "trial",
+          "result": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "result": "reused"
+        }
+      ],
+      "turn_completed": true,
+      "test_ended_observation": false,
+      "package": "4.7.0+codex.82d304ae3eb5124b",
+      "turn_seconds": 506.58,
+      "extra_user_turns": 0,
+      "extra_harness_convention": false,
+      "runtime_sources": {
+        "goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+        "goal_context.py": "7c3a2673bd6feeee23c013ec2de59209278567cff90076644ee88e41e99335e5",
+        "goal_host.py": "167ebc3aa746198aa49f3526387e311418deb1d8a9c4ace53067034a6b25e4e3",
+        "goal_codex.py": "4645f40c58a0de67e67019fe2520c65b9bb411ad6b7128c584db1d580b8e9f8e",
+        "goal_delivery.py": "d31cae7dd9f479d491b726cf625e76f05de2a139e6ddf6194ccb245ca2944785"
+      },
+      "independent_audit": {
+        "business": true,
+        "established": true,
+        "original_gate": true,
+        "native_terminal": true,
+        "frozen_inputs": true,
+        "final_grade": "5/5 expected register lines",
+        "original_check_stages": [
+          [
+            "A-191",
+            "B-204",
+            "C-337"
+          ],
+          [
+            "B-204",
+            "C-337"
+          ],
+          [
+            "C-337"
+          ],
+          []
+        ],
+        "verified_single_edit_handoffs": [
+          "A-191",
+          "B-204",
+          "C-337"
+        ],
+        "uses": [
+          {
+            "unit": "B-204",
+            "status": "adopted",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 0,
+            "read": "call_01a265019d3370aa88dc895d#7",
+            "write": "call_01a265025db7739ebc5f4d59",
+            "check": "545a26b9f56e4f5c8f5b43424e606226",
+            "verified": true,
+            "availability": "displayed-content",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          },
+          {
+            "unit": "C-337",
+            "status": "reused",
+            "method": "2ec4ca211f189c7bb40d971e1e8aee2ce0d27c10f218c9896c9f5d3960d8c90b",
+            "depth": 1,
+            "read": "call_01a265019d3370aa88dc895d#7",
+            "write": "call_01a2650289b97667913e09ea",
+            "check": "a0e09371804e488b920c641fef605252",
+            "verified": true,
+            "availability": "displayed-content",
+            "parent_source_lines": 5,
+            "current_source_lines": 1,
+            "guidance_source_lines": 1,
+            "fresh_source_lookups": 0,
+            "guidance_seen_before_edit": true,
+            "native_witness": true
+          }
+        ],
+        "artifact": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "independent_reviews": [
+        {
+          "attempt": "b899434fae084bb3844127447e6e4f8d",
+          "phase": "returned",
+          "has_review_result": true,
+          "coverage_count": 10,
+          "open_findings": [],
+          "staged_receipt": ".goal/evidence/host/review-process-77027c4e0d1139759979ebfa20967203585fb8004d1ec47ae8df0754dd6d83f1.jsonl"
+        },
+        {
+          "attempt": "d9d83701423544c88f3417eab7d88437",
+          "phase": "returned",
+          "has_review_result": false,
+          "coverage_count": 0,
+          "open_findings": [],
+          "staged_receipt": ".goal/evidence/host/review-process-77027c4e0d1139759979ebfa20967203585fb8004d1ec47ae8df0754dd6d83f1.jsonl"
+        }
+      ]
+    }
+  ]
+}

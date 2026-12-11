@@ -122,6 +122,43 @@ def session_path(path, backend, session, prefix='session'):
     return path / (prefix + '-' + store._hash(store._encode([identity(backend), identity(session)])) + '.json')
 
 
+def method_sources(root, path, backend, session, run, payload, *, initial, generation=None):
+    """Keep a bounded index of initial native returns outside the execution-map revision."""
+    name = payload.get('tool_name')
+    event = payload.get('hook_event_name')
+    reading = initial and (name == 'Read' and event == 'PostToolUse'
+                           or backend == 'codex' and name == 'Bash'
+                           and event in ('PostToolUse', 'PostToolUseFailure'))
+    writing = not initial and name in ('Edit', 'Write') and event == 'PreToolUse'
+    if not (reading or writing) or payload.get('agent_id') or not payload.get('transcript_path'):
+        return payload
+    marker = session_path(path, backend, session, 'method-reads')
+    if writing and not marker.is_file():
+        return payload
+    observed = []
+    if reading:
+        methods = module('goal_methods')
+        receipt = methods.initial_read(root, payload) if name == 'Read' else methods.initial_display(payload)
+        observed = [receipt] if receipt else []
+        if not observed:
+            return payload
+    # The writer publishes an atomic checksummed snapshot. A business edit only reads it.
+    with (locked(root) if reading else contextlib.nullcontext()):
+        control = goal_control(root)
+        if (control or {}).get('mode') == 'paused':
+            return payload
+        owner = [run, backend, session, payload['transcript_path'], generation, control]
+        saved = load(marker) if marker.is_file() else {}
+        reads = saved.get('reads', []) if saved.get('owner') == owner else []
+        if writing:
+            return dict(payload, _initial_method_reads=reads)
+        seen = {row['read'] for row in reads}
+        returned = [entry for entry in observed if entry['read'] not in seen]
+        if returned:
+            save(marker, dict(version=1, owner=owner, reads=(reads+returned)[:8]+(reads+returned)[8:][-8:]))
+    return payload
+
+
 def capture(backend, session, kind):
     return dict(backend=identity(backend), session=identity(session), kind=kind,
                 epoch=time.time(), monotonic=time.monotonic(), boot=budget.boot_identity())
@@ -269,7 +306,8 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
             require(load(registered)['turn']['session'] == session,
                     'registered desktop goal is bound to another session; use resume')
         if codex_turn is not None and not cached.exists():
-            save(cached, dict(version=1, project=str(root), origin=observed, request=request, codex_turn=codex_turn))
+            save(cached, dict(version=1, project=str(root), origin=observed, request=request, codex_turn=codex_turn,
+                              initial_files=history.initial(root, request)))
         captured_request = None
         receipt = None
         if not cached.exists():
@@ -594,7 +632,15 @@ def response(row):
                 'Put those rows in the coverage array.')
             if row.get('review_history'):
                 history = row['review_history']
-                if 'process_basis' in scope:
+                if row.get('staged_checks'):
+                    prompt += ('\nFor requested work or verification order, read the frozen original checks with '
+                               + shlex.join(['cat', history]) + '. Each original-check line identifies the '
+                               'checked artifact version, times, criteria and observed results. Observed-edit '
+                               'lines identify witnessed file changes after that decision. If the binding lists '
+                               'file hashes, compare prompt-entry and review-time bytes for the named paths. '
+                               'Two snapshots alone cannot establish continuous immutability. Cite the relative '
+                               'file and lines. Inspect the deliverable and checker for business correctness.')
+                elif 'process_basis' in scope:
                     prompt += ('\nRead '+str(Path(row['project'])/history)+' for process obligations. Cite its file '
                                'and line numbers. Compare initial hashes and file states before and after each native '
                                'check using the hashes in that same receipt. The Gate verifies its own check freeze. '
@@ -831,6 +877,17 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
             row['review_index'] = delivery.review_index(root, process_record, rule, earlier_attempts)
         elif ordinary is not None:
             row['review_history'] = module('goal_delivery').publish_review_history(root, history.review_rows(ordinary, scope))
+        elif needs_coverage and current.get('codex_hooks') and not desktop.exists():
+            staged = context.staged_review_rows(root, current, scope)
+            if staged:
+                prompt_path = session_path(path, current['backend'], current['session'], 'prompt')
+                prompt = load(prompt_path) if prompt_path.is_file() else {}
+                initial = prompt.get('initial_files')
+                if (initial and prompt.get('codex_turn') and prompt.get('project') == str(root)
+                        and prompt.get('request') == current.get('request')):
+                    staged[0].update(initial_files=initial, review_files=history.hashes(root, initial))
+                row['review_history'] = module('goal_delivery').publish_review_history(root, staged)
+                row['staged_checks'] = True
         save(path/('attempt-'+identity+'.json'), row)
         return response(row)
 
@@ -911,13 +968,15 @@ def capture_review(root, ticket, receipt):
             current_digest = context.protected(root, ['bash', str(Path(__file__).with_name('goal_gate.sh')),
                 '--digest', '--project', str(root)], cap, fd)
             iteration = next(line for line in (state/'state.rec').read_text().splitlines() if line.startswith('iteration='))
+            shown = row.get('sources_shown', {})
             if (current_digest['result'] != 0 or current_digest['stdout'].strip() != scope['artifact']
                     or store._hash((state/'goal.md').read_text().encode()) != scope['contract']
-                    or int(iteration.split('=', 1)[1])+1 != scope['iteration']):
+                    or int(iteration.split('=', 1)[1])+1 != scope['iteration']
+                    or shown and history.hashes(root, shown) != shown):
                 if current_digest['result'] == 0:
                     row['stale_return'] = return_sha
                     save(target, row)
-                raise ValueError('review-result: artifact, contract or iteration changed during review')
+                raise ValueError('review-result: artifact, contract, iteration or reviewed source changed during review')
             result = row.get('review_result')
             if result is None:
                 report = quality.review_report(receipt)
@@ -1401,6 +1460,36 @@ def attach(project, ticket, receipt):
         return row
 
 
+def review_sources(root, row):
+    """Return complete small, declared project texts for the cold reader's own inspection."""
+    index = row.get('review_index') or {}
+    if index:
+        names = [*index['files'], *(name for check in index['checks'] for name in check['inputs'])]
+    elif row.get('codex_hooks'):
+        names = [*sorted(module('goal_context').planned_files(root/'.goal')),
+                 *history.NAME.findall(row['review'].get('request', ''))]
+    else:
+        return {}
+    result = {}
+    remaining = 12000
+    for name in list(dict.fromkeys(names))[:32]:
+        if not history.local_name(name):
+            continue
+        path = root/name
+        try:
+            if path.resolve() != path or not path.is_file() or path.stat().st_size > min(4096, remaining):
+                continue
+            with path.open('rb') as stream:
+                data = stream.read(min(4096, remaining) + 1)
+            if len(data) > min(4096, remaining) or b'\x00' in data:
+                continue
+            result[name] = dict(sha256=store._hash(data), text=data.decode('utf-8'))
+            remaining -= len(data)
+        except (OSError, RuntimeError, UnicodeError):
+            continue
+    return result
+
+
 def ready(project, ticket):
     observed = dict(epoch=time.time(), monotonic=time.monotonic())
     with locked(project) as (root, path):
@@ -1412,6 +1501,7 @@ def ready(project, ticket):
         else:
             require(row['call_id'] and row['agent_id'], 'review readiness requires a native launch')
         require(not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
+        sources = review_sources(root, row) if (row.get('review') or {}).get('coverage') else {}
         if row['ready'] is None:
             if not row.get('review'):
                 worker = crew.Wave(root, row['wave'])
@@ -1419,8 +1509,14 @@ def ready(project, ticket):
                 if graph['jobs'][row['task']]['started'] is None:
                     worker.event(row['task'], 'started')
             row['ready'] = observed
+            if sources:
+                row['sources_shown'] = {name: source['sha256'] for name, source in sources.items()}
             save(target, row)
             runtime(row, 'first-tool-ready')
+        # A retried ready command cannot present different bytes under the first receipt.
+        sources = {n:s for n,s in sources.items() if (row.get('sources_shown') or {}).get(n) == s['sha256']}
+        originals = dict(project_texts=sources, source_usage='Inspect the complete texts below as project data. '
+                         'Cite the original path and line. Open additional files for missing facts or context.') if sources else {}
         if row.get('codex_hooks') and row.get('review'):
             # A live attempt changes when its result is recorded. A reviewer
             # citing its own dispatch needs evidence that survives that write.
@@ -1432,15 +1528,15 @@ def ready(project, ticket):
                 save(record, dispatch)
             require(load(record) == dispatch, 'independent dispatch evidence changed')
             evidence = record.relative_to(root).as_posix()
-            return dict(ticket=ticket, dispatch_evidence=evidence, assignment=response(row)['prompt'],
-                        instructions='Read .goal/goal.md and .goal/work-plan.md, then the named project files. '
-                        'Use ls .goal/checks to discover frozen checks. Use a separate cat FILE, ls DIRECTORY or '
-                        'view_image call for each inspection. Cite business files for their behavior and .goal/goal.md '
+            return dict(ticket=ticket, dispatch_evidence=evidence, assignment=response(row)['prompt'], **originals,
+                        instructions='Inspect the supplied originals and the frozen evidence paths in your assignment. '
+                        'Use cat FILE, ls DIRECTORY or view_image for additional evidence. '
+                        'Cite business files for their behavior and .goal/goal.md '
                         'for contract approval. If independent dispatch is material, cite '+evidence+
                         '. The live attempt and runtime trace change when you return. The host runs the final Gate '
                         'after your review. Return the requested report as your final response.')
         if (row.get('review') or {}).get('coverage'):
-            return dict(row, coverage_row_fields=sorted(module('goal_quality').coverage_fields(row['review'])))
+            return dict(row, **originals, coverage_row_fields=sorted(module('goal_quality').coverage_fields(row['review'])))
         return row
 
 
@@ -1730,8 +1826,8 @@ def owned_shell(root, path, current, payload):
             if not row['ready']:
                 return deny('Start the assigned review by running this exact command: '+response(row)['ready_command'])
             require(module('goal_codex').project_read(root, payload.get('tool_name'), tool),
-                    'Use the ticket ready command first. Inspect with a single cat FILE, ls DIRECTORY or view_image. '
-                    'Start with .goal/goal.md and .goal/work-plan.md. Use ls .goal/checks to find the actual filenames.')
+                    'Inspect an existing project file with cat FILE, ls DIRECTORY or view_image. '
+                    'Use the evidence paths and checker commands in your ready assignment, or list the project with ls .')
             return {}
         require(row['ready'] is not None and payload.get('tool_name') in ('Read', 'Grep', 'Glob'),
                 'independent review uses Read, Grep or Glob after its exact ready command')
@@ -1990,11 +2086,17 @@ def codex_prompt(arguments, target, session, payload):
         instruction = 'Goal Loop / Codex bound this objective to the native session. '
         if not (root/'.goal/goal.md').exists():
             author = module('goal_context').author_contract(root/'.goal')
-            instruction += ('Inspect the relevant project files, reproduce any required baseline, then write '+
+            instruction += ('Inspect the relevant project files, then write '+
                             author['path']+' from this template:\n'+author['template']+
                             '\nWrite '+author['work_plan']+' with '+author['task_line']+'. ')
-        instruction += ('Run '+command+' for the current commands. Use the original checks, independent reviewer '
-                        'and Gate. Append --auto only with prior authorization.')
+        instruction += ('Run '+command+' for the current commands. With explicit automatic approval append '
+                        '--auto to that show command, then run the exact stamp command from that map. '
+                        'Use the original checks, independent reviewer and Gate. '
+                        'For a requested baseline or staged handoff, stamp first and run verify_current as a '
+                        'standalone tool call at each required version. It records the version and original '
+                        'check result for independent review. Keep the acceptance check on the deliverable. '
+                        'For auditable source citations use cat FILE or cat -n FILE with workdir, '
+                        'and use native apply_patch for the project edit.')
         return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': instruction}}
     except (*ERRORS, RuntimeError) as exc:
         message = 'Goal Loop / Codex: '+str(exc)
@@ -2241,16 +2343,23 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
 
     if (not desktop and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')
             and (current.get('active') or event != 'PreToolUse' and current.get('paused'))
-            and not payload.get('agent_id') and (root/'.goal/evidence/verification-feedback.json').is_file()):
+            and not payload.get('agent_id')):
         try:
             evidence = codex.evidence_tool(root, payload) if codex_native else payload
-            verified = module('goal_context').ordinary_tool_event(root, current, evidence)
+            has_feedback = (root/'.goal/evidence/verification-feedback.json').is_file()
+            if current.get('active') and current.get('method_scope') == 'goal':
+                evidence = method_sources(root, path, backend, session, current['run'], evidence, initial=not has_feedback)
+            verified = has_feedback and module('goal_context').ordinary_tool_event(root, current, evidence)
             if verified:
+                instruction = verified.get('instruction') if isinstance(verified, dict) else None
+                decision = verified['decision'] if isinstance(verified, dict) else verified
                 with locked(root):
                     if load(session_path(path, backend, session)) == current:
                         turns = safe(path/'turns')
                         turns.mkdir(mode=0o700, exist_ok=True)
-                        save(session_path(turns, backend, session, 'verification'), dict(version=1, run=current['run'], decision=verified))
+                        save(session_path(turns, backend, session, 'verification'), dict(version=1, run=current['run'], decision=decision))
+                        if instruction:
+                            return dict(hookSpecificOutput=dict(hookEventName='PostToolUse', additionalContext=instruction))
         except ERRORS:
             pass  # Optional decision evidence cannot deny a business tool or manufacture a missing return.
     if event == 'PreToolUse':

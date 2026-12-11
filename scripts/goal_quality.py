@@ -194,7 +194,16 @@ def review_report(receipt):
         content = '\n'.join(parts)
     require(isinstance(content, str) and len(content) <= 65536, 'review-report: expected a short JSON report')
     blocks = re.findall(r'^```(?:json)?[ \t]*\n([\s\S]*?)^```[ \t]*$', content, re.M | re.I)
-    value = json.loads(blocks[0] if len(blocks) == 1 else content)
+    document = blocks[0] if len(blocks) == 1 else content
+    try:
+        value = json.loads(document)
+    except json.JSONDecodeError as exc:
+        if document[exc.pos:exc.pos+1] != '\t' or not exc.msg.startswith('Invalid control character'):
+            raise
+        # Reviewers sometimes quote a TSV cell with literal tabs inside a JSON string.
+        # Escape only those tabs. Keep the original signed return and all schema checks.
+        quoted = re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: m[0].replace('\t', r'\t'), document)
+        value = json.loads(quoted)
     require(isinstance(value, dict), 'review-report: expected a JSON object')
     return value
 
@@ -467,6 +476,15 @@ def coverage_status(root, contract, artifact, iteration):
     host = root/'.goal/evidence/host'
     ordinary = not (host/'desktop-delivery.json').exists()
     basis_loaded, basis = False, None
+    versions = {}
+    def current_version(name):
+        if name not in versions:
+            try:
+                versions[name] = digest(read_file(root, name))
+            except (OSError, QualityError):
+                versions[name] = None
+        return versions[name]
+
     for path in sorted((root/'.goal/evidence/host').glob('attempt-*.json')):
         envelope = json.loads(read_file(root, path.relative_to(root).as_posix()))
         record = envelope['payload']
@@ -500,13 +518,16 @@ def coverage_status(root, contract, artifact, iteration):
                 basis_loaded = True
             if ('process_basis' in scope or basis is not None) and scope.get('process_basis') != basis:
                 continue
-        try:
-            current = all(row['artifact'] is None or digest(read_file(root, row['artifact'])) == row['sha256']
-                          for row in result['coverage'])
-        except (OSError, QualityError):
-            current = False
-        if current:
+        if any(current_version(name) != expected for name, expected in record.get('sources_shown', {}).items()):
+            continue
+        current = [row for row in result['coverage'] if row['artifact'] is None
+                   or row['sha256'] is not None and current_version(row['artifact']) == row['sha256']]
+        if len(current) == len(result['coverage']):
             reports.append((record['id'], result))
+        elif ordinary and (blocking := [row for row in current if row['verdict'] != 'PASS']):
+            # A stale positive citation cannot discard an independent, still-current
+            # defect or evidence gap. A partial report can only block delivery.
+            reports.append((record['id'], dict(result, coverage=blocking)))
     outstanding = pending_supplements.difference(result.get('supplements') for _, result in reports)
     # A later same-version review cannot discard an open contrary finding.
     defects = [row for _, result in reports for row in result['coverage'] if row['verdict'] != 'PASS']

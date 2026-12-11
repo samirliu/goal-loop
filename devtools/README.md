@@ -1,10 +1,12 @@
 # 插件执行循环与交付评测
 
-下一版的实施顺序、通用决策表和逐笔验收口径见 [v23 执行与自主改进设计](../docs/agentic-loop-v23.md)。
+目标执行、验收和方法试用见[现行架构](../docs/architecture/README.md)。离线评测按实际构建、原始委托、原 Gate 与独立验收计数。最近的三场景实测含原生配额中断和零接手交付。[收尾复核](../docs/evidence/cross-business-close.md)
 
 ## 在 cc-haha 上实跑当前工作树
 
 在装有 cc-haha、Bun 且已配置 MiniMax-M3.1-Flash 的 macOS 上运行 `python3 -B devtools/cc_haha_live_task.py run 题目目录 新的输出目录`。题目目录含 `project/` 原始材料、`task.json` 的委托 `objective`、交付文件 `files` 与登记检查 `checks`，以及独立的 `grade.py`。检查的 `argv` 首项可用 `PYTHON` 指代本次解释器，`inputs` 列出要冻结的检查材料。验收器接收交付项目目录为唯一参数，退出码 0 表示通过。输出目录放在仓库和题目目录之外。每次执行安装当前源码构建，通过原生桌面会话提交一笔试验。可用 `status` 查看运行中的会话，`collect` 复核已结束的交付。收尾工具数通过登记工具 ID 与原生返回对账。[可运行题目与复验](../docs/evidence/v23-desktop-settlement.md)
+
+实测结果中的 `final_check_to_gate.seconds` 表示最终交付版本首次完整通过原工具检查至原 Gate 确认的时间。发生退化或更换版本会重置起点，缓存返回不能作为起点。缺少原 Gate 时该值为空。原生错误回合记录为 `native-error`；`native_message_complete_at` 可有值，同时 `native_answer_at` 仍为空。
 
 ## 单插件运行评分
 
@@ -32,7 +34,7 @@ python3 -B devtools/evaluate_delivery.py loop-decisions /path/to/project/.goal/e
 
 新决定回执的 `operations` 保留随后工具的实际记录，`outcome` 指向后一次相关验收。复核者确认换路发生后，现代格式把实际调用 ID 写入 `action_receipt`，旧二元标签可用 `corrective_tool`。据此从原件定位换路时刻。可以在运行中补充 `settlement_seconds` 和 `post_submit_protocol_tools`，分别记录从明确提交到原 Gate 回执的秒数，以及从提交到最终交付间额外办理手续的工具数。两项都依据真实轨迹填写。`settlement_seconds` 的计时起点取决于交付入口。普通入口从 `deliver` 工具调用计到原 Gate 回执。登记桌面从宿主接受 Stop 计到 Gate 结算完成的 `completed_at`。实时评分可读取这两类记录。Stop 时钟证据缺失或无效时，保留原生终态并记结算用时缺测。
 
-输出还包括合格数、失败数、缺测、合格率及零接手合格率上下界、虚报及其未知记录、成本覆盖与下一项待复核问题。标签复核确认后，把两项判断及依据补入该决定。处理结果可用 `next_review` 的 `run`、`action`、`basis` 及存在时的 `decision`，连同 `outcome`、结论回执 `receipt` 存入 `reviews`。逐决定复核用原决定的证据作为 `basis`。旧运行级复核只关联原运行级问题。结论取 `expected`、`fixed-in-replay` 或 `inconclusive`。同一决定及证据只处理一次。指标仍包括原损失。[现行循环设计](../docs/rsi-harness-design.md)
+输出还包括合格数、失败数、缺测、合格率及零接手合格率上下界、虚报及其未知记录、成本覆盖与下一项待复核问题。标签复核确认后，把两项判断及依据补入该决定。处理结果可用 `next_review` 的 `run`、`action`、`basis` 及存在时的 `decision`，连同 `outcome`、结论回执 `receipt` 存入 `reviews`。逐决定复核用原决定的证据作为 `basis`。旧运行级复核只关联原运行级问题。结论取 `expected`、`fixed-in-replay` 或 `inconclusive`。同一决定及证据只处理一次。指标仍包括原损失。[现行循环设计](../docs/architecture/goal-execution.md)
 
 `fixed-in-replay` 的 `receipt` 指向本窗口中另一笔合格交付的唯一回执。两笔记录用原请求的 `request_sha256` 和相同的时限策略关联。已知验收失败时，把有独立观测的用例放入各自的 `checks`，用稳定编号对齐。复测须让原失败项全部通过，有记录的 `input` 和 `expected` 也须一致。逐决定复测用 `replay_decision` 指向复测决定的 ID，两条决定用同一个 `case` 编号关联，由独立判断和实际动作确认修正。证据缺失或对不上时，原问题继续待复核，原因见 `unverified_replays`。
 
@@ -76,7 +78,7 @@ python3 -B devtools/evaluate_delivery.py loop-score /ABS/release-window.json --i
 }
 ```
 
-将任务说明保存为 `task.json`。在 `prompt.txt` 写入原样发送的 `/goal-loop-host:goal-loop` 请求。用当前试用构建的评分文件执行登记，再向同一构建发送该请求。[当前试用窗口](../docs/rsi-harness-design.md#4-插件怎样评估自己)
+将任务说明保存为 `task.json`。在 `prompt.txt` 写入原样发送的 `/goal-loop-host:goal-loop` 请求。用当前试用构建的评分文件执行登记，再向同一构建发送该请求。[v22 试用窗口](../docs/rsi-harness-design.md#4-插件怎样评估自己)
 
 ```bash
 python3 -B devtools/evaluate_delivery.py loop-assign /ABS/release-window.json task.json prompt.txt --intake /ABS/pilot/intake
@@ -276,7 +278,7 @@ python3 -I /ABS/new-cohort/frozen/verify_delivery.py /ABS/new-cohort \
 `test_delivery_cohort.py` 会实际运行独立采集器、业务 grader 和原 Gate，覆盖好产物、
 事后变更、缺失位置、评分器替换、原失败、配对交付损失及计量缺口；这些是机制证据。
 
-## RSI 产品对照
+## 历史 RSI 产品对照
 
 由独立裁判在揭题前签 `rsi-product-plan`。`commitments` 绑定题源池、裁判、资源、运行构建、成本窗口、关键退化与随机化记录的全 SHA-256。`groups` 每项记录独立 `source`、`family`、`primary` 和 `order`。`family` 为 `one-off`、`interrupted` 或 `recurring`，各六组。裁判结算后用同一签名身份发布 `rsi-product-result`，以 `registration` 指向计划正文的标准化摘要。
 

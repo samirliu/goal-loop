@@ -142,6 +142,31 @@ def verification_records(receipt, digest):
     return [row for row in receipt.get('observations', []) if row.get('contract', receipt.get('contract')) == digest]
 
 
+def staged_review_rows(root, session, scope):
+    """A compact view of the ordinary controller's original checks, for an independent reader."""
+    data = read_input(store._close_path(root/'.goal', VERIFICATION_FEEDBACK))
+    receipt = verification_receipt(data)
+    if (receipt.get('source') != 'ordinary-verify' or receipt.get('run') != session['run']
+            or receipt.get('contract') != scope['contract']):
+        return []
+    controller = [session['backend'], session['session'], None]
+    stages = []
+    for row in verification_records(receipt, scope['contract']):
+        if row.get('source') != 'tool' or row.get('controller') != controller or row.get('run') != session['run']:
+            continue
+        stages.append(dict(type='original-check', decision=row['id'], artifact=row['artifact'],
+                           started=row.get('started'), finished=row.get('at'), checks=row['checks'],
+                           details=row.get('details'), observation=row['observation']))
+        for call, edit in row.get('method_work', {}).get('calls', {}).items():
+            if edit.get('kind') in ('Edit','Write') and edit.get('ok'):
+                stages.append(dict(type='observed-edit', after_decision=row['id'], native_call=call,
+                                   path=edit['path'], before=edit['before'], after=edit['after']))
+    if len({item['artifact'] for item in stages if item['type'] == 'original-check'}) < 2:
+        return []
+    return [dict(type='binding', run=session['run'], session=session['session'], contract=scope['contract'],
+                 review_artifact=scope['artifact'], verification_sha256=receipt['sha256']), *stages]
+
+
 def ordinary_feedback(state, contract, log, artifact=None):
     data = read_input(store._close_path(state, VERIFICATION_FEEDBACK))
     rows = verification_records(verification_receipt(data), store._hash(contract.encode()))
@@ -307,6 +332,30 @@ def ordinary_tool_event(root, session, payload):
             if trial_call and improvement_module().late_tool_return(rows, payload, native):
                 save_verification(path, receipt['run'], receipt['contract'], rows)
             return
+        # A single native shell call may edit and run the bound verifier before its
+        # PostToolUse arrives. Settle only after both the edit and that exact check return.
+        if (kind != 'PreToolUse' and len(rows) >= 2 and rows[-1].get('method_pending_return') == call
+                and payload.get('enclosed_verification') == receipt['run'] and isinstance(returned, str)
+                and not rows[-1].get('operations') and not payload.get('agent_id')):
+            current, prior = rows[-1], rows[-2]
+            step = prior.get('method_work', {}).get('calls', {}).get(call, {})
+            if (step.get('enclosed_verification') == receipt['run'] and 'ok' not in step
+                    and step.get('path') in planned_files(state) and prior.get('controller') == owner):
+                feedback_lines = [line.removeprefix('CONTEXT: FEEDBACK ') for line in returned.splitlines()
+                                  if line.startswith('CONTEXT: FEEDBACK ')]
+                success = 'Success. Updated the following files:\n'+('M ' if name == 'Edit' else 'A ')+inputs['file_path']
+                if (len(feedback_lines) == 1 and json.loads(feedback_lines[0]).get('decision') == current['id']
+                        and (success+'\n') in (returned+'\n')):
+                    completed = dict(payload, hook_event_name='PostToolUse', is_error=False)
+                    methods = method_module()
+                    if methods.observe_tool(root, prior, completed, step['path']) and step.get('ok'):
+                        current.pop('method_pending_return')
+                        instruction = methods.decide(root, rows, current, planned_files(state))
+                        if instruction:
+                            current['guidance'] = instruction
+                        current['tool_use_id'] = call
+                        save_verification(path, receipt['run'], receipt['contract'], rows)
+                        return dict(decision=current['id'], instruction=instruction)
         if rows[-1].get('method_work') and not payload.get('agent_id'):
             relative = (root/(inputs.get('file_path') or '.')).resolve() if isinstance(inputs,dict) else root
             if relative.is_relative_to(root) and method_module().observe_tool(

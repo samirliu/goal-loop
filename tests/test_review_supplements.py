@@ -10,6 +10,14 @@ spec.loader.exec_module(quality)
 
 
 class ReviewSupplement(unittest.TestCase):
+    def test_native_report_with_quoted_tab_preserves_the_observation(self):
+        content = '{"coverage":\t[{"observation": "K-490\tRELEASE"}]}'
+        self.assertEqual(quality.review_report({'content': content})['coverage'][0]['observation'], 'K-490\tRELEASE')
+        for bad in (content[:-1], content.replace('K-490\t', 'K-490\n'),
+                    content.replace('K-490\t', 'K-490\t\x00')):
+            with self.assertRaises(ValueError):
+                quality.review_report({'content': bad})
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)

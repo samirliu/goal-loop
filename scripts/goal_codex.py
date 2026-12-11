@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import sys
 
 MENTION = re.compile(r'^\s*(?:\$(?:goal-loop:)?goal-loop|\[\$(?:goal-loop:)?goal-loop\]\([^\n)]+\))(?=\s|$)')
 PATCH_PATH = re.compile(r'^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$', re.M)
@@ -122,6 +123,22 @@ def patch_paths(payload):
     return PATCH_PATH.findall(patch_text(payload))
 
 
+def business_patch(patch):
+    """A work-plan checkbox can share the native edit with exactly one business file."""
+    patch = patch.rstrip('\n')
+    headers = list(PATCH_PATH.finditer(patch))
+    if len(headers) != 2 or not patch.startswith('*** Begin Patch\n') or not patch.endswith('*** End Patch'):
+        return patch
+    for i, header in enumerate(headers):
+        if header[0] != '*** Update File: .goal/work-plan.md':
+            continue
+        end = headers[1].start() if i == 0 else patch.rindex('*** End Patch')
+        hunk = patch[header.end():end].strip('\n').splitlines()
+        if hunk and hunk[0].startswith('@@') and all(line.startswith(('@@',' ','+','-')) for line in hunk):
+            return patch[:header.start()]+patch[end:]
+    return patch
+
+
 def project_read(root, tool, inputs):
     """Permit canonical file reads for a ticketed reviewer using Codex's shell or image viewer."""
     if not isinstance(inputs, dict):
@@ -159,12 +176,50 @@ def project_read(root, tool, inputs):
 def evidence_tool(root, payload):
     """Map unambiguous native operations to the existing byte-checked method observer."""
     name, inputs = payload.get('tool_name'), payload.get('tool_input')
+    if name == 'Bash' and isinstance(inputs, dict):
+        command = inputs.get('command')
+        numbered = re.fullmatch(r'(?:/bin/)?cat[ \t]+-n[ \t]+('+LITERAL+r')', command.strip()) if isinstance(command, str) else None
+        if numbered:
+            plain = dict(inputs, command='cat '+numbered[1])
+            if project_read(root, name, plain):
+                path = Path(inputs.get('workdir') or root)/shlex.split(numbered[1])[0]
+                translated = dict(payload, tool_name='Read', tool_input={'file_path':str(path)})
+                if isinstance(payload.get('tool_response'), str):
+                    lines = [re.fullmatch(r' *([0-9]+)\t(.*)', line) for line in payload['tool_response'].splitlines()]
+                    if not all(match and int(match[1]) == i for i, match in enumerate(lines, 1)):
+                        return payload
+                    translated['tool_response'] = '\n'.join(match[2] for match in lines)
+                return translated
     if name == 'Bash' and project_read(root, name, inputs):
         argv = shlex.split(inputs['command'])
         if len(argv) == 2 and argv[0] in ('cat', '/bin/cat'):
             path = Path(inputs.get('workdir') or root)/argv[1]
             return dict(payload, tool_name='Read', tool_input={'file_path': str(path)})
-    patch = patch_text(payload)
+    patch = business_patch(patch_text(payload))
+    if name == 'Bash' and isinstance(inputs, dict) and isinstance(inputs.get('command'), str):
+        # A native shell patch supplies exact bytes only when expansion is impossible.
+        cmd = inputs['command'].strip()
+        cwd = Path(inputs.get('workdir') or root)
+        cd = re.match(r'cd[ \t]+('+LITERAL+r')[ \t]*(?:&&|;|\n)\s*', cmd)
+        if cd:
+            cwd = cwd/shlex.split(cd[1])[0]
+            cmd = cmd[cd.end():]
+        heredoc = re.fullmatch(r"""apply_patch[ \t]+<<[ \t]*(?P<quote>['"]?)(?P<tag>[A-Za-z_][A-Za-z_0-9]*)(?P=quote)\n"""
+                               r"(?P<body>\*\*\* Begin Patch\n.+?\n\*\*\* End Patch)\n(?P=tag)"
+                               r"(?:\n(?P<tail>.*))?", cmd, re.S)
+        if (heredoc and cwd.resolve() == root and '\n'+heredoc['tag']+'\n' not in heredoc['body']
+                and (heredoc['quote'] or not re.search(r'[$`\\]', heredoc['body']))):
+            product = business_patch(heredoc['body'])
+            paths = PATCH_PATH.findall(product)
+            tail = heredoc['tail'] or ''
+            echo_product = re.match(r'cat[ \t]+(?:-n[ \t]+)?('+LITERAL+r')(?=$|\n|[ \t]*&&)', tail)
+            if len(paths) == 1 and echo_product and root/shlex.split(echo_product[1])[0] == root/paths[0]:
+                tail = re.sub(r'^(?:[ \t]*&&[ \t]*|\n)', '', tail[echo_product.end():])
+            run = verification_tail(root, tail) if tail else None
+            if len(paths) == 1 and (not tail or run):
+                patch = product
+                if run:
+                    payload = dict(payload, enclosed_verification=run)
     paths = PATCH_PATH.findall(patch)
     lines = patch.splitlines()
     if len(paths) != 1 or len(lines) < 4 or lines[0] != '*** Begin Patch' or lines[-1] != '*** End Patch':
@@ -181,6 +236,22 @@ def evidence_tool(root, payload):
                 return dict(payload, tool_name='Edit',
                             tool_input={'file_path': paths[0], 'old_string': old, 'new_string': new})
     return payload
+
+
+def verification_tail(root, tail):
+    """Only the installed verifier on this project, optionally printing its exit status."""
+    # Printing a literal label and $? leaves the verifier's recorded decision intact.
+    # The exit code of echo/printf itself never establishes a successful business check.
+    tail = re.sub(r""";[ \t]*(?:echo[ \t]+(?:"[\w .:=-]*\$\?"|[\w.:=-]*\$\?)"""
+                  r"""|printf[ \t]+'[\w .:=-]*%[sd]\\n'[ \t]+\$\?)$""", '', tail)
+    if not re.fullmatch(LITERAL+r'(?:[ \t]+'+LITERAL+r')+', tail):
+        return None
+    argv = shlex.split(tail)
+    if (len(argv) in (6,7) and argv[1:5] == ['-I', str(Path(__file__).with_name('goal_context.py')),
+                                             'verify', str(root)] and argv[6:] in ([], ['--auto'])
+            and Path(argv[0]).resolve() == Path(sys.executable).resolve() and re.fullmatch('[0-9a-f]{32}', argv[5])):
+        return argv[5]
+    return None
 
 
 def wait_results(payload):

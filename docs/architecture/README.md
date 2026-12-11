@@ -1,41 +1,31 @@
-# Goal Loop v23 交互架构
+# Goal Loop 4.7.1 执行架构
 
-从本地源码打开 [goal-loop.html](goal-loop.html)。总图按执行顺序展示普通入口和登记桌面的任务循环。点开节点可查看说明、相关源码和对应子图。整目录保留在一起时，各子图可以离线导航。
+从仓库根目录打开 `docs/architecture/goal-loop.html`。文件可以离线使用，节点可展开查看源码行号。README 展示同一文件的浏览器截图。
 
-本次架构复核列出四次交接各由谁执行、三个可复现的边界，以及三笔实机任务中模型收尾和宿主结算分别占用的时间。[架构评估与反例](assessment.md)
+[![Goal Loop 执行、验收、反馈与目标内方法试用](goal-loop-preview.png)](goal-loop.html)
 
-普通入口、总图、模块、项目策略及 Evolve 五张图采用本地实现提交 `ec455f6` 的文件与行号，其余七张图保留原实现提交 `551fc1b` 的源码引用。逐图的完整提交与产物摘要见[校验索引](checks.json)。原生桌面的实机数据使用当时已安装的构建指纹。[v23 设计与证据协议](../agentic-loop-v23.md) · [桌面收尾实测](../evidence/v23-desktop-settlement.md)
-
-| 从哪里读 | 图上可追踪的规则 |
+| 读图位置 | 实现及适用条件 |
 | --- | --- |
-| [Loop 总图](goal-loop.html) | 从原请求、业务工具返回、当轮纠偏和当前证据，到原 Gate、独立评估和下一笔策略 |
-| [模块与职责](system-map.html) | Claude Code / cc-haha 宿主、两种控制入口、crew、项目产物、账本与评估器的读写关系 |
-| [普通执行入口](ordinary.html) | 原生首次动作绑定，盖戳，当前产物验证，审阅回执，显式 deliver 与只读收尾 |
-| [登记桌面 Loop](desktop.html) | 原授权及工作票去重，全组通过后的收尾建议，Stop 续修，原生终态，独立复验与结算 |
-| [Gate 和独立验收](acceptance.html) | 定量、判读和外部证据路径，版本一致性与最终交付 |
-| [账本状态与恢复](ledger.html) | pending、generation、current 提交边界，原操作号重试与暂停恢复 |
-| [Crew 派工](crew.html) | 冻结任务图与文件域，真实 worker 回执、单元采用及集成 |
-| [Evals](evaluation.html) | 首次提交到独立交付裁决，事前盲审、允许动作、实际执行和逐决定标签 |
-| [Metrics](metrics.html) | 合格、零接手、未知、真假完成、纠偏延迟、重复派工、实际耗时和发布名额 |
-| [Evolve](evolve.html) | 从签名损失到影子、资格、限范围试用、采用、下一笔实际消费和退化撤回 |
-| [项目级 RSI](rsi.html) | 注册与授权，H/P/E 的版本和用途，签名收件箱，后台额度和合格祖先 |
-| [单目标递归活动](goal-improve.html) | 同一目标内有界试验、校准、留出与回退 |
+| 原请求与双入口 | 普通目标支持 cc-haha、Claude Code 和 Codex。登记桌面目标由 cc-haha 核对事先批准的目标、可写文件和检查，绑定原生会话。[普通入口](../../scripts/goal_host.py) · [登记入口](../../scripts/goal_delivery.py) |
+| Loop → 宿主动作 → Evals | 先推进当前验收项。需要独立判读时，审阅票绑定原条件和产物版本，具名小文件可随就绪回执交付。部分引用失效时，仍有效的独立缺证或反例继续阻塞普通目标交付。[执行地图](../../scripts/goal_context.py) · [判词有效性](../../scripts/goal_quality.py) |
+| Metrics → Loop 或 Evolve | 失败集合收缩可继续，原样重复失败可换路。若同类判断还要用到、有可测的损失和可恢复的方法，才在下一单元试用。采用需要实际读写和原检查，退化时回退并复验受影响产物。[反馈计算](../../scripts/goal_feedback.py) · [方法试用](../../scripts/goal_methods.py) |
+| 原 Gate → 离线评分 | 原 Gate 验证交付版本。登记桌面还须核对原生终态；原会话失败后可在原预算内恢复。离线评分核对同版独立验收、接手与收尾用时，用于维护者复盘。[交付结算](../../scripts/goal_delivery.py) · [离线指标](../../devtools/delivery_metrics.py) |
 
-## 读一条完整链路
+## 从实现到实测
 
-1. 在 Loop 中跟随登记桌面路径。获准检查通过后，先看当前产物、原请求复审和在途工作。模型结束回复后，Stop 把任务交给结算观察者，观察者等待原生终态、复跑检查并沿原 Gate 提交。
-2. 在 Evals 中沿 `submission → control_run → 交付产物` 回查独立验收。若要复核一次决定，先核对 `before_sha256` 和允许动作，再揭示建议、原生工具及结果。盲包含最多三条同范围的先前观测，运行时还可能用到更早的最佳值。
-3. 在 Metrics 中检查每项分母和缺测。同构建正式窗口取前 20 笔有原件支持的业务，试验另存原成绩。正式窗口中的失败、取消、缺终态及独立裁决缺失均有记录。
-4. 独立见证方从 Metrics 取出已审损失，绑定原业务票后签名入箱。Evolve 核实触发、执行、收益、近邻及独立交付后才采用。项目已登记策略时，普通首工具的成功回执、显式上下文入口和登记桌面的合格读取均可携带适用策略。后继业务请求用于核实送达，生产退化经独立监测后撤回。
+[当前设计与实施记录](goal-execution.md)给出方法资格、退化与回退的条件。[双宿主运费结算](../evidence/goal-local-source-reuse.md)记录了目标内的实际试用与后继复用。[三场景收尾](../evidence/cross-business-close.md)逐笔列出开发实测的零接手交付、未交付和耗时差异。2026-12-10 的[设计评审](goal-execution-review.md)及更早的[v23 复核](assessment.md)保留各自的验证范围。
 
-## 更新图稿
+## 复核与重建
 
-编辑 `src/` 中与视图同名的 Archify JSON。改动源码引用时，使用确实包含对应实现的已提交版本。以下命令从仓库根目录生成登记桌面视图并运行源码、结构、产物和浏览器校验。
+[图稿](src/goal-loop.json)引用控制器、宿主和评分器的实际源码。[校验索引](checks.json)保存源码修订、图稿、HTML 和截图的摘要。源码固定在只包含所引文件的 Git 快照。下列命令在新克隆中也可以重建该快照；运行后核对输出与图稿的 `meta.repository.revision` 一致。脚本使用独立 Git 索引，不影响暂存区。
 
-```bash
-node /ABS/archify/bin/archify.mjs finalize workflow \
-  docs/architecture/src/desktop.json docs/architecture/desktop.html \
-  --repo-root . --quality showcase --out-dir /ABS/archify-review
+```sh
+python3 docs/architecture/source_revision.py
+node /ABS/archify/bin/archify.mjs finalize architecture \
+  docs/architecture/src/goal-loop.json docs/architecture/goal-loop.html \
+  --repo-root . --quality showcase --out-dir /ABS/new-review
+node /ABS/archify/bin/archify.mjs visual-check docs/architecture/goal-loop.html \
+  --require-provenance --summary --out-dir /ABS/new-captures
 ```
 
-其他视图使用各自的 `diagram_type`。同一目录的图按顺序交付。仓库跟踪编辑源、可离线打开的 HTML 和简要校验索引，完整浏览器回执及截图保存在生成环境。[交付校验索引](checks.json)
+首页 PNG 取浅色 1440 × 900 的浏览器实拍，以左上角 (137, 105) 为起点裁出 1152 × 612 像素的图面。裁剪参数、原截图和成品摘要见校验索引。

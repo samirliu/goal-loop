@@ -1,14 +1,25 @@
 # goal-loop
 
-**v4.7.0** 用冻结的验收契约、可恢复账本和确定性门控推进长任务。宿主负责模型与原生 worker，goal-loop 负责目标、证据、预算与完成判定。
+**v4.7.1** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
 
-默认先串行完成业务；只有测量支持净收益时才使用 crew。视觉逼真度、内容正确性和外部结果需要相应判读或结算，不能用文件存在、像素统计或生产者自评替代。
+4.7.1 修复会话中断后的恢复提示，减少重复终验，并补齐目标内方法复用的证据。
 
-默认循环从原验收判断进展。相同要求持续失败时，插件会引导换一种修法、诊断具体实例或报告缺口。运行中的状态可查看对应要求、证据覆盖和退化记录。递归策略研究仍可按已有授权显式启用。[查看循环反馈](references/commands.md#查看循环反馈) · [递归策略研究](references/packs/improvement.md)
+## 目标怎样执行
 
-普通 cc-haha 任务会把原委托点名的文件指纹、已观察到的业务写入和独立阶段命令的原生回执交给审阅员。相同产物上的缺证结论跨轮保留。取得新的过程证据或修改产物后可以复审。
+[![Goal Loop 单目标执行架构。两个入口进入执行循环，验收与进展反馈决定下一步，方法试用按条件开启，原 Gate 核实最终交付。](docs/architecture/goal-loop-preview.png)](docs/architecture/goal-loop.html)
 
-当前开发聚焦单目标执行。源码仓库保留 Loop、Evals、Metrics 和 Evolve 的架构资料。[架构资料](https://github.com/samirliu/goal-loop/tree/main/docs/architecture) · [v23 历史设计与实证记录](https://github.com/samirliu/goal-loop/blob/main/docs/agentic-loop-v23.md)
+下载或克隆仓库后，直接用浏览器打开 **`docs/architecture/goal-loop.html`**。点击节点可看实现依据。GitHub 文件页可直接查看上方截图。[交互图文件](docs/architecture/goal-loop.html) · [目标模板](docs/objective-template.md)
+
+| 环节 | 在一笔目标里实际做什么 |
+| --- | --- |
+| **Loop** | 按当前未过的验收项选择下一步。普通目标在 cc-haha、Claude Code 或 Codex 中启动；预先登记可写文件和检查的桌面目标由 cc-haha 绑定原授权与原生会话。 |
+| **Evals** | 对当前产物执行原检查。需要独立判读时，审阅者按原请求检查具名原件和证据。仍有效的缺陷或缺证继续阻止交付。 |
+| **Metrics** | 用同一组用例比较失败项和已过项。持续修好允许继续，原样重复失败会提示换路，已过项退化会触发复验。 |
+| **Evolve** | 同一种判断还要用到、损失可测且能回退时，在本目标内试一次新方法。用后继单元的实际读写和原检查验证采用、复用或撤回。一次性任务可以直接交付。 |
+
+**交付由原 Gate 裁决。** 普通目标核对原 audit 和 Gate 回执。登记桌面目标还须核对原生终态；原会话失败且交付仍开放时，`status` 会提示 `needs-resume`。离线业务评分用于复盘质量、额外接手和收尾时间。
+
+最近的冻结候选在 cc-haha 零接手交付了发布汇总和 SQLite 迁移。两者收尾耗时一升一降。编辑交接通过 34 项独立检查后遭遇配额中断，原 Gate 未关闭；同轮 Codex 三个场景也未完成。另一次运费结算在两个宿主均留下目标内方法复用的回执。以上均为开发实测，12 月 11 日复核的正式业务窗口为 **0/20**。[实测记录与适用构建](docs/history.md#47-目标执行实测)
 
 ## Install / 安装
 
@@ -64,7 +75,7 @@ CLAUDE_CODE_USE_NATIVE_FILE_SEARCH=1 claude-haha
 
 依赖：POSIX Python 3.10+、Bash 3.2+、GNU awk 和常见 UNIX 工具；SHA-256 需 `sha256sum`、`shasum` 或 `openssl` 之一。macOS 系统 Bash 可用，需另备 gawk（例如 `brew install gawk`）；Linux 可安装 `gawk`。无 jq、无 GNU timeout 硬依赖。Doctor 只检查依赖，不自动安装软件。
 
-默认包约 1 MiB，由 [运行清单](assets/install-files.json) 构建，仅携带运行资源、当前说明和可运行示例；开发评测资料、历史案例和归档单独保留。历史证据可通过 `goal_install.py history --output /ABS/history` 导出，或给 plugin/skill 安装加 `--with-history` 构建完整包；见[历史证据与分发](docs/history.md)。分发不携带 `.git`、未跟踪文件或本地配置，包含 [MIT 许可证](LICENSE)。原生 Windows Python 的锁/进程组能力未覆盖。
+默认包由 [运行清单](assets/install-files.json) 构建，仅携带运行资源、当前说明、离线架构图和可运行示例；开发评测资料、历史案例和归档单独保留。历史证据可通过 `goal_install.py history --output /ABS/history` 导出，或给 plugin/skill 安装加 `--with-history` 构建完整包；见[历史证据与分发](docs/history.md)。构建器按清单复制文件，包含 [MIT 许可证](LICENSE)。原生 Windows Python 的锁/进程组能力未覆盖。
 
 ### 在本地 Codex 中使用
 
@@ -138,8 +149,6 @@ python3 -I "/ABS/goal-loop-package/scripts/goal_host.py" enter /ABS/project --co
 
 `enter` 从唯一真实宿主回执取会话身份。用户明确限时时，在项目路径之后传总秒数。没有 hook 时用显式 bridge 传入实际 backend、session 和原始请求。[宿主适配](references/host.md)
 
-历史跨目标策略运行可以查看所用版本、验算谱系并停用策略。具体命令与见证要求见[跨目标策略](references/rsi.md)。
-
 | 返回码 | 结果 | 后续动作 |
 | --- | --- | --- |
 | 0 | GO | 当前终验通过后交付 |
@@ -204,5 +213,3 @@ python3 devtools/check_claude_install.py --harness-root /ABS/claude-code-haha --
 ## 已知边界
 
 门控能验证声明和证据是否一致，需求覆盖仍依赖可靠复审；共享用户权限也不构成 OS 沙箱。预算和取消只覆盖已观察的本机入口与所属进程组，不证明服务端计算已取消。未采集的 tokens/费用保持 unknown。
-
-局部策略的资格、采用和撤回已有隔离回放。正式发布评分取同一构建最早的真实业务和独立验收，保留失败、缺测、接手及耗时。截至 v23 的最新实测记录，正式业务验收进度为 0/20。[实机验收和发布口径](docs/history.md)

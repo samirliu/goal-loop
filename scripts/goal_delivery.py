@@ -667,9 +667,19 @@ def tool_return(root, record, payload):
 def local_trial_tool(root, record, payload):
     kind = payload.get('tool_name')
     call = payload.get('tool_use_id')
+    latest = (record.get('decisions') or [{}])[-1]
+    if (record.get('method_scope') == 'goal' and record['state'] in ('active', 'continuing')
+            and record['turn']['session'] == payload.get('session_id')
+            and record['turn']['transcript'] == payload.get('transcript_path')
+            and (not record.get('decisions') or latest.get('method_work', {}).get('accept_initial_reads'))):
+        payload = host.method_sources(root, (root/RECEIPT).parent, 'claude', record['turn']['session'],
+                                      record['run'], payload, initial=not record.get('decisions'),
+                                      generation=record['turn']['generation'])
     inputs = payload.get('tool_input')
     target = inputs.get('file_path') if isinstance(inputs, dict) else None
-    if (kind not in ('Read', 'Edit', 'Write') or not isinstance(target, str) or not isinstance(call, str)
+    if kind == 'Grep' and isinstance(inputs, dict):
+        target = inputs.get('path') or '.'
+    if (kind not in ('Read', 'Edit', 'Write', 'Grep') or not isinstance(target, str) or not isinstance(call, str)
             or payload.get('agent_id') or not record.get('decisions') or not (record['decisions'][-1].get('method_work')
                 or any(d.get('local_trial') for d in record['decisions']))):
         return
@@ -687,6 +697,8 @@ def local_trial_tool(root, record, payload):
                     and (host.goal_control(root) or {}).get('mode') != 'paused'
                     and context.method_module().observe_tool(root,rows[-1],payload,relative.relative_to(root).as_posix())):
                 host.save(root/RECEIPT,live)
+            return
+        if kind == 'Grep':
             return
         improve = context.improvement_module()
         rows = live['decisions']
@@ -1655,6 +1667,11 @@ def dashboard(root, record, head, expired):
         if member and member['state'] in ('running', 'blocked'):
             view['worker'] = dict(backend='claude', session=session, state=member['state'],
                                   wake='original desktop turn completes or approval is resolved')
+        elif member and member['state'] in ('failed', 'error') and state in ('active', 'continuing') and not expired:
+            view.update(state='needs-resume', native_session_state=member['state'],
+                        reason='The original desktop session ended with an error before verified delivery.')
+            if 'local_trial' in view:
+                view['local_trial']['next'] = None
     if state == 'completed':
         try:
             approved(root, record['objective'], record['authorization'])

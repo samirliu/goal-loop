@@ -746,7 +746,12 @@ class ContextEntry(unittest.TestCase):
         observation = dict(requirement=requirement, criteria=[], verdict='UNVERIFIABLE',
                            artifact=attempt['review_history'], observation='Second stage receipt is missing.',
                            counterexample=None)
-        self.native_review(review, dict(coverage=[observation]), 'review-first-stage')
+        journal = state/'evidence/reviewed-progress.txt'
+        journal.write_text('First check returned.\n')
+        passed = dict(observation, requirement='Use source.csv and draft.txt.', verdict='PASS',
+                      artifact=journal.relative_to(root).as_posix(), observation='First pair observed.')
+        self.native_review(review, dict(coverage=[passed, observation]), 'review-first-stage')
+        journal.write_text('First check returned.\nDuplicate observation.\n')
         view = self.f.view()
         self.assertEqual(view['next'], 'resolve-original-request-evidence')
         self.assertNotIn('prepare_command', view['submissions']['close']['review'])

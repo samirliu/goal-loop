@@ -4,6 +4,7 @@
 
 | 主题 | 证据入口 | 适用范围 |
 | --- | --- | --- |
+| 4.7.0 目标执行 | [双宿主方法复用](../evidence/goal-local-source-reuse.md) / [三场景收尾与失败记录](../evidence/cross-business-close.md) | 原生工具回执、目标内复用、原 Gate、独立验收、收尾耗时与额外接手 |
 | v23 双入口、指标与策略试用 | [分项验收](../evidence/v23-acceptance.md) / [桌面收尾实测](../evidence/v23-desktop-settlement.md) | 独立决定回放、同构建发布口径，以及三笔自拟实机交付 |
 | 普通入口的审阅与交付 | [人工接手计数修复](../evidence/loop-feedback-ordinary-counts-7544af27.json) | Flash 真实任务、终验后越界写入、独立拒绝及新版回放 |
 | 4.1.3 合并前仓库复验 | [冻结审计](repository-review-20261115/README.md) | 当时的修复、清理和实际检查范围；不代表后续版本 |

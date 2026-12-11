@@ -36,6 +36,58 @@ raise SystemExit(bool(failed))
 
 
 class GoalMethods(unittest.TestCase):
+    def test_native_patch_and_bound_check_can_share_one_shell_return(self):
+        entry = ordinary.ContextEntry()
+        entry.setUp()
+        self.addCleanup(entry.doCleanups)
+        root = entry.f.project.resolve()
+        entry.begin_review_session('Check the three voucher decisions.')
+        entry.author(dict(context=entry.f.view()))
+        (root/'source').write_text('a signed\nb signed\nc signed\n')
+        target = root/'answer'
+        target.write_text('a pending\nb pending\nc pending\n')
+        (root/'check.py').write_text(
+            'from pathlib import Path\nrows=Path("answer").read_text().splitlines()\n'
+            'failed=[u for i,u in enumerate("abc",1) if f"{u} cleared [source:{i}]" not in rows]\n'
+            'print("GOAL_CASES all=a,b,c failed="+(",".join(failed) or "-"))\nraise SystemExit(bool(failed))\n')
+        self.assertEqual(entry.stamp(entry.f.view()).returncode,0)
+        verify = entry.f.view()['verify_current']
+        subprocess.run(shlex.split(verify), capture_output=True, check=False)
+        ctx = registered.delivery.context
+        session = json.loads(next((root/'.goal/evidence/host').glob('session-*.json')).read_text())['payload']
+        native = dict(tool_use_id='source-call', session_id=session['session'], transcript_path='native.jsonl',
+                      tool_name='Read', tool_input={'file_path':str(root/'source')})
+        for phase in ('PreToolUse','PostToolUse'):
+            ctx.ordinary_tool_event(root, session, dict(native, hook_event_name=phase, tool_response=(root/'source').read_text()))
+        adapter = registered.delivery.host.module('goal_codex')
+        receipt = root/'.goal/evidence/verification-feedback.json'
+        for i, unit in enumerate('abc',1):
+            old, new = f'{unit} pending', f'{unit} cleared [source:{i}]'
+            cmd = f"apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: answer\n@@\n-{old}\n+{new}\n*** End Patch\nPATCH\n{verify}"
+            if unit == 'b':
+                cmd = cmd.replace('\n'+verify, '\ncat -n answer && '+verify+'; echo "RC=$?"')
+            if unit == 'c':
+                cmd += "; printf 'status: %d\\n' $?"
+            self.assertIsNone(adapter.verification_tail(root, verify+'; echo "$OTHER"'))
+            self.assertIsNone(adapter.verification_tail(root, verify+'; echo "RC=$?"; cat source'))
+            shell = dict(native,tool_name='Bash', tool_use_id='patch-'+unit, tool_input={'command':cmd})
+            pre = adapter.evidence_tool(root, dict(shell,hook_event_name='PreToolUse'))
+            self.assertEqual(pre.get('enclosed_verification'),session['run'])
+            ctx.ordinary_tool_event(root,session,pre)
+            target.write_text(target.read_text().replace(old,new))
+            checked = subprocess.run(shlex.split(verify),capture_output=True,text=True)
+            current = json.loads(receipt.read_text())['observations'][-1]
+            self.assertEqual(current.get('method_pending_return'),shell['tool_use_id'])
+            output = 'Success. Updated the following files:\nM answer\n'+checked.stdout
+            post = adapter.evidence_tool(root,dict(shell,hook_event_name='PostToolUse',tool_response=output,is_error=bool(checked.returncode)))
+            self.assertIsNone(ctx.ordinary_tool_event(root,session,dict(post,tool_response='no native return')))
+            reply = ctx.ordinary_tool_event(root,session,post)
+            self.assertEqual(reply['decision'],current['id'])
+            ctx.ordinary_tool_event(root,session,post)
+        rows = json.loads(receipt.read_text())['observations']
+        self.assertEqual([r['method_work']['result']['status'] for r in rows if r.get('method_work',{}).get('selected')],
+                         ['adopted','reused'])
+
     def exercise(self, root, target, hook, verify, receipt):
         def native(name, call, inputs, response, write=None):
             event = dict(tool_name=name, tool_use_id=call, tool_input=inputs)
@@ -387,6 +439,89 @@ class MethodEvidence(unittest.TestCase):
                 self.tool('Read', self.file)
                 self.write(output+'\n')
                 self.assertIsNone(self.methods.use(self.root, self.rows[-1]['method_work'], 'a'))
+
+    def test_duplicate_baseline_keeps_initial_reads_only_until_the_first_write(self):
+        first = self.check(selection='all', controller='one')
+        self.assertTrue(first['accept_initial_reads'])
+        second = self.check(selection='1', controller='one')
+        self.assertTrue(second['accept_initial_reads'])
+        self.write('unverified attempt\n')
+        self.assertNotIn('accept_initial_reads', self.check(selection='1',controller='one'))
+        self.rows.clear()
+        self.check(controller='one')
+        self.assertNotIn('accept_initial_reads', self.check(controller='two'))
+
+    def cached_trial(self, *, initial=False):
+        expected = {case: f'{case} approved [source:{i}]' for i, case in enumerate(self.cases, 1)}
+        self.check(expected=expected)
+        if initial:
+            inputs = dict(file_path=str(self.product), content=expected['a']+'\n')
+            receipt = self.methods.initial_read(self.root, dict(tool_input=dict(file_path=str(self.file)),
+                tool_use_id='initial-read', tool_response=self.file.read_text()))
+            for phase in ('PreToolUse', 'PostToolUse'):
+                if phase == 'PostToolUse':
+                    self.product.write_text(inputs['content'])
+                self.methods.observe_tool(self.root, self.rows[-1], dict(hook_event_name=phase,
+                    tool_input=inputs, tool_name='Write', tool_use_id='write-a', _initial_method_reads=[receipt]), 'answer')
+        else:
+            self.tool('Read', self.file)
+            self.write(expected['a']+'\n')
+        work = self.check(expected=expected)
+        self.assertEqual(work['selected']['step'], 'reuse-return')
+        return expected
+
+    def test_verified_prior_return_can_be_adopted_and_reused_without_a_second_read(self):
+        expected = self.cached_trial(initial=True)
+        for count in (2, 4):
+            self.write('\n'.join(expected[c] for c in self.cases[:count])+'\n')
+            self.check(expected=expected)
+            result = self.rows[-2]['method_work']['result']
+            self.assertEqual(result['observed']['read'], 'initial-read')
+            self.assertEqual((result['gain'],result['observed']['fresh_read_lines']), (3,0))
+        self.assertEqual((result['status'],result['depth'],result['checked_together']), ('reused',1,['c','d']))
+        from test_local_trial import metrics
+
+        totals = metrics.local_trial_metrics([dict(run='fixture', decisions=self.rows)])['goal_methods']['fixture']
+        self.assertEqual((totals['initial_read_lines'], totals['charged_read_lines']), (4,4))
+        self.assertEqual((totals['verified_prior_return_uses'], totals['observed_savings']), (2,0))
+        self.assertEqual(totals['guidance_source_lines'], 2)
+
+    def test_prior_return_cannot_claim_a_fresh_read_or_an_opaque_operation(self):
+        for actual in ('fresh-read', 'opaque', 'changed-source', 'guard-regression'):
+            with self.subTest(actual=actual):
+                self.rows.clear()
+                self.product.write_text('')
+                self.file.write_text(''.join(c+' current\n' for c in self.cases))
+                expected = self.cached_trial()
+                if actual == 'fresh-read':
+                    self.tool('Read', self.file)
+                if actual == 'opaque':
+                    self.tool('Grep', self.file)
+                if actual == 'changed-source':
+                    self.file.write_text('new version\n')
+                self.write(expected['a']+'\n'+expected['b']+'\n')
+                self.check(expected=expected, guards=actual != 'guard-regression')
+                result = self.rows[-2]['method_work']['result']
+                self.assertEqual(result['status'], {'fresh-read':'unused','guard-regression':'reverted'}.get(actual,'unproven'))
+                self.assertFalse(result.get('gain'))
+
+    def test_verified_revision_choice_can_be_the_parent_of_a_receipt_reuse_trial(self):
+        self.cases = list('abcde')
+        self.file.write_text(''.join(f'{c} obsolete\n{c} current\n' for c in self.cases))
+        expected = {c: f'{c} approved [source:{2*i}]' for i,c in enumerate(self.cases,1)}
+        self.check(expected=expected)
+        self.tool('Read', self.file)
+        self.write('a rejected [source:1]\n')
+        self.check(expected=expected)
+        for count in range(1,6):
+            if count < 4:
+                self.tool('Read', self.file)
+            self.write('\n'.join(expected[c] for c in self.cases[:count])+'\n')
+            self.check(expected=expected)
+        work = self.rows[-2]['method_work']
+        self.assertEqual((work['selected']['step'],work['selected']['offset']),('reuse-return',10))
+        self.assertEqual(work['selected']['parent'],self.rows[-4]['method_work']['selected']['id'])
+        self.assertEqual((work['result']['status'],work['result']['depth']),('reused',2))
 
     def test_existing_citation_and_unseen_source_line_do_not_establish_use(self):
         for initial, read_inputs, response in (

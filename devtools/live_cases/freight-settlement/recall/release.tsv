@@ -1,0 +1,5 @@
+shipment	decision	variance_cents	evidence
+A-191	HOLD	0	[withdrawn.tsv:2]
+B-204	RELEASE	0	[withdrawn.tsv:3]
+C-337	ADJUST	-500	[withdrawn.tsv:4]
+K-490	RELEASE	0	[vouchers.tsv:5]

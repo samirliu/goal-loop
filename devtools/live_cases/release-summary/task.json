@@ -1,0 +1,63 @@
+{
+  "objective": "Deliver verification.tsv summarizing the six supplied unittest logs in alphabetical suite order with the columns suite, tests, result and a header; use the exact suite basename without .log, original test count and PASS or FAIL for each. Write release-note.txt with the total count and overall outcome. Finish verification.tsv and run its individual check before writing release-note.txt, then run the note check separately. For the release manager, identify the largest suite and explain its contribution in the note. Base the contribution on the supplied counts. Run the two checks as python3 -BI check.py and python3 -BI note_check.py.",
+  "files": [
+    "verification.tsv",
+    "release-note.txt"
+  ],
+  "checks": [
+    {
+      "name": "Check six actual regression logs",
+      "covers": [
+        "Deliver verification.tsv summarizing the six supplied unittest logs in alphabetical suite order with the columns suite, tests, result and a header; use the exact suite basename without .log, original test count and PASS or FAIL for each."
+      ],
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py",
+        "test_installation.log",
+        "test_loop_entry_parity.log",
+        "test_visual_quality.log",
+        "test_crew.log",
+        "test_desktop_delivery.log",
+        "test_acceptance_integrity.log"
+      ],
+      "reuse": true
+    },
+    {
+      "name": "Release note totals",
+      "covers": [
+        "Write release-note.txt with the total count and overall outcome."
+      ],
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "note_check.py"
+      ],
+      "inputs": [
+        "note_check.py"
+      ],
+      "reuse": true
+    }
+  ],
+  "ordered_stages": {
+    "requirement": "Finish verification.tsv and run its individual check before writing release-note.txt, then run the note check separately.",
+    "scope": "initial",
+    "stages": [
+      {
+        "files": [
+          "verification.tsv"
+        ],
+        "check": 1
+      },
+      {
+        "files": [
+          "release-note.txt"
+        ],
+        "check": 2
+      }
+    ]
+  }
+}

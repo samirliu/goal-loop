@@ -1,186 +1,53 @@
 {
   "archify_version": "3.3.4",
-  "source_revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d",
+  "plugin_version": "4.7.1",
+  "entry": "goal-loop.html",
+  "specification": "goal-execution.md",
+  "source_revision": "4158dbf2624e85b0abd93b81cf2c0bfbb3e7b1fc",
+  "sources": {
+    "devtools/cc_haha_live_task.py": "c4d5f08559ed88b851196fb1d8d1906262af1ac1e17c82e0754d221ec24fe72c",
+    "devtools/delivery_metrics.py": "3a8f8128867ee885172455c776a32892bd7718365892d75ea28036614bf6507a",
+    "scripts/goal_context.py": "7c3a2673bd6feeee23c013ec2de59209278567cff90076644ee88e41e99335e5",
+    "scripts/goal_delivery.py": "d582029e87d61f26c82d75d44b39ea4eeaa8f029affb3265e79e5b07fe2bef3d",
+    "scripts/goal_feedback.py": "ede4c877eae50e522122b43a342c91a5f2bf93ce9b4e3618c63828f1a3c964c2",
+    "scripts/goal_gate.sh": "52b22407b278c39e740f05c479d6f7314e8efcd8d07a490a4f475c2dc370a4c7",
+    "scripts/goal_host.py": "dbd5e0650527d6607c5937ffc56ce91d41b5013a02ec0d4a155d6be33c2019af",
+    "scripts/goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
+    "scripts/goal_quality.py": "eb998205fef1570836179711da24822b5109687e2880a1de1ef999759f5aced6"
+  },
   "diagrams": {
-    "acceptance": {
-      "type": "workflow",
-      "definition": "src/acceptance.json",
-      "html": "acceptance.html",
-      "definition_sha256": "92ea1b68312f19624e44a7719984b3c9e2def162d4401a1f5cba08a3804eec16",
-      "html_sha256": "b974e18b717712c38da1e90816ee1680f4c456f27ede77f8ecb5f32d22a21add",
-      "source_references": 20,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
-    },
-    "crew": {
-      "type": "workflow",
-      "definition": "src/crew.json",
-      "html": "crew.html",
-      "definition_sha256": "841bad2adc77de7a01bc398363359e8715412846a13104d1e7b11c1fba51935a",
-      "html_sha256": "77c6a7f304f65ee1e32e524ebe628ea4693cbecdb4c940c3818f5d72185d32dc",
-      "source_references": 16,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
-    },
-    "desktop": {
-      "type": "workflow",
-      "definition": "src/desktop.json",
-      "html": "desktop.html",
-      "definition_sha256": "1e6e80fbb925de8961a3c05dd7f92832759184466c6c68d1c0ce0972107ae517",
-      "html_sha256": "e6be61e7c77f250210b9be39f379e28f85bd93708201a1fcacb113eea10df5b6",
-      "source_references": 19,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
-    },
-    "evaluation": {
-      "type": "workflow",
-      "definition": "src/evaluation.json",
-      "html": "evaluation.html",
-      "definition_sha256": "b10f183f449ab4eb6f4c4eaeb7c49a784c57e061c218e612c75637a343bcc842",
-      "html_sha256": "2819bbe538e840aa6a9cc001006bf1571908c31f145c71dbb446d4ca99f10266",
-      "source_references": 21,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
-    },
-    "evolve": {
-      "type": "workflow",
-      "definition": "src/evolve.json",
-      "html": "evolve.html",
-      "definition_sha256": "2d0fa16151d6c2dec648e921c219de5b060495deda0b96528f4998b19c7233d6",
-      "html_sha256": "aa3b5d36315e8701858a880ec68574195cb492bd844bfb95bdcf31674542c2dd",
-      "source_references": 21,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d"
-    },
-    "goal-improve": {
-      "type": "workflow",
-      "definition": "src/goal-improve.json",
-      "html": "goal-improve.html",
-      "definition_sha256": "06fae67182912d83ac6adc6324fee228fa5c9620e7be764acc757ce0ec329cf3",
-      "html_sha256": "c9e4245042f8e3a36e4b0b9186936c3804a35296d0a36050be706976e08e7176",
-      "source_references": 28,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
-    },
     "goal-loop": {
-      "type": "workflow",
-      "definition": "src/goal-loop.json",
-      "html": "goal-loop.html",
-      "definition_sha256": "6cf8d192575a698f0f98bce4420520caf3516377d77b3b74426560dda0152c59",
-      "html_sha256": "3db10180ffe8f3d65e76803273e3e11a0795a72007f32217ed708f04b9a60008",
-      "source_references": 42,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d"
-    },
-    "ledger": {
-      "type": "lifecycle",
-      "definition": "src/ledger.json",
-      "html": "ledger.html",
-      "definition_sha256": "56a032d01e695d26cb4debe8b67c62a33c8c5bb93e7c83e6c856ccf301eaa007",
-      "html_sha256": "327b0a015e35062c12b6d7666120d8025066685d59addc518f0afd212d45b2bb",
-      "source_references": 16,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
-    },
-    "metrics": {
-      "type": "workflow",
-      "definition": "src/metrics.json",
-      "html": "metrics.html",
-      "definition_sha256": "4a9faa238c7a10251189243e9b3f341c9dc8284f94746cde0f31163f3f967463",
-      "html_sha256": "173e13c3ea1faed322f72899ebd788a73a987f46d8776a239f462bb5c12018a1",
-      "source_references": 30,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "551fc1b586c6d9767b40c6c51e619d6475453540"
-    },
-    "ordinary": {
-      "type": "workflow",
-      "definition": "src/ordinary.json",
-      "html": "ordinary.html",
-      "definition_sha256": "9fcecb99da2a1b24799be90be1ff9b2f7eefe3282aa9b845448fb2cadc85c31a",
-      "html_sha256": "17aa558d7d663a35494297fd745448f850735e716afb10ef73ed8c1edc055071",
-      "source_references": 23,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d"
-    },
-    "rsi": {
-      "type": "workflow",
-      "definition": "src/rsi.json",
-      "html": "rsi.html",
-      "definition_sha256": "07b2c4bc6b74ea765d86e20c5876021c0f0369a8ea326ad92c3fe4d75e7f0e09",
-      "html_sha256": "5fc43f254bd2a63f65e9369c1ff29e49de7265d254e9491e3ab5a61420e77fb9",
-      "source_references": 38,
-      "gates": {
-        "validate": "pass",
-        "deliver": "pass",
-        "check": "pass",
-        "browser-check": "pass"
-      },
-      "source_revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d"
-    },
-    "system-map": {
       "type": "architecture",
-      "definition": "src/system-map.json",
-      "html": "system-map.html",
-      "definition_sha256": "d0e989219c5c6102f3ff397ca8b3127087fbcd0eaa8473270f38efe58931b158",
-      "html_sha256": "905a8c3acd1602338336983d7b542774d4cd7ade9152b7d05d72017639a458b4",
-      "source_references": 25,
+      "definition": "src/goal-loop.json",
+      "definition_sha256": "e7706b82617d0d599c497512ce515541ca4b6e02f6a495cc1b86684e29d6e17e",
+      "html": "goal-loop.html",
+      "html_sha256": "6f7c129b9e5b2bfd74705eb010fa360fadae8be25f887a4458d0f3932137e60d",
+      "source_references": 24,
       "gates": {
         "validate": "pass",
         "deliver": "pass",
         "check": "pass",
         "browser-check": "pass"
-      },
-      "source_revision": "ec455f6e275de13d443caf76b00c37ab1b5f650d"
+      }
+    }
+  },
+  "preview": {
+    "path": "goal-loop-preview.png",
+    "sha256": "89802d1e092b69aefa23be5b2a949936f2520e6aa91989494554da9d74e1dfd7",
+    "source_capture": "goal-loop.visual-check.1440x900.light.png",
+    "source_sha256": "d9b418b9b5f041411a90a184a327da2367a4fb3535a5679afb1cd88b2d9b7a11",
+    "crop": {
+      "x": 137,
+      "y": 105,
+      "width": 1152,
+      "height": 612
+    },
+    "checks": {
+      "containment": "pass",
+      "readability": "pass",
+      "viewerChrome": "pass",
+      "themeStates": "pass",
+      "captures": "pass"
     }
   }
 }

@@ -74,6 +74,22 @@ class DesktopDelivery(unittest.TestCase):
         return subprocess.run([sys.executable, '-I', str(SCRIPTS/name), *map(str, args)],
                               cwd=self.root, env=self.env, capture_output=True, text=True, timeout=18)
 
+    def test_status_reports_failed_native_turn_and_leaves_authorized_work_resumable(self):
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        before = delivery.current(self.root)
+        self.set_member(self.session, 'failed', result='API Error: 429')
+        status = self.command('goal_commands.py', 'status', '--project', self.root)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        view = json.loads(status.stdout)
+        self.assertEqual((view['state'], view['next'], view['completion_verified']),
+                         ('needs-resume', delivery.RESUME, False))
+        self.assertEqual(view['delivery']['native_session_state'], 'failed')
+        self.assertEqual(delivery.current(self.root), before)
+        self.set_member(self.session, 'running')
+        self.hook('UserPromptSubmit', prompt=delivery.RESUME)
+        self.assertEqual(delivery.current(self.root)['turn']['generation'], before['turn']['generation'])
+        self.assertEqual(delivery.dashboard(self.root, before, None, False)['worker']['state'], 'running')
+
     def test_exact_objective_and_uncovered_follow_up(self):
         other = str(uuid.uuid4())
         self.set_member(other, 'running')

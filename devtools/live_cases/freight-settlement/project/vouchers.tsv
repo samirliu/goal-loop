@@ -1,0 +1,5 @@
+shipment	invoiced_cents	received_cents	disputed
+A-191	37250	37250	no
+B-204	87200	86100	no
+C-337	30600	30100	yes
+K-490	41100	41100	no

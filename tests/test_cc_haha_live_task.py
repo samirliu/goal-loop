@@ -11,9 +11,80 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'devtools'))
 import cc_haha_live_task as live
+import release_evidence as evidence
 
 
 class DesktopTask(unittest.TestCase):
+    def test_final_check_latency_excludes_discarded_revisions_and_duplicate_checks(self):
+        def check(at, files, passed, source='tool'):
+            return dict(id=str(at), at=at, files=files, source=source, selection='all', code=0 if passed else 1,
+                        checks=['AC-1'], observation={'passed':['AC-1'] if passed else []})
+        rows = [check(1,'final',True), check(2,'draft',False), check(4,'final',True),
+                check(5,'final',False), check(6,'final',True,'stop'), check(8,'final',True), check(9,'final',True)]
+        measure = lambda rows: live.final_check_to_gate(rows, 'files', 'final', ['AC-1'], 13)
+        self.assertEqual(measure(rows), dict(decision='8', checked_at=8, gate_at=13, seconds=5))
+        self.assertIsNone(measure(rows[:4]))
+        self.assertIsNone(measure(rows[:5]))
+        self.assertEqual(measure([*reversed(rows), dict(rows[-1], at=7, evidence={'AC-1':'cached'})]),
+                         measure(rows))
+        self.assertIsNone(measure([dict(rows[-1], evidence={'AC-1':'cached'})]))
+
+    def test_review_to_edit_waits_for_success_in_a_requested_file(self):
+        attempts = [
+            dict(id='r', call_id='review', review={'contract':'c', 'artifact':'original'},
+                 review_result={'coverage': [{'requirement':'deliver', 'verdict':'FAIL'}]}),
+            dict(id='p', call_id='passed', review={'contract':'c', 'artifact':'fixed'},
+                 review_result={'coverage': [{'requirement':'deliver', 'verdict':'PASS'}]})]
+        def result(call, error=False):
+            return dict(type='tool_result', tool_use_id=call, is_error=error)
+        def call(key, target):
+            return dict(type='tool_use', id=key, name='Edit', input={'file_path': target})
+        blocks = [result('review'), call('plan', '.goal/work-plan.md'), result('plan'),
+                  call('denied', 'output'), result('denied', True), call('ok', 'output'), result('ok'), result('passed')]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            transcript = root/'native.jsonl'
+            rows = [dict(timestamp=t, type='assistant' if b['type']=='tool_use' else 'user',
+                         message={'content':[b]}) for t,b in enumerate(blocks)]
+            for count, expected in [(5, (None, None)), (8, (3, 6))]:
+                transcript.write_text(''.join(json.dumps(row)+'\n' for row in rows[:count]))
+                interval, = live.review_repair_intervals(transcript, attempts, root, ['output'], float)
+                self.assertEqual((interval['calls_to_edit'], interval['seconds_to_edit']), expected)
+                self.assertEqual(interval['seconds_to_passing_review'], 7 if count == 8 else None)
+
+    def test_display_filter_needs_the_full_original_gate_receipt(self):
+        project = '/project'
+        package = Path('/package').resolve()
+        command = f"python3 -I {package}/scripts/goal_context.py submit {project} {'a'*64} deliver --review-note 'reviewed'"
+        for suffix in ('', ' 2>&1 | head -40', ' 2>&1 | tail -20'):
+            self.assertEqual(evidence.submit_package(command+suffix, project), package)
+        for suffix in (' 2>&1 | head -40 other-file', ' 2>&1 | head -40 | cat', ' && echo GO'):
+            self.assertIsNone(evidence.submit_package(command+suffix, project))
+        digest = 'v2-'+'b'*64
+        go = 'GATE: GO digest='+digest
+        checks = {name: dict(command=['bash',str(package/'scripts'/f'goal_{name}.sh'),*opts,'--project',project],
+                             result=0, stdout=go if name=='gate' else '')
+                  for name,opts in [('audit',[]),('gate',['--check'])]}
+        receipt = dict(version=1, project=project, completion_verified=True, unresolved=[], head='c'*64, checks=checks)
+        self.assertEqual(evidence.gate_receipt(go+'\n'+json.dumps(receipt), project, package), (digest,receipt['head']))
+        native = go+'\n'+json.dumps(receipt)+'\nShell cwd was reset to '+project
+        self.assertEqual(evidence.gate_receipt(native, project, package), (digest,receipt['head']))
+        with self.assertRaises(ValueError):
+            evidence.gate_receipt(native+'-different', project, package)
+        self.assertIsNone(evidence.gate_receipt(json.dumps(receipt), project, package))
+        with self.assertRaises(ValueError):
+            evidence.gate_receipt(go, project, package)
+
+    def test_single_native_cd_binds_relative_script_and_target_to_the_actual_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp).resolve()
+            project = str(parent/'project')
+            cmd = f"cd {parent} && python3 -I package/scripts/goal_context.py submit project {'a'*64} deliver --review-note checked 2>&1 | tail -30"
+            self.assertEqual(evidence.submit_package(cmd, project), parent/'package')
+            self.assertIsNone(evidence.submit_package(cmd, str(parent/'other')))
+            self.assertIsNone(evidence.submit_package(cmd.replace('&&', '||'), project))
+            self.assertIsNone(evidence.submit_package(cmd+' && pwd', project))
+
     def test_ordinary_permissions_fix_the_project_and_action(self):
         project = Path('/private/tmp/field/project')
         rules = live.ordinary_permissions(Path('/isolated/plugin'), project)
@@ -61,6 +132,22 @@ class DesktopTask(unittest.TestCase):
                 resumed = live.collect(out, 'session')
             self.assertEqual((resumed['state'], resumed['pending_permissions'], resumed['extra_interventions']),
                              ('ended-without-verified-delivery', [], 1))
+            with (out/'native-ws.jsonl').open('a') as stream:
+                for at, event in [(13, dict(type='error', message='API Error: 429')),
+                                  (14, dict(type='message_complete'))]:
+                    stream.write(json.dumps(dict(at=at, direction='received', event=event))+'\n')
+            turn = dict(session='session', taskSent=True, sawTerminal=True, reason='native-error-complete')
+            self.assertFalse(live.failed_native_turn(dict(turn, session='other'), 'session'))
+            self.assertFalse(live.failed_native_turn(dict(turn, sawTerminal=False), 'session'))
+            self.assertFalse(live.failed_native_turn(dict(turn, reason='native-message-complete'), 'session'))
+            live.ev.save(out/'native-turn.json', turn)
+            with patch.object(live, 'fingerprint', return_value=freeze['build']):
+                failed = live.collect(out, 'session')
+            self.assertEqual(failed['state'], 'native-error')
+            self.assertTrue(failed['independent_pass'])
+            self.assertFalse(failed['qualified'])
+            self.assertIsNone(failed['native_answer_at'])
+            self.assertEqual(failed['native_message_complete_at'], 14)
 
     @unittest.skipUnless(shutil.which('bun'), 'desktop wire driver requires Bun')
     def test_live_operator_answers_on_original_socket_once_per_request(self):
