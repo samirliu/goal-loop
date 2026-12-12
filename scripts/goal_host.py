@@ -1305,15 +1305,27 @@ def verification_hint(root, current, payload):
     cmd = (payload.get('tool_input') or {}).get('command')
     request = current.get('request') or ''
     if (not current.get('review_transcript')
-            or not isinstance(cmd, str) or ' -c ' not in cmd or not request or cmd in request
-            or not store.current_approval(root/'.goal')):
+            or not isinstance(cmd, str) or ' -c ' not in cmd or not request or cmd in request):
         return
-    criterion = history.check_source(root, request, cmd)
-    if criterion and criterion.startswith('AC-'):
-        verify = shlex.join([sys.executable, '-I', str(Path(__file__).with_name('goal_context.py').resolve()),
-                             'verify', str(root), current['run']])
-        return (criterion+' is already included in the frozen verifier. This standalone command did not run. '
-                'Use this command to run all criteria and record evidence for review:\n'+verify)
+    draft = not store.current_approval(root/'.goal')
+    criterion = history.check_source(root, request, cmd, draft_hint=draft)
+    if not criterion or not criterion.startswith('AC-'):
+        return
+    if draft:
+        view = module('goal_context').show(root)
+        stamp = view.get('submissions', {}).get('stamp', {}).get('command')
+        if (view.get('next') != 'author-contract-and-smoke' or not stamp
+                or not (view['pending'] or view['accepted'])
+                or view.get('binding', {}).get('verification_scope') != current['run']):
+            return
+        return (criterion+' is in the draft. The standalone command did not run. Confirm the draft and '
+                'plan cover the original request. This command runs all draft checks before approval. '
+                'Append --auto only with explicit authorization. Follow the verification handoff after stamping.\n'
+                +stamp)
+    verify = shlex.join([sys.executable, '-I', str(Path(__file__).with_name('goal_context.py').resolve()),
+                         'verify', str(root), current['run']])
+    return (criterion+' is already included in the frozen verifier. This standalone command did not run. '
+            'Use this command to run all criteria and record evidence for review:\n'+verify)
 
 
 def help_probe(package, words):
@@ -2097,6 +2109,18 @@ def misplaced_project_file(root, payload):
             return deny('That directory does not exist. If you meant the project file, read '+str(matches[0]))
 
 
+def preserves_frozen_criteria(text, approved):
+    """Use the Gate's exact R3 parser before a native edit can invalidate the contract."""
+    with tempfile.TemporaryDirectory(prefix='goal-proposed-') as tmp:
+        state = Path(tmp)/'.goal'
+        state.mkdir()
+        (state/'goal.md').write_text(text, encoding='utf-8')
+        body = subprocess.run(['bash', '-c', 'set -o pipefail; source "$1" && gp_ac_body_hash "$2"',
+                               'goal-proposed', str(Path(__file__).with_name('goal_parse.sh')), tmp],
+                              capture_output=True, text=True)
+        return body.returncode == 0 and body.stdout.strip() == approved[:8]
+
+
 def managed_write(root, payload):
     if payload.get('tool_name') not in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         return None
@@ -2128,6 +2152,11 @@ def managed_write(root, payload):
         if not intact or payload['tool_name'] == 'NotebookEdit':
             return deny('Keep the current approval marker. Present a proposed contract amendment to the user '
                         'and preserve this run for its original Gate.')
+        if proposed != target.read_text() and not preserves_frozen_criteria(proposed, approved):
+            return deny('The original Gate freezes the approved acceptance criteria, checks and expected values. '
+                        'The proposed edit did not run. Keep the original contract and do not stamp again. '
+                        'For a checker defect, report the failing input, expected correction and reason to the user '
+                        'as a proposed amendment. Do not change a correct deliverable to match a faulty check.')
     if target.is_relative_to(state):
         field = target.relative_to(state).as_posix()
         if store._is_view(field) or target.is_relative_to(state/'store'):

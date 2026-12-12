@@ -114,6 +114,22 @@ class OrdinaryViewRecovery(unittest.TestCase):
         self.assertEqual(self.hook(tool_name='Read', tool_input=dict(file_path='answer.txt')), {})
         self.assertEqual(goal.read_text(), original)
 
+    def test_native_body_change_with_valid_marker_must_not_invalidate_the_gate(self):
+        goal = self.stamped_contract()
+        original = goal.read_text()
+        edit = dict(old_string='expected: exit=0', new_string='expected: exit=1')
+        for tool, fields in [('Edit', edit), ('MultiEdit', dict(edits=[edit])),
+                             ('Write', dict(content=original.replace('answer is correct', 'all good'))),
+                             ('Write', dict(content=original+'objective: maximize AC-1\n'))]:
+            with self.subTest(tool=tool):
+                result = self.hook(tool_name=tool, tool_input=dict(file_path=str(goal), **fields))
+                self.assert_denied(result)
+                self.assertIn('proposed amendment', result['permissionDecisionReason'])
+                self.assertEqual(goal.read_text(), original)
+        # Keep legitimate edits outside the R3 surface possible.
+        note = dict(file_path=str(goal), content=original+'\n## Notes\nDelivery in progress.\n')
+        self.assertEqual(self.hook(tool_name='Write', tool_input=note), {})
+
     def test_resume_and_status_agree_with_dispatch_at_iteration_limit(self):
         self.stamped_contract()
         subprocess.run(['bash', str(SCRIPTS/'goal_ctl.sh'), 'close-iteration', '--project', str(self.root),

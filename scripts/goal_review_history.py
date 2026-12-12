@@ -73,13 +73,16 @@ def scope_files(root, record, request):
     return names
 
 
-def check_source(root, request, command):
+def check_source(root, request, command, *, draft_hint=False):
     if not isinstance(command, str) or not command.strip() or command.strip() != command:
         return None
     contract = root/'.goal/goal.md'
     if contract.is_file() and not contract.is_symlink():
         text = contract.read_text()
-        if re.search(r'^approved: [0-9a-f]{6,}', text, re.M):
+        # A draft may guide the controller to the mapped smoke command. Never
+        # use it as a verified check source for review or attribution.
+        approval = r'^approved: PENDING$' if draft_hint else r'^approved: [0-9a-f]{6,}'
+        if re.search(approval, text, re.M):
             for identity, check in re.findall(r'^- (AC-\d+)\s*\|[^\n]*?\|\s*check:\s*`([^`\n]+)`', text, re.M):
                 if check == command:
                     return identity

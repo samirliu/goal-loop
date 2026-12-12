@@ -188,3 +188,9 @@ Claude 的 shell 重写只返回 updatedInput，保留原权限流程。Codex �
 在源码仓库运行 `python3 -B devtools/evaluate_delivery.py loop-history 项目目录 [更多项目目录]` 只读汇总当前及已归档账本。按启动时的宿主和构建分组，缺失证据单列。Gate 通过与独立业务验收分开。使用 `--intake 目录` 可汇总已登记的原生提交，包括没有成功绑定的提交。正式 `loop-score` 仍只接受单一构建、指定窗口和独立证据。
 
 原生提交登记需主动启用。可给两个宿主指定同一个项目外的 `GOAL_LOOP_RELEASE_INTAKE` 目录，或在各自的 CLAUDE_CONFIG_DIR 和 CODEX_HOME 下放置 `goal-loop-release-intake.json`，内容如 `{"version":1,"intake":"/absolute/path/to/intake"}`。没有该配置时只保留项目内回执。Codex 的原生终态取证要求主线程 rollout、原请求、轮次、提交命令、对应工具结果和最终回答可关联。不能核实时留空。
+
+### 4.7.7 的普通目标合约保护
+
+草稿和计划就绪时，首次尝试单独调用合约中相同的内联命令，控制器可以获得当前地图的提交命令。该命令在批准前运行整组草稿检查。用户明确指定的命令、非完全匹配的检查和主动重试仍走原生权限。这个提示本身不会运行检查、批准合约或将草稿当作验收证据。只有用户已授权自动批准时才能使用 `--auto`。
+
+已批准的合约使用原 Gate 的冻结范围。宿主会在结构化 Write、Edit 或 MultiEdit 之前检查预期结果。改变已冻结的条件、命令或期望值会被拒绝。若原检查确有问题，保留原目标，说明具体反例和修订建议。外部写入和 Shell 写入仍由账本和 Gate 核对。

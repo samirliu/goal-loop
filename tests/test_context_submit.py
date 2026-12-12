@@ -681,6 +681,26 @@ class ContextEntry(unittest.TestCase):
             new = json.loads(subprocess.check_output(shlex.split(fresh)))
             self.assertNotEqual(new['ticket'], ticket['ticket'])
 
+    def test_unstamped_inline_probe_offers_smoke_without_authorizing_it(self):
+        self.begin_review_session('Return correct in answer. Automatic approval authorized.')
+        cmd = 'python3 -BI -c "assert 1"'
+        self.author(dict(context=self.f.view()), check=cmd)
+        state = self.f.state
+        def probe(command):
+            return self.native_hook('PreToolUse', tool_name='Bash', tool_input=dict(command=command),
+                                    tool_use_id='probe')
+        self.assertEqual(probe(cmd+' && echo more'), {})
+        response = probe(cmd)['hookSpecificOutput']
+        self.assertEqual(response['permissionDecision'], 'deny')
+        mapped = response['permissionDecisionReason'].splitlines()[1]
+        self.assertTrue(mapped.endswith(' stamp'))
+        self.assertIn('approved: PENDING', (state/'goal.md').read_text())
+        self.assertFalse((state/'evidence/verification-feedback.json').exists())
+        self.assertEqual(probe(cmd), {})
+        result = subprocess.run(shlex.split(mapped)+['--auto'], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('approved: PENDING', (state/'goal.md').read_text())
+
     def test_ordinary_map_survives_host_callbacks_and_orders_work_before_review(self):
         root = self.f.project.resolve()
         (root/'input.tsv').write_text('expected\tcorrect\n')
