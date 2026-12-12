@@ -2,9 +2,9 @@
 
 [English](README.md) · **简体中文**
 
-**v4.7.5** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
+**v4.7.6** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
 
-4.7.5 在登记目标全检通过时直接交给独立审阅，保留原 Gate。对同一目标中反复出现的同构修改，可以在本次获准的交付范围内合并操作并验证后续复用。源码仓库可用 `python3 -B devtools/evaluate_delivery.py loop-history 项目目录` 按宿主和构建查看本地执行记录。详见[取证与适用边界](references/host.md#目标执行观察)。
+4.7.6 在普通目标的新检查证明失败集严格缩小时允许继续修复。审阅直接读取冻结的过程证据。已验证的批量修改可以在原授权内再试一次更大的批次。原验收项和 Gate 仍然有效。[验证结果与边界](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-recovery.md)源码仓库可用 `python3 -B devtools/evaluate_delivery.py loop-history 项目目录` 按宿主和构建查看本地执行记录。详见[取证与适用边界](references/host.md#目标执行观察)。
 
 cc-haha 和 Codex 的管理命令由宿主直接执行。`resume` 恢复原目标状态，`resume --run` 恢复后继续业务工作。登记桌面目标的 `clear` 可在当前会话完成归档，保留旧账本和业务文件。详见[管理命令](references/commands.md)。
 

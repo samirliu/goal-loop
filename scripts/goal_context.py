@@ -142,7 +142,7 @@ def verification_records(receipt, digest):
     return [row for row in receipt.get('observations', []) if row.get('contract', receipt.get('contract')) == digest]
 
 
-def staged_review_rows(root, session, scope):
+def staged_review_rows(root, session, scope, *, ordinary_native=False):
     """A compact view of the ordinary controller's original checks, for an independent reader."""
     data = read_input(store._close_path(root/'.goal', VERIFICATION_FEEDBACK))
     receipt = verification_receipt(data)
@@ -157,14 +157,17 @@ def staged_review_rows(root, session, scope):
     for row in verification_records(receipt, scope['contract']):
         if row.get('source') != 'tool' or row.get('controller') != controller or row.get('run') != session['run']:
             continue
+        if ordinary_native and not row.get('tool_use_id'):
+            continue
         stages.append(dict(type='original-check', decision=row['id'], artifact=row['artifact'],
+                           native_call=row.get('tool_use_id'),
                            started=row.get('started'), finished=row.get('at'), checks=row['checks'],
                            details=row.get('details'), observation=row['observation']))
         for call, edit in row.get('method_work', {}).get('calls', {}).items():
             if edit.get('kind') in ('Edit','Write') and edit.get('ok'):
                 stages.append(dict(type='observed-edit', after_decision=row['id'], native_call=call,
                                    path=edit['path'], before=edit['before'], after=edit['after']))
-    if len({item['artifact'] for item in stages if item['type'] == 'original-check'}) < 2:
+    if len({item['artifact'] for item in stages if item['type'] == 'original-check'}) < (1 if ordinary_native else 2):
         return []
     return [dict(type='binding', run=session['run'], session=session['session'], contract=scope['contract'],
                  review_artifact=scope['artifact'], verification_sha256=receipt['sha256']), *stages]
@@ -1222,6 +1225,14 @@ def verification_handoff(root, state, fd, summary, auto):
     fresh, _ = compile_view(root, state, fd, auto)
     summary['next'] = fresh['next']
     if fresh['next'] in ('review-and-submit-close', 'review-remaining-criteria-and-close'):
+        if fresh['pending'] and any(s.get('active') and s.get('method_scope') == 'goal'
+                                    for s in fresh['binding']['host_sessions']):
+            summary.update(next='finish-work-plan', pending_tasks=fresh['pending'],
+                           plan=str(state/'work-plan.md'), after_plan_edit=fresh['verify_current'],
+                           instruction='Check that each task is actually complete. Mark only finished tasks '
+                                       'with [x] using Edit. Follow the edit handoff for independent review. '
+                                       'If the handoff is missing, run after_plan_edit.')
+            return
         summary['submit'] = fresh['submissions']['close']
         if 'deliver' in fresh['submissions']:
             summary['deliver'] = fresh['submissions']['deliver']
@@ -1448,7 +1459,7 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
             if value.get('verify_current') and (state/'runner.json').is_file():
                 print('CONTEXT: If stamp exits successfully, the contract is frozen. '
                       'The checks above describe the starting files. Repair open items under the original plan. '
-                      'For staged work, verify the initial version before editing. Run this standalone command '
+                      'For staged work, verify the initial version before editing. This runs ALL frozen checks, including inline criteria. Do not invoke them separately unless the user requests it. Run this standalone command '
                       'at each requested checkpoint and after the final edit:\n'+value['verify_current'], flush=True)
         else:
             counters = dict(line.split('=', 1) for line in (state/'state.rec').read_text().splitlines() if '=' in line)

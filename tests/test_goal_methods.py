@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import shlex
+import shutil
+import importlib.util
 import subprocess
 import sys
 import unittest
@@ -187,7 +189,7 @@ class GoalMethods(unittest.TestCase):
                 tool_use_id=call,
                 tool_response={'stdout': result.stdout},
             )
-            if call == 'initial':
+            if call in ('initial', 'check-' + CASES[0], 'check-' + CASES[1]):
                 stop = dict(last_assistant_message='The check found six open items.')
                 self.assertEqual(
                     entry.native_hook('Stop', **stop).get('decision'), 'block'
@@ -274,8 +276,54 @@ class GoalMethods(unittest.TestCase):
             entry.root / registered.delivery.RECEIPT,
         )
 
+        self.finish(entry, user)
+
+    def test_two_generations_on_config_and_editorial_checkpoints(self):
+        cases = Path(__file__).resolve().parents[1]/'devtools/live_cases'
+        spec = importlib.util.spec_from_file_location('batch_audit', cases/'audit_batch_reuse.py')
+        audit = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(audit)
+        for case in ('rollout', 'localization'):
+            with self.subTest(case=case):
+                entry = registered.DesktopDelivery()
+                entry.setUp()
+                self.addCleanup(entry.doCleanups)
+                entry.artifact.unlink()
+                shutil.copytree(cases/case/'project', entry.root, dirs_exist_ok=True)
+                task = json.loads((cases/case/'task.json').read_text())
+                task['checks'][0]['argv'][0] = sys.executable
+                registered.delivery.authorize(entry.root, task)
+                prompt = '/goal-loop-host:goal-loop '+task['objective']
+                entry.hook('UserPromptSubmit', prompt=prompt)
+                user = entry.append(entry.session, 'user', dict(content=prompt))
+                name, labels, old, new = audit.CASES[case]
+                target = entry.root/name
+                cmd = shlex.join(registered.delivery.approved(entry.root, task['objective'])['checks'][0]['argv'])
+                for stage, (_, remaining) in enumerate(audit.independent_versions(case)):
+                    if stage:
+                        text = ''.join(line.replace(old, new) if any(key in line for key in labels
+                                       if key not in remaining) else line
+                                       for line in target.read_text().splitlines(keepends=True))
+                        args = dict(tool_name='Write', tool_use_id='write'+str(stage),
+                                    tool_input=dict(file_path=str(target), content=text))
+                        entry.hook('PreToolUse', **args)
+                        target.write_text(text)
+                        entry.hook('PostToolUse', tool_response='OK', **args)
+                    observed = entry.run_check_tool(cmd, 'check'+str(stage))
+                    self.assertEqual(observed.returncode, int(bool(remaining)), observed.stderr)
+                    grade = subprocess.run([sys.executable,'-BI',cases/case/'grade.py',entry.root],
+                                           capture_output=True)
+                    self.assertEqual(grade.returncode == 0, not remaining)
+                decisions = registered.delivery.current(entry.root)['decisions']
+                works = [d['method_work'] for d in decisions if d.get('method_work', {}).get('result')]
+                self.assertEqual([(w['result']['status'], w['result']['depth']) for w in works],
+                                 [('adopted',0), ('reused',1), ('adopted',1), ('reused',2)])
+                self.assertEqual(works[2]['selected']['parent'], works[1]['selected']['id'])
+                self.finish(entry, user)
+
+    def finish(self, entry, user):
         record = registered.delivery.current(entry.root)
-        final = 'All six assignments passed the original checks.'
+        final = 'All assignments passed the original checks.'
         with patch.object(registered.delivery, 'launch'):
             self.assertEqual(
                 registered.delivery.stop(
@@ -393,6 +441,67 @@ class MethodEvidence(unittest.TestCase):
         self.assertEqual(reuse['result']['status'], 'reused')
         self.assertEqual(reuse['result']['depth'], 1)
         self.assertEqual(reuse['result']['gain'], 1)
+
+    def wider_trial(self, size=11):
+        self.cases = ['Row-'+str(i) for i in range(size)]
+        self.product.write_text(self.batch_state(0))
+        self.check()
+        self.write(self.batch_state(1))
+        first = self.check()
+        self.write(self.batch_state(3))
+        reuse = self.check()
+        self.assertEqual(reuse['selected']['id'], first['selected']['id'])
+        self.write(self.batch_state(5))
+        next_work = self.check()
+        self.assertEqual(reuse['result']['depth'], 1)
+        return first['selected']['id'], next_work
+
+    def test_wider_batch_priced_against_verified_parent(self):
+        parent, trial = self.wider_trial()
+        self.assertEqual(trial['selected']['parent'], parent)
+        self.assertEqual(trial['selected']['depth'], 2)
+        self.assertEqual(trial['selected']['baseline'], 2)
+        self.write(self.batch_state(8))
+        reuse = self.check()
+        self.assertEqual(trial['result']['status'], 'adopted')
+        self.assertEqual(trial['result']['depth'], 1)
+        self.assertEqual(reuse['selected']['id'], trial['selected']['id'])
+        self.write(self.batch_state(11))
+        self.check()
+        self.assertEqual(reuse['result']['status'], 'reused')
+        self.assertEqual(reuse['result']['depth'], 2)
+        self.assertEqual(reuse['result']['gain'], 1)
+
+    def test_require_two_remaining_batches_and_withdraw_if_no_better(self):
+        parent, work = self.wider_trial(10)
+        self.assertEqual(work['selected']['id'], parent)
+        self.assertEqual(work['mode'], 'reuse')
+        self.rows.clear()
+        parent, trial = self.wider_trial(13)
+        self.write(self.batch_state(7))
+        fallback = self.check()
+        self.assertEqual(trial['result']['status'], 'no-gain')
+        self.assertEqual(trial['result']['gain'], 0)
+        self.assertEqual(fallback['selected']['id'], parent)
+        self.assertEqual(fallback['mode'], 'reuse')
+        self.assertIn(trial['selected']['id'], fallback['state']['closed'])
+
+    def test_wider_batch_does_not_claim_regression_or_missing_write(self):
+        for guards in (True, False):
+            self.rows.clear()
+            parent, trial = self.wider_trial()
+            self.product.write_text(self.batch_state(8))
+            after = self.check(guards=guards)
+            self.assertNotIn('selected', after)
+            self.assertEqual(trial['result']['status'], 'unproven' if guards else 'reverted')
+            self.assertEqual(after['state']['proven'], 1)
+            if not guards:
+                self.assertEqual(trial['result']['affected'], ['answer'])
+                self.assertNotIn('selected', self.check(guards=False))
+                restored = self.check()
+                self.assertEqual(restored['selected']['id'], parent)
+                self.assertEqual(restored['mode'], 'reuse')
+                self.assertIn(trial['selected']['id'], restored['state']['closed'])
 
     def test_batch_refuses_unobserved_or_drifted_edit(self):
         trial = self.batch_trial()

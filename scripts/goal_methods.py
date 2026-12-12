@@ -237,21 +237,49 @@ def settle_edits(root, work, state, fixed, prior, event):
     data = file_bytes(root, path)
     if data is None or version(data) != write['after']:
         return
-    identity = stamp([work['criterion'], path, 'batch-edit', pattern['source'], pattern['target']])
-    if identity in state.get('closed', []):
+    pattern_id = stamp([work['criterion'], path, 'batch-edit', pattern['source'], pattern['target']])
+    closed = state.get('closed', [])
+    if pattern_id in closed:
         return
-    if selected:
-        if (identity != selected['id'] or selected['version'] != write['before']
-                or len(fixed) < 2 or not fixed.issubset(selected['remaining'])):
-            return
-        reused = work['mode'] == 'reuse'
-        work['result'] = dict(status='reused' if reused else 'adopted', depth=int(reused),
-            decision=checked, gain=len(fixed)-1,
-            observed=dict(write=call, units=sorted(fixed), target=path, product=write['after'],
-                          method=identity, checked=checked, decision=decision))
-    return dict(batch=dict(id=identity, path=path, version=write['after'], source=pattern['source'],
-                           adopted=bool(selected), trigger=decision),
-                proven=(work.get('result') or {}).get('depth', 0), closed=state.get('closed', []))
+    if not selected:
+        return dict(batch=dict(id=pattern_id, pattern=pattern_id, path=path, version=write['after'],
+                               source=pattern['source'], adopted=False, trigger=decision,
+                               parent='default', depth=1, baseline=1), proven=0, closed=closed)
+    if (pattern_id != selected.get('pattern', selected['id']) or selected['version'] != write['before']
+            or len(fixed) < 2 or not fixed.issubset(selected['remaining'])):
+        return
+    reused = work['mode'] == 'reuse'
+    # Price against the proven parent width, not the original one-row edit.
+    width = selected['baseline']
+    gain = (len(fixed) - 1) // width
+    observed = dict(write=call, units=sorted(fixed), target=path, product=write['after'],
+                    method=selected['id'], checked=checked, decision=decision)
+    depth = selected['depth'] if reused and gain else selected['depth'] - 1
+    work['result'] = dict(status=('reused' if reused else 'adopted') if gain else 'no-gain',
+                          depth=depth, decision=checked, gain=gain, observed=observed)
+    if not gain:
+        return batch_fallback(selected, state, write['after'])
+    # Retain only the method and the two distinct observed checkpoints.
+    batch = {k:v for k,v in selected.items() if k not in ('remaining', 'metric', 'step')}
+    batch.update(adopted=True, version=write['after'], pattern=pattern_id,
+                 capacity=max(len(fixed), selected.get('capacity', 0)))
+    if reused:
+        batch.update(proof=checked)
+    return dict(batch=batch, proven=depth, closed=closed)
+
+
+def batch_fallback(selected, state, version=None):
+    closed = [*state.get('closed', []), selected['id']]
+    parent = selected.get('fallback')
+    if not parent:
+        return dict(closed=closed, proven=0)
+    # A regression must be repaired and checked before recommending another batch.
+    result = dict(closed=closed, proven=parent['depth'])
+    if version:
+        result['batch'] = dict(parent, version=version)
+    else:
+        result['recheck_parent'] = parent
+    return result
 
 
 def advise_edits(root, work, batch):
@@ -261,16 +289,25 @@ def advise_edits(root, work, batch):
     rows = list(pattern_lines(data.decode(), work['population']).values())
     remaining = [unit for unit in work['open'] if (unit, batch['source']) in rows
                  and sum(u == unit for u, _ in rows) == 1]
-    eligible = len(remaining) >= (2 if batch['adopted'] else 4)
+    # Grow only after a second independent return confirms the parent. Require
+    # space for both the new trial and its reuse. Never combine checkpoints.
+    capacity = batch.get('capacity', 1)
+    if batch.get('proof') and batch['depth'] == 1 and len(remaining) >= 2 * (capacity + 1):
+        child = stamp([batch['id'], 'wider', capacity])
+        if child not in work['state'].get('closed', []):
+            batch = dict(batch, id=child, parent=batch['id'], depth=2, baseline=capacity,
+                         fallback=batch, adopted=False, trigger=batch['proof'])
+            del batch['proof']
+    minimum = batch['baseline'] + 1
+    eligible = len(remaining) >= minimum * (1 if batch['adopted'] else 2)
     if not batch['adopted']:
         work['opportunity'] = dict(metric='write-calls', parent=batch['trigger'], remaining=remaining,
                                    gain=1, setup=0, rollback=1, eligible=eligible)
     if eligible:
         work['mode'] = 'reuse' if batch['adopted'] else 'trial'
-        work['selected'] = dict(batch, step='batch-edit', parent='default', depth=1,
-                                metric='write-calls', remaining=remaining, baseline=1)
-        return (f'The same row change may apply in {batch["path"]} to {", ".join(remaining[:8])}. '
-                'If two or more require the same fix within the NEXT authorized handoff, use a single '
+        work['selected'] = dict(batch, step='batch-edit', metric='write-calls', remaining=remaining)
+        return (f'The same row change may apply in {batch["path"]} to {", ".join(remaining[:16])}. '
+                f'If at least {minimum} require the same fix within the NEXT authorized handoff, use a single '
                 'multi-line Edit for those rows with both old and new blocks. Preserve every required '
                 'checkpoint and original check.')
 
@@ -516,6 +553,13 @@ def settle(root, prior, event, suite, passed):
                 affected=work['files'],
                 depth=(selected.get('fallback') or {}).get('depth', 0),
             )
+            if selected['step'] == 'batch-edit':
+                recovery = batch_fallback(selected, state)
+                if 'recheck_parent' in recovery:
+                    recovery['required_passes'] = work['passed']
+                    recovery['required_open'] = sorted(old)
+                    recovery['required_guards'] = guards
+                return recovery
             parent = selected.get('fallback')
             return dict(
                 active=parent,
@@ -523,11 +567,23 @@ def settle(root, prior, event, suite, passed):
                 closed=[*state.get('closed', []), selected['id']],
             )
         return {}
+    if parent := state.get('recheck_parent'):
+        # Do not turn a recovery into a trial. A fresh original check must restore
+        # every previously green guard and case before reusing the proven parent.
+        if (not set(state.get('required_passes', ())).issubset(passed)
+                or not now.issubset(state.get('required_open', old))
+                or any(set(suites[k]['failed']) - set(before['failed'])
+                       for k, before in state.get('required_guards', {}).items())):
+            return state
+        data = file_bytes(root, parent['path'])
+        if data is None:
+            return {}
+        return dict(batch=dict(parent, version=version(data)), proven=parent['depth'], closed=state['closed'])
     if batch := settle_edits(root, work, state, old - now, prior, event):
         return batch
     if selected and selected['step'] == 'batch-edit':
         work['result'] = dict(status='unproven', decision=event['id'])
-        return dict(closed=[*state.get('closed', []), selected['id']])
+        return batch_fallback(selected, state)
     if old == now and not selected:
         for unit in work['open']:
             observed = use(root, work, unit)

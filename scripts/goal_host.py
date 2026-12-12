@@ -616,6 +616,8 @@ def response(row):
                            'that check. Verify the sequence and later product requirements independently.')
             prompt += (' Report each material factual contradiction or unsupported claim in its assigned row '
                        'on this review. A PASS row should give decisive evidence. Omit optional rewriting suggestions. '
+                       'Resolve apparent ambiguities against the complete specification and assertions first. '
+                       'Cite the decisive source and boundary behavior in the affected row when resolved. '
                        'For a genuine ambiguity in a registered source, include an ambiguities entry with a stable '
                        'id, source (project-relative input), quote (exact source excerpt) and readings (the competing '
                        'interpretations). If the current product cannot satisfy a requirement even with conditional wording, '
@@ -660,7 +662,8 @@ def response(row):
                 'adversarial.rec and faults.rec. Never use those ledger files as a PASS artifact.')
             if row.get('review_history'):
                 history = row['review_history']
-                prompt += ' For a supported process claim use the frozen artifact '+history+'.'
+                prompt += (' For a supported process claim use the frozen artifact '+history+
+                           '. If frozen_process is present in ready, read its complete contents there directly.')
                 if row.get('staged_checks'):
                     prompt += ('\nFor requested work or verification order, read the frozen original checks with '
                                + shlex.join(['cat', history]) + '. Each original-check line identifies the '
@@ -672,7 +675,9 @@ def response(row):
                 elif 'process_basis' in scope:
                     prompt += ('\nRead '+str(Path(row['project'])/history)+' for process obligations. Cite its file '
                                'and line numbers. Compare initial hashes and file states before and after each native '
-                               'check using the hashes in that same receipt. The Gate verifies its own check freeze. '
+                               'check using the hashes in that same receipt. Appended original-check rows are mapped '
+                               'verifications. Use started and finished to order them relative to writes. '
+                               'The Gate verifies its own check freeze. '
                                'returned means a foreground tool returned successfully. It does not establish '
                                'continuous immutability, an unobserved edit, or the correctness of the deliverable. '
                                'Inspect actual files for product requirements. Mark missing facts UNVERIFIABLE.')
@@ -877,7 +882,9 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
         # Capturing the recovered return can itself change the map from pending
         # to pending-with-questions. Only the recovered parent authorizes that transition.
         refreshed = (recovered_ticket and supplement and recovered_ticket.split(':')[0] == supplement['ticket'])
-        require(revision == view['revision'] or refreshed, 'stale review map')
+        if revision != view['revision'] and not refreshed:
+            raise ValueError('stale review map. Verify the current scope and use the fresh review command: '
+                             +review['prepare_command'])
         identity = uuid.uuid4().hex
         nonce = uuid.uuid4().hex
         span = trace.Trace(root, 'executor', 'host-independent-review', ['host-dispatch', current['backend']],
@@ -912,7 +919,15 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
             row['review_history'] = delivery.freeze_review_history(root, process_record, scope['artifact'], rule)
             row['review_index'] = delivery.review_index(root, process_record, rule, earlier_attempts)
         elif ordinary is not None:
-            row['review_history'] = module('goal_delivery').publish_review_history(root, history.review_rows(ordinary, scope))
+            # Mapped verification completes *inside* the command producing the dispatch map.
+            # Recording its later Bash return in ordinary-process would invalidate that map.
+            evidence = history.review_rows(ordinary, scope)
+            staged = context.staged_review_rows(root, current, scope, ordinary_native=True)
+            if staged:
+                evidence[0]['review_files'] = history.hashes(root, history.scope_files(root, ordinary, request))
+                evidence[0]['verification_sha256'] = staged[0]['verification_sha256']
+                evidence.extend(staged[1:])
+            row['review_history'] = module('goal_delivery').publish_review_history(root, evidence)
         elif needs_coverage and current.get('codex_hooks') and not desktop.exists():
             staged = context.staged_review_rows(root, current, scope)
             if staged:
@@ -1240,17 +1255,109 @@ def project_action(root, current, payload):
         return dict(hookSpecificOutput=dict(hookEventName='PreToolUse', updatedInput=dict(tool, command=literal)))
 
 
+def baseline_hint(root, current, payload):
+    """Resolve redundant draft-time SHA probes from the original host snapshot only."""
+    if (payload.get('tool_name') != 'Bash' or payload.get('agent_id')
+            or payload.get('permission_mode') == 'plan' or not current.get('review_transcript')):
+        return
+    command = (payload.get('tool_input') or {}).get('command')
+    request = current.get('request') or ''
+    if (not isinstance(command, str) or not request or command in request
+            or not re.search(r'shasum|sha256', command) or re.search(
+                r'hash|digest|checksum|sha-?\d+|shasum|哈希|摘要|校验和|指纹', request, re.I)
+            or store.current_approval(root/'.goal')):
+        return
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return
+    if words[:3] == ['shasum', '-a', '256']:
+        names = words[3:]
+    elif words[:1] == ['sha256sum']:
+        names = words[1:]
+    elif len(words) == 4 and words[:3] == ['python3', '-BI', '-c']:
+        literal = re.fullmatch(
+            r"import hashlib,\s*pathlib;\s*print\(hashlib\.sha256\(pathlib\.Path\((['\"])([^'\"]+)\1\)"
+            r"\.read_bytes\(\)\)\.hexdigest\(\)\)", words[3])
+        if not literal:
+            return
+        names = [literal[2]]
+    else:
+        return
+    if not names or len(names) > 12 or any(not (root/name).is_relative_to(root) for name in names):
+        return
+    names = [(root/name).relative_to(root).as_posix() for name in names]
+    target = history.record_path(root, current['run'])
+    if not target.is_file():
+        return
+    initial = load(target).get('initial_files') or {}
+    if not all(re.fullmatch('[a-f0-9]{64}', initial.get(name, '')) for name in names):
+        return
+    if history.hashes(root, names) != {name: initial[name] for name in names}:
+        return
+    return ('Host recorded these unchanged SHA-256 values at entry. No command ran. '
+            'Use this evidence for scope review. Keep the requested checks in the contract. '
+            'Continue with the draft and work plan.\n' + '\n'.join(initial[n]+'  '+n for n in names))
+
+
+def verification_hint(root, current, payload):
+    """Suggest the scoped verifier for an exact duplicate of a model-authored inline AC."""
+    cmd = (payload.get('tool_input') or {}).get('command')
+    request = current.get('request') or ''
+    if (not current.get('review_transcript')
+            or not isinstance(cmd, str) or ' -c ' not in cmd or not request or cmd in request
+            or not store.current_approval(root/'.goal')):
+        return
+    criterion = history.check_source(root, request, cmd)
+    if criterion and criterion.startswith('AC-'):
+        verify = shlex.join([sys.executable, '-I', str(Path(__file__).with_name('goal_context.py').resolve()),
+                             'verify', str(root), current['run']])
+        return (criterion+' is already included in the frozen verifier. This standalone command did not run. '
+                'Use this command to run all criteria and record evidence for review:\n'+verify)
+
+
+def help_probe(package, words):
+    """Recognize help-only commands, including two independent help listings."""
+    parts = [[]]
+    for word in words:
+        if word == ';':
+            parts.append([])
+        else:
+            parts[-1].append(word)
+    if len(parts) == 3 and parts[1] == ['echo', '---']:
+        parts.pop(1)
+    return len(parts) <= 2 and all(
+        len(group) >= 4 and group[0] in (sys.executable, 'python3') and group[1] == '-I'
+        and group[2] in (str(package/'scripts/goal_host.py'), str(package/'scripts/goal_context.py'))
+        and group[3] in ('-h', '--help') and (len(group) == 4 or
+        (group[4:-1] == ['2', '>&', '1', '|', 'head'] and re.fullmatch(r'-\d+', group[-1])))
+        for group in parts)
+
+
 def startup_redirect(root, path, current, payload):
     """Return the draft directly for first-time setup probes, including parallel CLI help."""
-    if payload.get('tool_name') != 'Bash' or payload.get('permission_mode') == 'plan':
+    if (payload.get('tool_name') != 'Bash' or payload.get('permission_mode') == 'plan'
+            or payload.get('agent_id') or not isinstance(payload.get('tool_input'), dict)):
         return
-    inputs = payload.get('tool_input')
-    command = inputs.get('command') if isinstance(inputs, dict) else None
+    cwd = payload.get('cwd')
+    if isinstance(cwd, str) and Path(cwd).resolve() == root and current.get('review_transcript'):
+        for kind, provide in (('baseline', baseline_hint), ('inline', verification_hint)):
+            hint = provide(root, current, payload)
+            if not hint:
+                continue
+            with locked(root):
+                folder = safe(path/'turns')
+                marker = session_path(folder, current['backend'], current['session'], kind)
+                if not marker.exists() and load(session_path(path, current['backend'], current['session'])) == current:
+                    folder.mkdir(mode=0o700, exist_ok=True)
+                    save(marker, dict(version=1, run=current['run']))
+                    return deny(hint+'\nIf separately needed, retry under normal host permissions.')
+            return
+    command = payload['tool_input'].get('command')
     package = Path(__file__).parents[1]
     store_path = root/'.goal/store'
-    if (not isinstance(command, str) or (str(package) not in command and '.goal/store' not in command)
-            or package.is_relative_to(root) or (root/'.goal/goal.md').exists()
-            or (goal_control(root) or {}).get('mode') == 'paused'):
+    if (not isinstance(command, str) or (str(package) not in command and '.goal' not in command)
+            or package.is_relative_to(root) or (goal_control(root) or {}).get('mode') == 'paused'):
         return
     request = re.sub(r'^\s*/(?:goal-loop-host:)?goal-loop\s+', '', current.get('request') or '')
     if not request or re.search(r'goal[-_ ]?loop|plugin|插件|goal_\w+\.py|\.goal\b|账本', request, re.I):
@@ -1266,11 +1373,22 @@ def startup_redirect(root, path, current, payload):
     # Ledger inspection, package discovery and CLI help may share one model
     # turn. A response in one category cannot inform a concurrent tool call
     # in another. A deliberate retry keeps normal host permissions.
-    if (len(words) >= 4 and words[0] in (sys.executable, 'python3') and words[1] == '-I'
-            and words[2] in (str(package/'scripts/goal_host.py'), str(package/'scripts/goal_context.py'))
-            and words[3] in ('-h', '--help') and
-            (len(words) == 4 or (words[4:-1] == ['2', '>&', '1', '|', 'head'] and re.fullmatch(r'-\d+', words[-1])))):
+    drafted = (root/'.goal/goal.md').exists()
+    if help_probe(package, words):
         kind = 'draft-cli-help'
+    elif drafted:
+        return
+    elif (words[0] in ('ls', 'cat', 'head', 'tail', 'find', 'pwd') and not re.search(r'[$`]', command)
+          and not re.search(r'[<>]|(?<!&)&(?!&)', re.sub(r'\b2>/dev/null(?=\s|$)', '', command))
+          and any('..' not in Path(word).parts and (root/word).is_relative_to(root/'.goal') for word in words)
+          and all(word in ('pwd', 'ls', 'cat', 'head', 'tail', 'find', 'grep', 'echo', 'rg')
+                  for i, word in enumerate(words) if not i or words[i-1] in (';', '&&', '|', '||'))):
+        kind = 'draft-store' if '.goal/store' in command else 'draft-ledger'
+    elif (words[0] == 'ls' and len(words) >= 5 and words[-3:-1] == ['|', 'head']
+          and re.fullmatch(r'-\d+', words[-1]) and Path(words[-4]) in
+          (package, package/'scripts', package/'references')
+          and all(re.fullmatch('-[alR]+', option) for option in words[1:-4])):
+        kind = 'draft-help'
     elif (not re.search(r'[|><`$]|(?<!&)&(?!&)', command)
           and all(word in ('pwd', 'ls', 'cd', 'cat', 'head', 'tail', 'rg', 'grep', 'echo')
                   for i, word in enumerate(words) if not i or words[i-1] in (';', '&&'))
@@ -1283,11 +1401,15 @@ def startup_redirect(root, path, current, payload):
     with locked(root):
         folder = safe(path/'turns')
         marker = session_path(folder, current['backend'], current['session'], kind)
-        if (marker.exists() or (root/'.goal/goal.md').exists()
+        if (marker.exists() or (root/'.goal/goal.md').exists() != drafted
                 or load(session_path(path, current['backend'], current['session'])) != current):
             return
         folder.mkdir(mode=0o700, exist_ok=True)
         save(marker, dict(version=1, run=current['run']))
+    if drafted:
+        show = shlex.join([sys.executable, '-I', str(package/'scripts/goal_context.py'), 'show', str(root), '--brief'])
+        return deny('No help command ran. Refresh the current goal map and follow its next action with:\n'
+                    +show+'\nIf you need the CLI reference, retry under normal host permissions.')
     author = module('goal_context').author_contract(root/'.goal')
     return deny('The ledger is ready. For this project write '+author['path']+' with the original checks:\n'
                 +author['template']+'Then write '+author['work_plan']+' using '+author['task_line']+
@@ -1372,6 +1494,28 @@ def delivery_turn(root, path, current, payload):
     return None
 
 
+def repair_advanced(previous, current):
+    """Another pre-close continuation requires strictly fewer outstanding obligations."""
+    if (previous.get('artifact') == current.get('artifact') or current.get('trend') != 'advanced'
+            or current.get('regressed_checks') or not previous.get('tool_use_id')
+            or any(previous.get(k) != current.get(k) for k in ('contract','iteration','controller','checks'))):
+        return False
+    old, new = set(previous['open_checks']), set(current['open_checks'])
+    if not new or not new <= old:
+        return False
+    advanced = new < old
+    for key in new:
+        before = (previous.get('observation') or {}).get('cases', {}).get(key)
+        after = (current.get('observation') or {}).get('cases', {}).get(key)
+        if before == after:
+            continue
+        if (not before or not after or before['all'] != after['all']
+                or not set(after['failed']) < set(before['failed'])):
+            return False
+        advanced = True
+    return advanced
+
+
 def ordinary_continuation(root, path, current, payload):
     """A controller close can earn one continuation per newly booked, repairable round."""
     event = payload['hook_event_name']
@@ -1433,8 +1577,7 @@ def ordinary_continuation(root, path, current, payload):
             if before or current.get('method_scope') != 'goal':
                 return None
             spent = safe(folder/('preclose-'+current['run']+'.json'))
-            if spent.is_file() and load(spent).get('iteration') == rounds['used']:
-                return None
+            prior_stop = load(spent) if spent.is_file() else {}
             saved = ctx.verification_receipt(ctx.read_input(state/ctx.VERIFICATION_FEEDBACK))
             rows = saved.get('observations', [])
             if not rows or saved.get('run') != current['run']:
@@ -1451,6 +1594,10 @@ def ordinary_continuation(root, path, current, payload):
                     or row.get('action') not in ('repair','change-approach','diagnose') or not row.get('open_checks')
                     or row.get('pending_tool') or any('completed_at' not in op for op in row.get('operations', []))):
                 return None
+            if prior_stop.get('iteration') == rounds['used']:
+                last = next((r for r in rows if r['id'] == prior_stop.get('decision')), None)
+                if not last or not repair_advanced(last, row):
+                    return None
             digest = ctx.protected(root, ['bash', str(Path(__file__).with_name('goal_gate.sh')), '--digest', '--project', str(root)], cap, ledger_fd)
             if digest['result'] or digest['stdout'].strip() != row.get('artifact'):
                 return None
@@ -1690,7 +1837,15 @@ def ready(project, ticket):
                         '. The live attempt and runtime trace change when you return. The host runs the final Gate '
                         'after your review. Return the requested report as your final response.')
         if (row.get('review') or {}).get('coverage'):
-            return dict(row, **originals, coverage_row_fields=sorted(module('goal_quality').coverage_fields(row['review'])))
+            if name := row.get('review_history'):
+                path = safe(root/name)
+                if path.is_file() and path.stat().st_size <= 8192:
+                    data = path.read_bytes()
+                    require(path.name == 'review-process-'+store._hash(data)+'.jsonl',
+                            'frozen review process evidence changed')
+                    originals['frozen_process'] = dict(path=name, text=data.decode('utf-8'))
+            return dict(ticket=ticket, project=str(root), ready=row['ready'], **originals,
+                        coverage_row_fields=sorted(module('goal_quality').coverage_fields(row['review'])))
         return row
 
 

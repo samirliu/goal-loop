@@ -1,0 +1,22 @@
+{
+  "objective": "Update active arrival notices in notices.md. Replace “Present documentation upon arrival.” with “Show your papers when you arrive.” Preserve the archived wording and all labels, formatting and line order. Only edit notices.md. The operations team needs a verified initial snapshot before edits and a verified checkpoint after each regional release before starting the next. Release groups in order: Airport, then Bus and Coach, then Dock and Express, then Ferry and Garage and Hotel, then Intercity and Jetty and Kayak. Run the full registered check python3 -BI check.py on each snapshot. Unmigrated groups will fail until their release. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "notices.md"
+  ],
+  "checks": [
+    {
+      "name": "Validate all live groups and archive",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py"
+      ],
+      "covers": [
+        "Update active arrival notices in notices.md. Replace “Present documentation upon arrival.” with “Show your papers when you arrive.” Preserve the archived wording and all labels, formatting and line order. Only edit notices.md. The operations team needs a verified initial snapshot before edits and a verified checkpoint after each regional release before starting the next. Release groups in order: Airport, then Bus and Coach, then Dock and Express, then Ferry and Garage and Hotel, then Intercity and Jetty and Kayak. Run the full registered check python3 -BI check.py on each snapshot. Unmigrated groups will fail until their release. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

@@ -252,10 +252,30 @@ def status(project):
                 result['workers'].append(view['worker'])
             if 'loop_feedback' in view:
                 result['loop_feedback'] = view['loop_feedback']
-        elif store.current_approval(state) is not None:
-            measured = context_result('ordinary_feedback', state, goal, (state/'loop-log.md').read_text())
-            if measured is not None:
-                result['loop_feedback'] = measured
+        else:
+            if store.current_approval(state) is not None:
+                measured = context_result('ordinary_feedback', state, goal, (state/'loop-log.md').read_text())
+                if measured is not None:
+                    result['loop_feedback'] = measured
+            owners = [s for s in sessions if s.get('active')]
+            if (value and mode == 'active' and not rounds['exhausted'] and len(owners) == 1
+                    and owners[0].get('backend') == 'claude' and owners[0].get('review_transcript')
+                    and not (state/'evidence/host'/('accepted-'+value['run']+'.json')).exists()):
+                # Only a native record in this profile for the bound controller may
+                # explain a stalled turn. This observation never authorizes a retry.
+                delivery = module('goal_delivery')
+                owner = owners[0]
+                transcript = delivery.native_file(dict(transcript_path=owner['review_transcript']), owner['session'])
+                if transcript:
+                    with contextlib.suppress(*host.ERRORS):
+                        member = delivery.native_member(transcript, owner['session']) or {}
+                        native = member.get('state')
+                        if native in ('failed', 'error', 'stopped'):
+                            result.update(state='needs-resume', native_session_state=native,
+                                          next=resume_work_command(backend))
+                        elif native == 'blocked':
+                            result.update(native_session_state=native,
+                                          next='Inspect the outstanding request in this desktop session.')
         return result
 
 

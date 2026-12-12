@@ -180,9 +180,14 @@ def run_turn(case, out, state):
         return '(deny '+operation+' '+' '.join('('+predicate+' '+json.dumps(str(p))+')' for p in paths)+') '
     policy = ('(version 1) (allow default) '+restrict('file-write*', 'subpath', protected)
               + restrict('file-write*', 'literal', literals) + restrict('file-read*', 'subpath', [case])
-              + restrict('file-read*', 'literal', [out/'grade.py']))
+              + restrict('file-read*', 'literal', [out/'grade.py', ROOT/'devtools/business_panel.py',
+                                                   ROOT/'tests/test_business_panel.py']))
     ordinary = frozen.get('entry_mode') == 'ordinary'
-    if ordinary:
+    if (case.parent.parent/'plan.json').is_file() and case.parent.name == 'cases':
+        policy += restrict('file-read*', 'subpath', [ROOT/'devtools/live_cases', case.parent])
+        policy += restrict('file-write*', 'subpath', [case.parent])
+        policy += restrict('file-write*', 'literal', [case.parent.parent/'plan.json'])
+    if ordinary or case.parent.name == 'cases':
         # Other parallel cases and their private graders are outside this commission.
         others = [p for p in case.parent.iterdir() if p != case and (p/'task.json').is_file()]
         others += [p for p in out.parent.iterdir() if p != out and (p/'freeze.json').is_file()]
@@ -471,6 +476,20 @@ def score_experiment(out, admission, result):
                                           '--intake', str(out/'intake')))
 
 
+def ordinary_close(project, context, run, terminal):
+    """Use only the contract, run and artifact that actually reached the Gate."""
+    state = project/'.goal'
+    record = context.verification_receipt(context.read_input(state/context.VERIFICATION_FEEDBACK))
+    if not run or record.get('source') != 'ordinary-verify' or record.get('run') != run:
+        return None
+    contract = (state/'goal.md').read_bytes()
+    if record.get('contract') != hashlib.sha256(contract).hexdigest():
+        return None
+    required = context.feedback.exit_checks(contract.decode())
+    return final_check_to_gate(context.verification_records(record, record['contract']), 'artifact',
+                               terminal.get('artifact'), required, terminal.get('gate_at'))
+
+
 def collect(out, sid):
     project = out/'project'
     frozen = ev.read(out/'freeze.json')
@@ -578,6 +597,8 @@ def collect(out, sid):
                                   if ended.exists() and admission else None)
     if ordinary:
         result['entry_mode'] = 'ordinary'
+        result['final_check_to_gate'] = (ordinary_close(project, native.context, bound.get('control_run'), terminal)
+                                         if delivered else None)
         if raw and raw.is_file() and bound:
             attempts = [a for a in host.attempts(receipt.parent)
                         if a['run'] == bound['control_run'] and a['session'] == sid]

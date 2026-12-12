@@ -1,4 +1,4 @@
-"""Independently reconcile the two four-checkpoint batch-edit experiments."""
+"""Independently reconcile the frozen checkpoints and parent links in batch-edit experiments."""
 import argparse
 from hashlib import sha256
 import json
@@ -7,6 +7,10 @@ import sys
 
 
 CASES = {
+    'rollout': ('dispatch.toml', 'Amber Birch Clay Dune Elm Frost Glen Heath Iris Juniper Kelp'.split(),
+                '"legacy"', '"pooled"'),
+    'localization': ('notices.md', 'Airport Bus Coach Dock Express Ferry Garage Hotel Intercity Jetty Kayak'.split(),
+                     'Present documentation upon arrival.', 'Show your papers when you arrive.'),
     'routing-migration': ('routing.py', ['Alerts', 'Billing', 'Catalog', 'Dispatch', 'Events'],
                           'legacy,', 'bounded,'),
     'public-notices': ('notices.md', ['Air', 'Bus', 'Cruise', 'Ferry', 'Rail'],
@@ -18,7 +22,9 @@ def independent_versions(case):
     name, labels, old, new = CASES[case]
     source = (Path(__file__).parent/case/'project'/name).read_text()
     versions = []
-    for count in (0, 1, 3, 5):
+    for count in (0, 1, 3, 5, 8, 11):
+        if count > len(labels):
+            break
         text = ''.join(line.replace(old, new) if any(key in line for key in labels[:count]) else line
                        for line in source.splitlines(keepends=True))
         versions.append((sha256(text.encode()).hexdigest(), sorted(labels[count:])))
@@ -77,15 +83,16 @@ def audit(case, out):
         call = observed['write']
         step = work['calls'][call]
         index = len(uses)+1
-        valid = (index <= 2 and observed['decision'] == event['id']
+        valid = (index + 1 < len(expected) and observed['decision'] == event['id']
                  and observed['checked'] == outcome['decision']
                  and observed['method'] == work['selected']['id']
                  and (before, observed['product']) == (expected[index][0], expected[index+1][0])
                  and step['ok'] and step['path'] == name and step['before'] == before
                  and step['after'] == observed['product'] and outcome['gain'] == 1
-                 and observed['units'] == sorted(labels[index*2-1:index*2+1])
+                 and observed['units'] == sorted(set(expected[index][1]) - set(expected[index+1][1]))
                  and all(unit in changes.get(call, '') for unit in observed['units']))
-        uses.append(dict(method=observed['method'], status=outcome['status'], verified=valid))
+        uses.append(dict(method=observed['method'], status=outcome['status'], verified=valid,
+                         parent=work['selected']['parent'], depth=outcome['depth']))
     inputs = Path(__file__).parent/case/'project'
     business = (result['qualified'] and result['native_build_verified'] and result['independent_pass']
                 and result['original_gate'] and result['control_run'] == saved['run']
@@ -93,8 +100,17 @@ def audit(case, out):
                 and {p.name for p in project.iterdir()} - {'.goal', '.git'} == {name, 'check.py'}
                 and (project/'check.py').read_bytes() == (inputs/'check.py').read_bytes()
                 and sha256(target.read_bytes()).hexdigest() == expected[-1][0] and stages == expected)
-    established = (business and [u['status'] for u in uses] == ['adopted', 'reused']
-                   and uses[0]['method'] == uses[1]['method'] and all(u['verified'] for u in uses))
+    generations = (len(expected) - 2) // 2
+    established = (business and [u['status'] for u in uses] == ['adopted', 'reused'] * generations
+                   and all(u['verified'] for u in uses))
+    if established:
+        parent = 'default'
+        for depth in range(1, generations + 1):
+            trial, reuse = uses[2 * depth - 2:2 * depth]
+            established &= (trial['method'] == reuse['method'] != parent
+                            and trial['parent'] == reuse['parent'] == parent
+                            and trial['depth'] == depth - 1 and reuse['depth'] == depth)
+            parent = reuse['method']
     return dict(business=business, established=established, stages=stages, uses=uses)
 
 

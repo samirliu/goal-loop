@@ -630,6 +630,106 @@ class ContextEntry(unittest.TestCase):
                         '--project', str(self.f.project)], capture_output=True, check=True, timeout=20)
         self.assertEqual(post('Edit', plan), {})
 
+    def test_native_failure_status_requires_bound_controller(self):
+        with tempfile.TemporaryDirectory() as config, patch.dict(os.environ, CLAUDE_CONFIG_DIR=config):
+            self.begin_review_session('Deliver answer in answer.txt.')
+            file = Path(config)/'cc-haha/session-collaboration/state.json'
+            file.parent.mkdir(parents=True)
+            def status(native, owner):
+                member = dict(sessionId=self.review_session, rootSessionId=owner, state=native)
+                file.write_text(json.dumps(dict(members={self.review_session:member})))
+                return json.loads(subprocess.check_output([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'),
+                    'status', '--project', str(self.f.project)], timeout=15))
+            self.assertEqual(status('failed', 'other')['state'], 'active')
+            self.assertEqual(status('blocked', self.review_session)['state'], 'active')
+            failed = status('failed', self.review_session)
+            self.assertEqual(failed['state'], 'needs-resume')
+            self.assertIn('resume', failed['next'])
+            self.assertEqual(status('running', self.review_session)['state'], 'active')
+
+    def test_interrupted_dispatch_rebinds_without_granting_old_review_or_renewing_budget(self):
+        with tempfile.TemporaryDirectory() as config, patch.dict(os.environ, CLAUDE_CONFIG_DIR=config):
+            self.begin_review_session('Deliver the exact word correct in answer.')
+            root, state = self.f.project, self.f.state
+            self.author(dict(context=self.f.view()))
+            (state/'work-plan.md').write_text('- [x] T1 answer | files=answer\n')
+            self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+            verified = subprocess.run(shlex.split(self.f.view()['verify_current']), capture_output=True)
+            self.assertEqual(verified.returncode, 0, verified.stderr)
+            old = self.f.view()['submissions']['close']['review']['prepare_command']
+            ticket = json.loads(subprocess.check_output(shlex.split(old)))
+            before = {name: (state/name).read_bytes() for name in ('runner.json','goal.md','work-plan.md')}
+            profile = Path(config)/'cc-haha/session-collaboration/state.json'
+            profile.parent.mkdir(parents=True)
+            member = dict(sessionId=self.review_session, rootSessionId=self.review_session, state='failed')
+            profile.write_text(json.dumps(dict(members={self.review_session: member})))
+            def command(action, *extra):
+                return json.loads(subprocess.check_output([sys.executable, '-I', ROOT/'scripts/goal_commands.py',
+                    action, '--project', root, *extra], timeout=20))
+            self.assertEqual(command('status')['state'], 'needs-resume')
+            self.assertFalse(command('pause')['cancellation_pending'])
+            self.assertEqual(command('status')['state'], 'paused')
+            self.review_session = str(uuid.uuid4())
+            resumed = command('resume', '--backend', 'claude', '--session', self.review_session)
+            self.assertTrue(resumed['resumed'])
+            self.assertEqual(resumed['host']['run'], json.loads(before['runner.json'])['run'])
+            self.assertEqual(command('status')['state'], 'active')
+            self.assertEqual(before, {name: (state/name).read_bytes() for name in before})
+            self.assertNotEqual(subprocess.run(shlex.split(ticket['ready_command']), capture_output=True).returncode, 0)
+            self.assertNotEqual(subprocess.run(shlex.split(old), capture_output=True).returncode, 0)
+            fresh = self.f.view()['submissions']['close']['review']['prepare_command']
+            new = json.loads(subprocess.check_output(shlex.split(fresh)))
+            self.assertNotEqual(new['ticket'], ticket['ticket'])
+
+    def test_ordinary_map_survives_host_callbacks_and_orders_work_before_review(self):
+        root = self.f.project.resolve()
+        (root/'input.tsv').write_text('expected\tcorrect\n')
+        request = 'Use input.tsv to deliver correct in answer. Automatic approval authorized.'
+        self.begin_review_session(request)
+        host = self.f.state/'evidence/host'
+        session = json.loads(next(host.glob('session-*.json')).read_text())['payload']
+        def event(kind, cmd, call='probe', **kwargs):
+            return self.native_hook(kind, tool_name='Bash', tool_input=dict(command=cmd),
+                                    transcript_path=session['review_transcript'], tool_use_id=call, **kwargs)
+
+        probe = 'shasum -a 256 input.tsv'
+        self.assertEqual(event('PreToolUse', probe+'; echo done'), {})
+        initial = (root/'input.tsv').read_bytes()
+        (root/'input.tsv').write_text('changed')
+        self.assertEqual(event('PreToolUse', probe), {})
+        (root/'input.tsv').write_bytes(initial)
+        self.author(dict(context=self.f.view()), check='python3 -BI -c "assert 1"')
+        action = event('PreToolUse', probe)['hookSpecificOutput']
+        self.assertEqual(action['permissionDecision'], 'deny')
+        self.assertIn(sha256(initial).hexdigest(), action['permissionDecisionReason'])
+        self.assertEqual(event('PreToolUse', probe), {})
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        verify = self.f.view()['verify_current']
+        inline = 'python3 -BI -c "assert 1"'
+        actual = event('PreToolUse', inline)['hookSpecificOutput']
+        self.assertIn(verify.removesuffix(' --auto'), actual['permissionDecisionReason'])
+        self.assertEqual(event('PreToolUse', inline), {})
+
+        def run_check(call):
+            self.assertEqual(event('PreToolUse', verify, call), {})
+            output = subprocess.check_output(shlex.split(verify), text=True)
+            event('PostToolUse', verify, call, tool_response=dict(stdout=output))
+            return json.loads(output.split('CONTEXT: FEEDBACK ')[1])
+        feedback = run_check('before-tick')
+        self.assertEqual(feedback['next'], 'finish-work-plan')
+        self.assertNotIn('submit', feedback)
+        plan = self.f.state/'work-plan.md'
+        plan.write_text(plan.read_text().replace('[ ]', '[x]'))
+        feedback = run_check('after-tick')
+        prepare = feedback['submit']['review']['prepare_command']
+        self.assertEqual(event('PreToolUse', prepare, 'dispatch'), {})
+        result = subprocess.run(shlex.split(prepare), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        attempt = json.loads(next(host.glob('attempt-*.json')).read_text())['payload']
+        frozen = (root/attempt['review_history']).read_text()
+        self.assertIn('original-check', frozen)
+        self.assertIn('after-tick', frozen)
+
     def test_partial_authoring_returns_the_other_file_in_either_save_order(self):
         self.begin_review_session('Deliver the exact word correct in answer.')
         initial = self.f.view()

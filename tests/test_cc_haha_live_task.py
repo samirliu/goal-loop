@@ -29,6 +29,27 @@ class DesktopTask(unittest.TestCase):
                          measure(rows))
         self.assertIsNone(measure([dict(rows[-1], evidence={'AC-1':'cached'})]))
 
+    def test_ordinary_close_requires_exact_run_contract_and_live_version(self):
+        context = live.ev.load(ROOT/'scripts/goal_context.py')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root/'.goal'
+            (state/context.VERIFICATION_FEEDBACK).parent.mkdir(parents=True)
+            goal = '- AC-1 | usable | check: `true` | expected: exit=0\n'
+            (state/'goal.md').write_text(goal)
+            row = dict(source='tool', iteration=1, artifact='final', checks=['AC-1'], id='a',
+                       at=5, observation=dict(passed=['AC-1']))
+            receipt = dict(source='ordinary-verify', version=2, run='a'*32, observations=[row],
+                           contract=context.store._hash(goal.encode()))
+            receipt.update(sha256=context.store._hash(context.store._encode(receipt)))
+            (state/context.VERIFICATION_FEEDBACK).write_text(json.dumps(receipt))
+            end = dict(artifact='final', gate_at=12)
+            self.assertEqual(live.ordinary_close(root, context, receipt['run'], end)['seconds'], 7)
+            self.assertIsNone(live.ordinary_close(root, context, 'b'*32, end))
+            self.assertIsNone(live.ordinary_close(root, context, receipt['run'], dict(end, artifact='other')))
+            (state/'goal.md').write_text(goal+'changed')
+            self.assertIsNone(live.ordinary_close(root, context, receipt['run'], end))
+
     def test_review_to_edit_waits_for_success_in_a_requested_file(self):
         attempts = [
             dict(id='r', call_id='review', review={'contract':'c', 'artifact':'original'},

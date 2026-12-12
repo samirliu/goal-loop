@@ -14,11 +14,13 @@ description: |-
 本插件的实施目录是 `${CLAUDE_PLUGIN_ROOT}`。下文 `<skill>`、`${GOAL_SKILL}` 和命令中的相对资源路径都以此目录为准。宿主显示的 Base directory 是发现入口。给 worker/checker 的资源路径须从实施目录构造为绝对路径。调用本插件的角色时使用 `goal-loop-host:goal-worker`、`goal-loop-host:goal-mech-worker`、`goal-loop-host:goal-critic`、`goal-loop-host:goal-checker-req`、`goal-loop-host:goal-adjudicator`；其余契约、预算、权限和终验协议不变。
 
 
-# Goal Loop (v4.7.5)
+# Goal Loop (v4.7.6)
 
 契约定义成功，原收账与门控验证完成。持久状态在 `.goal/`；机械参数由执行地图派生，模型负责需求、实现和实际复审。
 
 ### 新建普通目标的第一步
+
+普通入口可记录请求中具名项目文件的初始摘要，缺失的摘要视为未知。用 Read 读原件。优先复用用户已有的验收脚本，补齐它未覆盖的要求。执行地图中的 verify 已运行冻结检查。避免为确认启动状态而遍历插件目录或重复计算相同哈希。用户明确要求的检查和必要的业务操作照常执行。
 
 仅用于已启用 hook 的全新普通目标。管理命令、已有目标和已登记检查走各自入口。用户指定时限时先按入口提示绑定时限。其余情况直接用原生 Read 查看业务文件。入口已准备好账本，初始没有 `.goal/goal.md` 是正常状态。用 Write 按下列格式创建它，替换尖括号内容，每项验收各写一行。涉及时序、主观判读或校准时沿用下文对应规则。
 
@@ -99,7 +101,7 @@ clear 或 resume 等待取消确认时，由操作者取得真实宿主终态后
 - `command:null` 或提交缺字段表示必要事实未知；补真实输入，不猜。旧请求文件、直接 CLI 与完整 status 均兼容，正常路径无需手工维护它们；细节见 `${CLAUDE_PLUGIN_ROOT}/references/host.md`。
 - NO-GO：按 `hint=` 修复实际问题；`bind-seat` 需要判读席，不能用 coder 自述替代。一次失败不意味着重写契约或重置预算；假完成两次会 BLOCKED，deferred-pending 由程序区分。
 - 有明确时限时，最早预算包括协议阅读、工具、全部 worker 与验收；不从 stamp/resume 重新起表。过半仍 iteration=0 时停止加派，取消未落盘 worker，收账或降级。到期不没收已通过的交付，按原有限结算验证，不授予新工作预算。
-- 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。普通控制器在本次输入中新记下一轮可修复失败并有进展时，Stop 可按剩余预算续修一次；再次续修需要新一轮记账。SessionEnd 释放会话。恢复并继续原目标用 `resume --run`。
+- 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。普通控制器在本次输入中新记下一轮可修复失败并有进展时，Stop 可按剩余预算续修一次；收账前同一轮的额外续修必须有当前控制器的新验收回执，且同一固定集合的失败项严格减少，未出现回归。重复事件、只改文件、暂停重绑均不能重置机会。SessionEnd 释放会话。恢复并继续原目标用 `resume --run`。
 
 ## 只在对应能力出现时加载
 

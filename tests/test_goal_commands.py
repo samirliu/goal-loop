@@ -30,7 +30,8 @@ fixtures = module('controls_fixture', ROOT/'tests/test_context_actions.py')
 
 class CommandPrompts(unittest.TestCase):
     def test_first_installation_probe_gets_draft_once_and_retry_keeps_permissions(self):
-        for command in ['pwd; ls '+str(ROOT/'scripts')+'; ls '+str(ROOT/'references'),
+        for command in ['ls -la .goal/ && cat .goal/*.md 2>/dev/null | head -60',
+                        'ls -R '+str(ROOT)+' | head -80', 'pwd; ls '+str(ROOT/'scripts')+'; ls '+str(ROOT/'references'),
                         'cd .goal/store/commits && cat current; echo "=== generations ==="; ls -la generations/*/']:
             with self.subTest(command=command), tempfile.TemporaryDirectory() as directory:
                 self.check_startup_probe(Path(directory).resolve(), command)
@@ -56,6 +57,35 @@ class CommandPrompts(unittest.TestCase):
         self.assertIn('approved: PENDING', probe(help_command)['hookSpecificOutput']['permissionDecisionReason'])
         self.assertEqual(probe(help_command), {})
         self.assertFalse((root/'.goal/goal.md').exists())
+
+    def test_combined_help_after_draft_returns_a_fresh_map_without_changing_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            subprocess.run(['bash', str(ROOT/'scripts/goal_ctl.sh'), 'init', '--project', str(root)],
+                           check=True, capture_output=True)
+            host.begin(root, 'claude', 'reader', request='Deliver the company report.')
+            (root/'.goal/goal.md').write_text('approved: PENDING\n')
+            def probe(command):
+                return host.hook(dict(hook_event_name='PreToolUse', cwd=str(root), session_id='reader',
+                                 tool_name='Bash', tool_input=dict(command=command)), 'claude')
+            command = '; echo ---; '.join(shlex.join([sys.executable, '-I', str(ROOT/'scripts'/name), '--help'])
+                            + ' 2>&1 | head -40' for name in ['goal_context.py','goal_host.py'])
+            self.assertEqual(probe(command + '; echo unrelated'), {})
+            self.assertIn('show', probe(command)['hookSpecificOutput']['permissionDecisionReason'])
+            self.assertEqual(probe(command), {})
+
+    def test_only_new_subset_repairs_earn_another_continuation(self):
+        row = dict(artifact='before', contract='a', iteration=1, controller=['claude','c',None],
+                   tool_use_id='checked', checks=['AC-1'], open_checks=['AC-1'],
+                   observation=dict(cases={'AC-1': dict(all=list('abc'), failed=list('abc'))}))
+        current = dict(row, artifact='after', trend='advanced',
+                       observation=dict(cases={'AC-1': dict(all=list('abc'), failed=['a'])}))
+        self.assertTrue(host.repair_advanced(row, current))
+        for change in (dict(artifact='before'), dict(controller=['claude','d',None]),
+                       dict(contract='b'), dict(trend='no-new-pass'), dict(regressed_checks=['AC-2']),
+                       dict(observation=row['observation']), dict(observation=dict(cases={})),
+                       dict(open_checks=[])):
+            self.assertFalse(host.repair_advanced(row, dict(current, **change)))
 
     def test_clear_consumes_invalid_input_without_a_model_or_state_change(self):
         with tempfile.TemporaryDirectory() as project:

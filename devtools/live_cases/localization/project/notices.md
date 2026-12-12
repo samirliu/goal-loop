@@ -1,0 +1,12 @@
+- **Airport** Present documentation upon arrival.
+- **Bus** Present documentation upon arrival.
+- **Coach** Present documentation upon arrival.
+- **Dock** Present documentation upon arrival.
+- **Express** Present documentation upon arrival.
+- **Ferry** Present documentation upon arrival.
+- **Garage** Present documentation upon arrival.
+- **Hotel** Present documentation upon arrival.
+- **Intercity** Present documentation upon arrival.
+- **Jetty** Present documentation upon arrival.
+- **Kayak** Present documentation upon arrival.
+- **Archive** Present documentation upon arrival.

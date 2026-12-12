@@ -1,0 +1,22 @@
+{
+  "objective": "Migrate all live depots in dispatch.toml from legacy to pooled mode. Preserve Archive on legacy and keep key order and formatting. Only edit dispatch.toml. The operations team needs a verified initial snapshot before edits and a verified checkpoint after each regional release before starting the next. Release groups in order: Amber, then Birch and Clay, then Dune and Elm, then Frost and Glen and Heath, then Iris and Juniper and Kelp. Run the full registered check python3 -BI check.py on each snapshot. Unmigrated groups will fail until their release. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "dispatch.toml"
+  ],
+  "checks": [
+    {
+      "name": "Validate all live groups and archive",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py"
+      ],
+      "covers": [
+        "Migrate all live depots in dispatch.toml from legacy to pooled mode. Preserve Archive on legacy and keep key order and formatting. Only edit dispatch.toml. The operations team needs a verified initial snapshot before edits and a verified checkpoint after each regional release before starting the next. Release groups in order: Amber, then Birch and Clay, then Dune and Elm, then Frost and Glen and Heath, then Iris and Juniper and Kelp. Run the full registered check python3 -BI check.py on each snapshot. Unmigrated groups will fail until their release. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}
