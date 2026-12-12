@@ -157,7 +157,7 @@ claude plugin validate /ABS/goal-loop
 `CLAUDE_CODE_USE_NATIVE_FILE_SEARCH=1` 才能发现全局角色，完整插件不需要此变通。
 本地 marketplace 的源目录需要保留，不能把版本缓存存在等同于宿主脱离源目录可用。
 
-本地 Codex 的普通目标使用单独安装的 `goal-loop@goal-loop-local`。命名空间入口为 `$goal-loop:goal-loop`，常用简写为 `$goal-loop`。执行脚本和宿主事件来自同一份固定构建。安装完成后，在业务项目输入 `$goal-loop help` 即可验证命令回执。[Codex 安装与用法](../README.md#在本地-codex-中使用)
+本地 Codex 的普通目标使用单独安装的 `goal-loop@goal-loop-local`。命名空间入口为 `$goal-loop:goal-loop`，常用简写为 `$goal-loop`。执行脚本和宿主事件来自同一份固定构建。安装完成后，在业务项目输入 `$goal-loop help` 即可验证命令回执。[Codex 安装与用法](../README.zh-CN.md#在本地-codex-中使用)
 
 需要手工接入旧版显式 bridge 的项目，可以单独使用下面的配置生成器。它只向 stdout 输出。每个项目选择一种注册方式，重复注册会让同一原生事件被处理两次。
 

@@ -1,18 +1,18 @@
 # 文档索引
 
-当前版本 **4.7.5**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
+当前版本 **4.7.5**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[English README](../README.md) · [中文版 README](../README.zh-CN.md) · [根 SKILL](../SKILL.md)
 
 ## 架构资料
 
-4.7.1 架构快照记录了两个入口、验收与进展反馈、目标内方法试用和最终交付。图和截图均随默认插件包提供。[离线交互图](architecture/goal-loop.html) · [架构截图](architecture/goal-loop-preview.png) · [源码仓库中的设计与复验](https://github.com/samirliu/goal-loop/tree/main/docs/architecture)
+4.7.5 架构图标明两个入口、登记目标全检后的审阅、目标内方法复用、原 Gate 和双宿主离线复盘。交互图和截图随默认插件包提供。[离线交互图](architecture/goal-loop.html) · [架构截图](architecture/goal-loop-preview.png) · [源码仓库中的设计与复验](https://github.com/samirliu/goal-loop/tree/main/docs/architecture)
 
 ## 4.7.5 使用手册
 
 | 范围 | 入口 |
 | --- | --- |
-| 安装、依赖、模式差异、验证 | [README](../README.md#install--安装) / [安装器](../scripts/goal_install.py) |
+| 安装、依赖、模式差异、验证 | [中文版 README](../README.zh-CN.md#安装) / [安装器](../scripts/goal_install.py) |
 | 四步工作流和恢复路由 | [SKILL](../SKILL.md) |
-| 在 Codex 启动普通目标 | [Codex 安装和命令](../README.md#在本地-codex-中使用) |
+| 在 Codex 启动普通目标 | [Codex 安装和命令](../README.zh-CN.md#在本地-codex-中使用) |
 | 在 cc-haha 或 Codex 编写普通目标 | [可复制的目标模板与示例](objective-template.md) |
 | status / pause / resume / clear / check / recover / doctor | [管理命令](../references/commands.md) |
 | 独立审阅、交付命令与只读收尾 | [普通入口的审阅与交付](../references/commands.md#普通入口的审阅与交付) |

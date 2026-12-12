@@ -1,27 +1,28 @@
 {
   "archify_version": "3.3.4",
-  "plugin_version": "4.7.1",
+  "plugin_version": "4.7.5",
   "entry": "goal-loop.html",
   "specification": "goal-execution.md",
-  "source_revision": "4158dbf2624e85b0abd93b81cf2c0bfbb3e7b1fc",
+  "source_revision": "7d8f43162a70a3cc5eafefbc98a2a58f1035d498",
   "sources": {
-    "devtools/cc_haha_live_task.py": "c4d5f08559ed88b851196fb1d8d1906262af1ac1e17c82e0754d221ec24fe72c",
-    "devtools/delivery_metrics.py": "3a8f8128867ee885172455c776a32892bd7718365892d75ea28036614bf6507a",
-    "scripts/goal_context.py": "7c3a2673bd6feeee23c013ec2de59209278567cff90076644ee88e41e99335e5",
-    "scripts/goal_delivery.py": "d582029e87d61f26c82d75d44b39ea4eeaa8f029affb3265e79e5b07fe2bef3d",
+    "devtools/delivery_metrics.py": "c94e74fb55c0cfa049ee2224d3c20e7177a20df5d840d0524fac3a0ed9ad373f",
+    "devtools/evaluate_delivery.py": "3c25ae52e2e0f38eb5b4e0006066d2e55844fd956c0ccbd40a4e64a4d0f9d8a3",
+    "devtools/release_evidence.py": "4435ddb39b47ee86fec4cf5aba72d2182eff61a11212331028aec435c609020a",
+    "scripts/goal_context.py": "ec73659eda3121ad5f8ee212e2cdfb08d027fd6004a31eece8a7be3264e50173",
+    "scripts/goal_delivery.py": "017badf80537cfd8481758dac8db9d0860a739b42708f7d20ed19800614a6cb7",
     "scripts/goal_feedback.py": "ede4c877eae50e522122b43a342c91a5f2bf93ce9b4e3618c63828f1a3c964c2",
     "scripts/goal_gate.sh": "52b22407b278c39e740f05c479d6f7314e8efcd8d07a490a4f475c2dc370a4c7",
-    "scripts/goal_host.py": "dbd5e0650527d6607c5937ffc56ce91d41b5013a02ec0d4a155d6be33c2019af",
-    "scripts/goal_methods.py": "10ded7f728be31c4183735a9ef90b145839aabfbfe3398f462d0e10d35d9ea5f",
-    "scripts/goal_quality.py": "eb998205fef1570836179711da24822b5109687e2880a1de1ef999759f5aced6"
+    "scripts/goal_host.py": "abcea891946b3d793651124cdb6037aab46b962f60d29c959b49817cae86584b",
+    "scripts/goal_methods.py": "9274f9e0ec63c7f3f26ff0bdf238088d0481c8739a6b6e02859e0da8ef8d3488",
+    "scripts/goal_quality.py": "20898c0cff2bd1e22e8546b120331e51f2602b901b2f9583d3a14a9d997a4337"
   },
   "diagrams": {
     "goal-loop": {
       "type": "architecture",
       "definition": "src/goal-loop.json",
-      "definition_sha256": "e7706b82617d0d599c497512ce515541ca4b6e02f6a495cc1b86684e29d6e17e",
+      "definition_sha256": "87c6facb9ebd5c28cb3ebfccc789704a2914968cc78aefb243b7475ed3f710c1",
       "html": "goal-loop.html",
-      "html_sha256": "6f7c129b9e5b2bfd74705eb010fa360fadae8be25f887a4458d0f3932137e60d",
+      "html_sha256": "1663da448c971afd1db75c8f9182201792f7d5fe1323adcb3d3c206996c2090a",
       "source_references": 24,
       "gates": {
         "validate": "pass",
@@ -33,14 +34,14 @@
   },
   "preview": {
     "path": "goal-loop-preview.png",
-    "sha256": "89802d1e092b69aefa23be5b2a949936f2520e6aa91989494554da9d74e1dfd7",
+    "sha256": "fd18e6e35d16a6b1897863b2afa0ec86a789d92ecd66b33275fa09b8872d5755",
     "source_capture": "goal-loop.visual-check.1440x900.light.png",
-    "source_sha256": "d9b418b9b5f041411a90a184a327da2367a4fb3535a5679afb1cd88b2d9b7a11",
+    "source_sha256": "f2fd071d7716cd933827a6d06a9483d5f11c8c9d72f7c61458c86efc305ba043",
     "crop": {
-      "x": 137,
-      "y": 105,
-      "width": 1152,
-      "height": 612
+      "x": 154,
+      "y": 120,
+      "width": 1132,
+      "height": 586
     },
     "checks": {
       "containment": "pass",

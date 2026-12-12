@@ -84,7 +84,7 @@ marketplaces: mattpocock/skills · obra/superpowers-marketplace · anthropics/cl
 
 goal-loop 需要 POSIX Python 3.10+（目录锁与进程组；本轮验证 3.12/3.14）、Bash 3.2+ 与 GNU awk。无 jq、无 GNU timeout 硬依赖；macOS 系统 Bash 3.2 可用，BSD awk 不能代替 gawk。指纹需要 SHA-256 工具和 sha1sum 或 cksum 后备。
 
-先在源码目录执行 `python3 scripts/goal_install.py doctor`。macOS 可安装 `gawk`；Linux 可安装 `gawk`。Doctor 不修改系统。安装采用 [README 的完整插件或 skill 入口](../README.md#install--安装)，不用为了本 skill 额外换 Bash 或默认安装其他外部插件。
+先在源码目录执行 `python3 scripts/goal_install.py doctor`。macOS 和 Linux 都需要 `gawk`。Doctor 检查依赖。使用中文版 README 的完整插件或 skill 安装入口。[安装说明](../README.zh-CN.md#安装)
 
 完整插件自动提供 5 个角色和 8 类 hooks；skill 安装命令也注册 5 个角色，但预算/worker 事件需显式 bridge。外部 companion 均可选，不构成闭环硬依赖。原生 Windows Python 的完整运行未验证，git-bash 不能替代 fcntl 锁。
 

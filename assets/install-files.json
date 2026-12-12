@@ -3,6 +3,7 @@
   ".claude-plugin/plugin.json",
   "LICENSE",
   "README.md",
+  "README.zh-CN.md",
   "SKILL.md",
   "VERSION",
   "agents/goal-adjudicator.md",
