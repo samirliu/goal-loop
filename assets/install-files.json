@@ -33,6 +33,8 @@
   "companions/contract-forge/tests/run_fixtures.sh",
   "docs/README.md",
   "docs/architecture/goal-loop-preview.png",
+  "docs/architecture/goal-loop.en-preview.png",
+  "docs/architecture/goal-loop.en.html",
   "docs/architecture/goal-loop.html",
   "docs/history.md",
   "docs/objective-template.md",

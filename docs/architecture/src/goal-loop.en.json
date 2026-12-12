@@ -1,0 +1,375 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "layout": {
+    "mode": "auto"
+  },
+  "meta": {
+    "title": "Goal Execution and Local Method Improvement",
+    "subtitle": "4.7.5 · Follow a goal from the original request through checks, feedback, method trials, and delivery.",
+    "output": "docs/architecture/goal-loop.en.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "visual_preset": "blueprint",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/samirliu/goal-loop.git",
+      "provider": "github",
+      "revision": "7d8f43162a70a3cc5eafefbc98a2a58f1035d498"
+    },
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "components": [
+    {
+      "id": "entry",
+      "type": "frontend",
+      "label": "Goal entry",
+      "sublabel": "Ordinary or registered desktop",
+      "tag": "Host",
+      "explanation": "Claude Code, cc-haha, and Codex support ordinary goals. The registered desktop entry in cc-haha checks the authorized objective, writable files, and checks. Host hooks handle management commands such as status, pause, resume, and clear. Use resume --run to restore the goal and continue work.",
+      "sources": [
+        {
+          "path": "scripts/goal_host.py",
+          "line": 2230,
+          "end_line": 2288,
+          "label": "Host management commands"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 2312,
+          "end_line": 2330,
+          "label": "Codex ordinary goal binding"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 269,
+          "end_line": 298,
+          "label": "Desktop authorization and session binding"
+        }
+      ],
+      "pos": [
+        32,
+        224
+      ]
+    },
+    {
+      "id": "loop",
+      "type": "backend",
+      "label": "Loop · Execute and repair",
+      "sublabel": "Choose the next action",
+      "tag": "Online",
+      "explanation": "The controller uses the acceptance contract and current receipts to decide whether to advance, repair, recheck, request review, or submit. An ordinary goal starts with the relevant project files and a contract template. After approval freezes the original checks, verify_current records the check results and the files it checked. The host enforces its tool permissions.",
+      "sources": [
+        {
+          "path": "scripts/goal_host.py",
+          "line": 2468,
+          "end_line": 2496,
+          "label": "Ordinary and registered entries"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1423,
+          "end_line": 1453,
+          "label": "Contract approval and verification"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 1256,
+          "end_line": 1278,
+          "label": "Registered check results and next actions"
+        }
+      ],
+      "pos": [
+        306,
+        224
+      ]
+    },
+    {
+      "id": "work",
+      "type": "backend",
+      "label": "Host tools and artifacts",
+      "sublabel": "Project work and review",
+      "tag": "Action",
+      "explanation": "Host tools produce the deliverable. For a registered goal, a full passing check with no pending work provides a prepare-review command when a review is still required. The controller dispatches a foreground reviewer using the returned role and ticket. The reviewer claims the ticket with ready. Its report is bound to the artifact, contract, iteration, and source hashes.",
+      "sources": [
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 1267,
+          "end_line": 1278,
+          "label": "Registered checks trigger foreground review"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 1647,
+          "end_line": 1685,
+          "label": "Reviewer claims scope and source material"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 984,
+          "end_line": 1016,
+          "label": "Review identity and version checks"
+        }
+      ],
+      "pos": [
+        640,
+        224
+      ]
+    },
+    {
+      "id": "evals",
+      "type": "security",
+      "label": "Evals · Check this revision",
+      "sublabel": "Original checks and review",
+      "tag": "Online",
+      "explanation": "For ordinary goals, a current mechanical failure defers a review whose only purpose is final requirement coverage. Criteria that need independent judgment or calibration follow their existing rules. Passing review findings cite the inspected deliverable or frozen process evidence. If a passing citation points to a ledger file that changes during settlement, request a supplement for the affected finding.",
+      "sources": [
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1129,
+          "end_line": 1151,
+          "label": "Defer final review on known failure"
+        },
+        {
+          "path": "scripts/goal_quality.py",
+          "line": 442,
+          "end_line": 461,
+          "label": "Citations must survive settlement"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 1034,
+          "end_line": 1053,
+          "label": "Targeted supplements for prior findings"
+        }
+      ],
+      "pos": [
+        976,
+        224
+      ]
+    },
+    {
+      "id": "metrics",
+      "type": "database",
+      "label": "Metrics · Track progress",
+      "sublabel": "Failures and regressions",
+      "tag": "Online",
+      "explanation": "Each decision records comparable failures, passing criteria, and the current stage. A shrinking failure set supports continued repair. Unchanged repeated failures or regressions can trigger diagnosis or a change of approach. Credit for a local method requires an observed follow-up action and the next original check.",
+      "sources": [
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 256,
+          "end_line": 356,
+          "label": "Progress, repeated failures, and regressions"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 1267,
+          "end_line": 1297,
+          "label": "Registered checks and method receipts"
+        },
+        {
+          "path": "scripts/goal_methods.py",
+          "line": 484,
+          "end_line": 531,
+          "label": "Fixed check cases and regression detection"
+        }
+      ],
+      "pos": [
+        976,
+        400
+      ]
+    },
+    {
+      "id": "evolve",
+      "type": "backend",
+      "label": "Evolve · Try a method",
+      "sublabel": "Trial, adoption, and reuse",
+      "tag": "Conditional",
+      "explanation": "A goal can reuse verified source evidence. After one verified row repair, at least four similar unresolved rows in the same file can prompt a suggestion to combine edits in the next authorized handoff. Observed reads and writes, before-and-after file hashes, the original check, and previously passing cases must agree. First adoption and later reuse are recorded separately. On regression, withdraw the method and recheck the affected work.",
+      "sources": [
+        {
+          "path": "scripts/goal_methods.py",
+          "line": 215,
+          "end_line": 275,
+          "label": "Eligibility, adoption, and reuse of edits"
+        },
+        {
+          "path": "scripts/goal_methods.py",
+          "line": 504,
+          "end_line": 538,
+          "label": "Revert after a regression"
+        },
+        {
+          "path": "scripts/goal_methods.py",
+          "line": 689,
+          "end_line": 733,
+          "label": "Reuse verified source evidence"
+        }
+      ],
+      "pos": [
+        573,
+        474
+      ]
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "Original Gate and delivery",
+      "sublabel": "Verify revision and host result",
+      "tag": "Final",
+      "explanation": "The original Gate accepts the delivery revision. Ordinary goals run the original audit and Gate after submission. Registered desktop goals also wait for the host turn to finish and confirm that final files match the verified hashes.",
+      "sources": [
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 949,
+          "end_line": 983,
+          "label": "Original Gate decision on the revision"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1493,
+          "end_line": 1517,
+          "label": "Ordinary audit and Gate receipt"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 1873,
+          "end_line": 1943,
+          "label": "Desktop settlement and original Gate"
+        }
+      ],
+      "pos": [
+        306,
+        50
+      ]
+    },
+    {
+      "id": "score",
+      "type": "external",
+      "label": "Offline evaluation",
+      "sublabel": "Host, build, and delivery",
+      "tag": "Offline",
+      "explanation": "loop-history reads active and archived ledgers plus opt-in submission receipts. It groups results by host and starting build, including unbound submissions, missing evidence, Gate results, time to close, and verified reuse. loop-score evaluates a single frozen build using independent business evidence. Maintainers use the results to improve the plugin.",
+      "sources": [
+        {
+          "path": "devtools/evaluate_delivery.py",
+          "line": 661,
+          "end_line": 744,
+          "label": "History by host and build"
+        },
+        {
+          "path": "devtools/release_evidence.py",
+          "line": 363,
+          "end_line": 432,
+          "label": "Codex request, Gate, and native completion"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 1152,
+          "end_line": 1190,
+          "label": "Independent scoring for one frozen build"
+        }
+      ],
+      "pos": [
+        662,
+        50
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "bind",
+      "from": "entry",
+      "to": "loop",
+      "label": "Bind goal",
+      "variant": "emphasis"
+    },
+    {
+      "id": "act",
+      "from": "loop",
+      "to": "work",
+      "label": "Execute or fix",
+      "variant": "emphasis"
+    },
+    {
+      "id": "observe",
+      "from": "work",
+      "to": "evals",
+      "label": "Files and receipts",
+      "variant": "emphasis"
+    },
+    {
+      "id": "feedback",
+      "from": "evals",
+      "to": "metrics",
+      "label": "Check results"
+    },
+    {
+      "id": "advance",
+      "from": "metrics",
+      "to": "loop",
+      "label": "Progress or stall"
+    },
+    {
+      "id": "finding",
+      "from": "evals",
+      "to": "loop",
+      "label": "Repair or review"
+    },
+    {
+      "id": "eligible",
+      "from": "metrics",
+      "to": "evolve",
+      "label": "Repeatable work"
+    },
+    {
+      "id": "method",
+      "from": "evolve",
+      "to": "loop",
+      "label": "Trial or revert"
+    },
+    {
+      "id": "close",
+      "from": "loop",
+      "to": "gate",
+      "label": "Submit revision",
+      "variant": "security"
+    },
+    {
+      "id": "grade",
+      "from": "gate",
+      "to": "score",
+      "label": "Delivery receipt",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "When review starts",
+      "items": [
+        "A registered goal can dispatch a reviewer when all original checks pass and no work is pending. An ordinary goal with a known failure on the current revision repairs and rechecks first.",
+        "If settlement would change a ledger citation, request a targeted supplement that cites the inspected artifact or the frozen process record."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "What counts as reuse",
+      "items": [
+        "Evolve can reuse verified source evidence or group equivalent edits within the next authorized handoff. The requested order and checkpoints still apply.",
+        "An observed tool action and the next original check establish adoption. A later observed use with a matching check establishes reuse."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "How to read the trial results",
+      "items": [
+        "Online metrics guide the next action. Offline evaluation tracks Gate results, time to close, and verified reuse by host and build.",
+        "In the 4.7.5 cc-haha trials, five of seven goals qualified without a handover, and three registered goals showed adoption and reuse. Median close time fell 19.8% on two matched tasks. The final Codex package passed regression tests. Its live task evidence comes from development builds."
+      ]
+    }
+  ]
+}

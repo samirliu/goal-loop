@@ -30,6 +30,40 @@
         "check": "pass",
         "browser-check": "pass"
       }
+    },
+    "goal-loop.en": {
+      "type": "architecture",
+      "locale": "en",
+      "definition": "src/goal-loop.en.json",
+      "definition_sha256": "abed4b44acfd338901849161af76dfe4149b48cedc59eb08bede71e009b64454",
+      "html": "goal-loop.en.html",
+      "html_sha256": "2a51e98d8c7c814982fcb1240afda72b2a4b8a4d68e095a79ff8dcbc3bdfd489",
+      "source_references": 24,
+      "gates": {
+        "validate": "pass",
+        "deliver": "pass",
+        "check": "pass",
+        "browser-check": "pass"
+      },
+      "preview": {
+        "path": "goal-loop.en-preview.png",
+        "sha256": "a3f30dd831b7f642ceb84d2c705c89cd35519c84d086574cc862a767536f63aa",
+        "source_capture": "goal-loop.en.visual-check.1440x900.light.png",
+        "source_sha256": "103d560823ebe41117210102de24902c0e7cb25b15752ecee5f47777a06d1502",
+        "crop": {
+          "x": 53,
+          "y": 118,
+          "width": 1326,
+          "height": 588
+        },
+        "checks": {
+          "containment": "pass",
+          "readability": "pass",
+          "viewerChrome": "pass",
+          "themeStates": "pass",
+          "captures": "pass"
+        }
+      }
     }
   },
   "preview": {

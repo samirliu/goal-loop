@@ -1,6 +1,6 @@
 # Goal Loop 4.7.5 执行架构
 
-从仓库根目录打开 `docs/architecture/goal-loop.html`。文件可以离线使用，节点可展开查看源码行号。README 展示同一文件的浏览器截图。
+两种语言的交互图都支持离线打开，点击节点可查看源码行号。两个版本的 README 分别使用对应的浏览器截图。[中文版](goal-loop.html) · [English](goal-loop.en.html)
 
 [![Goal Loop 执行、验收、反馈与目标内方法试用](goal-loop-preview.png)](goal-loop.html)
 
@@ -17,7 +17,7 @@
 
 ## 复核与重建
 
-[图稿](src/goal-loop.json)引用 4.7.5 发布提交 `7d8f431` 的源码行号。Archify 从 Git 读取该提交验证引用。[校验索引](checks.json)保存源码、图稿、HTML 和截图的摘要。在含该提交的仓库运行下列命令可重建并复核。
+中英文图稿都引用 4.7.5 发布提交 `7d8f431` 的源码行号。Archify 从 Git 读取该提交验证引用。在含该提交的仓库运行下列命令可重建中文版。重建英文版时，将图稿和 HTML 文件名分别改为 `goal-loop.en.json` 和 `goal-loop.en.html`。[中文图稿](src/goal-loop.json) · [英文图稿](src/goal-loop.en.json) · [校验索引](checks.json)
 
 ```sh
 node /ABS/archify/bin/archify.mjs finalize architecture \
