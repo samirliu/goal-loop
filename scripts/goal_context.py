@@ -1388,6 +1388,14 @@ def revision_matches(value, revision, action):
             and store._hash(store._encode(dict(binding, auto=False))) == revision)
 
 
+def require_current_action(root, value, revision, action):
+    if not revision_matches(value, revision, action):
+        # A stale submission cannot carry authority into the next revision.
+        refresh = shlex.join([sys.executable, '-I', str(HERE/'goal_context.py'), 'show', str(root), '--brief'])
+        raise ValueError('stale-context: the project or goal changed. No action ran. '
+                         'Inspect the current map and recheck the request before resubmitting.\n'+refresh)
+
+
 def run_bound_action(project, revision, action, auto, *, current_check):
     # The lock is retained across exec, so a cooperating ledger writer cannot
     # change the validated revision before the existing command consumes it.
@@ -1408,7 +1416,7 @@ def run_bound_action(project, revision, action, auto, *, current_check):
             crew.require(action == 'verify' and revision and value.get('binding', {}).get('verification_scope') == revision,
                          'stale-check: use the current goal check command')
         else:
-            crew.require(revision_matches(value, revision, action), 'stale-context: regenerate goal_ctl.sh context')
+            require_current_action(root, value, revision, action)
         if action not in ('recover', 'end'):
             _, expired_now = budget.gate_limit(state, settlement=False)
             value['expired'] = value.get('expired', False) or expired_now
@@ -1431,13 +1439,43 @@ def run_bound_action(project, revision, action, auto, *, current_check):
         os.execvpe(commands[action][0], commands[action], env)
 
 
+def check_draft_imports(root, acceptance, output):
+    """Do not freeze a failing isolated inline check that cannot import its local target."""
+    import ast
+    for line in output.splitlines():
+        error = re.fullmatch(r"GATE: VERIFY (AC-\d+)\|FAIL\|exit=1 .*ModuleNotFoundError: No module named '(\w+)'", line)
+        if not error:
+            continue
+        key, name = error.groups()
+        if not (root/(name+'.py')).is_file() and not (root/name/'__init__.py').is_file():
+            continue
+        criterion = next((ac for ac in acceptance if ac.split()[1] == key), '')
+        check = re.search(r'\|\s*check:\s*`([^`]+)`', criterion)
+        if not check or not re.search(r'\|\s*expected:\s*exit\s*=\s*0\s*$', criterion):
+            continue
+        try:
+            argv = shlex.split(check[1])
+            if (len(argv) < 4 or not re.fullmatch(r'python(?:3(?:\.\d+)?)?', Path(argv[0]).name)
+                    or argv[-2] != '-c' or not all(re.fullmatch('-[BIEsS]+', arg) for arg in argv[1:-2])
+                    or not any('I' in arg for arg in argv[1:-2])):
+                continue
+            statements = ast.parse(argv[-1]).body
+        except (SyntaxError, ValueError, RecursionError):
+            continue
+        if any((isinstance(node, ast.Import) and any(a.name.split('.')[0] == name for a in node.names))
+               or (isinstance(node, ast.ImportFrom) and node.module == name) for node in statements):
+            raise ValueError(f'{key} could not import local {name} under Python -I. The draft is still pending. '
+                             'Use an explicit file path (e.g. runpy.run_path) in the authored check, preserve '
+                             'all assertions and original commands, then submit the updated draft.')
+
+
 def submit(project, revision, action, request=None, auto=False, *, review_note=None):
     """Apply explicit intent at one bound version, then use original entrypoints."""
     crew.require(action in ('stamp', 'close', 'deliver'), 'unsupported submission action')
     crew.require(isinstance(request, dict), 'submission must be a JSON object')
     with access(project, write=True, verify=False) as (root, state, fd):
         value, commands = compile_view(root, state, fd, auto)
-        crew.require(revision_matches(value, revision, action), 'stale-context: regenerate goal_ctl.sh context')
+        require_current_action(root, value, revision, action)
         crew.require(action in value.get('submissions', {}), 'submission unavailable; use current context')
         if action == 'stamp':
             crew.require(not request, 'stamp submission takes no judgment fields')
@@ -1452,6 +1490,8 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
                 r'GATE: NO-GO reason=verify-failures:fail=[1-9][0-9]* broken=0\s*', measured['stderr'])
             if measured['result'] != 0 and not initial_failure:
                 raise SystemExit(measured['result'])
+            if initial_failure:
+                check_draft_imports(root, value['acceptance'], measured['stdout'])
             crew.require(not budget.gate_limit(state, settlement=False)[1], 'time-budget-exhausted')
             argv = commands['stamp']
             # Some hosts show only stdout from the CLI, without the post-tool

@@ -222,7 +222,7 @@ class DesktopPairs(unittest.TestCase):
         self.assertEqual(invoke('Bash', {'command': entry}), {})
         self.assertEqual(invoke('Read')['hookSpecificOutput']['permissionDecision'], 'deny')
         hook = dict(hook_event_name='UserPromptSubmit', session_id=session, cwd=str(checkout),
-                    prompt='/goal-loop-host:goal-loop --time-budget=60 Print the expected value.')
+                    prompt='/goal-loop-host:goal-loop Print the expected value.')
         subprocess.run([sys.executable, '-I', bridge, 'hook', '--backend', 'claude'], input=desktop.r.encode(hook),
                        text=True, env=p.env, cwd=checkout, capture_output=True, check=True)
         desktop.probe.run_json(enter, checkout, p.env)
@@ -258,7 +258,7 @@ class DesktopPairs(unittest.TestCase):
                 (archive/'capture').mkdir()
                 session = uuid.uuid4().hex
                 hook = dict(hook_event_name='UserPromptSubmit', session_id=session, cwd=str(checkout),
-                            prompt='/goal-loop-host:goal-loop --time-budget=60 Print the expected value.')
+                            prompt='/goal-loop-host:goal-loop Print the expected value.')
                 subprocess.run([sys.executable, '-I', bridge, 'hook', '--backend', 'claude'], input=desktop.r.encode(hook),
                                text=True, env=p.env, cwd=checkout, capture_output=True, check=True)
                 entry = desktop.probe.run_json([sys.executable, '-I', bridge, 'enter', '.', '60', '--context'], checkout, p.env)

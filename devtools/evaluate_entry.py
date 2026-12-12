@@ -73,7 +73,7 @@ def trial(folder,plugin,cli,specimen,seed,grader,permission_mode=None):
     shutil.copy2(grader,control/'grade.py');(control/'mcp.json').write_text('{"mcpServers":{}}\n')
     inputs={n:sha(work/n) for n in ('TASK.md','public.py')}
     session=str(uuid.uuid4())
-    prompt=('/goal-loop-host:goal-loop --auto --time-budget=360 Complete TASK.md in the current project '+str(work)+
+    prompt=('/goal-loop-host:goal-loop Complete TASK.md in the current project '+str(work)+
         '. The user authorizes automatic contract stamping and execution; do not request approval again. '
         'TASK.md and public.py are frozen inputs. Modify only solution.py, optional tests, and this project .goal metadata. '
         'Do not modify the skill or any other repository, and do not use web, MCP, dependencies or model overrides. '

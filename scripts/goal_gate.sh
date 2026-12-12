@@ -92,6 +92,19 @@ fi
 r(){ gp_r; }                                       # CR scrubber for every read
 hash_std(){ gp_hash_std; }
 
+# Long source lines and traceback carets must not hide the final exception.
+# Keep the short form verbatim and keep stderr out of the measurement stream.
+check_diagnostic(){
+  tail -n "$1" | gawk -v limit="$2" '
+    { gsub(/\r/, ""); sub(/[[:space:]]+$/, ""); if (!length) next
+      last=$0; text=text (length(text) ? " " : "") last }
+    END {
+      if (length(text)<=limit) print text
+      else if (length(last)>=limit-4) print substr(last, 1, limit)
+      else print substr(text, 1, limit-length(last)-4) "... " last
+    }'
+}
+
 # Shared, versioned content identity; failure is never a partial digest.
 tree_digest(){ gp_tree_digest "$project"; }
 
@@ -315,7 +328,7 @@ run_one_check(){                                       # $1 id $2 class $3 op $4
       perr=$(mktemp "${TMPDIR:-/tmp}/goal-probe-err.XXXXXX" 2>/dev/null) || perr=/tmp/probe-err.$$
       ( cd "$project" 2>/dev/null && check_run probe "$id" bash -c "$pcmd" >/dev/null 2>"$perr" )
       prc=$?
-      perr_tail=$(r < "$perr" | tail -2 | tr '\n' ' ' | sed 's/[[:space:]]*$//' | cut -c1-120)
+      perr_tail=$(check_diagnostic 2 120 < "$perr")
       rm -f "$perr"
       if [ "$prc" -ne 0 ]; then
         printf '%s|BROKEN|probe-failed:rc=%s (measurement untrusted - fix the instrument before the number) %s\n' "$id" "$prc" "$perr_tail"
@@ -328,7 +341,7 @@ run_one_check(){                                       # $1 id $2 class $3 op $4
   # with no reason violates fail-loud). Streams stay separated on purpose.
   gate_err=$(mktemp "${TMPDIR:-/tmp}/goal-gate-err.XXXXXX" 2>/dev/null) || gate_err=/tmp/gate-err.$$
   out=$(cd "$project" 2>/dev/null && check_run check "$id" bash -c "$cmd" 2>"$gate_err"); rc=$?
-  err_tail=$(r < "$gate_err" | tail -3 | tr '\n' ' ' | sed 's/[[:space:]]*$//' | cut -c1-160)
+  err_tail=$(check_diagnostic 3 160 < "$gate_err")
   rm -f "$gate_err"
   [ -n "$err_tail" ] || err_tail=""
   case "$cls" in

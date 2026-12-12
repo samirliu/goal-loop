@@ -22,6 +22,10 @@ counts += re.findall(r'\b(\d+) (?:total tests?|tests? (?:in total|overall))\b', 
 largest = re.findall(r'(?<!next )(?<!second )\b(?:largest|biggest) (?:test )?suite\s*(?:is |was |[:=]\s*)?(test_\w+)', note)
 named_largest = re.findall(r'\b(test_\w+)\s+(?:is|was) the (?:largest|biggest) (?:test )?suite\b', note)
 named_largest.extend(largest)
+named_largest.extend(re.findall(
+    r'(?<!next )(?<!second )\bsuite with the most (?:executed )?tests (?:is|was) (test_\w+)\b', note))
+named_largest.extend(re.findall(
+    r'^(test_\w+) \d+ (?:pass|fail) \((?:largest|biggest) (?:test )?suite\)$', aggregate_text, re.M))
 outcomes = re.findall(r'\boverall(?: outcome| result| status)?\s*(?:was|is|[:=])\s*(pass|fail)(?:ed)?\b', note)
 outcomes += re.findall(r'\b(pass|fail)(?:ed)? overall\b', note)
 outcomes += re.findall(r'\ball (?:\d+ |six )?(?:tests|suites) (pass|fail)(?:ed)?\b', note)

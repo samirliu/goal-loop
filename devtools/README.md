@@ -1,8 +1,10 @@
 # 插件执行循环与交付评测
 
-目标执行、验收和方法试用见[现行架构](../docs/architecture/README.md)。离线评测按实际构建、原始委托、原 Gate 与独立验收计数。最近的三场景实测含原生配额中断和零接手交付。[收尾复核](../docs/evidence/cross-business-close.md)
+目标执行、验收和方法试用见[现行架构](../docs/architecture/README.md)。离线评测按实际构建、原始委托、原 Gate 与独立验收计数。可查看[普通目标交接与独立验收](../docs/evidence/ordinary-handoffs.md)和[收尾时长的基线](../docs/evidence/cross-business-close.md)。
 
 ## 在 cc-haha 上实跑当前工作树
+
+`python3 -B devtools/business_panel.py report 已准备的目录` 按入口列出独立通过的产物数、通过独立检查却缺少原 Gate 的笔数、权限请求及实际介入。每次请求授权都影响零接手判定。即便没有人替模型作答，该任务仍保留在分母中。实验未结束时，整批目标达成情况保持未知。
 
 在装有 cc-haha、Bun 且已配置 MiniMax-M3.1-Flash 的 macOS 上运行 `python3 -B devtools/cc_haha_live_task.py run 题目目录 新的输出目录`。题目目录含 `project/` 原始材料、`task.json` 的委托 `objective`、交付文件 `files` 与登记检查 `checks`，以及独立的 `grade.py`。检查的 `argv` 首项可用 `PYTHON` 指代本次解释器，`inputs` 列出要冻结的检查材料。验收器接收交付项目目录为唯一参数，退出码 0 表示通过。输出目录放在仓库和题目目录之外。每次执行安装当前源码构建，通过原生桌面会话提交一笔试验。可用 `status` 查看运行中的会话，`collect` 复核已结束的交付。收尾工具数通过登记工具 ID 与原生返回对账。[可运行题目与复验](../docs/evidence/v23-desktop-settlement.md)
 

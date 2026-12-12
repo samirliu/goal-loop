@@ -1271,7 +1271,7 @@ class Registry(unittest.TestCase):
         session = str(uuid.uuid4())
         python = [sys.executable, '-I', str(SCRIPTS/'goal_host.py')]
         prompt = dict(hook_event_name='UserPromptSubmit', session_id=session, cwd=str(self.project),
-                      prompt='/goal-loop-host:goal-loop --time-budget=60 Check CLI defaults.')
+                      prompt='/goal-loop-host:goal-loop Check CLI defaults.')
         subprocess.run([*python, 'hook', '--backend', 'claude'], input=r.encode(prompt), text=True, check=True,
                        capture_output=True)
         command = [*python, 'enter', str(self.project), '60', '--context']
@@ -1328,7 +1328,7 @@ class Registry(unittest.TestCase):
         self.registration = r.register(self.project, profile(adapter=host.NATIVE))
         r.stage_demo(self.project, h('Check empty flags.'))
         session = str(uuid.uuid4())
-        request = '/goal-loop-host:goal-loop --time-budget=60 Check CLI defaults.'
+        request = '/goal-loop-host:goal-loop Check CLI defaults.'
         command = [sys.executable, '-I', str(SCRIPTS/'goal_host.py')]
         self.assertEqual(smoke.inspect(self.project, ROOT)['stage'], 'awaiting-prompt')
         prompt = dict(hook_event_name='UserPromptSubmit', session_id=session, cwd=str(self.project), prompt=request)
@@ -1517,7 +1517,7 @@ class Registry(unittest.TestCase):
                 r.register(project, profile(adapter=host.NATIVE))
                 r.stage_demo(project, h('Verify missing and empty values separately.'))
                 prompt = dict(hook_event_name='UserPromptSubmit', session_id=str(uuid.uuid4()), cwd=str(project),
-                              prompt='/goal-loop-host:goal-loop --time-budget=60 Check CLI defaults.')
+                              prompt='/goal-loop-host:goal-loop Check CLI defaults.')
                 subprocess.run([first, '-I', bridge, 'hook', '--backend', 'claude'], input=r.encode(prompt),
                                text=True, check=True, capture_output=True, env=env, timeout=12)
                 entry = ['-I', bridge, 'enter', str(project), '60', '--context']
@@ -1697,7 +1697,7 @@ class Registry(unittest.TestCase):
                                            tests=[source], decoy=None)], archive=[r.digest(r.SEEDS['H'])],
                               methods=dict(P0=method_id, P1=method_id, P2=method_id), settings='3'*64, human_seconds=20)
         study = trial.register_project_plan(self.project, plan)
-        prompt = '/goal-loop-host:goal-loop --time-budget=60 Check the CLI default value.'
+        prompt = '/goal-loop-host:goal-loop Check the CLI default value.'
         request = r.sha(prompt)
         failed, _ = self.evaluation_run(self.base/'failed-retry', study, source, 'B', r.seed('H'), False,
                                         authorize=trial.runs.authorize, group=group, stage='test',

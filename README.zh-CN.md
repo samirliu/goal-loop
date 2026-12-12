@@ -2,9 +2,11 @@
 
 [English](README.md) · **简体中文**
 
-**v4.7.7** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
+**v4.7.8** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
 
-4.7.7 在原生编辑器修改已批准的验收项前，按 Gate 的冻结规则核对变更。草稿和计划就绪后，重复的内联检查会提示使用已有的批准前检查命令。在普通目标的新检查证明失败集严格缩小时允许继续修复。审阅直接读取冻结的过程证据。已验证的批量修改可以在原授权内再试一次更大的批次。原验收项和 Gate 仍然有效。[验证结果与边界](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-recovery.md)源码仓库可用 `python3 -B devtools/evaluate_delivery.py loop-history 项目目录` 按宿主和构建查看本地执行记录。详见[取证与适用边界](references/host.md#目标执行观察)。
+**4.7.8 更新** · 写入让待批准命令失效时，控制器提供当前命令，旧命令会被拒绝并给出只读刷新指引。cc-haha 在派审前核对证据版本，补充审阅直接列出需回答的编号。同一版本已经验收和审阅通过时，重复检查可以提示提交原 Gate。评测分别记录独立验收、原 Gate 和权限请求。[验证报告](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-handoffs.md)
+
+在源码仓库运行 `python3 -B devtools/evaluate_delivery.py loop-history 项目目录` 可按宿主和构建查看本地执行记录。[取证与适用边界](references/host.md#目标执行观察)
 
 cc-haha 和 Codex 的管理命令由宿主直接执行。`resume` 恢复原目标状态，`resume --run` 恢复后继续业务工作。登记桌面目标的 `clear` 可在当前会话完成归档，保留旧账本和业务文件。详见[管理命令](references/commands.md)。
 

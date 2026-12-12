@@ -113,7 +113,12 @@ def measures(rows):
     for entry in ('ordinary', 'registered'):
         jobs = [r for r in rows if r['entry'] == entry]
         by_entry[entry] = dict(planned=len(jobs), qualified=sum(r['qualified'] for r in jobs),
-                               zero_touch=sum(r['zero_touch'] for r in jobs))
+                               zero_touch=sum(r['zero_touch'] for r in jobs),
+                               independently_passed=sum(r['independent_pass'] is True for r in jobs),
+                               passed_without_gate=sum(r['independent_pass'] is True and not r['original_gate']
+                                                       for r in jobs),
+                               permission_requests=sum(r['permissions'] or 0 for r in jobs),
+                               extra_interventions=sum(r['extra'] or 0 for r in jobs))
     complete = all(r['state'] not in ('not-started', 'incomplete') for r in rows)
     return dict(by_entry=by_entry, completed_panel=complete, zero_touch_90=(
                 sum(r['zero_touch'] for r in rows) >= 0.9 * len(rows) if complete else None),
@@ -143,6 +148,8 @@ def summary(root, plan):
         zero = qualified and result.get('extra_interventions') == 0 and result.get('permission_requests') == 0
         rows.append(dict(case=name, entry=mode, qualified=qualified, zero_touch=zero,
                          state=result.get('state', 'incomplete' if run.exists() else 'not-started'),
+                         independent_pass=result.get('independent_pass') if verified else None,
+                         original_gate=result.get('original_gate') if verified else None,
                          extra=result.get('extra_interventions'), permissions=result.get('permission_requests'),
                          close_seconds=(result.get('final_check_to_gate') or {}).get('seconds') if qualified else None))
     return dict(source='experiment', build=plan['build'], planned=len(rows), measures=measures(rows),

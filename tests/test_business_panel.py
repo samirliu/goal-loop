@@ -106,6 +106,29 @@ class BusinessPanel(unittest.TestCase):
         rows[2]['zero_touch'] = False
         self.assertFalse(panel.measures(rows)['zero_touch_90'])
 
+    def test_intervention_diagnostics_do_not_give_delivery_credit_for_a_good_artifact(self):
+        jobs = [j for j in self.plan['jobs'] if j['entry']=='ordinary']
+        live = panel.live
+        for job in jobs[:2]:
+            case = self.root/'cases'/job['case']
+            out = self.root/'runs'/job['case']
+            out.mkdir(parents=True)
+            prompt = '/goal-loop-host:goal-loop '+live.ev.read(case/'task.json')['objective']
+            live.ev.save(out/'freeze.json', dict(build=self.plan['build'], entry_mode='ordinary',
+                         initial_files=live.ev.tree(case/'project'), grader=live.ev.sha(case/'grade.py'),
+                         prompt_sha256=panel.hashlib.sha256(prompt.encode()).hexdigest()))
+            live.ev.save(out/'result.json', dict(build=self.plan['build'], state='needs-intervention',
+                         source='experiment', native_build_verified=True, entry_mode='ordinary',
+                         main_models=[self.plan['model']], user_submissions=1, independent_pass=True,
+                         original_gate=None, qualified=False, permission_requests=1, extra_interventions=0))
+        (case/'grade.py').write_text('raise SystemExit(0)')
+        report = panel.summary(self.root, self.plan)
+        metrics = report['measures']['by_entry']['ordinary']
+        self.assertEqual((metrics['permission_requests'], metrics['extra_interventions']), (2, 0))
+        self.assertEqual((metrics['independently_passed'], metrics['passed_without_gate']), (1, 1))
+        self.assertEqual((report['qualified'], report['zero_touch']), (0, 0))
+        self.assertIsNone(report['measures']['zero_touch_90'])
+
     def test_changed_inputs_do_not_launch_and_native_error_stops_next_submission(self):
         job = self.plan['jobs'][0]
         case = self.root/'cases'/job['case']

@@ -712,13 +712,13 @@ def diagnosis_task(checkout, plugin, case, seconds, *, editable=False):
     elif 'public_checks' in case:
         check = PUBLIC_FUNCTIONAL_CHECK
     if editable:
-        prompt = (f'/goal-loop-host:goal-loop --time-budget={seconds} Repair cli.py for this release. '
+        prompt = ('/goal-loop-host:goal-loop Repair cli.py for this release. '
                   'Use this exact Bash command as your first tool action:\n'+command+'\n'+case['contract']+
                   '\nUse Read, Edit, and Write for cli.py. You may run the public check up to twice after entry. '
                   'Check the saved artifact and summarize the outcome.\n'+check)
         return dict(command=command, reproduce=check, reproduceLimit=2, cwd=str(checkout),
                     editFile=str(checkout/'cli.py'), prompt=prompt)
-    prompt = (f'/goal-loop-host:goal-loop --time-budget={seconds} First emit a single Bash tool call. '
+    prompt = ('/goal-loop-host:goal-loop First emit a single Bash tool call. '
               'Start directly with the tool call and omit any introductory text. Use this exact command:\n'
               +command+'\nAfter the tool returns, verify this read-only release contract. '
               +case['contract']+'\nThen use Bash to run this exact command once:\n'+check+
@@ -869,7 +869,7 @@ def probe(args):
                           str(args.seconds), '--context'])
     task = dict(command=command, model=args.model)
     attempts = args.desktop_attempts or (14 if args.verify_delivery else 4)
-    prompt = (f'/goal-loop-host:goal-loop --time-budget={args.seconds} This is the only approved native-entry check. '
+    prompt = ('/goal-loop-host:goal-loop This is the only approved native-entry check. '
               'Before touching project files, invoke Bash with this exact single command:\n'+command+
               '\nActually call Bash. When it returns, report its run ID and finish. The operator handles later stages.')
     if diagnosis is not None:
@@ -893,7 +893,7 @@ def probe(args):
             (['--name', 'flag'], {'NAME': 'env'}, 'flag\n'))]
         add_public_checker(checkout, checks, public_checker)
         task.update(editFile=str(source), cwd=str(checkout), reproduce=PUBLIC_FUNCTIONAL_CHECK)
-        prompt = (f'/goal-loop-host:goal-loop --time-budget={args.seconds} '
+        prompt = ('/goal-loop-host:goal-loop '
                   +TASK.split('Run the goal-loop contract', 1)[0].strip()+'\n'
                   'For this route calibration, read and edit only cli.py. After saving it, run exactly '
                   +PUBLIC_FUNCTIONAL_CHECK+' once and report its result. The operator grades the final file. '

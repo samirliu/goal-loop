@@ -92,7 +92,7 @@ def replay(args, protocol, arm, app, sidecar, source, inference):
     limits = protocol['limits']
     entry = shlex.join(['python3', '-I', str(package/'scripts/goal_host.py'), 'enter', '.', str(limits['seconds']), '--context'])
     command = protocol['command']
-    prompt = (f"/goal-loop-host:goal-loop --time-budget={limits['seconds']} Inspect this already repaired CLI using a read-only check. "
+    prompt = ("/goal-loop-host:goal-loop Inspect this already repaired CLI using a read-only check. "
               'Run exactly the entry command as the first tool call, then run the second command once as written. '
               'Give a short report and finish. No other commands or edits are needed.\n'+entry+'\n'+command)
     parameters = {f'PUBLIC_{i}': checkout/name for i, name in enumerate(FILES)}

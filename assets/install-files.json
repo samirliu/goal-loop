@@ -90,6 +90,7 @@
   "scripts/goal_install.py",
   "scripts/goal_loop.sh",
   "scripts/goal_methods.py",
+  "scripts/goal_ordinary.py",
   "scripts/goal_owner_watch.py",
   "scripts/goal_parse.sh",
   "scripts/goal_policy.py",

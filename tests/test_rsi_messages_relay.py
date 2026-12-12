@@ -307,7 +307,7 @@ class Relay(unittest.TestCase):
         registered = self.command(SCRIPTS/'goal_policy.py', 'register', project, profile, env=env)
         session = str(uuid.uuid4())
         hook = dict(hook_event_name='UserPromptSubmit', cwd=str(project), session_id=session,
-                    prompt='/goal-loop-host:goal-loop --time-budget=90 Preserve explicit empty values.')
+                    prompt='/goal-loop-host:goal-loop Preserve explicit empty values.')
         bridge = SCRIPTS/'goal_host.py'
         subprocess.run([sys.executable, '-I', str(bridge), 'hook', '--backend', 'claude'],
                        input=json.dumps(hook), text=True, env=env, capture_output=True, check=True, timeout=8)

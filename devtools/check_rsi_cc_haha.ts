@@ -96,7 +96,7 @@ const send = (ws, content: string) => ws.send(JSON.stringify({
 }) + '\n')
 const submit = ws => {
   submitted = performance.now()
-  send(ws, '/goal-loop-host:goal-loop --time-budget=90 Check CLI compatibility.')
+  send(ws, '/goal-loop-host:goal-loop Check CLI compatibility.')
 }
 const server = Bun.serve({
   hostname: '127.0.0.1', port: 0,

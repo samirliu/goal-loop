@@ -76,7 +76,7 @@ def prepare(root, package, launcher, model):
         repos[arm] = json.loads(result)
         if arm == 'H1':
             subprocess.check_call([*policy, 'demo', str(project), str(bundle)], stdout=subprocess.DEVNULL)
-    return dict(projects=repos, goal='/goal-loop-host:goal-loop --time-budget=360 '+TASK.strip())
+    return dict(projects=repos, goal='/goal-loop-host:goal-loop '+TASK.strip())
 
 
 def grade(root):
