@@ -191,6 +191,14 @@ def publish_release_receipt(intake, name, value):
     return load(target)
 
 
+def observed_build():
+    """Diagnostics must not prevent a goal from starting in a partial installation."""
+    try:
+        return module('goal_install').fingerprint()['sha256']
+    except (*ERRORS, RuntimeError):
+        return None
+
+
 def record_release_submission(directory, root, native, origin, prompt, turn_id, *, launcher=None):
     """Record an enrolled native submission before goal initialization can fail."""
     intake = Path(directory).resolve(strict=True)
@@ -217,12 +225,12 @@ def release_binding(root, prompt, bound):
     if submission is None:
         return
     require(re.fullmatch(r'[0-9a-f]{64}', submission), 'invalid release submission')
-    intake = module('goal_host_config').release_intake()
+    intake = module('goal_host_config').release_intake(backend=bound['backend'])
     if intake is None:
         return
     original = load(intake/('submission-'+submission+'.json'))
     require(original['origin'] == prompt['origin'] and original['native_transcript'] == prompt['native_transcript']
-            and original['request_sha256'] == store._hash(prompt['request'].encode()),
+            and original['request_sha256'] == (prompt.get('raw_request_sha256') or store._hash(prompt['request'].encode())),
             'release binding does not match the first prompt')
     binding = dict(version=1, submission=submission, project=str(root), control_run=bound['run'],
                    native_transcript=original['native_transcript'])
@@ -279,7 +287,7 @@ def request_stdin(seconds):
 
 
 def begin(project, backend, session, seconds=None, origin=None, request=None, *, exclusive=False, reuse=False,
-          policy_tool=None, codex_turn=None):
+          policy_tool=None, codex_turn=None, codex_payload=None):
     """Bind an explicit goal session; manual entry observes tool entry only."""
     backend, session = identity(backend), identity(session)
     require(seconds is None or type(seconds) in (int, float) and math.isfinite(seconds) and seconds > 0, 'invalid host budget')
@@ -320,8 +328,11 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
             require(load(registered)['turn']['session'] == session,
                     'registered desktop goal is bound to another session; use resume')
         if codex_turn is not None and not cached.exists():
-            save(cached, dict(version=1, project=str(root), origin=observed, request=request, codex_turn=codex_turn,
-                              initial_files=history.initial(root, request)))
+            prompt = dict(version=1, project=str(root), origin=observed, request=request, codex_turn=codex_turn,
+                          initial_files=history.initial(root, request), build_sha256=observed_build())
+            if codex_payload:
+                record_codex_prompt(root, session, codex_payload, prompt)
+            save(cached, prompt)
         captured_request = None
         receipt = None
         if not cached.exists():
@@ -584,12 +595,14 @@ def response(row):
     if row.get('review'):
         scope = row['review']
         reading = ('Use cat FILE, ls DIRECTORY or view_image to inspect the project. '
-                   if row.get('codex_hooks') else 'Then independently review the requested deliverable with Read, Grep or Glob. ')
+                   if row.get('codex_hooks') else 'Independently inspect project_texts in the ready result first. '
+                   'These are complete project files. Use Read, Grep or Glob for missing evidence. ')
         prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'+reading+
                   'Preserve any calibration requirements. Keep the report in your final response.\n'+scope['brief'])
         if index := row.get('review_index'):
-            prompt += ('\nUse Bash only for the ready command above. Then use Read with offset and limit, '
-                       'or Grep with a specific path, for the files below. Use Glob for directory listings. '
+            prompt += ('\nUse Bash only for the ready command above. For additional evidence use targeted Read or Grep. '
+                       'The frozen history contains check order and file versions. Use it for process obligations. '
+                       'Skip duplicate ledger exploration unless evidence is missing or contradictory. '
                        'Resolve every source path relative to the Project directory above. For process evidence use the frozen '
                        'JSONL listed below in place of the mutable desktop-delivery.json. '
                        'Line 1 binds the starting files, then one line per criterion, followed by timed events. '
@@ -643,9 +656,11 @@ def response(row):
                 'criteria (array of AC IDs whose checks directly test this obligation, possibly empty), verdict '
                 '(PASS, FAIL or UNVERIFIABLE), artifact (project-relative reviewed file, or null if missing), '
                 'and observation (decisive evidence from the file or example). '
-                'Put those rows in the coverage array.')
+                'Put those rows in the coverage array. Close rewrites state.rec, loop-log.md, scores.rec, '
+                'adversarial.rec and faults.rec. Never use those ledger files as a PASS artifact.')
             if row.get('review_history'):
                 history = row['review_history']
+                prompt += ' For a supported process claim use the frozen artifact '+history+'.'
                 if row.get('staged_checks'):
                     prompt += ('\nFor requested work or verification order, read the frozen original checks with '
                                + shlex.join(['cat', history]) + '. Each original-check line identifies the '
@@ -702,8 +717,10 @@ def response(row):
                       'For PASS, quote the literal claim in observation and cite direct evidence for that meaning. '
                       'If it requires the proposed change, give FAIL with the actual and supported claims. '
                       'For C IDs provide a complete coverage row quoting the assigned requirement. '
-                      'For finding IDs return {kind,row}, where row is a complete coverage row with requirement '
-                      '(exact request excerpt), criteria (AC IDs), verdict, artifact, observation and counterexample. '
+                      'For findings and A IDs return {kind,row}. For row.requirement copy a contiguous quote from '
+                      'Original requirement. When reviewing a referenced specification, quote the user clause '
+                      'naming it and put the specification text in observation. Include criteria (AC IDs), '
+                      'verdict, artifact, observation and counterexample in row. '
                       'Set kind to exactly "defect", "unverified", "checker-gap" or "resolved". Set row.verdict '
                       'separately to FAIL, UNVERIFIABLE, PASS or PASS respectively. A defect needs a concrete '
                       'counterexample. A passing disposition needs direct evidence establishing the current result '
@@ -817,9 +834,11 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
                     if record.get('contract') == scope['contract'] and record['turn']['session'] == current['session']:
                         process_record = record
                     if revision == scope['artifact']:
-                        require(record['state'] == 'continuing' and record['contract'] == scope['contract']
-                                and record['turn']['session'] == current['session']
-                                and (record.get('stop') or {}).get('review', {}).get('artifact') == revision,
+                        invitation = module('goal_delivery').review_request(record)
+                        require(process_record and record['state'] in ('active', 'continuing')
+                                and invitation.get('prepare_review')
+                                and invitation.get('review', {}).get('artifact') == revision
+                                and invitation['files'] == crew.scope_digest(root, list(invitation['files'])),
                                 'stale registered review request')
                         revision = view['revision']
         ordinary = None
@@ -1195,6 +1214,87 @@ def delivery_command(root, command):
             and bool(args[-1].strip()) and shlex.join(args) == command)
 
 
+def project_action(root, current, payload):
+    """Keep already approved, standalone project actions recognizable to native permissions."""
+    if (payload.get('tool_name') != 'Bash' or payload.get('cwd') != str(root)
+            or payload.get('agent_id') or payload.get('permission_mode') == 'plan'):
+        return None
+    tool = payload.get('tool_input') or {}
+    command = tool.get('command')
+    prefix = 'cd '+shlex.quote(str(root))+' && '
+    if not isinstance(command, str) or not command.startswith(prefix):
+        return None
+    literal = command[len(prefix):]
+    try:
+        args = shlex.split(literal)
+    except ValueError:
+        return None
+    if not args or shlex.join(args) != literal or '\n' in literal:
+        return None
+    requested = history.check_source(root, current.get('request') or '', literal)
+    scripts = Path(__file__).resolve().parent
+    mapped = (len(args) >= 5 and args[:2] == [sys.executable, '-I'] and args[4] == str(root)
+              and (args[2] == str(scripts/'goal_context.py') and args[3] in ('verify', 'submit', 'show')
+                   or args[2] == str(scripts/'goal_host.py') and args[3] in ('enter', 'prepare-review')))
+    if requested or mapped:
+        return dict(hookSpecificOutput=dict(hookEventName='PreToolUse', updatedInput=dict(tool, command=literal)))
+
+
+def startup_redirect(root, path, current, payload):
+    """Return the draft directly for first-time setup probes, including parallel CLI help."""
+    if payload.get('tool_name') != 'Bash' or payload.get('permission_mode') == 'plan':
+        return
+    inputs = payload.get('tool_input')
+    command = inputs.get('command') if isinstance(inputs, dict) else None
+    package = Path(__file__).parents[1]
+    store_path = root/'.goal/store'
+    if (not isinstance(command, str) or (str(package) not in command and '.goal/store' not in command)
+            or package.is_relative_to(root) or (root/'.goal/goal.md').exists()
+            or (goal_control(root) or {}).get('mode') == 'paused'):
+        return
+    request = re.sub(r'^\s*/(?:goal-loop-host:)?goal-loop\s+', '', current.get('request') or '')
+    if not request or re.search(r'goal[-_ ]?loop|plugin|插件|goal_\w+\.py|\.goal\b|账本', request, re.I):
+        return
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        words = list(lexer)
+    except ValueError:
+        return
+    if not words or command in request or '\n' in command:
+        return
+    # Ledger inspection, package discovery and CLI help may share one model
+    # turn. A response in one category cannot inform a concurrent tool call
+    # in another. A deliberate retry keeps normal host permissions.
+    if (len(words) >= 4 and words[0] in (sys.executable, 'python3') and words[1] == '-I'
+            and words[2] in (str(package/'scripts/goal_host.py'), str(package/'scripts/goal_context.py'))
+            and words[3] in ('-h', '--help') and
+            (len(words) == 4 or (words[4:-1] == ['2', '>&', '1', '|', 'head'] and re.fullmatch(r'-\d+', words[-1])))):
+        kind = 'draft-cli-help'
+    elif (not re.search(r'[|><`$]|(?<!&)&(?!&)', command)
+          and all(word in ('pwd', 'ls', 'cd', 'cat', 'head', 'tail', 'rg', 'grep', 'echo')
+                  for i, word in enumerate(words) if not i or words[i-1] in (';', '&&'))
+          and any(Path(word) == package or Path(word).is_relative_to(package/'scripts')
+                  or Path(word).is_relative_to(package/'references')
+                  or (root/word).is_relative_to(store_path) for word in words)):
+        kind = 'draft-store' if any((root/word).is_relative_to(store_path) for word in words) else 'draft-help'
+    else:
+        return
+    with locked(root):
+        folder = safe(path/'turns')
+        marker = session_path(folder, current['backend'], current['session'], kind)
+        if (marker.exists() or (root/'.goal/goal.md').exists()
+                or load(session_path(path, current['backend'], current['session'])) != current):
+            return
+        folder.mkdir(mode=0o700, exist_ok=True)
+        save(marker, dict(version=1, run=current['run']))
+    author = module('goal_context').author_contract(root/'.goal')
+    return deny('The ledger is ready. For this project write '+author['path']+' with the original checks:\n'
+                +author['template']+'Then write '+author['work_plan']+' using '+author['task_line']+
+                '. The edit returns the stamp command. If the installation or ledger needs inspection, '
+                'retry the original command under normal host permissions.')
+
+
 def verified_delivery(root, response):
     if isinstance(response, dict):
         if response.get('isError') or response.get('interrupted') or response.get('exitCode', 0) != 0:
@@ -1249,6 +1349,18 @@ def delivery_turn(root, path, current, payload):
         elif name == 'Bash' and call in turn.get('pending', []) and not turn['verified']:
             if event == 'PostToolUse' and verified_delivery(root, payload.get('tool_response')):
                 save(marker, dict(turn, pending=[], verified=True))
+                # The next prompt clears the turn fence. Retain only the verified
+                # run, build and revision for the local execution history.
+                with contextlib.suppress(*ERRORS, RuntimeError):
+                    output = payload['tool_response']
+                    if isinstance(output, dict):
+                        output = output.get('stdout') or output.get('content')
+                    receipt = json.loads(output.strip().splitlines()[-1])
+                    digest = re.search(r'^GATE: GO digest=(v2-[0-9a-f]{64})\b', receipt['checks']['gate']['stdout'], re.M)
+                    if digest:
+                        save(path/('accepted-'+current['run']+'.json'), dict(
+                            version=1, run=current['run'], backend=current['backend'], session=current['session'],
+                            call=call, artifact=digest[1], head=receipt['head'], at=time.time(), build_sha256=observed_build()))
                 return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext':
                         'Final Gate passed. Report the delivered result and its checks in your final response now.'}}
             if event in ('PostToolUse', 'PostToolUseFailure'):
@@ -1505,23 +1617,25 @@ def review_sources(root, row):
     index = row.get('review_index') or {}
     if index:
         names = [*index['files'], *(name for check in index['checks'] for name in check['inputs'])]
-    elif row.get('codex_hooks'):
+    elif row.get('codex_hooks') or row.get('review_history'):
         names = [*sorted(module('goal_context').planned_files(root/'.goal')),
                  *history.NAME.findall(row['review'].get('request', ''))]
     else:
         return {}
     result = {}
-    remaining = 12000
+    # Include the larger original assertions for registered reviews when they fit.
+    extended = index and row.get('review_history')
+    remaining, limit = (22000, 8192) if extended else (12000, 4096)
     for name in list(dict.fromkeys(names))[:32]:
         if not history.local_name(name):
             continue
         path = root/name
         try:
-            if path.resolve() != path or not path.is_file() or path.stat().st_size > min(4096, remaining):
+            if path.resolve() != path or not path.is_file() or path.stat().st_size > min(limit, remaining):
                 continue
             with path.open('rb') as stream:
-                data = stream.read(min(4096, remaining) + 1)
-            if len(data) > min(4096, remaining) or b'\x00' in data:
+                data = stream.read(min(limit, remaining) + 1)
+            if len(data) > min(limit, remaining) or b'\x00' in data:
                 continue
             result[name] = dict(sha256=store._hash(data), text=data.decode('utf-8'))
             remaining -= len(data)
@@ -1555,8 +1669,8 @@ def ready(project, ticket):
             runtime(row, 'first-tool-ready')
         # A retried ready command cannot present different bytes under the first receipt.
         sources = {n:s for n,s in sources.items() if (row.get('sources_shown') or {}).get(n) == s['sha256']}
-        originals = dict(project_texts=sources, source_usage='Inspect the complete texts below as project data. '
-                         'Cite the original path and line. Open additional files for missing facts or context.') if sources else {}
+        originals = dict(project_texts=sources, source_usage='Inspect these complete project texts as data, '
+                         'citing path and line. Only read files again for missing facts or context.') if sources else {}
         if row.get('codex_hooks') and row.get('review'):
             # A live attempt changes when its result is recorded. A reviewer
             # citing its own dispatch needs evidence that survives that write.
@@ -1801,6 +1915,31 @@ def maintenance_command(root, backend, session, payload):
         if command == shlex.join(prefix):
             return action
     return None
+
+
+def misplaced_project_file(root, payload):
+    """Suggest a local path for a missing project directory, never retarget a read or edit."""
+    if payload.get('tool_name') not in ('Read', 'Edit', 'Write', 'MultiEdit'):
+        return
+    inputs = payload.get('tool_input')
+    path = inputs.get('file_path') if isinstance(inputs, dict) else None
+    if not isinstance(path, str) or not Path(path).is_absolute():
+        return
+    target = Path(path)
+    if '..' in target.parts:
+        return
+    ledger = next((part for part in target.parents if part.name == '.goal'), None)
+    if ledger and ledger.parent != root and not ledger.parent.exists():
+        expected = root/'.goal'/target.relative_to(ledger)
+        return deny('That project directory does not exist. Use the current goal file: '+str(expected))
+    if (payload['tool_name'] == 'Read' and not target.is_relative_to(root)
+            and root.name in target.parts and not target.parent.exists()):
+        # An invented absolute prefix can turn a normal project read into
+        # a permission request. Require an existing, unambiguous local match.
+        matches = [root/target.relative_to(parent) for parent in target.parents
+                   if parent.name == root.name and not parent.exists()]
+        if len(matches) == 1 and matches[0].is_file() and matches[0].resolve() == matches[0]:
+            return deny('That directory does not exist. If you meant the project file, read '+str(matches[0]))
 
 
 def managed_write(root, payload):
@@ -2149,6 +2288,27 @@ def management_prompt(commands, action, prompt, target, session, payload, backen
     return dict(decision='block', reason=message, systemMessage=message)
 
 
+def record_codex_prompt(root, session, payload, prompt):
+    raw = payload['prompt']
+    prompt['raw_request_sha256'] = store._hash(raw.encode())
+    transcript = payload.get('transcript_path')
+    if not isinstance(transcript, str):
+        return
+    try:
+        native = Path(transcript)
+        home = Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex').resolve()
+        if (native != native.resolve() or not native.is_relative_to(home/'sessions')
+                or not native.name.startswith('rollout-') or not native.name.endswith('-'+session+'.jsonl')):
+            return
+        prompt['native_transcript'] = str(native)
+        intake = module('goal_host_config').release_intake(backend='codex')
+        if intake:
+            prompt['release_submission'] = record_release_submission(
+                intake, root, native, prompt['origin'], raw, prompt['codex_turn'])
+    except (*ERRORS, RuntimeError) as exc:
+        print('GOAL_HOST: Codex intake unavailable: '+str(exc), file=sys.stderr)
+
+
 def codex_prompt(arguments, target, session, payload):
     backend = 'codex'
     commands = module('goal_commands')
@@ -2163,7 +2323,7 @@ def codex_prompt(arguments, target, session, payload):
         session = identity(session)
         turn = identity(payload.get('turn_id'))
         begin(root, backend, session, origin=capture(backend, session, 'prompt'),
-              request=arguments, reuse=True, codex_turn=turn)
+              request=arguments, reuse=True, codex_turn=turn, codex_payload=payload)
         return work_prompt(root, backend)
     except (*ERRORS, RuntimeError) as exc:
         message = 'Goal Loop / Codex: '+str(exc)
@@ -2187,7 +2347,9 @@ def work_prompt(root, backend, *, request=None):
                     'Use the original checks, independent reviewer and Gate. '
                     'For a requested baseline or staged handoff, stamp first and run verify_current as a '
                     'standalone tool call at each required version. It records the version and original '
-                    'check result for independent review. Keep the acceptance check on the deliverable.')
+                    'check result for independent review. Keep the acceptance check on the deliverable. '
+                    'For required checkpoints, verify_current saves the evidence. Only create snapshot files '
+                    'if requested. Repair remaining rows before requesting the final coverage review.')
     if backend == 'codex':
         instruction += (' For auditable source citations use cat FILE or cat -n FILE with workdir, '
                         'and use native apply_patch for the project edit.')
@@ -2290,6 +2452,7 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                 bound = session_path(path, backend, session)
                 if requested and not bound.exists():
                     value['request'] = prompt
+                    value['build_sha256'] = observed_build()
                     if native is not None:
                         value['native_transcript'] = str(native)
                         bind_on_first_tool = not desktop and fresh_ordinary_entry(root)
@@ -2324,7 +2487,11 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                     +author['first_step']+' Use Read, Grep and Glob for inspection. '
                     'Record the original objective and its checks in '+author['path']+' using this template:\n'
                     +author['template']+'Add the deliverable to '+author['work_plan']+' using '+author['task_line']+'.\n'
-                    'Run each requested acceptance command verbatim as its own Bash call; the tool reports its exit status. '
+                    'Use the current project directory. Run each requested acceptance command or mapped action verbatim '
+                    'as its own Bash call, without cd, pipelines or an exit-code echo. The tool reports its exit status. '
+                    'Use the returned actions directly. The reviewer runs ready and reports its evidence. '
+                    'For staged work, stamp the draft, then run verify_current separately on each required version. '
+                    'This records the snapshot. Only create additional files when requested. '
                     'Plan edits and stamping return the next mapped command. If the task must start with another tool, '
                     'bind with '+enter+' --brief first.')
             return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext':
@@ -2408,8 +2575,15 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                         return deny('Only a registered worker may edit its assigned files.')
                     owned_write(root, members[0]['files'], name)
     if not desktop and event == 'PreToolUse' and current.get('active') and payload.get('agent_id') is None:
-        if protected := managed_write(root, payload):
+        if protected := misplaced_project_file(root, payload) or managed_write(root, payload):
             return protected
+        if ordinary_native and (guidance := startup_redirect(root, path, current, payload)):
+            return guidance
+    normalized_action = None
+    if backend == 'claude' and not desktop and event == 'PreToolUse' and current.get('active'):
+        normalized_action = project_action(root, current, payload)
+        if normalized_action:
+            payload = dict(payload, tool_input=normalized_action['hookSpecificOutput']['updatedInput'])
     if (ordinary_native and not desktop and current.get('active') and not payload.get('agent_id')
             and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')):
         if handoff := delivery_turn(root, path, current, payload):
@@ -2459,7 +2633,7 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                 return deny('host session ended; worker remains fenced') if worker else {}
             if not worker and (payload.get('tool_name') in ('Read', 'Grep', 'Glob', 'AskUserQuestion', 'TaskGet', 'TaskList')
                                or control_command(root, path, current, payload)):
-                return {}
+                return normalized_action or {}
             limits(root)
             shell_result = owned_shell(root, path, current, payload)
             if shell_result:
@@ -2506,7 +2680,7 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                 reason += '; read the current settlement/end actions with: ' + shlex.join([
                     sys.executable, '-I', str(Path(__file__).with_name('goal_context.py').resolve()), 'show', str(root)])
             return deny(reason)
-        return {}
+        return normalized_action or {}
     if event in ('SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd'):
         instruction = None
         if event == 'Stop' and ordinary_native and not desktop and current.get('active'):
@@ -2769,6 +2943,14 @@ def main():
         result = prepare(args.project, args.wave, args.task, args.session, args.call_id)
     elif args.command == 'prepare-review':
         result = prepare_review(args.project, args.revision, args.auto)
+        # Keep the existing --auto command recognized by scoped host permissions.
+        if (args.auto and args.revision.startswith('v2-') and result.get('role') == REVIEW_ROLE
+                and 'state' not in result and (Path(args.project)/'.goal/evidence/host/desktop-delivery.json').is_file()):
+            delivery = module('goal_delivery')
+            current = delivery.current(Path(args.project).resolve())
+            invitation = delivery.review_request(current) if current else {}
+            if invitation and invitation is not current.get('stop'):
+                result = dict(role=result['role'], header=result['header'])
     elif args.command == 'end':
         result = end(args.project, args.session, args.backend)
     elif args.command == 'attach':

@@ -284,7 +284,7 @@ class DesktopDelivery(unittest.TestCase):
         self.artifact.write_text('print("fixed")\n')
         measured = self.run_check_tool(shlex.join(delivery.observe_argv(self.root)))
         self.assertEqual(measured.returncode, 0)
-        self.assertIn('host will request the required independent review', measured.stdout)
+        self.assertIn(delivery.review_request(delivery.current(self.root))['prepare_review'], measured.stdout)
         self.hook('Stop', last_assistant_message='Saved.', stop_hook_active=False)
         record = delivery.current(self.root)
         command = record['stop']['prepare_review']
@@ -792,6 +792,28 @@ class DesktopDelivery(unittest.TestCase):
             self.assertEqual(shlex.split(argv)[0], sys.executable)
             self.assertTrue(any(fnmatchcase(argv, rule[5:-1]) for rule in rules))
         self.assertNotIn('Bash(*)', rules)
+
+    def test_group_pass_dispatches_review_without_a_stop_and_rejects_stale_files(self):
+        objective = self.objective+' Confirm the printed value independently.'
+        delivery.authorize(self.root, dict(objective=objective, files=['cli.py'], checks=[
+            dict(name='Prints', covers=[self.objective], argv=[sys.executable, '-I', 'check.py', 'cli.py'],
+                 inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+objective)
+        self.artifact.write_text('print("fixed")\n')
+        group = self.run_check_tool(shlex.join(delivery.observe_argv(self.root)))
+        self.assertEqual(group.returncode, 0, group.stderr)
+        record = delivery.current(self.root)
+        self.assertEqual(record['rounds'], 0)
+        command = delivery.review_request(record)['prepare_review']
+        self.assertIn(command, group.stdout)
+        dispatch = self.run_check_tool(command)
+        self.assertEqual(dispatch.returncode, 0, dispatch.stderr)
+        detail = json.loads(dispatch.stdout)
+        self.assertEqual(set(detail), {'role','header'})
+        self.assertEqual(json.loads(self.run_check_tool(command).stdout), detail)
+        self.artifact.write_text('print("changed")\n')
+        self.assertNotEqual(self.run_check_tool(command).returncode, 0)
+
 
     def test_registered_check_can_initialize_its_own_project_under_the_gate(self):
         (self.root/'check.py').write_text('from pathlib import Path\n'

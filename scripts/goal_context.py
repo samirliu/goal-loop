@@ -1131,7 +1131,14 @@ def compile_view(root, state, fd, auto=False):
                 if coverage_open:
                     review['coverage'] = coverage
                 active_sessions = [session for session in sessions if session.get('active')]
-                if ((templates or coverage_open) and (not coverage_open or coverage['status'] == 'pending')
+                # The final request-coverage review cannot close a known failed
+                # revision. Preserve separate judgments and their calibration.
+                if (coverage_open and not templates and loop_feedback and loop_feedback['source'] == 'verify'
+                        and loop_feedback['artifact_current'] and loop_feedback['open_checks']):
+                    review['pending_checks'] = loop_feedback['open_checks']
+                    review['dispatch'] = ('Repair the open checks and run verify_current on the saved revision. '
+                                          'Request the final coverage review after the mechanical checks pass.')
+                elif ((templates or coverage_open) and (not coverage_open or coverage['status'] == 'pending')
                         and len(active_sessions) == 1
                         and (active_sessions[0]['backend'] == 'claude' or active_sessions[0].get('codex_hooks'))):
                     prepare = [sys.executable, '-I', str(HERE/'goal_host.py'), 'prepare-review', str(root), revision]
@@ -1436,6 +1443,13 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
                 raise SystemExit(measured['result'])
             crew.require(not budget.gate_limit(state, settlement=False)[1], 'time-budget-exhausted')
             argv = commands['stamp']
+            # Some hosts show only stdout from the CLI, without the post-tool
+            # handoff. Only a runner's verification scope survives stamping.
+            if value.get('verify_current') and (state/'runner.json').is_file():
+                print('CONTEXT: If stamp exits successfully, the contract is frozen. '
+                      'The checks above describe the starting files. Repair open items under the original plan. '
+                      'For staged work, verify the initial version before editing. Run this standalone command '
+                      'at each requested checkpoint and after the final edit:\n'+value['verify_current'], flush=True)
         else:
             counters = dict(line.split('=', 1) for line in (state/'state.rec').read_text().splitlines() if '=' in line)
             contract = (state/'goal.md').read_text()

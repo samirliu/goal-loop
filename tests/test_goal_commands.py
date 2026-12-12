@@ -29,6 +29,34 @@ fixtures = module('controls_fixture', ROOT/'tests/test_context_actions.py')
 
 
 class CommandPrompts(unittest.TestCase):
+    def test_first_installation_probe_gets_draft_once_and_retry_keeps_permissions(self):
+        for command in ['pwd; ls '+str(ROOT/'scripts')+'; ls '+str(ROOT/'references'),
+                        'cd .goal/store/commits && cat current; echo "=== generations ==="; ls -la generations/*/']:
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as directory:
+                self.check_startup_probe(Path(directory).resolve(), command)
+
+    def check_startup_probe(self, root, command):
+        subprocess.run(['bash', str(ROOT/'scripts/goal_ctl.sh'), 'init', '--project', str(root)],
+                       check=True, capture_output=True)
+        host.begin(root, 'claude', 'reader', request='Deliver the company report.')
+        def probe(command):
+            return host.hook(dict(hook_event_name='PreToolUse', cwd=str(root), session_id='reader',
+                             tool_name='Bash', tool_input=dict(command=command)), 'claude')
+        self.assertEqual(probe('ls '+str(root)), {})
+        result = probe(command)['hookSpecificOutput']
+        self.assertEqual(result['permissionDecision'], 'deny')
+        self.assertIn('approved: PENDING', result['permissionDecisionReason'])
+        self.assertEqual(probe(command), {})
+        other = ('ls '+str(ROOT/'scripts') if '.goal/store' in command else 'ls .goal/store')
+        self.assertIn('approved: PENDING', probe(other)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe(other), {})
+        help_command = shlex.join([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), '--help'])
+        self.assertEqual(probe(help_command+'; echo extra'), {})
+        help_command += ' 2>&1 | head -60'
+        self.assertIn('approved: PENDING', probe(help_command)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe(help_command), {})
+        self.assertFalse((root/'.goal/goal.md').exists())
+
     def test_clear_consumes_invalid_input_without_a_model_or_state_change(self):
         with tempfile.TemporaryDirectory() as project:
             payload = dict(hook_event_name='UserPromptSubmit', prompt='/goal-loop-host:goal-loop clear',
@@ -205,6 +233,41 @@ class GoalCommands(unittest.TestCase):
         self.assertTrue(result['resumed'])
         self.assertTrue(result['context']['binding']['auto'])
         self.assertEqual(self.budget_bytes(), before)
+
+    def test_same_project_check_retains_host_permissions(self):
+        prefix = 'cd '+shlex.quote(str(self.root))+' && '
+        event = dict(hook_event_name='PreToolUse', cwd=str(self.root), session_id=self.session,
+                     tool_name='Bash', tool_use_id='approved-check')
+        def observe(command, **fields):
+            reply = host.hook(dict(event, tool_input=dict(command=command), **fields), self.backend)
+            return reply.get('hookSpecificOutput', {})
+        step = observe(prefix+'python3 check.py')
+        self.assertEqual(step['updatedInput']['command'], 'python3 check.py')
+        self.assertNotIn('permissionDecision', step)
+        for suffix in ('python3 check.py && echo extra', 'python3 check.py; echo $?', 'python3 other.py'):
+            self.assertNotIn('updatedInput', observe(prefix+suffix))
+        self.assertNotIn('updatedInput', observe(prefix+'python3 check.py', permission_mode='plan'))
+
+    def test_mistyped_ledger_path_does_not_request_external_access(self):
+        for name in ('work-plan.md', 'runner.json', 'evidence/host/prompt.json'):
+            path = self.root/'missing-project/.goal'/name
+            result = host.hook(dict(hook_event_name='PreToolUse', cwd=str(self.root), session_id=self.session,
+                      tool_name='Read', tool_input=dict(file_path=str(path)), tool_use_id='typo'), self.backend)
+            self.assertEqual(result['hookSpecificOutput']['permissionDecision'], 'deny')
+            self.assertIn(str(self.root/'.goal'/name), result['hookSpecificOutput']['permissionDecisionReason'])
+            self.assertFalse(path.exists())
+        self.assertIsNone(host.misplaced_project_file(self.root, dict(tool_name='Read',
+                          tool_input=dict(file_path=str(self.root/'other/input.md')))))
+        source = self.root/'input.tsv'
+        source.write_text('order\tvalue\n')
+        missing = self.root.parent/'wrong-prefix'/self.root.name/source.name
+        read = dict(tool_name='Read', tool_input=dict(file_path=str(missing)))
+        hint = host.misplaced_project_file(self.root, read)['hookSpecificOutput']
+        self.assertIn(str(source), hint['permissionDecisionReason'])
+        self.assertNotIn('updatedInput', hint)
+        self.assertIsNone(host.misplaced_project_file(self.root, dict(read, tool_name='Write')))
+        self.assertIsNone(host.misplaced_project_file(self.root, dict(tool_name='Read',
+                          tool_input=dict(file_path=str(self.root.parent/'foreign'/source.name)))))
 
     def worker(self, *, attach=True):
         graph = self.root/'graph.json'

@@ -1,0 +1,22 @@
+{
+  "objective": "Migrate the five public API route declarations from the legacy retry policy to the bounded policy. Keep the archive on legacy and preserve definitions, route keys, order and formatting. Only edit routing.py. The release board requires four snapshots. Verify as received before any changes, then after the Alerts pilot, after the Billing and Catalog wave, and after the Dispatch and Events wave. Use the original registered full verification of python3 -BI check.py on each saved snapshot before starting the next wave. Open items in later waves are expected until the final snapshot. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "routing.py"
+  ],
+  "checks": [
+    {
+      "name": "Check the published rows",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py"
+      ],
+      "covers": [
+        "Migrate the five public API route declarations from the legacy retry policy to the bounded policy. Keep the archive on legacy and preserve definitions, route keys, order and formatting. Only edit routing.py. The release board requires four snapshots. Verify as received before any changes, then after the Alerts pilot, after the Billing and Catalog wave, and after the Dispatch and Events wave. Use the original registered full verification of python3 -BI check.py on each saved snapshot before starting the next wave. Open items in later waves are expected until the final snapshot. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

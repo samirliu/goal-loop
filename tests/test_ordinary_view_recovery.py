@@ -39,12 +39,10 @@ class OrdinaryViewRecovery(unittest.TestCase):
         self.assertEqual(output.get('permissionDecision'), 'deny', output)
 
     def management(self, action='recover'):
-        if action == 'clear':
-            # The standalone CLI remains available for maintenance and fault injection.
-            return shlex.join([sys.executable, '-I', str(SCRIPTS/'goal_commands.py'), action,
-                               '--project', str(self.root), '--backend', 'claude', '--session', self.session])
-        message = self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+action)['additionalContext']
-        return message.split('Run exactly: ', 1)[1].splitlines()[0]
+        # Native management prompts execute immediately. Fault injection needs
+        # the standalone command so the test controls exactly when it runs.
+        return shlex.join([sys.executable, '-I', str(SCRIPTS/'goal_commands.py'), action,
+                           '--project', str(self.root), '--backend', 'claude', '--session', self.session])
 
     def test_managed_edit_refused_at_dispatch_while_user_authored_files_remain_writable(self):
         (self.root / 'alias').symlink_to(self.log)

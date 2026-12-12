@@ -240,8 +240,9 @@ def instructions(rule, *, resumed=False):
         f'To check all registered acceptance criteria together, use Bash: {verify}\n'
         'For work on an existing artifact, start with Read on its absolute path with offset 1 and limit 80, '
         'before editing or running a check. Read further excerpts as needed. Use Bash for the listed commands only. '
-        'Work directly on the artifact, '
-        'then summarize the result. The hook handles the ledger and acceptance.')
+        'Use the full check after the final edit. Follow its review handoff immediately. '
+        'A review ticket is for the foreground Agent. The agent runs ready. '
+        'On submit, give a short final answer. The hook handles the ledger and acceptance.')
 
 
 def contract(rule, approval):
@@ -374,6 +375,23 @@ def on_prompt(root, record, session, prompt):
     return None
 
 
+def review_request(record):
+    """The latest completed check or Stop owns the review invitation for this turn."""
+    generation = record['turn']['generation']
+    if any(row.get('generation') == generation and row.get('source') == 'tool'
+           and 'observation' not in row for row in record.get('decisions', ())):
+        return {}
+    events = completed_observations(record)
+    if events:
+        last = events[-1]
+        if last.get('source') == 'tool':
+            return last.get('review_request') or {}
+        stop = record.get('stop') or {}
+        if stop.get('decision') == last['id']:
+            return stop
+    return {}
+
+
 def pretool(root, path, record, session, payload):
     if record['turn']['session'] != session or record['state'] == 'review-required':
         return None
@@ -425,7 +443,7 @@ def pretool(root, path, record, session, payload):
             return {}
         if name == 'Bash':
             command = tool.get('command')
-            prepared = (record.get('stop') or {}).get('prepare_review')
+            prepared = review_request(record).get('prepare_review')
             if prepared and command == prepared:
                 return {}
             selection = 'all' if command == shlex.join(observe_argv(root)) else next((
@@ -976,10 +994,9 @@ def submission_readiness(root, path, record, event):
         if (root/'.goal/store/pending').exists():
             pending.append(dict(kind='ledger-transaction'))
         remaining = None if record['deadline'] is None else record['deadline']-time.time()
-        if review is not None and not pending and (remaining is None or remaining > 0) and any(
-                (row.get('review_result') or {}).get('coverage') for row in attempts):
+        if review is not None and not pending and (remaining is None or remaining > 0):
             original = original_review(root, remaining)
-            review = {key: original[key] for key in ('status', 'artifact', 'receipts') if key in original}
+            review = {key: original[key] for key in ('status', 'artifact', 'receipts', 'prepare_review') if key in original}
     except ERRORS:
         pending.append(dict(kind='controller-evidence', status='unavailable'))
     ready = (not pending and (review is None or review['status'] == 'passed')
@@ -1049,13 +1066,13 @@ def recurring_ambiguities(root, rule, attempts, ticket):
 
 
 def review_retry(root, ticket, reason):
-    """Return the controller command already authorized for this exact Stop."""
+    """Retry only the outstanding review on its original generation and files."""
     reply = dict(rejected_review=ticket['id'], error=reason, next='wait')
     with host.locked(root):
         record = current(root)
-        if not record or record['state'] != 'continuing' or (host.goal_control(root) or {}).get('mode') == 'paused':
+        if not record or record['state'] not in ('active', 'continuing') or (host.goal_control(root) or {}).get('mode') == 'paused':
             return reply
-        stop = record.get('stop') or {}
+        stop = review_request(record)
         scope = ticket['review']
         index = ticket.get('review_index') or {}
         if (record['run'] == ticket['run'] and record['contract'] == scope['contract']
@@ -1110,11 +1127,9 @@ def review_return(root, ticket, result):
             if context.feedback.passed_checks(event['observation']) == ids:
                 ready, _, review = submission_readiness(root, path, record, event)
                 if ready and review and review.get('artifact') == scope['artifact']:
-                    closing = record.get('final_review')
-                    if (closing and closing['artifact'] == scope['artifact']
-                            and closing['generation'] == record['turn']['generation'] and closing['files'] == files):
-                        closing.update(ready=ticket['id'], check=event['id'])
-                        host.save(root/RECEIPT, record)
+                    record['final_review'] = dict(artifact=scope['artifact'], generation=record['turn']['generation'],
+                                                  files=files, ready=ticket['id'], check=event['id'])
+                    host.save(root/RECEIPT, record)
                     return dict(handoff, next='submit', instruction=SUBMIT_GUIDANCE)
                 if review and review.get('status') in ('failed', 'unverifiable'):
                     return dict(handoff, next='repair-review', instruction='Use the outstanding original review findings on this revision.')
@@ -1254,10 +1269,12 @@ def observe_check(root, selection, generation, call, execution):
             ready, pending, review = submission_readiness(root, path, live, event)
             if ready:
                 event.update(action='submit', guidance=SUBMIT_GUIDANCE)
-            elif not pending and review and review['status'] == 'pending':
-                event['guidance'] = ('The registered checks passed on the saved files. Finish this reply with the '
-                                     'check result. The host will request the required independent review when the '
-                                     'reply ends and issue a delivery receipt after the original Gate passes.')
+            elif not pending and review and review.get('prepare_review'):
+                command = review['prepare_review']
+                event['review_request'] = dict(review=review, files=event['files'], prepare_review=command)
+                event['guidance'] = ('The registered checks passed. Run the command below now. '
+                                     'Dispatch the returned role with its header as the foreground Agent prompt. '
+                                     'Only the reviewer runs ready. Follow CONTEXT: REVIEW.\n'+command)
         freeze_check_decision(root, live, rule, event, pending=pending, review=review)
         if (root/'.goal/proposals/improvement.json').is_file() or any(d.get('local_trial') for d in decisions):
             improve = context.improvement_module()

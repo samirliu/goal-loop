@@ -1,7 +1,7 @@
-"""Goal-local evidence for narrowing a source lookup during real repair work.
+"""Goal-local evidence for improving repeated decisions during real repair work.
 
 The input population is supplied by an original check or an independent review.
-Policies advise native Reads. They never execute tools, write products or grade them.
+Policies advise native reads and edits. They never execute tools, write products or grade them.
 """
 
 from base64 import b64decode, b64encode
@@ -177,6 +177,104 @@ def read_facts(units, lines, begin):
     return facts
 
 
+def pattern_lines(text, population):
+    """Index only unambiguous case-bearing rows, with no product text in the ledger."""
+    if len(population) > 128 or len(text) > 131072 or text.count('\n') > 2048:
+        return {}
+    pattern = re.compile(r'(?<![\w.-])(?:' + '|'.join(map(re.escape, population)) + r')(?![\w.-])')
+    index = {}
+    for n, line in enumerate(text.splitlines(keepends=True)):
+        matches = list(pattern.finditer(line))
+        if len(matches) == 1:
+            match = matches[0]
+            index[n] = (match[0], stamp([line[:match.start()], line[match.end():]]))
+    return index
+
+
+def edit_pattern(work, before, after):
+    left, right = before.splitlines(keepends=True), after.splitlines(keepends=True)
+    if len(left) != len(right) or not work['population']:
+        return
+    old = pattern_lines(before, work['population'])
+    new = pattern_lines(after, work['population'])
+    changes = {}
+    for n, (a, b) in enumerate(zip(left, right)):
+        if a == b:
+            continue
+        if n not in old or n not in new or old[n][0] != new[n][0]:
+            return
+        unit = old[n][0]
+        if unit in changes or unit not in work['open']:
+            return
+        changes[unit] = (old[n][1], new[n][1])
+    if len(set(changes.values())) == 1:
+        source, target = next(iter(changes.values()))
+        return dict(source=source, target=target, units=sorted(changes))
+
+
+def settle_edits(root, work, state, fixed, prior, event):
+    decision, checked = prior['id'], event['id']
+    selected = work.get('selected')
+    if selected and selected['step'] != 'batch-edit' or not selected and state.get('active'):
+        return
+    writes = [(key, step) for key, step in work.get('calls', {}).items() if step['kind'] != 'Read']
+    if len(writes) != 1 or work.get('opaque_operation'):
+        return
+    call, write = writes[0]
+    pattern = write.get('edit_pattern')
+    if (not write.get('ok') or not pattern or write.get('consumes') or pattern['units'] != sorted(fixed)
+            or not selected and len(fixed) != 1):
+        return
+    path = write['path']
+    if 'files' in prior or 'files' in event:
+        # A separate edit to a different output cannot be credited to this call.
+        before, after = prior.get('files'), event.get('files')
+        if not isinstance(before, dict) or not isinstance(after, dict):
+            return
+        if (not before.get(path) or not after.get(path) or before[path][-1] != write['before']
+                or after[path][-1] != write['after'] or dict(before, **{path: after[path]}) != after):
+            return
+    data = file_bytes(root, path)
+    if data is None or version(data) != write['after']:
+        return
+    identity = stamp([work['criterion'], path, 'batch-edit', pattern['source'], pattern['target']])
+    if identity in state.get('closed', []):
+        return
+    if selected:
+        if (identity != selected['id'] or selected['version'] != write['before']
+                or len(fixed) < 2 or not fixed.issubset(selected['remaining'])):
+            return
+        reused = work['mode'] == 'reuse'
+        work['result'] = dict(status='reused' if reused else 'adopted', depth=int(reused),
+            decision=checked, gain=len(fixed)-1,
+            observed=dict(write=call, units=sorted(fixed), target=path, product=write['after'],
+                          method=identity, checked=checked, decision=decision))
+    return dict(batch=dict(id=identity, path=path, version=write['after'], source=pattern['source'],
+                           adopted=bool(selected), trigger=decision),
+                proven=(work.get('result') or {}).get('depth', 0), closed=state.get('closed', []))
+
+
+def advise_edits(root, work, batch):
+    data = file_bytes(root, batch['path'])
+    if data is None or version(data) != batch['version'] or batch['path'] not in work['files']:
+        return
+    rows = list(pattern_lines(data.decode(), work['population']).values())
+    remaining = [unit for unit in work['open'] if (unit, batch['source']) in rows
+                 and sum(u == unit for u, _ in rows) == 1]
+    eligible = len(remaining) >= (2 if batch['adopted'] else 4)
+    if not batch['adopted']:
+        work['opportunity'] = dict(metric='write-calls', parent=batch['trigger'], remaining=remaining,
+                                   gain=1, setup=0, rollback=1, eligible=eligible)
+    if eligible:
+        work['mode'] = 'reuse' if batch['adopted'] else 'trial'
+        work['selected'] = dict(batch, step='batch-edit', parent='default', depth=1,
+                                metric='write-calls', remaining=remaining, baseline=1)
+        return (f'The same row change may apply in {batch["path"]} to {", ".join(remaining[:8])}. '
+                'If two or more require the same fix within the NEXT authorized handoff, use a single '
+                'multi-line Edit for those rows with both old and new blocks. Preserve every required '
+                'checkpoint and original check.')
+
+
 def observe_tool(root, event, payload, relative):
     work = event.get('method_work')
     name, call = payload.get('tool_name'), payload.get('tool_use_id')
@@ -189,7 +287,7 @@ def observe_tool(root, event, payload, relative):
         return False
     if name not in ('Read', 'Write', 'Edit'):
         if (payload['hook_event_name'] == 'PreToolUse' and not work.get('opaque_operation')
-                and (work.get('selected') or {}).get('step') == 'reuse-return'):
+                and (work.get('selected') or {}).get('step') in ('reuse-return', 'batch-edit')):
             work['opaque_operation'] = call
             return True
         return False
@@ -247,6 +345,9 @@ def observe_tool(root, event, payload, relative):
             if len(units) == 1 and units[0] in work['open']:
                 citations.setdefault((ref[1], units[0]), set()).add(int(ref[2]))
         step.update(after=version(after.encode()), consumes=[], inserted=[])
+        if (work.get('selected') or {}).get('step') in (None, 'batch-edit') and len(work['population']) >= 5:
+            if pattern := edit_pattern(work, content, after):
+                step['edit_pattern'] = pattern
         # The model can inspect its inputs before the as-received check. Only import
         # a returned version when the new output actually cites it.
         if work.get('accept_initial_reads') and not work.get('selected'):
@@ -422,6 +523,11 @@ def settle(root, prior, event, suite, passed):
                 closed=[*state.get('closed', []), selected['id']],
             )
         return {}
+    if batch := settle_edits(root, work, state, old - now, prior, event):
+        return batch
+    if selected and selected['step'] == 'batch-edit':
+        work['result'] = dict(status='unproven', decision=event['id'])
+        return dict(closed=[*state.get('closed', []), selected['id']])
     if old == now and not selected:
         for unit in work['open']:
             observed = use(root, work, unit)
@@ -580,6 +686,8 @@ def decide(root, rows, event, files, *, enabled=True):
                          and all(prior.get(k) == event.get(k) for k in owner)
                          and not any(s['kind'] in ('Edit', 'Write') for s in previous_work.get('calls', {}).values())):
         work['accept_initial_reads'] = True
+    if batch := state.pop('batch', None):
+        return advise_edits(root, work, batch)
     parent = state.get('last_use')
     active = state.get('active')
     selected = None

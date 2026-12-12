@@ -169,7 +169,7 @@ def release_intake(window, directory, *, records=None, policy_registry=None, cur
         run = receipt['submission']
         origin = host.budget.host_origin(receipt['origin'])
         if (path.name != 'submission-'+run+'.json' or not re.fullmatch(r'[a-f0-9]{64}', run)
-                or origin['backend'] != 'claude' or origin['kind'] != 'prompt'
+                or origin['backend'] not in ('claude', 'codex') or origin['kind'] != 'prompt'
                 or receipt['build_sha256'] != release['build_sha256']):
             raise ValueError('release admission identity or build differs: '+str(path))
         binding_file = directory/('binding-'+run+'.json')
@@ -219,11 +219,12 @@ def release_intake(window, directory, *, records=None, policy_registry=None, cur
                 continue
             run = entry['run']
             identity = {key: entry[key] for key in ('run', 'request_sha256', 'build_sha256')}
-            trial = evidence.observed_policy_trial(receipts[run], native, policy_registry)
+            codex = receipts[run]['origin']['backend'] == 'codex'
+            trial = None if codex else evidence.observed_policy_trial(receipts[run], native, policy_registry)
             if trial is not None:
                 policy_trials[run] = trial
             outcome = outcomes.setdefault(run, identity)
-            first_work = evidence.native_first_work(receipts[run], native, outcome.get('terminal_at'))
+            first_work = None if codex else evidence.native_first_work(receipts[run], native, outcome.get('terminal_at'))
             if first_work:
                 outcome = outcomes[run] = dict(outcome, **first_work)
             facts = evidence.admitted_decisions(receipts[run], native, metrics)
@@ -255,7 +256,7 @@ def release_intake(window, directory, *, records=None, policy_registry=None, cur
             elif any(d.get('before_sha256') for d in outcome.get('decisions') or ()):
                 detached = [d['id'] for d in outcome['decisions'] if d.get('review_basis')]
                 outcome = outcomes[run] = dict(outcome, decisions=None, detached_decision_reviews=detached)
-            terminal = (evidence.registered_terminal(receipts[run], native)
+            terminal = evidence.codex_terminal(receipts[run], native, runtime_names) if codex else (evidence.registered_terminal(receipts[run], native)
                         or evidence.ordinary_terminal(receipts[run], native, runtime_names)
                         or evidence.interrupted_terminal(receipts[run], native))
             if terminal is None:
@@ -606,6 +607,143 @@ def score_rsi_product(plan_path, results_path, judge_key):
                 **metrics.rsi_product_cohort(plan['groups'], observed['groups']))
 
 
+def history_run(state, binding, prompt, native, metrics, evidence):
+    """Only a verified project-side receipt counts as Gate. Never infer a business grade."""
+    run = binding['run']
+    folder = state/'evidence/host'
+    desktop = folder/'desktop-delivery.json'
+    accepted = folder/('accepted-'+run+'.json')
+    feedback = state/native.context.VERIFICATION_FEEDBACK
+    gate_at, delivered, field, events, finish_build = None, None, 'artifact', [], None
+    if desktop.is_file():
+        record = native.host.load(desktop)
+        if record['run'] != run:
+            raise ValueError('run mismatch')
+        events = record.get('decisions', [])
+        if record.get('state') == 'completed' and (record.get('gate') or {}).get('completion_verified') is True:
+            gate_at, field, delivered = record['completed_at'], 'files', record['verified_files']
+    else:
+        if feedback.is_file():
+            record = native.context.verification_receipt(feedback.read_bytes(), strict=True)
+            if record['run'] != run:
+                raise ValueError('run mismatch')
+            events = record['observations']
+        if accepted.is_file():
+            receipt = native.host.load(accepted)
+            if receipt['run'] != run or receipt['backend'] != binding['backend']:
+                raise ValueError('delivery identity mismatch')
+            gate_at, delivered = receipt['at'], receipt['artifact']
+            finish_build = receipt.get('build_sha256')
+        elif (binding.get('codex_hooks') and prompt.get('native_transcript')
+              and prompt.get('build_sha256') and prompt.get('raw_request_sha256')):
+            # A wrapped shell call may never create a synchronous turn fence.
+            # Recover only from the original rollout with the same strict join.
+            admission = dict(project=binding['project'], control_run=run, origin=prompt['origin'],
+                             native_transcript=prompt['native_transcript'], submission=prompt.get('release_submission'),
+                             build_sha256=prompt['build_sha256'], request_sha256=prompt['raw_request_sha256'],
+                             native_event=dict(turn_id=prompt['codex_turn']))
+            end = evidence.codex_terminal(admission, native, read(ROOT/'assets/install-files.json'))
+            if end and end.get('artifact'):
+                gate_at, delivered = end['gate_at'], end['artifact']
+                finish_build = prompt['build_sha256']
+    required = []
+    if gate_at and (state/'goal.md').is_file():
+        required = re.findall(r'^- (AC-[0-9]+)\b', (state/'goal.md').read_text(), re.M)
+    close = metrics.final_check_to_gate(events, field, delivered, required, gate_at)
+    methods = metrics.local_trial_metrics([dict(run=run, decisions=events)])['goal_methods'].get(run, {})
+    return dict(control_run=run, entry='registered' if desktop.is_file() else 'ordinary',
+                gate_verified=gate_at is not None, finish_build=finish_build,
+                close_seconds=close['seconds'] if close else None,
+                trials=methods.get('trials', 0), adopted=methods.get('outcomes', {}).get('adopted', 0),
+                reused=methods.get('reused', 0), peak_depth=methods.get('peak_depth', 0))
+
+
+def loop_history(projects, intakes):
+    """One row per original submission, grouped by host and launch build outside formal scoring."""
+    from statistics import median
+    native = load(ROOT/'scripts/goal_delivery.py')
+    metrics = load(Path(__file__).with_name('delivery_metrics.py'))
+    evidence = load(Path(__file__).with_name('release_evidence.py'))
+    host = native.host
+    roots = set(Path(project).resolve(strict=True) for project in projects)
+    rows, errors, seen = {}, [], set()
+    for directory in sorted(set(path.resolve(strict=True) for path in intakes)):
+        if not directory.is_dir():
+            raise ValueError('expected an intake directory')
+        for path in sorted(directory.glob('submission-*.json')):
+            try:
+                receipt = host.load(path)
+                key = receipt['submission']
+                if path.name != 'submission-'+key+'.json' or not re.fullmatch('[a-f0-9]{64}', key):
+                    raise ValueError('invalid submission')
+                bound = directory/('binding-'+key+'.json')
+                binding = host.load(bound) if bound.is_file() else {}
+                if binding and (binding['submission'] != key or binding['native_transcript'] != receipt['native_transcript']):
+                    raise ValueError('binding mismatch')
+                root = Path(binding.get('project', receipt['project'])).resolve()
+                roots.add(root)
+                rows[key] = dict(backend=receipt['origin']['backend'], build=receipt['build_sha256'],
+                                 project=str(root), control_run=binding.get('control_run'), evidence='submission-only')
+            except (ValueError, OSError, KeyError, TypeError):
+                errors.append(str(path))
+    for root in sorted(roots):
+        current = root/'.goal'
+        archive = current/'history'
+        states = [current]
+        if archive.is_dir() and not archive.is_symlink():
+            states.extend(sorted(archive.iterdir()))
+        for state in states:
+            folder = state/'evidence/host'
+            if not folder.is_dir() or folder != folder.resolve():
+                continue
+            for path in sorted(folder.glob('prompt-*.json')):
+                try:
+                    prompt = host.load(path)
+                    if not prompt.get('request'):
+                        continue
+                    origin = prompt['origin']
+                    backend, session = origin['backend'], origin['session']
+                    if (path != host.session_path(folder, backend, session, 'prompt')
+                            or prompt['project'] != str(root)):
+                        raise ValueError('prompt mismatch')
+                    key = prompt.get('release_submission') or str(path)
+                    if not projects and key not in rows:
+                        continue
+                    previous = rows.get(key, {})
+                    build = prompt.get('build_sha256') or previous.get('build', 'unknown')
+                    if previous and (previous['project'], previous['backend'], previous['build']) != (str(root), backend, build):
+                        raise ValueError('different launch facts')
+                    row = dict(project=str(root), backend=backend, build=build, evidence='prompt-only')
+                    bound = host.session_path(folder, backend, session)
+                    if bound.is_file():
+                        binding = host.load(bound)
+                        run = binding['run']
+                        if (binding['project'] != str(root) or binding['backend'] != backend or binding['session'] != session
+                                or previous.get('control_run') not in (None, run) or not re.fullmatch('[0-9a-f]{32}', run)):
+                            raise ValueError('session mismatch')
+                        if (root, run) in seen:
+                            continue
+                        row.update(history_run(state, binding, prompt, native, metrics, evidence), evidence='bound')
+                        seen.add((root, run))
+                    rows[key] = row
+                except (ValueError, OSError, KeyError, TypeError, AttributeError, native.store.StoreError):
+                    errors.append(str(path))
+    groups = []
+    for backend, build in sorted(set((r['backend'], r['build']) for r in rows.values())):
+        members = [row for row in rows.values() if (row['backend'], row['build']) == (backend, build)]
+        durations = [r['close_seconds'] for r in members if r.get('close_seconds') is not None
+                     and r.get('finish_build') in (None, build)]
+        groups.append(dict(backend=backend, build=build, submissions=len(members),
+                           bound=sum(r['evidence']=='bound' for r in members),
+                           gate_verified=sum(bool(r.get('gate_verified')) for r in members),
+                           close_measured=len(durations), median_close_seconds=median(durations) if durations else None,
+                           trials=sum(r.get('trials', 0) for r in members),
+                           adopted=sum(r.get('adopted', 0) for r in members),
+                           reuse_runs=sum(bool(r.get('reused')) for r in members)))
+    return dict(scope='diagnostic-only', independent_pass=None, extra_interventions=None,
+                groups=groups, runs=rows, unreadable=errors)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__); sub=p.add_subparsers(dest='action',required=True)
     f=sub.add_parser('freeze'); f.add_argument('output',type=Path); f.add_argument('--current',type=Path,required=True); f.add_argument('--candidate',type=Path,required=True)
@@ -620,6 +758,9 @@ def main():
     capture.add_argument('--sessions-root',type=Path)
     accounting=sub.add_parser('accounting');accounting.add_argument('root',type=Path);accounting.add_argument('position',type=int)
     accounting.add_argument('receipt',type=Path);accounting.add_argument('--human-interventions',type=int)
+    history=sub.add_parser('loop-history',help='inspect current and archived goal receipts by host and build')
+    history.add_argument('projects',type=Path,nargs='*')
+    history.add_argument('--intake',type=Path,action='append',default=[])
     loop=sub.add_parser('loop-score',help='score one window of plugin goals and select one decision to inspect')
     loop.add_argument('records',type=Path,nargs='?',help='explicit historical window')
     loop.add_argument('--plugin',type=Path,help='installed plugin directory to fingerprint for the current window')
@@ -646,7 +787,9 @@ def main():
             s.add_argument('--session',required=True);s.add_argument('--accounting',type=Path)
             s.add_argument('--human-interventions',type=int)
     a=p.parse_args()
-    if a.action=='loop-desktop-permissions':
+    if a.action=='loop-history':
+        result=loop_history(a.projects or ([] if a.intake else [Path.cwd()]), a.intake)
+    elif a.action=='loop-desktop-permissions':
         result=registered_check_permissions(a.plugin,a.project,a.check_count)
     elif a.action=='loop-assign':
         intake=load(ROOT/'scripts/goal_host_config.py').release_intake(a.intake)

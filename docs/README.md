@@ -1,12 +1,12 @@
 # 文档索引
 
-当前版本 **4.7.4**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
+当前版本 **4.7.5**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[仓库 README](../README.md) · [根 SKILL](../SKILL.md)
 
 ## 架构资料
 
 4.7.1 架构快照记录了两个入口、验收与进展反馈、目标内方法试用和最终交付。图和截图均随默认插件包提供。[离线交互图](architecture/goal-loop.html) · [架构截图](architecture/goal-loop-preview.png) · [源码仓库中的设计与复验](https://github.com/samirliu/goal-loop/tree/main/docs/architecture)
 
-## 4.7.4 使用手册
+## 4.7.5 使用手册
 
 | 范围 | 入口 |
 | --- | --- |

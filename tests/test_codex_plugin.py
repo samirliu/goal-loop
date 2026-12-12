@@ -233,6 +233,9 @@ class CodexGoal(unittest.TestCase):
         verify = context.show(project, True)['verify_current']
         failed = subprocess.run(shlex.split(verify), cwd=project, capture_output=True, text=True)
         self.assertNotEqual(failed.returncode,0,failed.stdout)
+        deferred = context.show(project, True)['submissions']['close']['review']
+        self.assertEqual(deferred['pending_checks'], ['AC-1'])
+        self.assertNotIn('prepare_command', deferred)
         self.tool('PostToolUse','Bash','verify-call',{'command':verify},
                   tool_response={'exit_code':failed.returncode,'output':failed.stdout})
         self.assertEqual(self.hook('Stop')['decision'],'block')

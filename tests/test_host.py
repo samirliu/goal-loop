@@ -271,6 +271,9 @@ class Host(unittest.TestCase):
                 host.hook(payload, 'codex')
                 self.assertFalse((project/'.goal').exists())
                 payload['prompt'] = command+' --auto implement the requested artifact'
+                self.assertEqual(host.hook(payload, 'codex')['decision'], 'block')
+                self.assertFalse((project/'.goal').exists())
+                payload['prompt'] = command+' implement the requested artifact'
                 host.hook(payload, 'codex')
                 first = host.load(host.session_path(host.folder(project)[1], 'codex', 'first', 'prompt'))
                 time.sleep(.04)

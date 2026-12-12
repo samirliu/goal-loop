@@ -1,0 +1,5 @@
+{
+  "objective": "Fix net_cents in totals.py. Our payment feed replays events, sometimes out of order. Each event ID must count once, even for nonadjacent duplicates. Charge events add the positive integer cents and refund events subtract them. Inputs may be one-pass iterables. Keep the public function signature. Only edit totals.py. Verify with python3 -BI check.py. Automatic contract approval and independent review are authorized.",
+  "files": ["totals.py"],
+  "checks": [{"name": "Net payments", "argv": ["PYTHON", "-BI", "check.py"], "inputs": ["check.py"]}]
+}

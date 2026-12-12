@@ -370,6 +370,44 @@ class MethodEvidence(unittest.TestCase):
     def write(self, content):
         self.tool('Write', self.product, dict(content=content))
 
+    def batch_state(self, n):
+        return ''.join(unit + (' current' if i < n else ' legacy') + '\n'
+                       for i, unit in enumerate(self.cases))
+
+    def batch_trial(self):
+        self.cases = ['R-0'+str(i) for i in range(5)]
+        self.product.write_text(self.batch_state(0))
+        self.check()
+        self.write(self.batch_state(1))
+        return self.check()
+
+    def test_batch_requires_two_verified_handoffs_to_prove_reuse(self):
+        trial = self.batch_trial()
+        self.assertEqual(trial['selected']['metric'], 'write-calls')
+        self.write(self.batch_state(3))
+        reuse = self.check()
+        self.assertEqual(trial['result']['status'], 'adopted')
+        self.assertEqual(reuse['selected']['id'], trial['selected']['id'])
+        self.write(self.batch_state(5))
+        self.check()
+        self.assertEqual(reuse['result']['status'], 'reused')
+        self.assertEqual(reuse['result']['depth'], 1)
+        self.assertEqual(reuse['result']['gain'], 1)
+
+    def test_batch_refuses_unobserved_or_drifted_edit(self):
+        trial = self.batch_trial()
+        self.write(self.batch_state(3))
+        self.product.write_text(self.batch_state(3)+'extra\n')
+        self.assertNotIn('selected', self.check())
+        self.assertEqual(trial['result']['status'], 'unproven')
+
+    def test_batch_regression_reverts_and_rechecks(self):
+        trial = self.batch_trial()
+        self.write(self.batch_state(3))
+        self.assertNotIn('selected', self.check(guards=False))
+        self.assertEqual(trial['result']['status'], 'reverted')
+        self.assertEqual(trial['result']['affected'], ['answer'])
+
     def trial(self, *, overhead=8):
         noise = self.root / 'notes'
         noise.write_text('extra\n' * overhead)

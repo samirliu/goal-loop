@@ -1,0 +1,22 @@
+{
+  "objective": "Apply the new plain-language house style to the five active public notices. Replace “Submit the form prior to departure.” with “Send the form before you leave.” Preserve the archived wording, headings, bold labels and order. Only edit notices.md. The release board requires four snapshots. Verify as received before any changes, then after the Air pilot, after the Bus and Cruise wave, and after the Ferry and Rail wave. Use the original registered full verification of python3 -BI check.py on each saved snapshot before starting the next wave. Open items in later waves are expected until the final snapshot. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "notices.md"
+  ],
+  "checks": [
+    {
+      "name": "Check the published rows",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py"
+      ],
+      "covers": [
+        "Apply the new plain-language house style to the five active public notices. Replace “Submit the form prior to departure.” with “Send the form before you leave.” Preserve the archived wording, headings, bold labels and order. Only edit notices.md. The release board requires four snapshots. Verify as received before any changes, then after the Air pilot, after the Bus and Cruise wave, and after the Ferry and Rail wave. Use the original registered full verification of python3 -BI check.py on each saved snapshot before starting the next wave. Open items in later waves are expected until the final snapshot. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

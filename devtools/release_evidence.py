@@ -115,16 +115,20 @@ def admitted_state(admission, native):
     if history.is_dir() and not history.is_symlink():
         states.extend(p for p in sorted(history.iterdir()) if p.is_dir() and not p.is_symlink())
     session = admission['origin']['session']
+    backend = admission['origin'].get('backend', 'claude')
     for candidate in states:
         try:
             folder = candidate/'evidence/host'
-            prompt = native.host.load(native.host.session_path(folder, 'claude', session, 'prompt'))
-            binding = native.host.load(native.host.session_path(folder, 'claude', session))
+            prompt = native.host.load(native.host.session_path(folder, backend, session, 'prompt'))
+            binding = native.host.load(native.host.session_path(folder, backend, session))
             if (prompt.get('release_submission') == admission['submission']
                     and prompt.get('native_transcript') == admission['native_transcript']
                     and binding['project'] == str(root) and binding['session'] == session
                     and binding['run'] == admission.get('control_run', binding['run'])
-                    and hashlib.sha256(prompt['request'].encode()).hexdigest() == admission['request_sha256']):
+                    and (backend != 'codex' or (prompt.get('codex_turn') == admission['native_event'].get('turn_id')
+                         and prompt.get('build_sha256') == admission['build_sha256']))
+                    and (prompt.get('raw_request_sha256') or hashlib.sha256(prompt['request'].encode()).hexdigest())
+                    == admission['request_sha256']):
                 return candidate, binding
         except (OSError, ValueError, TypeError, KeyError):
             continue
@@ -313,7 +317,127 @@ def observed_work(state, path, record, native):
     return work
 
 
+def codex_rows(path, native):
+    """Read the root rollout only. Hooks and exported rollouts share a native turn id."""
+    meta, turn = None, None
+    with Path(path).open('rb') as stream:
+        for line in stream:
+            if not line.endswith(b'\n'):
+                break
+            row = json.loads(line)
+            data = row.get('payload') or {}
+            kind = row.get('type')
+            if kind == 'session_meta':
+                if meta or data.get('parent_thread_id') or not Path(path).name.endswith('-'+data['id']+'.jsonl'):
+                    return
+                meta = data
+            elif not meta:
+                return
+            elif kind == 'event_msg' and data.get('type') == 'task_started':
+                turn = data.get('turn_id') or (data.get('turn_attribution') or {}).get('turn_id')
+            elif kind == 'turn_context':
+                if turn and turn != data['turn_id']:
+                    return
+                turn = data['turn_id']
+                meta = dict(meta, cwd=data['cwd'])
+            elif turn and kind in ('response_item', 'event_msg'):
+                if kind == 'event_msg' and data.get('type') not in ('task_complete', 'turn_aborted'):
+                    continue
+                if kind == 'event_msg' and data.get('turn_id') != turn:
+                    return
+                yield dict(uuid=turn, session=meta['id'], cwd=meta['cwd'], timestamp=row['timestamp'], data=data)
+                if kind == 'event_msg':
+                    turn = None
+
+
+def codex_request(row, native):
+    data = row['data']
+    if data.get('type') != 'message' or data.get('role') != 'user':
+        return
+    text = ''.join(item['text'] for item in data['content'] if item.get('type') == 'input_text')
+    args = native.host.module('goal_codex').arguments(text)
+    if args and native.host.module('goal_commands').prompt_action('/goal-loop '+args) is None:
+        return hashlib.sha256(text.encode()).hexdigest()
+
+
+def codex_terminal(admission, native, names):
+    """Bind one successful foreground submit to its native command, result and final answer."""
+    try:
+        state, binding = admitted_state(admission, native)
+        path = Path(admission['native_transcript'])
+        turn = admission['native_event']['turn_id']
+        project = admission['project']
+        if state is None or not binding.get('codex_hooks') or path.resolve() != path:
+            return None
+        original = False
+        pending = {}
+        gate = None
+        later = False
+        for row in codex_rows(path, native):
+            if row['uuid'] != turn or row['session'] != admission['origin']['session'] or row['cwd'] != project:
+                continue
+            data = row['data']
+            at = native.timestamp(row['timestamp'])
+            kind = data.get('type')
+            if request := codex_request(row, native):
+                if original or request != admission['request_sha256']:
+                    return None
+                original = True
+            elif not original:
+                continue
+            elif kind == 'turn_aborted':
+                return dict(status='interrupted', terminal_at=at, native_receipt=f'{path}#{turn}')
+            elif kind in ('function_call', 'custom_tool_call'):
+                later = bool(gate)
+                if data.get('name') in ('functions.exec_command', 'exec_command', 'shell_command'):
+                    args = json.loads(data['arguments'])
+                    command = args.get('cmd', args.get('command', ''))
+                    # The native shell can echo the previous exit status. Bind
+                    # both the literal suffix and its result, never a pipeline.
+                    echo = re.search(r';\s*echo "([Ee][Xx][Ii][Tt])=\$\?"\s*$', command)
+                    literal = command[:echo.start()] if echo else command
+                    if ' deliver ' not in literal or '|' in literal:
+                        continue
+                    package = submit_package(literal, project)
+                    if package:
+                        pending[data['call_id']] = (at, package, echo[1] if echo else None)
+            elif kind == 'function_call_output' and data['call_id'] in pending:
+                call = data['call_id']
+                started, package, echo = pending.pop(call)
+                gate = None
+                output = data['output']
+                if not isinstance(output, str) or not re.search(r'(?m)^Process exited with code 0$', output.split('\nOutput:\n')[0]):
+                    continue
+                parsed = native.host.module('goal_codex').shell_result(dict(tool_response=output))
+                if not parsed or parsed[1] or not matches_build(package, admission['build_sha256'], names):
+                    continue
+                result = parsed[0].rstrip()
+                if echo:
+                    result, _, status = result.rpartition('\n')
+                    if status != echo+'=0':
+                        continue
+                receipt = gate_receipt(result, project, package)
+                if receipt and admission['origin']['epoch'] <= started <= at:
+                    artifact, head = receipt
+                    gate = dict(artifact=artifact, head=head, gate_at=at, gate_result=call, settlement_seconds=at-started)
+                    later = False
+            elif kind == 'task_complete':
+                if not gate or pending or not (data.get('last_agent_message') or '').strip() or at < gate['gate_at']:
+                    return None
+                if later and not unchanged_since_gate(native, project, gate['artifact'], gate['head'], gate['gate_at']):
+                    return None
+                return dict(gate, terminal_at=at, native_answer_at=at, native_receipt=f'{path}#{turn}',
+                            terminal_binding='unchanged-since-gate' if later else 'direct')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, native.store.StoreError):
+        return None
+
+
 def native_prompt_rows(path, native):
+    if Path(path).name.startswith('rollout-'):
+        for index, row in enumerate(codex_rows(path, native)):
+            if request := codex_request(row, native):
+                yield index, row, request
+        return
     with Path(path).open('rb') as stream:
         while True:
             offset = stream.tell()

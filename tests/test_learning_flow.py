@@ -252,7 +252,7 @@ class LearningFlow(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='context-first-entry-') as directory:
             root=Path(directory)
             payload=dict(hook_event_name='UserPromptSubmit',cwd=str(root),session_id='fixture-first-entry',
-                         prompt='/goal-loop-host:goal-loop --auto --time-budget=90 implement the task')
+                         prompt='/goal-loop-host:goal-loop implement the task within 90 seconds. Automatic approval authorized.')
             host.hook(payload,'claude')
             host.enter(root,90)
             command=['bash',str(ROOT/'scripts/goal_ctl.sh'),'context','--project',str(root),'--auto']

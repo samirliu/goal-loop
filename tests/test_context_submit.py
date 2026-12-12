@@ -1261,6 +1261,7 @@ class ContextEntry(unittest.TestCase):
         result=self.stamp(self.f.view())
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('GATE: VERIFY AC-1|FAIL|', result.stdout)
+        self.assertIn(self.f.view()['verify_current'], result.stdout)
         self.assertRegex((self.f.state/'goal.md').read_text(), r'approved: [0-9a-f]+')
         self.assertNotIn('GATE: GO ', result.stdout)
 
@@ -1269,6 +1270,7 @@ class ContextEntry(unittest.TestCase):
         result=self.stamp(self.f.view())
         self.assertNotEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('|BROKEN|', result.stdout)
+        self.assertNotIn('If stamp exits successfully', result.stdout)
         self.assertIn('approved: PENDING', (self.f.state/'goal.md').read_text())
 
     def test_multiline_smoke_identifies_a_frozen_script_repair(self):

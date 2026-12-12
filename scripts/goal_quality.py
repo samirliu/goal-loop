@@ -23,6 +23,10 @@ DECLARATION = re.compile(r'quality: visual (AC-[0-9]+) views=([^\s|]+)')
 VIEW = re.compile(r'[\w.-]{1,64}')
 SHA = re.compile(r'[0-9a-f]{64}')
 ORIGINAL_REVIEW = 'original-review=1'
+# A positive citation must still identify the same bytes after the close
+# transaction. These controller views are rewritten by that very transaction.
+CLOSE_VIEWS = ('.goal/state.rec', '.goal/loop-log.md', '.goal/scores.rec',
+               '.goal/evidence/adversarial.rec', '.goal/evidence/faults.rec')
 QUOTES = str.maketrans('‘’“”', "''\"\"")
 
 
@@ -369,6 +373,10 @@ def apply_supplement(scope, original, items, answers):
             label, _, verdict = kind.partition('/')
             if expected.get(label) == verdict:
                 kind = label
+        if isinstance(finding, dict) and isinstance(finding.get('requirement'), str):
+            require(finding['requirement'] in scope['request'],
+                    'review-supplement: '+key+'.row.requirement must quote the original user request exactly. '
+                    'Quote the clause naming the specification and put its details in row.observation.')
         require(isinstance(kind, str) and kind in expected and isinstance(finding, dict)
                 and finding.get('verdict') == expected[kind]
                 and isinstance(finding.get('requirement'), str) and finding['requirement'].strip()
@@ -441,6 +449,10 @@ def coverage_rows(root, scope, rows, *, complete=True):
             continue
         require(start >= 0, 'review-coverage: quote the original request')
         require(artifact is not None or verdict != 'PASS', 'review-coverage: PASS needs a reviewed file')
+        if verdict == 'PASS' and artifact in CLOSE_VIEWS:
+            raise QualityError('review-coverage: '+artifact+' changes during close. Cite the frozen review-process '
+                               'file for a process claim or the reviewed product for a product claim. '
+                               'Report UNVERIFIABLE if neither establishes the requirement.')
         if complete and scope.get('coverage_version') == 2 and verdict == 'PASS':
             require(not cited_qualification(root, row), 'review-coverage: settle the cited claim as written')
         observations.append(dict(row, verdict=verdict, requirement=request[start:start+len(quoted)],

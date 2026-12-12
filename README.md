@@ -1,8 +1,10 @@
 # goal-loop
 
-**v4.7.4** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
+**v4.7.5** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
 
-4.7.4 让 cc-haha 和 Codex 的管理命令由宿主直接执行。`resume` 恢复原目标状态，`resume --run` 恢复后继续业务工作。登记桌面目标的 `clear` 可在当前会话完成归档，保留旧账本和业务文件。详见[管理命令](references/commands.md)。
+4.7.5 在登记目标全检通过时直接交给独立审阅，保留原 Gate。对同一目标中反复出现的同构修改，可以在本次获准的交付范围内合并操作并验证后续复用。源码仓库可用 `python3 -B devtools/evaluate_delivery.py loop-history 项目目录` 按宿主和构建查看本地执行记录。详见[取证与适用边界](references/host.md#目标执行观察)。
+
+cc-haha 和 Codex 的管理命令由宿主直接执行。`resume` 恢复原目标状态，`resume --run` 恢复后继续业务工作。登记桌面目标的 `clear` 可在当前会话完成归档，保留旧账本和业务文件。详见[管理命令](references/commands.md)。
 
 ## 目标怎样执行
 

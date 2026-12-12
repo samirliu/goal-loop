@@ -7,11 +7,12 @@ from pathlib import Path
 import shlex
 
 
-def release_intake(override=None):
+def release_intake(override=None, *, backend='claude'):
     """Resolve the intake selected by the evaluator, environment, or opted-in host profile."""
     if selected := override or os.environ.get('GOAL_LOOP_RELEASE_INTAKE'):
         return Path(selected).resolve(strict=True)
-    config = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home()/'.claude')
+    config = (Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex') if backend == 'codex'
+              else Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home()/'.claude'))
     path = config/'goal-loop-release-intake.json'
     if not path.exists():
         return None

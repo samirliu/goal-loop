@@ -8,7 +8,7 @@
 
 4.6.x 图稿和早期的一次性实施计划可在旧提交中查阅。[封存架构目录](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/architecture) · [早期实施计划](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/superpowers)
 
-在源码仓库和历史包中可以离线打开[跨场景逐笔结果](evidence/cross-business-close.md)、[双宿主方法复核](evidence/goal-local-source-reuse.md)和[结构化运费摘要](evidence/goal-local-source-reuse.json)。精简安装包可使用上方在线报告。
+源码仓库和历史包的 `docs/evidence/` 目录提供跨场景逐笔结果 `cross-business-close.md`、双宿主方法复核 `goal-local-source-reuse.md` 和结构化运费摘要 `goal-local-source-reuse.json`。精简安装包可使用上方在线报告。
 
 常用证据入口：
 

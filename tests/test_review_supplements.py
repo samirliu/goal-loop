@@ -10,6 +10,12 @@ spec.loader.exec_module(quality)
 
 
 class ReviewSupplement(unittest.TestCase):
+    def test_supplement_identifies_a_specification_quote_in_the_request_field(self):
+        answer = dict(kind='resolved', row=dict(requirement='Trim ASCII spaces.', verdict='PASS'))
+        with self.assertRaisesRegex(quality.QualityError, 'A1.row.requirement must quote'):
+            quality.apply_supplement(dict(request='Apply BRIEF.md.'), dict(coverage=[]),
+                                     {'A1': dict(ambiguity=1)}, {'A1': answer})
+
     def test_native_report_with_quoted_tab_preserves_the_observation(self):
         content = '{"coverage":\t[{"observation": "K-490\tRELEASE"}]}'
         self.assertEqual(quality.review_report({'content': content})['coverage'][0]['observation'], 'K-490\tRELEASE')
@@ -36,6 +42,26 @@ class ReviewSupplement(unittest.TestCase):
                            cited_versions=quality.cited_versions(self.root, self.report))
         self.source = dict(self.row, requirement='Confirm its source.', verdict='UNVERIFIABLE',
                            observation='No attributable source is available.')
+
+    def test_only_the_positive_citation_that_close_would_invalidate_needs_replacement(self):
+        for name in quality.CLOSE_VIEWS:
+            path = self.root/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('before close')
+            row = dict(self.source, verdict='PASS', artifact=name)
+            original = dict(coverage=[self.row, row])
+            parent = dict(items={}, cited_versions=quality.cited_versions(self.root, original))
+            with self.assertRaisesRegex(quality.QualityError, 'changes during close'):
+                quality.coverage_rows(self.root, self.scope, original['coverage'])
+            items = quality.supplement_questions(self.root, self.scope, original, parent)
+            self.assertEqual(list(items), ['R2'])
+            corrected = dict(row, artifact='answer')
+            merged, _ = quality.apply_supplement(self.scope, original, items, dict(R2=corrected))
+            rows = quality.coverage_rows(self.root, self.scope, merged['coverage'])
+            self.assertEqual([r['artifact'] for r in rows], ['answer', 'answer'])
+            unresolved = dict(row, verdict='UNVERIFIABLE')
+            self.assertEqual(quality.coverage_rows(self.root, self.scope, [self.row, unresolved])[1]['verdict'],
+                             'UNVERIFIABLE')
 
     def test_preserve_native_verdict_and_fill_exact_missing_clause(self):
         questions = quality.supplement_questions(self.root, self.scope, self.report, self.parent)

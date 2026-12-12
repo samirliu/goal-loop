@@ -709,7 +709,11 @@ def local_trial_metrics(rows):
                     metric=selected['metric'], depth=selected['depth'], uses=0, paired_read_line_difference=0,
                     first_pass_errors_avoided=0))
                 method['uses'] += used
-                method['paired_read_line_difference'] += result.get('gain') or 0
+                if selected['metric'] == 'write-calls':
+                    method.setdefault('paired_write_call_difference', 0)
+                    method['paired_write_call_difference'] += result.get('gain') or 0
+                else:
+                    method['paired_read_line_difference'] += result.get('gain') or 0
                 method['first_pass_errors_avoided'] += result.get('quality_gain') or 0
                 item['first_pass_errors_avoided'] += result.get('quality_gain') or 0
                 if selected.get('step') == 'reuse-return' and status in ('adopted', 'reused'):
@@ -718,7 +722,7 @@ def local_trial_metrics(rows):
             item['peak_depth'] = max(item['peak_depth'],item['current_depth'])
             # A shared initial return already covered the later rows. Its length is a
             # paired reference cost, not an extra physical read saved on every row.
-            if result.get('gain') is not None and (work.get('selected') or {}).get('step') != 'reuse-return':
+            if result.get('gain') is not None and (work.get('selected') or {}).get('step') not in ('reuse-return', 'batch-edit'):
                 item['observed_savings'] += result['gain']
     for item in runs.values():
         item['effect_coverage'] = item['judged_trials'] / item['eligible'] if item['eligible'] else None
