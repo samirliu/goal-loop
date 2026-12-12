@@ -1244,6 +1244,10 @@ def observe_check(root, selection, generation, call, execution):
             ready, pending, review = submission_readiness(root, path, live, event)
             if ready:
                 event.update(action='submit', guidance=SUBMIT_GUIDANCE)
+            elif not pending and review and review['status'] == 'pending':
+                event['guidance'] = ('The registered checks passed on the saved files. Finish this reply with the '
+                                     'check result. The host will request the required independent review when the '
+                                     'reply ends and issue a delivery receipt after the original Gate passes.')
         freeze_check_decision(root, live, rule, event, pending=pending, review=review)
         if (root/'.goal/proposals/improvement.json').is_file() or any(d.get('local_trial') for d in decisions):
             improve = context.improvement_module()
@@ -1667,6 +1671,9 @@ def dashboard(root, record, head, expired):
         if member and member['state'] in ('running', 'blocked'):
             view['worker'] = dict(backend='claude', session=session, state=member['state'],
                                   wake='original desktop turn completes or approval is resolved')
+            if state in ('active', 'continuing'):
+                view['next'] = ('Resolve the pending approval in the current desktop turn.' if member['state'] == 'blocked'
+                                else 'Continue in the current desktop turn using the registered tool or Stop receipt.')
         elif member and member['state'] in ('failed', 'error') and state in ('active', 'continuing') and not expired:
             view.update(state='needs-resume', native_session_state=member['state'],
                         reason='The original desktop session ended with an error before verified delivery.')

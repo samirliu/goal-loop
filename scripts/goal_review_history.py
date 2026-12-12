@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shlex
 import stat
 import time
 
@@ -86,24 +87,44 @@ def check_source(root, request, command):
     if command not in request:
         return None
     literal = re.escape(command)
+    # "Run CHECK once against the starter" is a common baseline instruction.
+    # Require prose after the adverb so it cannot stand in for an omitted flag.
+    boundary = (r'(?=$|[,;.!?。，；\n]|\s+(?:before|after|then|and)\b'
+                r'|\s+(?:once|again)\s+(?:against|before|after|to)\b)')
+    instruction = (
+        r'(?:(?:\brun|\bexecute)\s+'
+        r'(?:(?:the|this)\s+(?:(?:frozen|public|original|baseline|acceptance|registered)\s+){0,3}'
+        r'(?:check|command)\s*:?\s+)?|运行\s*|执行\s*)')
     if ('`'+command+'`' in request or re.search(
-            r'(?:\brun\s+|\bexecute\s+|运行\s*|执行\s*)'+literal+
-            r'(?=$|[,;.!?。，；\n]|\s+(?:before|after|then|and)\b)', request, re.I)):
+            instruction+literal+boundary, request, re.I)):
         return 'original request'
     return None
 
 
 def check_binding(root, request, native):
+    if not isinstance(native, str):
+        return None
+    command_line = native
+    # The desktop may show the original same-project cd prefix to the hook
+    # while stripping it for native permissions. Match only the literal root.
+    prefix = 'cd '+shlex.quote(str(root))+' && '
+    if native.startswith(prefix):
+        command_line = native[len(prefix):]
     # The outer shell exits with echo's status. Only its literal report of $?
     # can establish the original check's exit; an arbitrary suffix cannot.
-    if isinstance(native, str) and (wrapped := STATUS_ECHO.fullmatch(native)):
+    if wrapped := STATUS_ECHO.fullmatch(command_line):
         command = wrapped[1].rstrip()
         source = check_source(root, request, command) or check_source(root, request, native)
         if source:
             return dict(command=command, source=source, native_command=native, status_prefix=wrapped[2] or wrapped[3] or '')
         return None
-    source = check_source(root, request, native)
-    return dict(command=native, source=source) if source else None
+    source = check_source(root, request, command_line)
+    if not source:
+        return None
+    binding = dict(command=command_line, source=source)
+    if command_line != native:
+        binding['native_command'] = native
+    return binding
 
 
 def observation(root, session, payload, record, binding):
@@ -143,7 +164,7 @@ def observation(root, session, payload, record, binding):
         del record['pending'][call]
         row = dict(start, type='check', after=hashes(root, names),
                    outcome='tool-error' if error else 'returned')
-        if 'native_command' in start and not error:
+        if 'status_prefix' in start and not error:
             stdout = response.get('stdout')
             last_line = stdout.rstrip('\r\n').rsplit('\n', 1)[-1] if isinstance(stdout, str) else ''
             marker = re.fullmatch(re.escape(start['status_prefix'])+r'(0|[1-9][0-9]{0,2})', last_line)

@@ -77,6 +77,9 @@ class DesktopDelivery(unittest.TestCase):
     def test_status_reports_failed_native_turn_and_leaves_authorized_work_resumable(self):
         self.hook('UserPromptSubmit', prompt=self.prompt)
         before = delivery.current(self.root)
+        active = json.loads(self.command('goal_commands.py', 'status', '--project', self.root).stdout)
+        self.assertEqual(active['state'], 'active')
+        self.assertNotIn('resume', active['next'])
         self.set_member(self.session, 'failed', result='API Error: 429')
         status = self.command('goal_commands.py', 'status', '--project', self.root)
         self.assertEqual(status.returncode, 0, status.stderr)
@@ -270,6 +273,50 @@ class DesktopDelivery(unittest.TestCase):
                   tool_response=dict(agentId=call, status='completed', content=json.dumps(report)))
         handoff = json.loads(observed['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
         return delivery.host.get(folder, ticket['ticket'])[1], handoff
+
+    def test_ambiguity_in_an_otherwise_passing_review_gets_one_targeted_supplement(self):
+        clause = 'Independently confirm the printed value.'
+        objective = self.objective+' '+clause
+        delivery.authorize(self.root, dict(objective=objective, files=['cli.py'], checks=[
+            dict(name='Explicit value', covers=[self.objective],
+                 argv=[sys.executable, '-I', 'check.py', 'cli.py'], inputs=['check.py'])]))
+        self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop '+objective)
+        self.artifact.write_text('print("fixed")\n')
+        measured = self.run_check_tool(shlex.join(delivery.observe_argv(self.root)))
+        self.assertEqual(measured.returncode, 0)
+        self.assertIn('host will request the required independent review', measured.stdout)
+        self.hook('Stop', last_assistant_message='Saved.', stop_hook_active=False)
+        record = delivery.current(self.root)
+        command = record['stop']['prepare_review']
+        observation = dict(requirement=clause, criteria=[], verdict='PASS', artifact='cli.py',
+                           observation='The saved program prints exactly one line.', counterexample=None)
+        product = dict(observation, requirement=self.objective, criteria=['AC-1'])
+        ambiguity = dict(id='line-scope', source='check.py', quote='splitlines()[0]',
+                         readings=['Check the first line.', 'Check every line.'])
+        review, next_step = self.dispatch_coverage_report(command, 'initial-reader',
+            dict(coverage=[product, observation], ambiguities=[ambiguity]))
+        self.assertEqual((next_step['next'], next_step['next_command']), ('request-review', command))
+        questions = review['supplement_needed']['items']
+        self.assertEqual(list(questions), ['A1'])
+        original = dict(coverage=[product, observation], ambiguities=[ambiguity])
+        with self.assertRaisesRegex(ValueError, 'specific decision'):
+            delivery.context.quality.apply_supplement(review['review'], original, questions,
+                {'A1':dict(kind='unverified', row=dict(observation, verdict='UNVERIFIABLE'))})
+        unresolved, _ = delivery.context.quality.apply_supplement(review['review'], original, questions,
+            {'A1':dict(kind='unverified', row=dict(observation, verdict='UNVERIFIABLE'),
+                       decision_needed='Choose a scope for multiline output.',
+                       why_conditional_fails='Different scopes would produce different outcomes.')})
+        self.assertEqual(unresolved['ambiguities'][0]['requirement'], clause)
+        self.assertEqual(unresolved['coverage'][-1]['verdict'], 'UNVERIFIABLE')
+        resolved = dict(observation, observation='The program prints one line only, so first-line and '
+                        'every-line readings get the same fixed value.')
+        supplemented, handoff = self.dispatch_coverage_report(command, 'ambiguity-reader',
+            dict(answers={'A1':dict(kind='resolved', row=resolved)}))
+        self.assertEqual(handoff['next'], 'submit')
+        self.assertEqual(supplemented['review_result']['ambiguities'], [])
+        self.assertEqual(len(supplemented['review_result']['coverage']), 3)
+        self.assertEqual(supplemented['review']['artifact'], review['review']['artifact'])
+        self.assertEqual(delivery.current(self.root)['decisions'], record['decisions'])
 
     def test_unquoted_review_row_returns_bound_repair_and_accepts_one_corrected_row(self):
         clause = 'Confirm the printed value independently.'

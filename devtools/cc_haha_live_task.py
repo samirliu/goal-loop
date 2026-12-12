@@ -59,7 +59,7 @@ def ordinary_permissions(plugin, project):
         'goal_host.py': {'enter': ['', ' --context', ' --context --brief', ' --context --auto'],
                          'prepare-review': [' *'], 'ready': [' *']},
         'goal_context.py': {'show': ['', ' --brief', ' --auto', ' --auto --brief'],
-                            'verify': [' *'], 'receipt': [''],
+                         'verify': [' *'], 'receipt': [''], 'run': [' * stamp', ' * stamp --auto'],
                             'submit': [' * stamp', ' * stamp --auto', ' * deliver --review-note *',
                                        ' * deliver --auto --review-note *', ' * close --input -',
                                        ' * close --auto --input -']}}

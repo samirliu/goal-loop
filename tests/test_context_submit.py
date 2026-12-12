@@ -608,12 +608,23 @@ class ContextEntry(unittest.TestCase):
         def current_view():
             return json.loads(subprocess.check_output([sys.executable, '-I', str(SCRIPT), 'show', str(self.f.project)], timeout=15))
 
-        self.assertEqual(stamp, current_view()['submissions']['stamp']['command'])
+        current = current_view()
+        self.assertEqual(stamp, current['submissions']['stamp']['command'])
+        mapped_stamp = current['actions']['stamp']['command']
         self.assertEqual(post('Bash', dict(command=stamp)), {})
-        subprocess.run(shlex.split(stamp), capture_output=True, check=True, timeout=20)
+        plan_path = self.f.state/'work-plan.md'
+        plan_before = plan_path.read_bytes()
+        plan_path.write_bytes(plan_before+b'\n')
+        stale = subprocess.run(shlex.split(mapped_stamp)+['--auto'], capture_output=True, text=True, timeout=20)
+        self.assertEqual(stale.returncode, 4)
+        self.assertIn('stale-context', stale.stderr)
+        plan_path.write_bytes(plan_before)
+        subprocess.run(shlex.split(mapped_stamp)+['--auto'], capture_output=True, check=True, timeout=20)
         self.assertEqual(post('Bash', dict(command=stamp+' && echo done')), {})
         verify = post('Bash', dict(command=stamp))['hookSpecificOutput']['additionalContext'].splitlines()[-1]
         self.assertEqual(verify, current_view()['verify_current'])
+        mapped_verify = post('Bash', dict(command=mapped_stamp))['hookSpecificOutput']['additionalContext'].splitlines()[-1]
+        self.assertEqual(mapped_verify, verify)
         self.assertEqual(subprocess.run(shlex.split(verify), capture_output=True, timeout=20).returncode, 0)
         subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'pause',
                         '--project', str(self.f.project)], capture_output=True, check=True, timeout=20)
@@ -777,6 +788,26 @@ class ContextEntry(unittest.TestCase):
         check('third-b', 'python3 check.py second')
         self.assertEqual(coverage(scope['iteration']), 'unverifiable')
         self.assertEqual(coverage(scope['iteration']+1), 'unverifiable')
+
+    def test_unquoted_baseline_with_once_keeps_native_check_evidence(self):
+        self.begin_review_session('Run the frozen public check python3 -BI check.py once against the starter. '
+                                  'Then run python3 -BI check.py manifest before shipping.')
+        folder = self.f.state/'evidence/host'
+        prompt = json.loads(next(folder.glob('prompt-*.json')).read_text())['payload']
+        prefix = 'cd '+shlex.quote(str(self.f.project.resolve()))+' && '
+        for call, command, stdout in [
+                ('baseline', prefix+'python3 -BI check.py; echo "EXIT=$?"', 'baseline\nEXIT=1'),
+                ('prefix-only', 'python3 -BI check.py m', ''),
+                ('other-directory', 'cd / && python3 -BI check.py', ''),
+                ('extra-argument', 'python3 -BI check.py --other', ''),
+                ('manifest', prefix+'python3 -BI check.py manifest', 'checked')]:
+            fields = dict(tool_name='Bash', tool_input=dict(command=command), tool_use_id=call,
+                          transcript_path=prompt['native_transcript'])
+            self.native_hook('PreToolUse', **fields)
+            self.native_hook('PostToolUse', tool_response=dict(stdout=stdout), **fields)
+        record = json.loads(next(folder.glob('ordinary-process-*.json')).read_text())['payload']
+        self.assertEqual([(r['tool_use_id'], r['outcome']) for r in record['events']],
+                         [('baseline', 'tool-error'), ('manifest', 'returned')])
 
     def test_status_echo_records_the_business_exit_and_requires_its_native_output(self):
         request = 'Run `python3 check.py counts` before writing labels.txt.'

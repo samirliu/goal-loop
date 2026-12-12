@@ -285,6 +285,17 @@ def supplement_items(scope, report, *, root=None):
         require(isinstance(notes, list), 'review-report: invalid '+section)
         for index, note in enumerate(notes, 1):
             items[f'{section}-{index}'] = dict(finding=note)
+    # A report that passes every obligation but also lists a source ambiguity
+    # has not established whether that question changes the actual result.
+    # Keep the passing rows and ask a fresh reader to settle just that question.
+    if scope.get('review_phrases') and rows and all(
+            isinstance(row, dict) and row.get('verdict') == 'PASS' and row.get('counterexample') is None
+            for row in rows):
+        gaps = report.get('ambiguities', [])
+        require(isinstance(gaps, list) and all(isinstance(gap, dict) for gap in gaps),
+                'review-result: invalid reported ambiguities')
+        for index, gap in enumerate(gaps, 1):
+            items[f'A{index}'] = dict(finding=gap, ambiguity=index)
     return items
 
 
@@ -324,6 +335,7 @@ def apply_supplement(scope, original, items, answers):
     require(isinstance(answers, dict) and set(answers) == set(items),
             'review-supplement: answer every assigned ID exactly once')
     rows = list(original['coverage'])
+    ambiguities = dict(enumerate(original.get('ambiguities', []), 1))
     dispositions = []
     for key, item in items.items():
         answer = answers[key]
@@ -363,9 +375,27 @@ def apply_supplement(scope, original, items, answers):
                 and finding['requirement'] in scope['request']
                 and (kind != 'defect' or finding.get('counterexample') is not None),
                 'review-supplement: classify and cite evidence for '+key)
+        if 'ambiguity' in item:
+            index = item['ambiguity']
+            require(index in ambiguities and ambiguities[index] == item['finding']
+                    and kind in ('resolved', 'defect', 'unverified'),
+                    'review-supplement: classify the same source question for '+key)
+            if kind == 'unverified':
+                explanation = {field: answer.get(field) for field in ('decision_needed', 'why_conditional_fails')}
+                require(all(isinstance(text, str) and text.strip() for text in explanation.values()),
+                        'review-supplement: cite the specific decision and why both readings cannot be satisfied')
+                ambiguities[index] = dict(ambiguities[index], requirement=finding['requirement'], **explanation)
+            else:
+                # The second reader has either resolved both readings on the
+                # same bytes or supplied a concrete contradiction in a FAIL row.
+                require(finding.get('artifact'), 'review-supplement: cite the actual file for '+key)
+                del ambiguities[index]
         rows.append(finding)
         dispositions.append(dict(id=key, finding=item['finding'], kind=kind, row=finding))
-    return dict(original, coverage=rows), dispositions
+    merged = dict(original, coverage=rows)
+    if 'ambiguities' in original:
+        merged['ambiguities'] = list(ambiguities.values())
+    return merged, dispositions
 
 
 def coverage_rows(root, scope, rows, *, complete=True):

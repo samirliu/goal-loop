@@ -90,6 +90,8 @@ class DesktopTask(unittest.TestCase):
         rules = live.ordinary_permissions(Path('/isolated/plugin'), project)
         self.assertIn('Bash(python3 -I /isolated/plugin/scripts/goal_context.py '
                       'submit /private/tmp/field/project * stamp)', rules)
+        self.assertIn('Bash(python3 -I /isolated/plugin/scripts/goal_context.py '
+                      'run /private/tmp/field/project * stamp --auto)', rules)
         self.assertIn('Bash(python3 -I /isolated/plugin/scripts/goal_host.py '
                       'ready /private/tmp/field/project *)', rules)
         self.assertTrue(all(str(project) in rule for rule in rules if rule.startswith('Bash(')))

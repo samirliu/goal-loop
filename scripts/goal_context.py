@@ -834,7 +834,9 @@ def author_contract(state):
                            'Capture any required before-change baseline first. If a missing fact would change '
                            'that action, inspect that fact, then proceed. The host already created the ledger '
                            'for this run. A missing goal.md at this stage is expected. Use the project sources '
-                           'and the template below; the edit receipt supplies the exact stamp command. Consult '
+                           'and the template below. Write approved: PENDING in the draft. The edit receipt '
+                           'supplies the stamp command. With explicit user authorization for automatic approval, '
+                           'append --auto to that command. Consult '
                            'plugin internals when a concrete plugin error or the commission calls for it.',
                 template='# Goal\n\n## Objective\n\n<outcome>\n\n## Acceptance criteria\n\n'
                          '- AC-1 | <yes/no statement> | check: `<command>` | expected: exit=0\n\n'
@@ -1358,6 +1360,16 @@ def run(project, revision, action, auto=False, *, current_check=False):
         os.close(handle)
 
 
+def revision_matches(value, revision, action):
+    if value['revision'] == revision:
+        return True
+    # An explicit --auto on a stamp authorizes approval of the mapped draft.
+    # Reconstruct the manual map's key without overlooking any other change.
+    binding = value.get('binding', {})
+    return (action == 'stamp' and binding.get('auto') is True
+            and store._hash(store._encode(dict(binding, auto=False))) == revision)
+
+
 def run_bound_action(project, revision, action, auto, *, current_check):
     # The lock is retained across exec, so a cooperating ledger writer cannot
     # change the validated revision before the existing command consumes it.
@@ -1378,7 +1390,7 @@ def run_bound_action(project, revision, action, auto, *, current_check):
             crew.require(action == 'verify' and revision and value.get('binding', {}).get('verification_scope') == revision,
                          'stale-check: use the current goal check command')
         else:
-            crew.require(value['revision'] == revision, 'stale-context: regenerate goal_ctl.sh context')
+            crew.require(revision_matches(value, revision, action), 'stale-context: regenerate goal_ctl.sh context')
         if action not in ('recover', 'end'):
             _, expired_now = budget.gate_limit(state, settlement=False)
             value['expired'] = value.get('expired', False) or expired_now
@@ -1407,7 +1419,7 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
     crew.require(isinstance(request, dict), 'submission must be a JSON object')
     with access(project, write=True, verify=False) as (root, state, fd):
         value, commands = compile_view(root, state, fd, auto)
-        crew.require(value['revision'] == revision, 'stale-context: regenerate goal_ctl.sh context')
+        crew.require(revision_matches(value, revision, action), 'stale-context: regenerate goal_ctl.sh context')
         crew.require(action in value.get('submissions', {}), 'submission unavailable; use current context')
         if action == 'stamp':
             crew.require(not request, 'stamp submission takes no judgment fields')

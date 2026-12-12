@@ -710,7 +710,10 @@ def response(row):
                       'or refuting the claim. For a proposed input outside the specified domain, check the exact '
                       'domain in the source and the behavior on the nearest permitted input. If both settle '
                       'the original obligation, report resolved with that evidence. An allowed input that fails '
-                      'is a defect. artifact contains ONE project-relative file path as a JSON string. '
+                      'is a defect. For A IDs, inspect the quoted source and the behavior of the saved delivery '
+                      'under both readings. Use resolved only with evidence that the current delivery satisfies '
+                      'both. For an unverified A answer also give decision_needed and why_conditional_fails '
+                      'alongside kind and row. artifact contains ONE project-relative file path as a JSON string. '
                       'Put line numbers, hashes, quotations and other supporting paths in observation. '
                       'Previously cited project paths: '+json.dumps(sorted(supplement.get('cited_versions', {})), ensure_ascii=False)+'. '
                       'Assigned criteria: '+json.dumps(scope.get('criterion_titles', {}), ensure_ascii=False)+
@@ -1133,8 +1136,9 @@ def ordinary_handoff(root, current, payload):
         if 'goal_context.py' not in command or ' stamp' not in command:
             return None
         argv = shlex.split(command)
-        prefix = [sys.executable, '-I', str(Path(__file__).with_name('goal_context.py').resolve()), 'submit', str(root)]
-        if (argv[:5] != prefix or len(argv) < 7 or not re.fullmatch('[0-9a-f]{64}', argv[5])
+        prefix = [sys.executable, '-I', str(Path(__file__).with_name('goal_context.py').resolve())]
+        if (len(argv) < 7 or argv[:3] != prefix or argv[3] not in ('submit', 'run')
+                or argv[4] != str(root) or not re.fullmatch('[0-9a-f]{64}', argv[5])
                 or argv[6:] not in (['stamp'], ['stamp', '--auto']) or shlex.join(argv) != command):
             return None
         auto = argv[-1] == '--auto'
@@ -1158,7 +1162,8 @@ def ordinary_handoff(root, current, payload):
             command = view.get('submissions', {}).get('stamp', {}).get('command')
             if not command:
                 return None
-            instruction = 'Use this stamp command once the contract and work plan reflect the original request.'
+            instruction = ('Use this stamp command once the contract and work plan reflect the original request. '
+                           'If the user explicitly authorized automatic approval, append --auto to this same command.')
     elif view['next'] in ('implement-or-dispatch', 'review-and-close-iteration'):
         command = view.get('verify_current')
         instruction = 'Finish the planned work, then run this verification command on the saved deliverable.'
