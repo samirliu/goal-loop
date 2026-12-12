@@ -14,29 +14,29 @@ description: |-
 本插件的实施目录是 `${CLAUDE_PLUGIN_ROOT}`。下文 `<skill>`、`${GOAL_SKILL}` 和命令中的相对资源路径都以此目录为准。宿主显示的 Base directory 是发现入口。给 worker/checker 的资源路径须从实施目录构造为绝对路径。调用本插件的角色时使用 `goal-loop-host:goal-worker`、`goal-loop-host:goal-mech-worker`、`goal-loop-host:goal-critic`、`goal-loop-host:goal-checker-req`、`goal-loop-host:goal-adjudicator`；其余契约、预算、权限和终验协议不变。
 
 
-# Goal Loop (v4.7.3)
+# Goal Loop (v4.7.4)
 
 契约定义成功，原收账与门控验证完成。持久状态在 `.goal/`；机械参数由执行地图派生，模型负责需求、实现和实际复审。
 
 ## 管理命令：先分流，再执行
 
-参数首词是 `status / pause / resume / clear / check / recover / doctor / help` 时，先执行管理命令，不进入新目标流程；无参数等同 `status`，`continue / 继续` 等同 `resume`。clear 可附带 --project 与绝对项目路径。其他管理子命令多余参数只显示 help。完整插件调用 `/goal-loop-host:goal-loop <命令>`，独立 skill 调用 `/goal-loop <命令>`。
+参数首词是 `status / pause / resume / clear / check / recover / doctor / help` 时按管理命令处理。无参数等同 `status`，`continue / 继续` 等同 `resume`。clear 可附带 `--project` 与绝对项目路径。显式输入 `resume --run` 才在恢复后开始业务工作。完整插件调用 `/goal-loop-host:goal-loop <命令>`，独立 skill 调用 `/goal-loop <命令>`。
 
-在 cc-haha 插件中，宿主直接处理 status、pause、clear、doctor 和 help，向用户显示回执后结束该次输入。如果模型收到上述插件管理请求，说明宿主未接管；报告该状态并结束回合。需要人工排查时，终端可直接运行下述管理 CLI。
+在 cc-haha 和 Codex 插件中，所有管理命令及参数错误均由宿主直接处理。用户明确发出 `resume --run` 时，模型只在收到宿主的继续执行回执后处理原目标。若模型收到管理请求但宿主未接管，报告该状态并结束回合。用户可在终端直接运行下述管理 CLI。
 
-优先复制 UserPromptSubmit 提供的准确命令，它已绑定实际项目及宿主身份。无 hook 时用 `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/goal_commands.py" <命令> --project "<project>"`；`resume` 必须另传实际 `--backend BACKEND --session SESSION`，不得猜身份。已有自动批准授权时，resume 可加 `--auto` 沿用该授权。
+无 hook 时，用户可在终端运行 `python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/goal_commands.py" <命令> --project "<project>"`。`resume` 必须另传实际 `--backend BACKEND --session SESSION`。已有自动批准授权时，终端 CLI 的 resume 可加 `--auto` 生成对应的执行地图。
 
 | 命令 | 行为 |
 |---|---|
 | `status` | 只读显示目标、进度、有效剩余预算、阻塞和 worker；历史验收不是当前 GO |
 | `pause` | 暂停目标、保留原截止，请求 worker 取消；如有 cancellation_pending，实际 interrupt 并 reconcile 真实终态 |
-| `resume` | 核对恢复、原截止与取消终态；仅 `resumed=true` 时按返回的 context 接续原目标，不能以新原文覆盖 |
+| `resume` | 核对恢复、原截止与取消终态，返回恢复回执。显式请求 `--run` 且已成功恢复时，沿原目标工作 |
 | `clear` | 请求停止并等待真实 worker 终态后，将旧运行归档到 `.goal/history/`；保留目录锁 inode，随后可开始新目标 |
 | `check` | 实际重跑原 audit/Gate；只有 completion_verified=true 且 rc=0 才可宣告当前 GO |
 | `recover` | 恢复原账本事务或被打断的 clear，不重放外部工具、不续期 |
 | `doctor` / `help` | 检查安装、依赖与版本，或显示命令用法；不创建目标 |
 
-除 resume 成功后继续业务外，管理调用完成即报告本次结果，不自动启动目标工作。clear 返回未清除/取消待确认时，依据本次清除授权完成 interrupt/reconcile 后重试；不能删除账本或把“已请求取消”写成“已停止”。详细边界见 `${CLAUDE_PLUGIN_ROOT}/references/commands.md`。
+clear 或 resume 等待取消确认时，由操作者取得真实宿主终态后重试。保留原账本及回执。详细边界见 `${CLAUDE_PLUGIN_ROOT}/references/commands.md`。
 
 控制状态由原不可变账本保护，校验器改动后不得交付。已有事务 pending 时先 recover，再 pause；控制提交中断同样通过 recover 恢复原已提交围栏，不改预算。
 
@@ -77,7 +77,7 @@ description: |-
 - `command:null` 或提交缺字段表示必要事实未知；补真实输入，不猜。旧请求文件、直接 CLI 与完整 status 均兼容，正常路径无需手工维护它们；细节见 `${CLAUDE_PLUGIN_ROOT}/references/host.md`。
 - NO-GO：按 `hint=` 修复实际问题；`bind-seat` 需要判读席，不能用 coder 自述替代。一次失败不意味着重写契约或重置预算；假完成两次会 BLOCKED，deferred-pending 由程序区分。
 - 有明确时限时，最早预算包括协议阅读、工具、全部 worker 与验收；不从 stamp/resume 重新起表。过半仍 iteration=0 时停止加派，取消未落盘 worker，收账或降级。到期不没收已通过的交付，按原有限结算验证，不授予新工作预算。
-- 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。普通控制器在本次输入中新记下一轮可修复失败并有进展时，Stop 可按剩余预算续修一次；再次续修需要新一轮记账。SessionEnd 释放会话，继续原目标用 resume。
+- 到期后用 context 的 `submissions.close` 如实收账（未完成用 `exit_signal=no`），或执行 `actions.end.command` 停止本目标。end 保留账本和截止、请求 worker 取消并释放控制器；仍须实际 interrupt 并观测 worker 终态。不得删 session/prompt/runner 回执来解锁或重开预算。普通控制器在本次输入中新记下一轮可修复失败并有进展时，Stop 可按剩余预算续修一次；再次续修需要新一轮记账。SessionEnd 释放会话。恢复并继续原目标用 `resume --run`。
 
 ## 只在对应能力出现时加载
 

@@ -2089,11 +2089,14 @@ def observe_process_event(root, path, current, payload):
 
 
 def management_prompt(commands, action, prompt, target, session, payload, backend='claude'):
-    """Return a host receipt for controls which require no model or project command execution."""
+    """Execute management input in the host before it can become a model turn."""
     try:
         require(isinstance(target, (str, Path)) and Path(target).is_absolute(), 'missing absolute host project')
         require(isinstance(session, str) and session and not payload.get('agent_id'), 'missing controller identity')
         root = commands.root_path(target)
+        options = commands.prompt_options(prompt, action)
+        transcript = (module('goal_delivery').native_file(payload, session)
+                      if backend == 'claude' and action in ('pause', 'clear') else None)
         if action == 'clear':
             selected = commands.clear_project(prompt)
             if selected is not None and selected != root:
@@ -2101,7 +2104,8 @@ def management_prompt(commands, action, prompt, target, session, payload, backen
             root = selected or root
             # An explicit destination also supports a fresh session after all old
             # controllers have released the run. Worker cancellation still applies.
-            result, _ = commands.clear(root, backend, session, allow_released=selected is not None)
+            result, _ = commands.clear(root, backend, session, allow_released=selected is not None,
+                                       management_transcript=transcript)
             if result.get('cleared'):
                 message = 'Archived '+str(root)+' to '+result['archive']
             elif pending := result.get('cancellation_pending'):
@@ -2110,13 +2114,30 @@ def management_prompt(commands, action, prompt, target, session, payload, backen
             else:
                 message = 'No active goal to archive in '+str(root)+'. For a different project use clear --project /absolute/path.'
         else:
-            require(len(prompt.split()) <= 2, action+' does not take arguments')
             if action == 'pause':
-                result = commands.pause(root, backend, session)
+                result = commands.pause(root, backend, session, management_transcript=transcript)
             elif action == 'status':
                 result = commands.status(root)
             elif action == 'doctor':
                 result = commands.doctor()
+            elif action == 'check':
+                result = commands.check(root, backend, session)
+            elif action == 'recover':
+                result = commands.recover(root, backend, session)
+            elif action == 'resume':
+                run_work = options == ['--run']
+                if (root/'.goal/evidence/host/desktop-delivery.json').is_file():
+                    delivery = module('goal_delivery')
+                    result = delivery.resume_command(root, delivery.current(root), backend, session,
+                                                     prompt, payload, run_work=run_work)
+                    if run_work and 'hookSpecificOutput' in result:
+                        return result
+                else:
+                    result, _ = commands.resume(root, backend, session, with_context=False)
+                    if run_work and result.get('resumed'):
+                        return work_prompt(root, backend, request=result['host'].get('request'))
+                if result.get('resumed'):
+                    result['next'] = 'To start goal work in this session, use '+commands.resume_work_command(backend)+'.'
             else:
                 result = commands.command_help()
                 if backend == 'codex':
@@ -2133,49 +2154,44 @@ def codex_prompt(arguments, target, session, payload):
     commands = module('goal_commands')
     management = '/goal-loop '+arguments
     action = commands.prompt_action(management)
-    if action in ('status', 'pause', 'clear', 'doctor', 'help'):
+    if action is not None:
         return management_prompt(commands, action, management, target, session, payload, backend)
     try:
         require(isinstance(target, (str, Path)) and Path(target).is_absolute() and not payload.get('agent_id'),
                 'missing native Codex project or parent identity')
         root = commands.root_path(target)
         session = identity(session)
-        if action:
-            require(len(arguments.split()) == 1, 'unexpected control arguments; use $goal-loop help')
-            if action == 'resume':
-                result, _ = commands.resume(root, backend, session, with_context=False)
-                require(result.get('resumed'), json.dumps(result, ensure_ascii=False))
-            else:
-                commands.check_controller(root, root/'.goal', backend, session, action)
-                result = commands.check(root) if action == 'check' else commands.recover(root)
-                message = json.dumps(result, ensure_ascii=False)
-                return dict(decision='block', reason=message, systemMessage=message)
-        else:
-            turn = identity(payload.get('turn_id'))
-            begin(root, backend, session, origin=capture(backend, session, 'prompt'),
-                  request=arguments, reuse=True, codex_turn=turn)
-        command = shlex.join([sys.executable, '-I', str(Path(__file__).with_name('goal_context.py')),
-                              'show', str(root), '--brief'])
-        instruction = 'Goal Loop / Codex bound this objective to the native session. '
-        if not (root/'.goal/goal.md').exists():
-            if action == 'resume' and result['host'].get('request'):
-                instruction += 'Original objective: '+json.dumps(result['host']['request'], ensure_ascii=False)+'\n'
-            author = module('goal_context').author_contract(root/'.goal')
-            instruction += ('Inspect the relevant project files, then write '+
-                            author['path']+' from this template:\n'+author['template']+
-                            '\nWrite '+author['work_plan']+' with '+author['task_line']+'. ')
-        instruction += ('Run '+command+' for the current commands. With explicit automatic approval append '
-                        '--auto to that show command, then run the exact stamp command from that map. '
-                        'Use the original checks, independent reviewer and Gate. '
-                        'For a requested baseline or staged handoff, stamp first and run verify_current as a '
-                        'standalone tool call at each required version. It records the version and original '
-                        'check result for independent review. Keep the acceptance check on the deliverable. '
-                        'For auditable source citations use cat FILE or cat -n FILE with workdir, '
-                        'and use native apply_patch for the project edit.')
-        return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': instruction}}
+        turn = identity(payload.get('turn_id'))
+        begin(root, backend, session, origin=capture(backend, session, 'prompt'),
+              request=arguments, reuse=True, codex_turn=turn)
+        return work_prompt(root, backend)
     except (*ERRORS, RuntimeError) as exc:
         message = 'Goal Loop / Codex: '+str(exc)
         return dict(decision='block', reason=message, systemMessage=message)
+
+
+def work_prompt(root, backend, *, request=None):
+    command = shlex.join([sys.executable, '-I', str(Path(__file__).with_name('goal_context.py')),
+                          'show', str(root), '--brief'])
+    instruction = ('Goal Loop / Codex bound this objective to the native session. ' if backend == 'codex'
+                   else 'Goal Loop bound the saved objective to the native session. ')
+    if not (root/'.goal/goal.md').exists():
+        if request:
+            instruction += 'Original objective: '+json.dumps(request, ensure_ascii=False)+'\n'
+        author = module('goal_context').author_contract(root/'.goal')
+        instruction += ('Inspect the relevant project files, then write '+
+                        author['path']+' from this template:\n'+author['template']+
+                        '\nWrite '+author['work_plan']+' with '+author['task_line']+'. ')
+    instruction += ('Run '+command+' for the current commands. With explicit automatic approval append '
+                    '--auto to that show command, then run the exact stamp command from that map. '
+                    'Use the original checks, independent reviewer and Gate. '
+                    'For a requested baseline or staged handoff, stamp first and run verify_current as a '
+                    'standalone tool call at each required version. It records the version and original '
+                    'check result for independent review. Keep the acceptance check on the deliverable.')
+    if backend == 'codex':
+        instruction += (' For auditable source citations use cat FILE or cat -n FILE with workdir, '
+                        'and use native apply_patch for the project edit.')
+    return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': instruction}}
 
 
 def hook(payload, backend, project=None, *, plugin_entry=False):
@@ -2198,15 +2214,14 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
     commands = (module('goal_commands') if not plugin_entry and event == 'UserPromptSubmit' and isinstance(prompt, str)
                 and re.match(r'^\s*/(?:goal-loop|goal-loop-host:goal-loop)(?:\s|$)', prompt) else None)
     action = commands.prompt_action(prompt) if commands else None
-    if backend == 'claude' and action in ('status', 'pause', 'clear', 'doctor', 'help'):
-        return management_prompt(commands, action, prompt, target, session, payload)
+    if action is not None:
+        return management_prompt(commands, action, prompt, target, session, payload, backend)
     if not isinstance(session, str) or not session or not isinstance(target, (str, Path)):
         return {}
     root = Path(target).resolve(strict=True)
     delivery = None
     desktop = None
-    requested = (commands is not None and action is None and len(prompt.split(maxsplit=1)) == 2
-                 and prompt.split(maxsplit=1)[1].strip() not in ('status', 'continue', 'resume', '继续'))
+    requested = commands is not None and len(prompt.split(maxsplit=1)) == 2
     origin = capture(backend, session, 'prompt') if event == 'UserPromptSubmit' and (requested or project is not None) else None
     native = None
     release_submission = None
@@ -2236,19 +2251,11 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                         marker.unlink(missing_ok=True)
         if desktop:
             try:
-                routed = delivery.on_prompt(root, desktop, backend, session, action, prompt, payload)
+                routed = delivery.on_prompt(root, desktop, session, prompt)
                 if routed is not None:
                     return routed
             except delivery.ERRORS as exc:
                 return delivery.context_message('Inspect the existing goal with status or recover before dispatch: '+str(exc))
-        if action is not None:
-            tail = prompt.strip().split(maxsplit=1)
-            invalid = len(tail) > 1 and len(tail[1].split()) > 1
-            return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext':
-                ('Unexpected management arguments; show help without changing the goal. ' if invalid else 'goal-loop management request. ')+
-                'Run exactly: '+commands.command('help' if invalid else action, root, backend, session)+
-                '\nDo not initialize, capture a new original request, or start goal work for status/pause/clear/check/recover/doctor/help. '
-                'Resume continues only when its result says resumed=true. For pending cancellations, interrupt native workers and reconcile actual terminal receipts first.'}}
     if requested and (root/'.goal'/store.CLEAR_PENDING).exists():
         raise ValueError('clear-recovery-required: run recover before a new goal')
     if requested and goal_control(root) and goal_control(root)['mode'] == 'paused':

@@ -45,31 +45,35 @@ class CommandPrompts(unittest.TestCase):
     def test_controls_and_aliases_never_initialize_or_capture_a_goal(self):
         with tempfile.TemporaryDirectory(prefix='goal-control-prompts-') as directory:
             root = Path(directory)
-            for prefix in ('/goal-loop', '/goal-loop-host:goal-loop'):
-                for word in ('', *commands.COMMANDS, *commands.ALIASES):
+            for prefix, backend in (('/goal-loop', 'claude'), ('/goal-loop-host:goal-loop', 'claude'),
+                                    ('$goal-loop', 'codex'), ('$goal-loop:goal-loop', 'codex')):
+                for word in ('', *commands.COMMANDS, *commands.ALIASES, '-h', '--help', 'resume --run'):
                     with self.subTest(prefix=prefix, word=word):
                         output = host.hook(dict(hook_event_name='UserPromptSubmit', session_id='actual-session',
-                            cwd=directory, prompt=prefix+(' '+word if word else '')), 'claude')
-                        if word in ('', 'status', 'pause', 'help', 'doctor', 'clear'):
-                            self.assertEqual(output['decision'], 'block')
-                            if word == 'clear':
-                                self.assertIn('No active goal', output['reason'])
-                            else:
-                                self.assertIsInstance(json.loads(output['reason']), dict)
-                            self.assertFalse((root/'.goal').exists())
-                            continue
-                        text = output['hookSpecificOutput']['additionalContext']
-                        action = commands.ALIASES.get(word, word) if word else 'status'
-                        self.assertIn(commands.command(action, root.resolve(), 'claude', 'actual-session'), text)
+                            cwd=directory, prompt=prefix+(' '+word if word else '')), backend)
+                        self.assertEqual(output['decision'], 'block')
+                        self.assertNotIn('hookSpecificOutput', output)
+                        if word == 'clear':
+                            self.assertIn('No active goal', output['reason'])
+                        elif word in ('resume', 'continue', '继续', 'recover', 'check', 'resume --run'):
+                            self.assertIn('did not finish', output['reason'])
+                        else:
+                            self.assertIsInstance(json.loads(output['reason']), dict)
                         self.assertFalse((root/'.goal').exists())
 
-    def test_unexpected_management_arguments_only_show_help(self):
+    def test_invalid_management_arguments_are_consumed_by_both_hosts(self):
         with tempfile.TemporaryDirectory(prefix='goal-control-args-') as directory:
-            output = host.hook(dict(hook_event_name='UserPromptSubmit', session_id='actual-session',
-                cwd=directory, prompt='/goal-loop clear extra'), 'codex')
-            self.assertIn(commands.command('help', Path(directory).resolve(), 'codex', 'actual-session'),
-                          output['hookSpecificOutput']['additionalContext'])
-            self.assertFalse((Path(directory)/'.goal').exists())
+            for prefix, backend in (('/goal-loop', 'claude'), ('$goal-loop', 'codex')):
+                for tail in ('clear extra', 'clear --project', 'clear --project relative',
+                             'clear --project "unterminated', 'resume --auto', 'continue --run extra',
+                             'resume; echo injected', 'status --project /tmp', 'pause more',
+                             'check --run', 'recover more', 'doctor more', 'help more', '--bogus'):
+                    with self.subTest(prefix=prefix, tail=tail):
+                        output = host.hook(dict(hook_event_name='UserPromptSubmit', session_id='actual-session',
+                            cwd=directory, prompt=prefix+' '+tail), backend)
+                        self.assertEqual(output['decision'], 'block')
+                        self.assertIn('did not finish', output['reason'])
+                        self.assertFalse((Path(directory)/'.goal').exists())
 
     def test_help_doctor_and_empty_status_are_read_only(self):
         with tempfile.TemporaryDirectory(prefix='goal-empty-controls-') as directory:
@@ -159,25 +163,48 @@ class GoalCommands(unittest.TestCase):
             config.mkdir()
             subprocess.run([sys.executable, '-I', ROOT/'scripts/goal_install.py', 'plugin', '--output', plugin],
                            check=True, capture_output=True)
-            session = str(uuid.uuid4())
-            commands.resume(self.root, self.backend, session, with_context=False)
+            launcher = temp/'other launcher'
+            launcher.mkdir()
             env = dict(os.environ, CLAUDE_CONFIG_DIR=str(config), ANTHROPIC_BASE_URL='http://127.0.0.1:1',
                        ANTHROPIC_API_KEY='test', ANTHROPIC_AUTH_TOKEN='test', API_MAX_RETRIES='0',
                        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1')
-            for action in ('help', 'doctor', 'status', 'pause', 'clear --project '+shlex.quote(str(self.root))):
+            alias = temp/'project with spaces'
+            alias.symlink_to(self.root, target_is_directory=True)
+            for action in ('help', '-h', '--help', 'doctor', '', 'status', 'check', 'pause', 'recover', 'resume',
+                           'continue', '继续', 'resume --auto', 'clear --project='+shlex.quote(str(alias))):
                 with self.subTest(action=action):
-                    native_session = session if action == 'pause' else str(uuid.uuid4())
+                    native_session = str(uuid.uuid4())
+                    if action in ('pause', 'recover', 'check'):
+                        commands.resume(self.root, self.backend, native_session, with_context=False)
                     run = subprocess.run([shutil.which('claude-haha'), '-p', '--session-id', native_session, '--verbose',
                         '--output-format', 'stream-json', '--plugin-dir', plugin, '--', '/goal-loop-host:goal-loop '+action],
-                        cwd=self.root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
+                        cwd=launcher if action.startswith('clear ') else self.root, env=env,
+                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=40)
                     self.assertEqual(run.returncode, 0, run.stderr)
                     receipt = json.loads(run.stdout.splitlines()[-1])
                     self.assertEqual((receipt['num_turns'], receipt['modelUsage']), (0, {}))
                     if action == 'pause':
                         self.assertEqual(commands.status(self.root)['state'], 'paused')
+                    elif action in ('resume', 'continue', '继续'):
+                        row = host.load(host.session_path(host.folder(self.root)[1], 'claude', native_session))
+                        self.assertEqual(row['request'], 'Deliver the exact answer bytes.')
+                        self.assertEqual(host.goal_control(self.root)['mode'], 'active')
             self.assertEqual(len(list((self.state/'history').glob('*/runner.json'))), 1)
             self.assertFalse((self.state/'runner.json').exists())
             self.assertEqual((self.root/'answer').read_bytes(), b'correct')
+
+    def test_terminal_resume_auto_and_flag_validation(self):
+        before = self.budget_bytes()
+        base = [sys.executable, '-I', CLI, 'resume', '--project', self.root]
+        for options in (['--backend', 'claude'], ['--session', self.session], ['--aut'], ['--run']):
+            rejected = subprocess.run([*base, *options], capture_output=True, text=True, timeout=15)
+            self.assertEqual(rejected.returncode, 2, rejected.stdout+rejected.stderr)
+        resume = subprocess.run([*base, '--backend', self.backend, '--session', self.session, '--auto'],
+                                capture_output=True, text=True, check=True, timeout=20)
+        result = json.loads(resume.stdout)
+        self.assertTrue(result['resumed'])
+        self.assertTrue(result['context']['binding']['auto'])
+        self.assertEqual(self.budget_bytes(), before)
 
     def worker(self, *, attach=True):
         graph = self.root/'graph.json'
@@ -524,10 +551,14 @@ class GoalCommands(unittest.TestCase):
 
     def test_clear_after_archive_publication_recovers_via_original_controller_recover(self):
         self.cli('clear', expected=91, env=dict(os.environ, GOAL_COMMAND_FAULT='archive-published'))
-        result = subprocess.run(['bash', str(ROOT/'scripts/goal_ctl.sh'), 'recover', '--project', str(self.root)],
-                                capture_output=True, text=True, timeout=20)
-        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
-        self.assertTrue(json.loads(result.stdout)['history_retained'])
+        def recover(session):
+            return host.hook(dict(hook_event_name='UserPromptSubmit', session_id=session, cwd=str(self.root),
+                                  prompt='/goal-loop-host:goal-loop recover'), self.backend)
+        self.assertIn('not bound', recover('another-session')['reason'])
+        self.assertTrue((self.state/'clear-pending.json').exists())
+        result = recover(self.session)
+        self.assertEqual(result['decision'], 'block')
+        self.assertTrue(json.loads(result['reason'])['history_retained'])
         self.assertFalse((self.state/'clear-pending.json').exists())
 
     def test_clear_journal_before_any_move_is_recoverable(self):

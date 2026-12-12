@@ -30,6 +30,7 @@ store, budget, require = host.store, host.budget, host.require
 COMMANDS = ('status', 'pause', 'resume', 'clear', 'check', 'recover', 'doctor', 'help')
 ALIASES = {'continue': 'resume', '继续': 'resume'}
 CLEAR_PENDING = store.CLEAR_PENDING
+PROMPT = re.compile(r'\s*/(?:goal-loop|goal-loop-host:goal-loop)(?:\s+(.*?))?\s*', re.S)
 
 
 def context_result(action, *args):
@@ -50,23 +51,48 @@ def command(action, project, backend=None, session=None):
 
 
 def prompt_action(prompt):
-    match = re.fullmatch(r'\s*/(?:goal-loop|goal-loop-host:goal-loop)(?:\s+(.*?))?\s*', prompt, re.S)
+    match = PROMPT.fullmatch(prompt)
     if match is None:
         return None
-    args = (match[1] or '').split()
-    if not args:
+    tail = (match[1] or '').strip()
+    if not tail:
         return 'status'
-    first = ALIASES.get(args[0], args[0])
+    if tail.startswith('-'):
+        return 'help'
+    # Shell punctuation on a reserved word is invalid command syntax, never a new goal.
+    word = re.split(r'[\s;|&<>]', tail, maxsplit=1)[0]
+    first = ALIASES.get(word, word)
     return first if first in COMMANDS else None
 
 
+def prompt_options(prompt, action):
+    args = shlex.split(PROMPT.fullmatch(prompt)[1] or '')
+    if action == 'status' and not args:
+        return []
+    if action == 'help' and args in (['--help'], ['-h']):
+        return []
+    require(args and ALIASES.get(args[0], args[0]) == action, 'invalid command syntax; use help')
+    options = args[1:]
+    if action == 'resume':
+        require(options in ([], ['--run']), 'resume accepts only the optional --run flag')
+    elif action != 'clear':
+        require(not options, action+' does not take arguments')
+    return options
+
+
 def clear_project(prompt):
-    args = shlex.split(prompt.strip().split(maxsplit=1)[1])
-    if args == ['clear']:
+    options = prompt_options(prompt, 'clear')
+    if not options:
         return None
-    require(len(args) == 3 and args[:2] == ['clear', '--project'] and Path(args[2]).is_absolute(),
+    if len(options) == 1 and options[0].startswith('--project='):
+        options = ['--project', options[0].partition('=')[2]]
+    require(len(options) == 2 and options[0] == '--project' and Path(options[1]).is_absolute(),
             'clear accepts one absolute --project path')
-    return root_path(args[2])
+    return root_path(options[1])
+
+
+def resume_work_command(backend):
+    return ('$goal-loop' if backend == 'codex' else '/goal-loop-host:goal-loop')+' resume --run'
 
 
 def root_path(project):
@@ -91,19 +117,23 @@ def check_controller(root, state, backend, session, action, *, allow_released=Fa
     if backend is None:
         return
     current = runner(state)
+    folder = state/'evidence/host'
+    if (state/CLEAR_PENDING).is_file() and (current is None or not folder.is_dir()):
+        archive = archive_path(state, host.load(state/CLEAR_PENDING))
+        if current is None:
+            current = runner(archive)
+        if not folder.is_dir():
+            folder = archive/'evidence/host'
     if current is None:
         # Before a Claude prompt's first tool, its receipt already owns the
         # draft. A partially moved archive can hold that same evidence.
-        folder = state/'evidence/host'
-        if (state/CLEAR_PENDING).is_file() and not folder.is_dir():
-            folder = archive_path(state, host.load(state/CLEAR_PENDING))/'evidence/host'
         owners = [host.load(p).get('origin') or {} for p in folder.glob('prompt-*.json')]
         if ((backend == 'codex' and not store.empty_ledger(state))
                 or any(o.get('backend') == 'codex' for o in owners)):
             require(owners and all(o.get('backend') == backend for o in owners),
                     'this draft belongs to another host or lacks a bound controller')
         return
-    path = host.safe(host.session_path(state/'evidence/host', backend, session))
+    path = host.safe(host.session_path(folder, backend, session))
     message = action+' target '+str(root)+' is not bound to this controller session; use the current controller'
     if action == 'clear':
         message += ', or clear --project /absolute/path after the previous controllers have released the run'
@@ -192,6 +222,7 @@ def status(project):
         mode = ('paused' if control and control['mode'] == 'paused' else 'expired' if expired else
                 'active' if any(s.get('active') for s in sessions) else 'ended' if sessions else
                 'draft' if goal else 'none')
+        backend = 'codex' if any(s.get('codex_hooks') for s in sessions) else 'claude'
         result = dict(state=mode, project=str(root), goal=objective[1].strip() if objective else None,
             run=value['run'] if value else None, head=head, iteration=int(data['iteration']),
             max_iterations=int(data['max_iterations']), iteration_budget=rounds, breaker=data['breaker'],
@@ -204,7 +235,7 @@ def status(project):
             next=('Settle with check/close, or clear; no new work budget remains.' if expired else
                   'Iteration limit reached. Use check for the current Gate or clear to archive.' if rounds['exhausted'] else
                   'Resume or clear the paused goal; its original deadline still applies.' if mode == 'paused' else
-                  'Use /goal-loop-host:goal-loop resume to continue this run with its original budget.' if mode == 'ended' else
+                  'Use '+resume_work_command(backend)+' to continue this run with its original budget.' if mode == 'ended' else
                   'Inspect the current context and its actual acceptance evidence.'),
             completion_verified=False)
         if (state/'evidence/host/desktop-delivery.json').is_file():
@@ -256,7 +287,7 @@ def record_pause_decision(root, state, path, control, sessions, run):
               decisions=[event], control_head=store.verify_views(state)))
 
 
-def pause_locked(root, state, *, except_session=None, archive_unapproved=False):
+def pause_locked(root, state, *, except_session=None, management_transcript=None, archive_unapproved=False):
     value = runner(state)
     control = dict(version=1, project=str(root), run=value['run'] if value else None,
                    mode='paused', updated=time.time())
@@ -283,13 +314,14 @@ def pause_locked(root, state, *, except_session=None, archive_unapproved=False):
     pending = outstanding(rows)
     if (state/'evidence/host/desktop-delivery.json').is_file():
         delivery = module('goal_delivery')
-        pending.extend(delivery.cancel_native(root, delivery.current(root), except_session=except_session))
+        pending.extend(delivery.cancel_native(root, delivery.current(root), except_session=except_session,
+                                              management_transcript=management_transcript))
     return dict(state='paused', cancellation_pending=pending, budget_retained=True,
                 next=('Interrupt pending native workers and reconcile their real terminal receipts before resume/clear.'
                       if pending else 'Use resume to continue this goal or clear to archive it.'))
 
 
-def pause(project, backend=None, session=None):
+def pause(project, backend=None, session=None, *, management_transcript=None):
     root = root_path(project)
     if not (root/'.goal').exists():
         return status(root)
@@ -302,7 +334,7 @@ def pause(project, backend=None, session=None):
         check_controller(root, state, backend, session, 'pause')
         if runner(state) is None:
             return dict(state='draft', paused=False, next='Bind the goal to its host session before pausing execution.')
-        return pause_locked(root, state)
+        return pause_locked(root, state, management_transcript=management_transcript)
 
 
 def resume(project, backend, session, auto=False, *, with_context=True):
@@ -311,6 +343,7 @@ def resume(project, backend, session, auto=False, *, with_context=True):
     backend, session = host.identity(backend), host.identity(session)
     with access(root, True) as (_, state, _):
         require(not (state/CLEAR_PENDING).exists() and not (state/'store/pending').exists(), 'recovery-required: run recover first')
+        require(not store.empty_ledger(state), 'no active goal to resume; submit a new objective')
         store.verify_views(state)
         value = runner(state)
         require(value is not None, 'resume needs an existing host run; use enter to bind a new goal')
@@ -466,7 +499,7 @@ def finish_clear(state):
                 next='Start a new goal; the archived run keeps its original budget and receipts.')
 
 
-def clear(project, backend=None, session=None, *, allow_released=False):
+def clear(project, backend=None, session=None, *, allow_released=False, management_transcript=None):
     root = root_path(project)
     if not (root/'.goal').exists():
         return status(root), 0
@@ -486,7 +519,8 @@ def clear(project, backend=None, session=None, *, allow_released=False):
             archive_unapproved = json.loads(snapshot[store._VIEW_META])['approved'] is None
             if not archive_unapproved:
                 store.restore_approval_line(state)
-        paused = pause_locked(root, state, archive_unapproved=archive_unapproved)
+        paused = pause_locked(root, state, management_transcript=management_transcript,
+                              archive_unapproved=archive_unapproved)
         if paused['cancellation_pending']:
             return dict(paused, cleared=False), 3
         with archive_locks(state):
@@ -505,9 +539,10 @@ def clear(project, backend=None, session=None, *, allow_released=False):
             return finish_clear(state), 0
 
 
-def recover(project):
+def recover(project, backend=None, session=None):
     root = root_path(project)
     require((root/'.goal').is_dir(), 'no goal ledger to recover')
+    check_controller(root, root/'.goal', backend, session, 'recover')
     if (root/'.goal'/CLEAR_PENDING).exists():
         with access(root, True) as (_, state, _), archive_locks(root/'.goal'):
             return finish_clear(state)
@@ -536,10 +571,12 @@ def recover(project):
     return outcome
 
 
-def check(project):
+def check(project, backend=None, session=None):
     root = root_path(project)
     with access(root, True) as (_, state, _):
+        check_controller(root, state, backend, session, 'check')
         require(not (state/CLEAR_PENDING).exists() and not (state/'store/pending').exists(), 'recovery-required: run recover first')
+        require(not store.empty_ledger(state), 'no active goal to check')
         store.verify_views(state)
         _, snapshot = store.Store(state/'store/commits').read()
         if store.CONTROL_FILE not in json.loads(snapshot[store._VIEW_META])['views']:
@@ -573,11 +610,12 @@ def doctor():
 def command_help():
     return dict(commands=list(COMMANDS), aliases=ALIASES, default='status',
                 usage='/goal-loop-host:goal-loop <command>',
+                options={'clear': '--project /absolute/path', 'resume': '--run (start goal work after resuming)'},
                 budget='Pause and resume retain the original deadline. Clear archives the old run.')
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('action', nargs='?', default='status', choices=COMMANDS+tuple(ALIASES))
     parser.add_argument('--project', default='.')
     parser.add_argument('--backend')
@@ -597,13 +635,15 @@ def main():
     elif action == 'doctor':
         value = doctor()
     elif action == 'check':
-        value = check(args.project)
+        value = check(args.project, args.backend, args.session)
         failures = {r['result'] for r in value['checks'].values()}
         rc = 0 if value['completion_verified'] else 4 if 4 in failures else 3 if 3 in failures else 2
     elif action == 'resume':
         value, rc = resume(args.project, args.backend, args.session, args.auto)
     elif action == 'clear':
         value, rc = clear(args.project, args.backend, args.session)
+    elif action == 'recover':
+        value = recover(args.project, args.backend, args.session)
     else:
         value = globals()[action](args.project)
     print(json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False))

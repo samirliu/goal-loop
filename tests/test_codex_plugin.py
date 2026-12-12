@@ -3,11 +3,13 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import queue
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -67,13 +69,112 @@ class CodexGoal(unittest.TestCase):
         host.end(self.root, 'cc-session', 'claude')
         self.assertNotIn('Archived', self.prompt('$goal-loop clear --project '+str(self.root))['reason'])
 
+    @unittest.skipUnless(shutil.which('codex'), 'Codex CLI required')
+    def test_native_controls_return_receipts_before_model_request(self):
+        runtime = tempfile.TemporaryDirectory(prefix='goal-loop-codex-native-')
+        self.addCleanup(runtime.cleanup)
+        runtime_root = Path(runtime.name).resolve()
+        marketplace, profile = runtime_root/'marketplace', runtime_root/'isolated-codex'
+        profile.mkdir()
+        subprocess.run([sys.executable, '-I', str(ROOT/'adapters/codex/build.py'), '--output', marketplace],
+                       check=True, capture_output=True, timeout=30)
+        env = dict(os.environ, CODEX_HOME=str(profile), CODEX_API_KEY='fixture', OPENAI_API_KEY='fixture',
+                   OPENAI_BASE_URL='http://127.0.0.1:1/v1')
+        for args in (['marketplace', 'add', str(marketplace)], ['add', 'goal-loop@goal-loop-local']):
+            subprocess.run(['codex', 'plugin', *args], cwd=self.root, env=env,
+                           check=True, capture_output=True, timeout=20)
+        with (profile/'config.toml').open('a') as stream:
+            stream.write('\n[model_providers.fixture]\nname = "Offline fixture"\n'
+                         'base_url = "http://127.0.0.1:1/v1"\nwire_api = "responses"\n'
+                         'request_max_retries = 0\nstream_max_retries = 0\n')
+        messages = queue.Queue()
+        with subprocess.Popen(['codex', 'app-server', '--listen', 'stdio://', '-c', 'model_provider="fixture"',
+                               '-c', 'model="fixture-model"'], cwd=self.root, env=env, text=True,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as native:
+            def read_messages():
+                for line in native.stdout:
+                    messages.put(json.loads(line))
+            threading.Thread(target=read_messages, daemon=True).start()
+            def send(message):
+                native.stdin.write(json.dumps(message)+'\n')
+                native.stdin.flush()
+            def request(number, method, **params):
+                send(dict(id=number, method=method, params=params))
+                while True:
+                    message = messages.get(timeout=20)
+                    if message.get('id') == number and 'method' not in message:
+                        self.assertNotIn('error', message)
+                        return message['result']
+            try:
+                request(1, 'initialize', clientInfo=dict(name='goal-loop-native-test', version='1'),
+                        capabilities=dict(experimentalApi=True))
+                send(dict(method='initialized'))
+                listed = request(2, 'hooks/list', cwds=[str(self.root)])['data'][0]['hooks']
+                plugin = [h for h in listed if h.get('pluginId') == 'goal-loop@goal-loop-local']
+                self.assertTrue(plugin)
+                self.assertTrue(all(Path(h['sourcePath']).is_relative_to(profile) for h in plugin))
+                request(3, 'config/batchWrite', reloadUserConfig=True, edits=[
+                    dict(keyPath='hooks.state.'+json.dumps(h['key']), value=dict(trusted_hash=h['currentHash']),
+                         mergeStrategy='replace') for h in plugin])
+                self.session = request(4, 'thread/start', cwd=str(self.root), approvalPolicy='never',
+                                       sandbox='workspace-write')['thread']['id']
+                self.start()  # Seed the real thread's ledger without a model call.
+                initial_run = json.loads((self.state/'runner.json').read_bytes())['run']
+                self.root.joinpath('answer.txt').write_text('correct')
+                contract = context.show(self.root, True)['author_contract']['template']
+                (self.state/'goal.md').write_text(contract.replace('<outcome>', self.request)
+                    .replace('<yes/no statement>', 'answer is correct')
+                    .replace('<command>', 'grep -Fx correct answer.txt'))
+                (self.state/'work-plan.md').write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+                self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
+                cases = [('help', '"commands"'), ('-h', '"commands"'), ('--help', '"commands"'),
+                         ('doctor', '"healthy": true'), ('', '"state": "active"'),
+                         ('status', '"state": "active"'), ('pause', '"state": "paused"'),
+                         ('resume', '"resumed": true'), ('continue', '"resumed": true'), ('继续', '"resumed": true'),
+                         ('check', '"completion_verified": false'), ('recover', '"recovered": true'),
+                         ('resume --auto', 'Resume did not finish'),
+                         ('clear --project relative', 'Clear did not finish'),
+                         ('clear --project='+shlex.quote(str(self.root)), 'Archived '),
+                         ('resume --run', 'no active goal to resume'), ('check', 'no active goal to check')]
+                for number, (suffix, expected) in enumerate(cases, 10):
+                    with self.subTest(input=suffix):
+                        prompt = '$goal-loop:goal-loop'+(' '+suffix if suffix else '')
+                        turn = request(number, 'turn/start', threadId=self.session,
+                                       input=[dict(type='text', text=prompt, text_elements=[])])['turn']['id']
+                        receipt = None
+                        while True:
+                            message = messages.get(timeout=20)
+                            method = message.get('method')
+                            params = message.get('params') or {}
+                            self.assertNotEqual(method, 'error', message)
+                            if method == 'hook/completed' and params.get('turnId') == turn:
+                                run = params['run']
+                                if run['eventName'] == 'userPromptSubmit':
+                                    self.assertEqual(run['status'], 'blocked', run)
+                                    receipt = '\n'.join(entry['text'] for entry in run['entries'])
+                            if method == 'turn/completed' and params['turn']['id'] == turn:
+                                self.assertEqual(params['turn']['status'], 'completed', params)
+                                break
+                        self.assertIsNotNone(receipt)
+                        self.assertIn(expected, receipt)
+                self.assertEqual(commands.status(self.root)['state'], 'none')
+                archived = next((self.state/'history').glob('*/runner.json'))
+                self.assertEqual(json.loads(archived.read_bytes())['run'], initial_run)
+                self.assertEqual((self.root/'answer.txt').read_text(), 'correct')
+            finally:
+                native.terminate()
+                native.wait(timeout=10)
+
     def test_codex_resume_retains_the_native_review_and_original_owner(self):
         self.start()
         run = json.loads((self.state/'runner.json').read_text())['run']
         self.assertEqual(self.prompt('$goal-loop pause')['decision'],'block')
         self.session = 'new-session'
         resumed = self.prompt('$goal-loop resume')
-        self.assertIn(self.request, resumed['hookSpecificOutput']['additionalContext'])
+        self.assertEqual(resumed['decision'], 'block')
+        self.assertTrue(json.loads(resumed['reason'])['resumed'])
+        work = self.prompt('$goal-loop resume --run')
+        self.assertIn(self.request, work['hookSpecificOutput']['additionalContext'])
         root, path = host.folder(self.root)
         owner = host.active(path, root)
         self.assertTrue(owner['codex_hooks'])
@@ -118,7 +219,7 @@ class CodexGoal(unittest.TestCase):
             (project/'answer.txt').write_text('partial output')
             self.assertEqual(self.prompt('$goal-loop pause')['decision'], 'block')
             self.session = 'resumed-controller'
-            self.assertIn('hookSpecificOutput', self.prompt('$goal-loop resume'))
+            self.assertEqual(self.prompt('$goal-loop resume')['decision'], 'block')
         check = project/'check.py'
         check.write_text("from pathlib import Path\nraise SystemExit(0 if Path('answer.txt').read_text() == 'correct' else 1)\n")
         artifact = project/'answer.txt'

@@ -85,7 +85,7 @@ class DesktopDelivery(unittest.TestCase):
         self.assertEqual(status.returncode, 0, status.stderr)
         view = json.loads(status.stdout)
         self.assertEqual((view['state'], view['next'], view['completion_verified']),
-                         ('needs-resume', delivery.RESUME, False))
+                         ('needs-resume', delivery.RESUME_WORK, False))
         self.assertEqual(view['delivery']['native_session_state'], 'failed')
         self.assertEqual(delivery.current(self.root), before)
         self.set_member(self.session, 'running')
@@ -685,7 +685,33 @@ class DesktopDelivery(unittest.TestCase):
         before = delivery.current(self.root)
         reply = self.hook('UserPromptSubmit', prompt=delivery.RESUME)
         self.assertEqual(delivery.current(self.root), before)
-        self.assertIn('hookSpecificOutput', reply)
+        self.assertEqual(reply['decision'], 'block')
+        self.assertTrue(json.loads(reply['reason'])['resumed'])
+
+    def test_management_prompt_does_not_cancel_its_own_registered_desktop_session(self):
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        cli = self.command('goal_commands.py', 'clear', '--project', self.root)
+        self.assertEqual(cli.returncode, 3)
+        self.assertEqual(json.loads(cli.stdout)['cancellation_pending'][0]['session'], self.session)
+
+        prefix = '/goal-loop-host:goal-loop '
+        paused = self.hook('UserPromptSubmit', prompt=prefix+'pause')
+        self.assertEqual(paused['decision'], 'block')
+        self.assertEqual(json.loads(paused['reason'])['cancellation_pending'], [])
+        resumed = self.hook('UserPromptSubmit', prompt=prefix+'resume')
+        self.assertTrue(json.loads(resumed['reason'])['resumed'])
+        cleared = self.hook('UserPromptSubmit', prompt=prefix+'clear')
+        self.assertEqual(cleared['decision'], 'block')
+        self.assertIn('Archived ', cleared['reason'])
+        self.assertFalse((self.root/'.goal/runner.json').exists())
+        self.assertEqual(len(list((self.root/'.goal/history').glob('*/runner.json'))), 1)
+        self.assertEqual(self.artifact.read_text(), 'print("bad")\n')
+        for command in ('continue', '继续', 'resume --run', 'check'):
+            with self.subTest(command=command):
+                reply = self.hook('UserPromptSubmit', prompt=prefix+command)
+                self.assertEqual(reply['decision'], 'block')
+                self.assertIn('no active goal', reply['reason'])
+
 
     def test_three_empty_automatic_rounds_and_resume_keep_original_run(self):
         self.hook('UserPromptSubmit', prompt=self.prompt)
@@ -719,12 +745,16 @@ class DesktopDelivery(unittest.TestCase):
         resumed_session = str(uuid.uuid4())
         self.set_member(resumed_session, 'running')
         result = self.hook('UserPromptSubmit', session=resumed_session, prompt=delivery.RESUME)
-        self.assertIn('Continue the saved goal', result['hookSpecificOutput']['additionalContext'])
+        self.assertEqual(result['decision'], 'block')
+        self.assertTrue(json.loads(result['reason'])['resumed'])
         after = delivery.current(self.root)
         self.assertEqual((before['run'], before['deadline']), (after['run'], after['deadline']))
         self.assertEqual(after['turn']['session'], resumed_session)
         self.assertEqual(after['objective'], before['objective'])
         self.assertEqual(delivery.observation_history(after, ['AC-1']), [])
+        work = self.hook('UserPromptSubmit', session=resumed_session, prompt=delivery.RESUME+' --run')
+        self.assertIn('Continue the saved goal', work['hookSpecificOutput']['additionalContext'])
+        self.assertEqual(delivery.current(self.root)['turn']['prompt'], delivery.RESUME+' --run')
 
     def test_unmeasurable_final_check_cannot_confirm_an_exhausted_business_repair(self):
         self.hook('UserPromptSubmit', prompt=self.prompt)

@@ -1,8 +1,8 @@
 # goal-loop
 
-**v4.7.3** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
+**v4.7.4** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
 
-4.7.3 修复普通目标漏记原生基线检查和自动盖戳误判地图过期的问题。登记桌面目标在全量检查通过后会明确给出审阅交接指引。审阅报告的业务条目全部通过、仅剩源文歧义时，插件会保留已验条目并单独补审争议。详见[管理命令](references/commands.md)。
+4.7.4 让 cc-haha 和 Codex 的管理命令由宿主直接执行。`resume` 恢复原目标状态，`resume --run` 恢复后继续业务工作。登记桌面目标的 `clear` 可在当前会话完成归档，保留旧账本和业务文件。详见[管理命令](references/commands.md)。
 
 ## 目标怎样执行
 
@@ -101,10 +101,11 @@ $goal-loop 修复订单导出的日期排序。相同日期保留原顺序。验
 | --- | --- |
 | `$goal-loop status`、`$goal-loop check` | 查看状态、运行原终验 |
 | `$goal-loop pause`、`$goal-loop resume` | 暂停或按原预算恢复 |
+| `$goal-loop resume --run` | 先由宿主恢复，再显式启动原目标的业务工作 |
 | `$goal-loop clear` | 用脚本归档当前目标，保留历史 |
 | `$goal-loop recover`、`$goal-loop doctor` | 恢复中断的账本事务、检查运行依赖 |
 
-明确的管理命令由宿主 hook 执行，恢复成功后模型接着执行原目标。已有其他同名 skill 时可用 `$goal-loop:goal-loop`。更新构建后按 Codex 提示重新审阅 hooks。[宿主接入细节](references/host.md#原生配置) · [Codex 官方 hooks 说明](https://learn.chatgpt.com/docs/hooks)
+管理命令由宿主 hook 执行并直接返回回执。单独输入 `resume` 只恢复运行状态。需要模型继续业务时，显式输入 `resume --run`。已有其他同名 skill 时可用 `$goal-loop:goal-loop`。更新构建后按 Codex 提示重新审阅 hooks。[宿主接入细节](references/host.md#原生配置) · [Codex 官方 hooks 说明](https://learn.chatgpt.com/docs/hooks)
 
 ## 使用与完成判定
 
@@ -114,6 +115,7 @@ $goal-loop 修复订单导出的日期排序。相同日期保留原顺序。验
 /goal-loop-host:goal-loop status
 /goal-loop-host:goal-loop pause
 /goal-loop-host:goal-loop resume
+/goal-loop-host:goal-loop resume --run
 /goal-loop-host:goal-loop clear
 /goal-loop-host:goal-loop check
 /goal-loop-host:goal-loop recover

@@ -40,6 +40,7 @@ ID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 FILE = re.compile(r'[\w./-]+')
 MARKER = 'goal-loop desktop continuation '
 RESUME = '/goal-loop-host:goal-loop resume'
+RESUME_WORK = RESUME+' --run'
 
 
 def checksum(value):
@@ -318,43 +319,52 @@ def prepare(root, record, rule):
             'registered delivery changed during entry')
 
 
-def on_prompt(root, record, backend, session, action, prompt, payload):
-    if action == 'resume' and len(prompt.split()) == 2 and record['state'] != 'review-required':
-        if record['state'] == 'completed':
-            return context_message('This goal already has a saved settlement. Report the current status if needed.')
-        transcript = native_file(payload, session)
-        member = native_member(transcript, session) if transcript else None
-        if not member or member.get('state') not in ('running', 'blocked'):
-            return context_message('The original desktop identity is unavailable. Report the registered goal as awaiting recovery.')
-        state = root/'.goal'
-        if (state/'store/pending').exists():
-            return context_message('Recover the original pending ledger transaction before resuming.')
-        control = host.goal_control(root)
-        attempt = record['turn']
-        old = native_member(Path(attempt['transcript']), attempt['session'])
-        paused = control and control['mode'] == 'paused'
-        if record['state'] == 'closing' or (record['state'] == 'awaiting-terminal' and not paused and
-                                           (session != attempt['session'] and old and old['state'] != 'stopped')):
-            launch(root, record['run'])
-            return context_message('The original turn has a pending settlement. Observe that receipt with status; continue when it is resolved.')
-        if session != attempt['session'] and old and old['state'] in ('running', 'blocked'):
-            return context_message('The original desktop session is still running or awaiting approval. Keep that handle and report its status.')
-        require(record['state'] != 'preparing', 'registered contract preparation was interrupted; inspect with recover')
-        rule = approved(root, record['objective'], record['authorization'])
-        require(file_hash(state/'goal.md') == record['contract'], 'registered acceptance contract changed')
-        value, status_code = module('goal_commands').resume(root, backend, session, True, with_context=False)
-        if status_code or not value.get('resumed'):
-            return context_message(value['next'])
-        if (value.get('already_active') and record['state'] in ('active', 'continuing')
-                and (session, str(transcript)) == (attempt['session'], attempt['transcript'])):
-            return instructions(rule, resumed=True)
+def resume_command(root, record, backend, session, prompt, payload, *, run_work=False):
+    """Rebind the registered controller before any explicitly requested model work."""
+    require(backend == 'claude', 'this registered goal belongs to cc-haha')
+    if record['state'] == 'completed':
+        return dict(state='completed', resumed=False, next='This goal already has a saved settlement. Use status.')
+    require(record['state'] != 'review-required', 'review the existing amendment before resuming')
+    transcript = native_file(payload, session)
+    member = native_member(transcript, session) if transcript else None
+    require(member and member.get('state') in ('running', 'blocked'),
+            'the native desktop identity is unavailable; use the cc-haha desktop session')
+    state = root/'.goal'
+    require(not (state/'store/pending').exists(), 'recover the original pending ledger transaction before resuming')
+    control = host.goal_control(root)
+    attempt = record['turn']
+    old = native_member(Path(attempt['transcript']), attempt['session'])
+    paused = control and control['mode'] == 'paused'
+    if record['state'] == 'closing' or (record['state'] == 'awaiting-terminal' and not paused and
+                                       session != attempt['session'] and old and old['state'] != 'stopped'):
+        launch(root, record['run'])
+        return dict(state=record['state'], resumed=False, next='Observe the pending settlement with status.')
+    if session != attempt['session'] and old and old['state'] in ('running', 'blocked'):
+        return dict(state=record['state'], resumed=False, next='Keep the running desktop session and observe it with status.')
+    require(record['state'] != 'preparing', 'registered contract preparation was interrupted; use recover')
+    rule = approved(root, record['objective'], record['authorization'])
+    require(file_hash(state/'goal.md') == record['contract'], 'registered acceptance contract changed')
+    value, status_code = module('goal_commands').resume(root, backend, session, True, with_context=False)
+    if status_code or not value.get('resumed'):
+        return value
+    same_turn = (value.get('already_active') and record['state'] in ('active', 'continuing')
+                 and (session, str(transcript)) == (attempt['session'], attempt['transcript']))
+    if not same_turn:
         resumed = update(root, record, state='active', turn=turn(session, transcript, prompt, member),
-                         continue_token=None, stop=None, empty=0, rounds=0, idle_rounds=0, stop_advances=0, review_defects=None, check_history=[], last_error=None)
+                         continue_token=None, stop=None, empty=0, rounds=0, idle_rounds=0, stop_advances=0,
+                         review_defects=None, check_history=[], last_error=None)
         require(resumed is not None, 'delivery changed while resuming; inspect status')
-        return instructions(rule, resumed=True)
+    elif run_work:
+        # A command-only resume produces no model answer. Bind the actual
+        # work prompt and native result cursor, retaining previous measurements.
+        observed = turn(session, transcript, prompt, member)
+        observed['generation'] = attempt['generation']
+        require(update(root, record, turn=observed) is not None, 'delivery changed while resuming; inspect status')
+    return instructions(rule, resumed=True) if run_work else value
+
+
+def on_prompt(root, record, session, prompt):
     if record['turn']['session'] != session or record['state'] not in ('active', 'continuing', 'awaiting-terminal', 'closing'):
-        return None
-    if action is not None:
         return None
     if prompt == record['turn']['prompt']:
         return context_message('The original goal is already registered in this session. Observe the existing run.')
@@ -1639,7 +1649,7 @@ def dashboard(root, record, head, expired):
     state = record['state']
     view = dict(state=state, run=record['run'], objective=record['objective'], deadline_epoch=record['deadline'],
                 native=record.get('native'), automatic_rounds=record['rounds'], empty_rounds=record['empty'],
-                artifact=record.get('artifact'), completion_verified=False, next=RESUME)
+                artifact=record.get('artifact'), completion_verified=False, next=RESUME_WORK)
     if (gap := record.get('review_gap')) and gap['generation'] == record['turn']['generation']:
         view['review_gap'] = {key: gap[key] for key in ('issues', 'sources', 'receipts', 'artifact')}
     if 'settlement_seconds' in record:
@@ -1705,11 +1715,15 @@ def dashboard(root, record, head, expired):
     return view
 
 
-def cancel_native(root, record, *, except_session=None):
+def cancel_native(root, record, *, except_session=None, management_transcript=None):
     """A paused fence is already durable. Confirm native interruption independently."""
     attempt = record['turn']
     session, transcript = attempt['session'], Path(attempt['transcript'])
-    if session == except_session or record['state'] in ('completed', 'expired', 'blocked', 'needs-resume'):
+    # cc-haha marks the session running before UserPromptSubmit. A management
+    # prompt in that same native transcript has no worker to stop or wait for.
+    if session == except_session or transcript == management_transcript:
+        return []
+    if record['state'] in ('completed', 'expired', 'blocked', 'needs-resume'):
         return []
     member = native_member(transcript, session)
     if member and member['state'] in ('stopped', 'completed', 'failed'):
