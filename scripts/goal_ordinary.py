@@ -16,9 +16,11 @@ def draft_example(request, initial, *, staged_only=False):
     # instruction to run a program need not be a check at all.
     if staged_only and matches:
         return
-    matches += re.findall(start+r'run '+literal+
-                          r'(?= before (?:editing|making changes|the (?:edit|change|repair)) and after\b)',
-                          request, re.I)
+    introduction = r'(?:'+start+r'(?:run|execute) |' \
+                   r'\b(?:registered|original|baseline|acceptance|frozen) (?:check|command):? )'
+    stages = (r'(?= before (?:editing|making changes|the (?:edit|change|repair)|(?:any |all )?(?:edits|changes))'
+              r' and (?:again )?after\b)')
+    matches += re.findall(introduction+literal+stages, request, re.I)
     if len(matches) != 1:
         return
     command = matches[0][1]

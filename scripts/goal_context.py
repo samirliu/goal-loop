@@ -163,6 +163,11 @@ def staged_review_rows(root, session, scope, *, ordinary_native=False):
                            native_call=row.get('tool_use_id'),
                            started=row.get('started'), finished=row.get('at'), checks=row['checks'],
                            details=row.get('details'), observation=row['observation']))
+        if checkpoint := row.get('entry_checkpoint'):
+            crew.require(checkpoint['files'] == checkpoint['initial_files'],
+                         'review-result: the first recorded check was on changed files. '
+                         'Report the missing pre-edit evidence. Restoring earlier bytes cannot prove order.')
+            stages[-1]['entry_checkpoint'] = checkpoint
         for call, edit in row.get('method_work', {}).get('calls', {}).items():
             if edit.get('kind') in ('Edit','Write') and edit.get('ok'):
                 stages.append(dict(type='observed-edit', after_decision=row['id'], native_call=call,
@@ -733,10 +738,16 @@ def execution_view(root, state, head, waves, enabled, default_policy_state=None)
     return binding, commands, details, description
 
 
-def controller_view(root, state):
+@cache
+def controller_host():
     spec = importlib.util.spec_from_file_location('context_controller', HERE/'goal_host.py')
     host = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(host)
+    return host
+
+
+def controller_view(root, state):
+    host = controller_host()
     rows = [host.load(p) for p in sorted((state/'evidence/host').glob('session-*.json'))]
     current = [r for r in rows if r.get('active') and r.get('project') == str(root)]
     command = None
@@ -1292,6 +1303,10 @@ def verify_with_feedback(root, state, fd, command, value):
     artifact = binding['artifact']
     path = store._close_path(state, VERIFICATION_FEEDBACK)
     before = read_input(path)
+    controllers = [row for row in binding['host_sessions'] if row.get('active')]
+    checkpoint = None
+    if before is None and len(controllers) == 1 and controllers[0].get('codex_hooks'):
+        checkpoint = controller_host().entry_checkpoint(root, controllers[0])
     started = time.time()
     result = protected(root, [*command, '--expect-artifact', artifact], value['deadline_monotonic'], fd, 'exclusive-read')
     sys.stdout.write(result['stdout'])
@@ -1305,7 +1320,6 @@ def verify_with_feedback(root, state, fd, command, value):
         contract_ids, ids = feedback.feedback_scope(contract)
         output = result['stdout'] + '\n' + result['stderr']
         measured = feedback.observation(ids, output, result['result'], contract_ids=contract_ids)
-        controllers = [row for row in binding['host_sessions'] if row.get('active')]
         runner = state/'runner.json'
         run = budget.runner_data(runner.read_bytes())['run'] if runner.exists() else saved.get('run') or uuid.uuid4().hex
         if saved.get('run', run) != run:
@@ -1319,6 +1333,8 @@ def verify_with_feedback(root, state, fd, command, value):
             controller = [controllers[0]['backend'], controllers[0]['session'], binding['control']]
         event = dict(id=uuid.uuid4().hex, run=run, contract=binding['contract'], controller=controller, source='tool', started=started,
                      iteration=int(value['iteration'])+1, artifact=artifact, at=time.time(), observation=measured, operations=[])
+        if checkpoint is not None:
+            event['entry_checkpoint'] = checkpoint
         event['work_key'] = feedback.decision_digest([run, controller, binding['contract'], artifact, contract_ids])
         previous = history[-1] if history else {}
         observations.append(event)

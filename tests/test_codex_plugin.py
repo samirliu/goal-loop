@@ -227,6 +227,54 @@ class CodexGoal(unittest.TestCase):
         self.assertEqual(self.tool('PreToolUse','exec_command','retry',dict(cmd=combined)), {})
         self.assertEqual(self.tool('PreToolUse','exec_command','retry-raw',dict(cmd=command)), {})
 
+    def test_registered_check_before_any_edits_is_a_checkpoint_in_an_ordinary_goal(self):
+        (self.root/'audit.py').write_text('raise SystemExit(1)')
+        self.request += ' We need a registered check python3 -BI audit.py before any edits and again after each item.'
+        self.start()
+        cmd = 'cd '+shlex.quote(str(self.root))+' && python3 -BI audit.py; echo "exit=$?"'
+        decision = self.tool('PreToolUse','exec_command','before',dict(cmd=cmd))['hookSpecificOutput']
+        self.assertEqual(decision['permissionDecision'], 'deny')
+        self.assertIn('verify_current', decision['permissionDecisionReason'])
+
+    def test_measured_baseline_matches_original_named_files(self):
+        self.check_baseline_order(late=False)
+
+    def test_later_restoration_cannot_supply_a_missing_baseline(self):
+        self.check_baseline_order(late=True)
+
+    def check_baseline_order(self, *, late):
+        artifact = self.root/'answer.txt'
+        artifact.write_text('original')
+        (self.root/'check.py').write_text("from pathlib import Path\nraise SystemExit(0 if Path('answer.txt').read_text() == 'correct' else 1)\n")
+        self.request += ' Run python3 check.py before editing and after the repair.'
+        self.start()
+        template = context.show(self.root, True)['author_contract']['template']
+        (self.state/'goal.md').write_text(template.replace('<outcome>', self.request).replace(
+            '<yes/no statement>', self.request).replace('<command>', 'python3 check.py'))
+        plan = self.state/'work-plan.md'
+        plan.write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+        self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
+        if late:
+            artifact.write_text('partial')
+            self.run_map(context.show(self.root, True)['verify_current'], expected=2)
+            artifact.write_text('original')
+        self.run_map(context.show(self.root, True)['verify_current'], expected=2)
+        artifact.write_text('correct')
+        plan.write_text(plan.read_text().replace('[ ]','[x]'))
+        self.run_map(context.show(self.root, True)['verify_current'])
+        view = context.show(self.root, True)
+        cmd = view['submissions']['close']['review']['prepare_command']
+        step = subprocess.run(shlex.split(cmd), cwd=self.root, capture_output=True, text=True, timeout=45)
+        if late:
+            self.assertNotEqual(step.returncode, 0)
+            self.assertIn('missing pre-edit evidence', step.stderr)
+        else:
+            self.assertEqual(step.returncode, 0, step.stderr)
+            frozen = next((self.state/'evidence/host').glob('review-process-*.jsonl'))
+            header, first, *_ = map(json.loads, frozen.read_text().splitlines())
+            self.assertEqual(first['entry_checkpoint']['files'], header['initial_files'])
+            self.assertNotEqual(first['entry_checkpoint']['files']['answer.txt'], header['review_files']['answer.txt'])
+
     def test_read_only_native_results_do_not_expire_the_stamp_they_returned(self):
         self.start()
         template = context.show(self.root, True)['author_contract']['template']

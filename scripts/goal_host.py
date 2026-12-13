@@ -739,7 +739,9 @@ def response(row):
                                'checked artifact version, times, criteria and observed results. Observed-edit '
                                'lines identify witnessed file changes after that decision. If the binding lists '
                                'file hashes, compare prompt-entry and review-time bytes for the named paths. '
-                               'Two snapshots alone cannot establish continuous immutability. Cite the relative '
+                               'entry_checkpoint binds the first measured check to named files at entry. '
+                               'An item passing at the first observed check does not establish its initial state. '
+                               'Later restoration cannot establish earlier order. Cite the relative '
                                'file and lines. Inspect the deliverable and checker for business correctness.')
                 elif 'process_basis' in scope:
                     prompt += ('\nFor ordinary goals, the ready response includes complete small files and may include '
@@ -1604,6 +1606,26 @@ def help_probe(package, words):
         and (len(group) == 4 or
         (group[4:-1] == ['2', '>&', '1', '|', 'head'] and re.fullmatch(r'-\d+', group[-1])))
         for group in parts)
+
+
+def entry_checkpoint(root, current):
+    """Bind the first measured version to prompt inputs for explicit pre/post checks."""
+    request = current.get('request') or ''
+    if 'before' not in request.lower():
+        return
+    prompt = origin_prompt(root, budget.runner_data((root/'.goal/runner.json').read_bytes()))
+    initial = prompt.get('initial_files') or {}
+    if not prompt.get('codex_turn') or prompt.get('request') != request:
+        return
+    command = module('goal_ordinary').draft_example(request, initial, staged_only=True)
+    if not command:
+        return
+    criterion = history.check_source(root, request, command)
+    if not criterion or not criterion.startswith('AC-'):
+        return
+    known = {name: digest for name, digest in initial.items()
+             if digest == 'missing' or re.fullmatch('[a-f0-9]{64}', digest or '')}
+    return dict(criterion=criterion, initial_files=known, files=history.hashes(root, known))
 
 
 def codex_checkpoint_hint(root, current, payload):
