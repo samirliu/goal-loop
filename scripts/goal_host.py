@@ -612,9 +612,9 @@ def bind_review_inputs(root, row):
     row['review_binding'] = module('goal_quality').review_binding(row)
 
 
-def validate_review_inputs(root, row):
+def validate_review_inputs(root, row, *, launched=False):
     if 'review_kind' not in row:
-        return
+        return True
     quality = module('goal_quality')
     require(quality.review_binding(row)==row.get('review_binding'), 'review-result: input binding changed')
     require(review_versions(root,row)==row['review_versions'], 'review-result: reviewed source changed during review')
@@ -622,9 +622,13 @@ def validate_review_inputs(root, row):
         require(Path(frozen).name=='review-process-'+store._hash(quality.read_file(root,frozen))+'.jsonl',
                 'frozen review process evidence changed')
     scope = row['review']
-    if 'process_basis' in scope:
-        require(quality.process_basis(root,root/'.goal/evidence/host',row)==scope['process_basis'],
-                'review-result: process changed during review')
+    if ('process_basis' in scope and
+            quality.process_basis(root,root/'.goal/evidence/host',row)!=scope['process_basis']):
+        # A worker already exists. Preserve the native dispatch evidence for
+        # settlement, without handing it a new assignment or accepting a verdict.
+        require(launched, 'review-result: process changed during review')
+        return False
+    return True
 
 
 def response(row):
@@ -2062,13 +2066,14 @@ def ready(project, ticket):
         target, row = get(path, ticket)
         require(row['phase'] == 'prepared', 'attempt is not active')
         limits(root)
+        current_inputs = True
         if not row.get('review'):
             crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
         else:
             require(row['call_id'] and row['agent_id'], 'review readiness requires a native launch')
-            validate_review_inputs(root,row)
+            current_inputs = validate_review_inputs(root,row,launched=True)
         require(row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
-        sources = review_sources(root, row) if (row.get('review') or {}).get('coverage') else {}
+        sources = review_sources(root, row) if current_inputs and (row.get('review') or {}).get('coverage') else {}
         if row['ready'] is None:
             if not row.get('review'):
                 worker = crew.Wave(root, row['wave'])
@@ -2096,6 +2101,9 @@ def ready(project, ticket):
                 save(record, dispatch)
             require(load(record) == dispatch, 'independent dispatch evidence changed')
             evidence = record.relative_to(root).as_posix()
+            if not current_inputs:
+                return dict(ticket=ticket, dispatch_evidence=evidence, stale=True,
+                            instructions='The process evidence changed. Stop this review and return UNVERIFIABLE.')
         if row.get('codex_hooks') and row.get('review'):
             return dict(ticket=ticket, dispatch_evidence=evidence, assignment=response(row)['prompt'], **originals,
                         instructions='Inspect the supplied originals and the frozen evidence paths in your assignment. '

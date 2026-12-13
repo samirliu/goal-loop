@@ -921,6 +921,8 @@ class ContextEntry(unittest.TestCase):
         ready = json.loads(subprocess.check_output(shlex.split(fresh['ready_command'])))
         evidence = json.loads((self.f.project/ready['dispatch_evidence']).read_text())['payload']
         self.assertEqual((evidence['reviewer'], evidence['call_id']), ('reviewer', 'current'))
+        self.assertTrue(ready['stale'])
+        self.assertFalse(set(ready) & {'project_texts','frozen_process','assignment'})
         self.assertNotIn('review_result', attempt(fresh))
 
     def test_ordinary_map_survives_host_callbacks_and_orders_work_before_review(self):
