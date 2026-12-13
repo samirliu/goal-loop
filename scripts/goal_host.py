@@ -653,8 +653,9 @@ def response(row):
                     'review-result: input binding changed')
         reading = ('Use cat FILE, ls DIRECTORY or view_image to inspect the project. '
                    if row.get('codex_hooks') else 'Independently inspect project_texts in the ready result first. '
-                   'These are complete project files. Use targeted Read, Grep or Glob for missing evidence. '
-                   'Limit searches to the named project files. Never search parent directories or plugin sources. ')
+                   'These are complete project files. Use Read or Grep on named files for missing evidence. '
+                   'Use Glob only with an explicit business subdirectory. The ledger is private except for '
+                   'the contract and the evidence assigned to this ticket. Never search parent directories or plugin sources. ')
         prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'+reading+
                   'Preserve any calibration requirements. Keep the report in your final response.\n'+scope['brief'])
         if index := row.get('review_index'):
@@ -2138,7 +2139,7 @@ def ready(project, ticket):
                     'For scope compare initial_files with review_files and recorded writes. For approval inspect '
                     '.goal/goal.md. This ticket has a separate reviewer recorded in dispatch_evidence. '
                     'Authorizations alone do not require a process audit. Cite the frozen files. '
-                    'If evidence is missing or contradictory, use targeted Read, Glob or Grep. '
+                    'If evidence is missing or contradictory, use Read or Grep on the named files. '
                     'Return the requested JSON once each material obligation has a verdict.')
             if name := row.get('review_history'):
                 path = safe(root/name)
@@ -2564,6 +2565,9 @@ def owned_shell(root, path, current, payload):
         if name == 'Grep':
             require(resolved != root, 'Target Grep at a business file or subdirectory outside the ledger.')
         if name == 'Glob':
+            # Root globs can enumerate private ledger names even without a literal ".goal".
+            require(resolved != root and resolved.is_dir(),
+                    'Set Glob path to a business subdirectory. Use Read or Grep on named project files at the root.')
             pattern = tool.get('pattern')
             require(isinstance(pattern, str) and not Path(pattern).is_absolute()
                     and '..' not in Path(pattern).parts and '.goal' not in pattern.casefold(),

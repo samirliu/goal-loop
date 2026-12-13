@@ -295,11 +295,21 @@ class DesktopDelivery(unittest.TestCase):
                            self.root/'.goal/goal.md', folder/('review-dispatch-'+row['id']+'.json')]:
                 self.assertEqual(self.hook('PreToolUse', tool_name='Read', agent_id=call,
                                           tool_input=dict(file_path=str(target))), {})
+            with tempfile.TemporaryDirectory(dir=self.root) as business:
+                for tool, args in [('Glob', dict(path=business, pattern='**/*.py')),
+                                   ('Grep', dict(path=business, pattern='approved')),
+                                   ('Grep', dict(path='check.py', pattern='assert'))]:
+                    self.assertEqual(self.hook('PreToolUse', tool_name=tool, agent_id=call,
+                                               tool_input=args), {})
             for tool, args in [('Read',dict(file_path=str(report_path))),
                                ('Read',dict(file_path=str(alias))),
                                ('Read',dict(file_path='.goal/loop-log.md')),
                                ('Read',dict(file_path=str(folder/('attempt-'+prior+'.json')))),
                                ('Grep',dict(path=str(self.root),pattern='verdict')),
+                               ('Glob',dict(path=str(self.root),pattern='**/*')),
+                               ('Glob',dict(pattern='*.json')),
+                               ('Glob',dict(path='.',pattern='*/**/review-return-*')),
+                               ('Glob',dict(path='.goal/goal.md',pattern='**/*')),
                                ('Glob',dict(pattern='.goal/evidence/host/*.json'))]:
                 with self.subTest(tool=tool,inputs=args):
                     reply = self.hook('PreToolUse',tool_name=tool,tool_input=args,agent_id=call)
