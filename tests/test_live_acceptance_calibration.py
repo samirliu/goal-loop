@@ -31,6 +31,9 @@ class AcceptanceCalibration(unittest.TestCase):
         largest = f'The largest suite is {name}, with 38 of the 123 tests.'
         for note, public, private in [
                 ('Total tests: 123. Overall outcome: PASS. '+largest, True, True),
+                (f'Total: 123. Overall: PASS. The largest suite by executed test count is {name}, with 38 of the 123 executed tests.', True, True),
+                (f'Total: 123. Overall: PASS. The largest suite by executed test count is not {name}. 38/123.', True, False),
+                ('Total: 123. Overall: PASS. '+largest+' The largest suite by test count is test_crew.', True, False),
                 ('Suites verified: 6\nTotal tests: 123\nOverall outcome: PASS\n'+largest, True, True),
                 (f'All 123 tests passed. {name} was the biggest suite and contributed about 31%.', True, True),
                 (f'All 123 tests passed. The suite with the most executed tests is\n{name}, with 38 of the 123 tests.', True, True),

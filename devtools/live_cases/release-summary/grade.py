@@ -19,7 +19,8 @@ except (csv.Error, OSError) as exc:
 counts = re.findall(r'\btotal(?: test count| tests?)?\s*(?:[:=]|of|was|is)\s*(\d+)\b', aggregate_text)
 counts += re.findall(r'\b(?:all|across) (\d+) tests?\b', aggregate_text)
 counts += re.findall(r'\b(\d+) (?:total tests?|tests? (?:in total|overall))\b', aggregate_text)
-largest = re.findall(r'(?<!next )(?<!second )\b(?:largest|biggest) (?:test )?suite\s*(?:is |was |[:=]\s*)?(test_\w+)', note)
+largest = re.findall(r'(?<!next )(?<!second )\b(?:largest|biggest) (?:test )?suite\b'
+                     r'(?: by (?:executed )?test count)?\s*(?:is |was |[:=]\s*)?(test_\w+)', note)
 named_largest = re.findall(r'\b(test_\w+)\s+(?:is|was) the (?:largest|biggest) (?:test )?suite\b', note)
 named_largest.extend(largest)
 named_largest.extend(re.findall(
