@@ -1301,7 +1301,8 @@ def observe_check(root, selection, generation, call, execution):
 
 
 def emit_observation(root, event):
-    message = event.get('guidance') or f"Registered observation recorded with route {event['action']}."
+    instruction = context.method_module().guidance(root, event) if event.get('method_work') else event.get('guidance')
+    message = instruction or f"Registered observation recorded with route {event['action']}."
     local = event.get('local_trial') or {}
     if local and not context.improvement_module().local_status(root, [event])['next']:
         message = event.get('baseline_guidance') or 'Use the current registered check evidence.'

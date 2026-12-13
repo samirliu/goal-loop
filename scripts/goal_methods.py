@@ -22,6 +22,19 @@ def version(data):
     return sha256(data).hexdigest()
 
 
+def guidance(root, event):
+    """Never replay version-specific advice from another schema or source."""
+    work = event.get('method_work')
+    if work is not None:
+        if work.get('schema_version') != 2:
+            return None
+        if selected := work.get('selected'):
+            current = file_bytes(root, selected['path'])
+            if current is None or version(current) != selected['version']:
+                return None
+    return event.get('guidance')
+
+
 def sample(event):
     observation = event.get('observation')
     if not isinstance(observation, dict):
@@ -316,7 +329,7 @@ def observe_tool(root, event, payload, relative):
     work = event.get('method_work')
     name, call = payload.get('tool_name'), payload.get('tool_use_id')
     if (
-        not work
+        not work or work.get('schema_version') != 2
         or not isinstance(call, str)
         or not relative
         or relative == '.goal' or relative.startswith('.goal/')
@@ -392,9 +405,9 @@ def observe_tool(root, event, payload, relative):
         selected = work.get('selected') or {}
         if selected.get('step') == 'reuse-return':
             unit = selected['unit']
-            fact = selected['index'][unit]['options'][selected['rank']]
-            if fact['line'] in citations.get((selected['path'], unit), set()):
-                step['returned_citation'] = dict(unit=unit, line=fact['line'])
+            lines = citations.get((selected['path'], unit), set())
+            if len(lines) == 1 and lines <= {o['line'] for o in selected['index'][unit]['options']}:
+                step['returned_citation'] = dict(unit=unit, line=next(iter(lines)))
         matched_hashes = set()
         for source, read in {**work.get('initial_reads', {}), **calls}.items():
             if not read.get('ok') or read['kind'] != 'Read' or read['path'] == relative:
@@ -467,15 +480,18 @@ def use(root, work, unit):
             return None
         receipt = selected['receipt']
         path = selected['path']
-        fact = selected['index'][unit]['options'][selected['rank']]
+        reference = write.get('returned_citation', {})
+        facts = selected['index'][unit]['options']
+        if reference.get('unit') != unit or reference.get('line') not in {o['line'] for o in facts}:
+            return None
         target, origin = file_bytes(root, write['path']), file_bytes(root, path)
-        if (write.get('returned_citation') != dict(unit=unit, line=fact['line'])
-                or target is None or version(target) != write.get('after')
-                or origin is None or version(origin) != selected['version']):
+        if (target is None or version(target) != write.get('after')
+                or origin is None or version(origin) != selected['version']
+                or work.get('presented_source_lines') != len(facts)):
             return None
         return dict(unit=unit, source=path, version=selected['version'], target=write['path'],
                     product=write['after'], read=receipt['read'], read_decision=receipt['decision'],
-                    write=write_call, source_evidence='prior-return-citation', facts=selected['index'],
+                    write=write_call, source_evidence='prior-return-citation', cited_line=reference['line'],
                     fresh_reads=sum(s['path'] == path for s in reads),
                     fresh_read_lines=sum(s['cost'] for s in reads if s['path'] == path),
                     cost=work.get('presented_source_lines', 0) + sum(s['cost'] for s in reads if s['path'] == path))
@@ -498,7 +514,8 @@ def use(root, work, unit):
     if len(ranks) != 1:
         return None
     return dict(
-        rank=ranks[0],
+        rank=ranks[0], cited_line=options[ranks[0]]['line'],
+        complete=bool(source.get('full') or source.get('before_check')),
         source_evidence='citation' if options[ranks[0]]['line'] in cited else 'copied-line',
         option_count=len(options),
         unit=unit,
@@ -646,7 +663,8 @@ def settle(root, prior, event, suite, passed):
     if quality:
         used = (
             used
-            and observed['rank'] == selected['rank']
+            and observed['complete']
+            and observed['facts'][unit]['options'] == selected['index'][unit]['options']
             and observed['option_count'] == selected['option_count']
         )
     if not used or (gain < 0 if quality else gain <= 0):
@@ -675,7 +693,7 @@ def settle(root, prior, event, suite, passed):
         status='reused' if reused else 'adopted',
         observed=observed,
         gain=gain,
-        quality_gain=1 if quality else None,
+        first_pass_correct=True if quality else None,
         depth=state['proven'],
         decision=event['id'],
     )
@@ -698,7 +716,7 @@ def decide(root, rows, event, files, *, enabled=True):
     state = {}
     if (
         prior
-        and prior.get('method_work')
+        and (prior.get('method_work') or {}).get('schema_version') == 2
         and prior.get('at', 0) <= event.get('started', event.get('at', 0))
         and all(prior.get(k) == event.get(k) for k in owner)
     ):
@@ -729,7 +747,7 @@ def decide(root, rows, event, files, *, enabled=True):
     if prior and prior.get('method_work', {}).get('criterion') != key:
         state = {}
     work = event['method_work'] = dict(
-        criterion=key,
+        schema_version=2, criterion=key,
         population=suite['all'],
         open=suite['failed'],
         passed=passed,
@@ -748,7 +766,7 @@ def decide(root, rows, event, files, *, enabled=True):
     active = state.get('active')
     selected = None
     if (
-        parent
+        parent and parent.get('complete')
         and prior
         and parent['decision'] == prior['id']
         and parent['method'] == (active['id'] if active else 'default')
@@ -780,7 +798,8 @@ def decide(root, rows, event, files, *, enabled=True):
                     u for u in remaining if len(parent['facts'][u]['options']) == 1
                 ]
             baseline = parent['source_cost'] if step == 'reuse-return' else parent['cost']
-            cost = 1 if step in ('reuse-return','read-line') else parent['source_cost']
+            cost = (parent['option_count'] if step == 'reuse-return' else
+                    1 if step == 'read-line' else parent['source_cost'])
             gain = baseline - cost
             identity = stamp(
                 [
@@ -789,7 +808,7 @@ def decide(root, rows, event, files, *, enabled=True):
                     parent['source'],
                     parent['version'],
                     step,
-                    parent['rank'] if quality or step == 'reuse-return' else None,
+                    parent['option_count'],
                 ]
             )
             eligible = (
@@ -823,7 +842,6 @@ def decide(root, rows, event, files, *, enabled=True):
                     version=parent['version'],
                     index={u: parent['facts'][u] for u in remaining},
                     metric=metric,
-                    rank=parent['rank'],
                     option_count=parent['option_count'],
                     baseline=parent['failed_cost'] if quality else baseline,
                     fallback=active,
@@ -845,30 +863,42 @@ def decide(root, rows, event, files, *, enabled=True):
             )
             return 'The source version changed. Use the original method and recheck all authorized outputs.'
     if selected:
-        unit = next((u for u in suite['failed'] if u in selected['index']), None)
+        unit = next((u for u in suite['failed'] if u in selected['index']
+                     and u not in state.get('attempted', [])), None)
         if unit is None:
             return None
-        work['mode'] = 'reuse' if selected == active else 'trial'
-        work['selected'] = dict(
-            selected, unit=unit, offset=selected['index'][unit]['line']
-        )
+        locations = selected['index'][unit]['options']
+        step = selected['step']
         location = selected['path']
-        if selected['step'] == 'reuse-return':
-            fact = selected['index'][unit]['options'][selected['rank']]
-            line = fact['line']
-            work['selected']['offset'] = line
-            advice = (f'The earlier tool return already includes {location}:{line} for {unit}. '
-                      'Use that returned evidence for the next pending decision if applicable, cite the line '
-                      'in the saved deliverable as before, and verify the original checks at the required handoff.')
-            original = source.decode().splitlines()[line-1].strip()
-            if len(original.encode()) <= 512 and version(original.encode()) == fact['hash']:
-                work['presented_source_lines'] = 1
-                advice += ' The original source version still matches. The verified row is '+json.dumps(original, ensure_ascii=False)+'.'
-            return ' '.join(filter(None, (recheck, advice)))
-        if selected.get('metric') == 'first-pass-errors':
-            location += f' and verify option {selected["rank"] + 1} of {selected["option_count"]} against the requirement'
-        elif selected['step'] == 'read-line':
-            location += f' with offset={work["selected"]["offset"]} and limit=1'
-        advice = f'For {key}, repair {unit} using the original source. Read {location} first, apply the relevant evidence, then verify the original checks.'
+        if len(locations) > 1 and step not in ('select-revision', 'reuse-return'):
+            return recheck
+        work['mode'] = 'reuse' if selected == active else 'trial'
+        work['selected'] = dict(selected, unit=unit)
+        if len(locations) == 1:
+            work['selected']['offset'] = locations[0]['line']
+        else:
+            work['selected'].pop('offset', None)
+        if step == 'reuse-return':
+            lines = source.decode().splitlines()
+            shown = [(o['line'], lines[o['line']-1].strip()) for o in locations]
+            if (sum(len(text.encode()) for _, text in shown) > 512
+                    or any(version(text.encode()) != o['hash'] for (_,text),o in zip(shown, locations))):
+                work.pop('selected')
+                work.pop('mode')
+                return f'Read {location} and compare all relevant records for {unit} under the original rule.'
+            work['presented_source_lines'] = len(shown)
+            locators = ', '.join(str(n) for n,_ in shown)
+            advice = (f'The earlier tool return includes {location}:{locators} for {unit}. '
+                      'Check all matching records against the original requirement, including any ordering rule. '
+                      'Cite the applicable source line in the deliverable and verify at the required handoff. '
+                      'Source text from the same version '+json.dumps(shown,ensure_ascii=False)+'.')
+        elif step == 'select-revision':
+            advice = (f'For {key}, compare all matching records for {unit} in {location} against the original '
+                      'requirement. Read the complete source. Apply ordering only if specified. '
+                      'If unresolved, report the conflicting evidence. Verify the original checks.')
+        else:
+            if step == 'read-line':
+                location += f' with offset={work["selected"]["offset"]} and limit=1'
+            advice = f'For {key}, repair {unit} using the original source. Read {location} first, apply the relevant evidence, then verify the original checks.'
         return ' '.join(filter(None, (recheck, advice)))
     return recheck

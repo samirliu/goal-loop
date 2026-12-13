@@ -30,7 +30,7 @@ def native_returns(out, calls, desktop, uses):
         for use in uses:
             if call == use['write']:
                 use['guidance_seen_before_edit'] = use['unit'] in seen
-            if isinstance(content, str) and 'The verified row is ' in content and 'for '+use['unit']+'.' in content:
+            if isinstance(content, str) and ('The verified row is ' in content or 'Source text from the same version ' in content) and 'for '+use['unit']+'.' in content:
                 seen.add(use['unit'])
     with transcript.open() as stream:
         for line in stream:

@@ -183,7 +183,8 @@ def ordinary_feedback(state, contract, log, artifact=None):
     review = feedback.visual_feedback([row for row in rows if row.get('visual')], artifact)
     result = choose_feedback(summary, review)
     if result and rows and rows[-1].get('guidance') and result.get('artifact_current'):
-        result = dict(result, instruction=rows[-1]['guidance'])
+        if instruction := method_module().guidance(state.parent, rows[-1]):
+            result = dict(result, instruction=instruction)
     return result
 
 

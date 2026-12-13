@@ -390,7 +390,7 @@ class MethodEvidence(unittest.TestCase):
             ),
             **extra,
         )
-        self.methods.decide(self.root, self.rows, event, ['answer'])
+        self.advice = self.methods.decide(self.root, self.rows, event, ['answer']) or ''
         self.rows.append(event)
         return event.get('method_work', {})
 
@@ -554,7 +554,9 @@ class MethodEvidence(unittest.TestCase):
             self.write(''.join(case + ' current\n' for case in self.cases[:count]))
             self.check()
             result = self.rows[-2]['method_work']['result']
-            self.assertEqual((result['quality_gain'], result['gain']), (1, 0))
+            self.assertTrue(result['first_pass_correct'])
+            self.assertNotIn('quality_gain',result)
+            self.assertEqual(result['gain'],0)
         self.assertEqual(result['depth'], 1)
 
     def test_derived_decisions_can_adopt_and_reuse_a_cited_revision(self):
@@ -652,23 +654,76 @@ class MethodEvidence(unittest.TestCase):
                 self.assertEqual(result['status'], {'fresh-read':'unused','guard-regression':'reverted'}.get(actual,'unproven'))
                 self.assertFalse(result.get('gain'))
 
-    def test_verified_revision_choice_can_be_the_parent_of_a_receipt_reuse_trial(self):
+    def revision_sequence(self, *, reverse='bd', chosen=None, wrong=False):
         self.cases = list('abcde')
-        self.file.write_text(''.join(f'{c} obsolete\n{c} current\n' for c in self.cases))
-        expected = {c: f'{c} approved [source:{2*i}]' for i,c in enumerate(self.cases,1)}
+        lines = [f'{c} {value}' for c in self.cases for value in
+                 (('current','obsolete') if c in reverse else ('obsolete','current'))]
+        self.file.write_text('\n'.join(lines)+'\n')
+        expected = {c:f"{c} approved [source:{lines.index(c+' current')+1}]" for c in self.cases}
+        if chosen:
+            expected.update(chosen)
         self.check(expected=expected)
         self.tool('Read', self.file)
         self.write('a rejected [source:1]\n')
         self.check(expected=expected)
-        for count in range(1,6):
-            if count < 4:
+        valid = []
+        for unit in self.cases:
+            if unit != 'a':
+                self.assertNotIn('verify option', self.advice)
+                self.assertNotIn('The verified row', self.advice)
+            if unit < 'd' or not self.rows[-1]['method_work'].get('selected',{}).get('receipt'):
                 self.tool('Read', self.file)
-            self.write('\n'.join(expected[c] for c in self.cases[:count])+'\n')
-            self.check(expected=expected)
+            valid.append('d rejected [source:8]' if wrong and unit=='d' else expected[unit])
+            self.write('\n'.join(valid)+'\n')
+            work = self.check(expected=expected)
+            if unit=='d' and wrong:
+                self.assertIn('d',work['open'])
+                self.assertNotIn('verify option',self.advice)
+                self.assertNotIn('source:8',self.advice)
+                return
+        self.assertEqual(self.rows[-1]['observation']['cases']['AC-1']['failed'],[])
+
+    def test_complete_revision_comparison_can_be_parent_of_whole_return_reuse(self):
+        self.revision_sequence()
         work = self.rows[-2]['method_work']
-        self.assertEqual((work['selected']['step'],work['selected']['offset']),('reuse-return',10))
+        self.assertEqual(work['selected']['step'],'reuse-return')
+        self.assertEqual(work['presented_source_lines'],2)
+        self.assertNotIn('rank',work['selected'])
         self.assertEqual(work['selected']['parent'],self.rows[-4]['method_work']['selected']['id'])
         self.assertEqual((work['result']['status'],work['result']['depth']),('reused',2))
+
+    def test_inverted_source_order_cannot_recommend_old_ordinal(self):
+        self.revision_sequence(reverse='d',wrong=True)
+
+    def test_last_arrival_rule_keeps_all_candidates_in_original_order(self):
+        self.revision_sequence(reverse='bd',chosen={'b':'b approved [source:4]', 'd':'d approved [source:8]'})
+
+    def test_duplicate_candidates_and_missing_keys_never_suggest_one_line(self):
+        self.file.write_text('a current\nb current\nb current\nc current\nd current\n')
+        self.check()
+        self.tool('Read',self.file)
+        self.write('a current\n')
+        self.check()
+        self.assertNotIn('offset=2',self.advice)
+        self.assertNotIn('offset=3',self.advice)
+
+    def test_disallow_inheriting_unbound_advice_on_restore_or_changed_source(self):
+        self.cached_trial()
+        row = self.rows[-1]
+        row['guidance'] = self.advice
+        self.assertEqual(self.methods.guidance(self.root, row),self.advice)
+        for schema in (None, 3):
+            with patch.dict(row['method_work'],schema_version=schema):
+                self.assertIsNone(self.methods.guidance(self.root, row))
+        self.file.write_text('replacement')
+        self.assertIsNone(self.methods.guidance(self.root, row))
+
+    def test_partial_read_cannot_prove_uniqueness(self):
+        self.file.write_text('a current\nb old\nc old\nd old\nb current\nc current\nd current\n')
+        self.check()
+        self.tool('Read', self.file, {'limit':4}, 'a current\nb old\nc old\nd old')
+        self.write('a current\n')
+        self.assertNotIn('selected',self.check())
 
     def test_existing_citation_and_unseen_source_line_do_not_establish_use(self):
         for initial, read_inputs, response in (

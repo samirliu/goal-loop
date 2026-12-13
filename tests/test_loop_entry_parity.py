@@ -51,6 +51,61 @@ class EntryParity(unittest.TestCase):
                 'print("GOAL_CASES all=" + ",".join(cases) + " failed=" + (",".join(cases[:count]) or "-"))\n'
                 'raise SystemExit(bool(count))\n')
 
+    def test_reordered_sources_at_both_entries(self):
+        for kind in ('ordinary','registered'):
+            with self.subTest(kind=kind):
+                entry = ordinary.ContextEntry() if kind == 'ordinary' else desktop.DesktopDelivery()
+                entry.setUp()
+                self.addCleanup(entry.doCleanups)
+                if kind == 'ordinary':
+                    root = entry.f.project.resolve()
+                    entry.begin_review_session('Check each decision against its own applicable revision.')
+                    entry.author(dict(context=entry.f.view()))
+                    target, hook = root/'answer', entry.native_hook
+                    receipt = entry.f.state/'evidence/verification-feedback.json'
+                else:
+                    root, target, hook = entry.root, entry.artifact, entry.hook
+                    receipt = root/desktop.delivery.RECEIPT
+                target.write_text('')
+                src = root/'source'
+                src.write_text('a old\na new\nb new\nb old\nc old\nc new\nd new\nd old\ne old\ne new\n')
+                (root/'check.py').write_text(
+                    f'from pathlib import Path\nrows=Path({target.name!r}).read_text().splitlines()\n'
+                    'failed=[u for u,n in zip("abcde",[2,3,6,7,10]) if f"{u} ok [source:{n}]" not in rows]\n'
+                    'print("GOAL_CASES all=a,b,c,d,e failed="+(",".join(failed) or "-"))\nraise SystemExit(bool(failed))\n')
+                if kind == 'ordinary':
+                    self.assertEqual(entry.stamp(entry.f.view()).returncode,0)
+                else:
+                    check = dict(name='Original items',covers=[entry.objective],
+                                 argv=[sys.executable,'-I','check.py'],inputs=['check.py','source'])
+                    desktop.delivery.authorize(root, dict(objective=entry.objective,files=[target.name],checks=[check]))
+                    hook('UserPromptSubmit',prompt=entry.prompt)
+                    cmd=shlex.join(desktop.delivery.approved(root,entry.objective)['checks'][0]['argv'])
+                for i,content in enumerate(('', 'a no [source:1]\n','a ok [source:2]\n',
+                    'a ok [source:2]\nb ok [source:3]\n',
+                    'a ok [source:2]\nb ok [source:3]\nc ok [source:6]\n')):
+                    if i:
+                        for name,path,extra in [('Read',src,{}),('Write',target,dict(content=content))]:
+                            args = dict(tool_name=name,tool_input=dict(file_path=str(path),**extra),tool_use_id=name+str(i))
+                            hook('PreToolUse',**args)
+                            if name=='Write':
+                                path.write_text(content)
+                            hook('PostToolUse',tool_response=path.read_text(),**args)
+                    if kind=='ordinary':
+                        result = subprocess.run(shlex.split(entry.f.view()['verify_current']),capture_output=True,text=True)
+                        self.assertEqual(result.returncode,2,result.stderr)
+                    else:
+                        result = entry.run_check_tool(cmd,'check-'+str(i))
+                        self.assertEqual(result.returncode,1,result.stderr)
+                    value=json.loads(receipt.read_bytes())
+                    rows=value['observations'] if kind=='ordinary' else value['payload']['decisions']
+                    self.assertNotIn('verify option',rows[-1].get('guidance',''))
+                final=rows[-1]
+                self.assertEqual(final['method_work']['selected']['step'],'reuse-return')
+                self.assertIn('d new',final['guidance'])
+                self.assertIn('d old',final['guidance'])
+                self.assertNotIn('verified row',final['guidance'])
+
     def test_ordinary(self):
         entry = ordinary.ContextEntry()
         entry.setUp()
