@@ -697,6 +697,11 @@ class DesktopDelivery(unittest.TestCase):
         pending = delivery.current(self.root)
         self.assertEqual(pending['rounds'], 0)
         self.assertEqual(pending['state'], 'awaiting-terminal')
+        stopped = pending['decisions'][-1]
+        self.assertEqual(stopped['action'],'submit')
+        self.assertEqual(stopped['execution_route']['reason_code'],'gate-ready')
+        self.assertEqual(stopped['route'],'settle')
+        self.assertNotIn('terminal',stopped)
         self.assertIsNone(delivery.terminal(self.root, pending))
         answer = self.append(self.session, 'assistant', dict(content=[dict(type='text', text=payload['last_assistant_message'])],
                                                                stop_reason='end_turn'), parentUuid=user['uuid'])

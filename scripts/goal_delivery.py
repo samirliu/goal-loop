@@ -985,7 +985,7 @@ def claimed_observation(path, key, execution):
         return False
 
 
-def submission_readiness(root, path, record, event):
+def submission_readiness(root, path, record, event, *, details=False):
     """Check remaining obligations on the verified files under the host lock."""
     pending = [dict(kind='check', id=row['id']) for row in record['decisions']
                if row['generation'] == event['generation'] and 'observation' not in row]
@@ -1001,7 +1001,8 @@ def submission_readiness(root, path, record, event):
         remaining = None if record['deadline'] is None else record['deadline']-time.time()
         if review is not None and not pending and (remaining is None or remaining > 0):
             original = original_review(root, remaining)
-            review = {key: original[key] for key in ('status', 'artifact', 'receipts', 'prepare_review') if key in original}
+            review = original if details else {key: original[key] for key in
+                ('status', 'artifact', 'receipts', 'prepare_review') if key in original}
     except ERRORS:
         pending.append(dict(kind='controller-evidence', status='unavailable'))
     ready = (not pending and (review is None or review['status'] == 'passed')
@@ -1564,7 +1565,6 @@ def stop(root, record, payload):
         decision['measurement_basis'] = feedback['measurement_basis']
         decision.update(trend=feedback['trend'], open_checks=feedback['open_checks'],
                         regressed_checks=feedback['regressed_checks'])
-        freeze_check_decision(root, record, rule, decision)
         record['empty'] = feedback['no_gain_streak']
         record['last_files'] = files
         action = 'verify' if timed_out else feedback['action']
@@ -1591,8 +1591,17 @@ def stop(root, record, payload):
         review = None
         if stage:
             action, detail = 'finish-stage', stage_instruction(rule, stage)
-        if action == 'review' and record.get('review_phrases') and (remaining is None or remaining > 0):
-            review = original_review(root, remaining)
+        pending = ()
+        if action == 'review':
+            # A Stop after a verified group pass hands off to native settlement.
+            # It does not request another reader or certify a terminal result.
+            ready, pending, review = submission_readiness(root,root/RECEIPT.parent,record,decision,details=True)
+            if ready:
+                action = 'submit'
+            elif pending or not review or not review.get('artifact'):
+                action = 'wait'
+                review = None
+        if review:
             stop_result['review'] = review
             decision['original_review'] = {key: review[key] for key in ('artifact', 'status', 'receipts') if key in review}
             if review['status'] == 'pending' and review['prepare_review']:
@@ -1608,6 +1617,7 @@ def stop(root, record, payload):
         if (gap and review and review['status'] != 'passed' and review['artifact'] == gap['artifact']
                 and gap['generation'] == attempt['generation']):
             action = 'report-gap'
+        freeze_check_decision(root,record,rule,decision,pending=pending,review=decision.get('original_review'))
         decision['action'] = action
         decision['execution_route'] = context.feedback.route(decision)
         action = decision['execution_route']['action']
