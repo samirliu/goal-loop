@@ -767,9 +767,14 @@ def review_index(root, record, rule, earlier):
         result = prior['review_result']
         index['retry'] = dict(receipt=prior['id'], artifact=prior['review']['artifact'],
             changed=[f for f in files if files[f] != prior['review_index']['files'].get(f)],
-            findings=[{key: item.get(key) for key in ('requirement','artifact','observation','counterexample')}
-                      for item in result['coverage'] if item['verdict'] != 'PASS'],
-            ambiguities=result['ambiguities'])
+            findings=[dict(requirement=item['requirement'],
+                           artifact=item['artifact'] if item.get('artifact') in files else None)
+                      for item in result['coverage'] if item['verdict'] != 'PASS'
+                      and item.get('requirement') and item['requirement'] in record['objective']],
+            ambiguities=[dict(id=gap['id'],source=gap['source'],quote=gap['quote'])
+                         for gap in result['ambiguities'] if gap.get('source') in {
+                             name for check in index['checks'] for name in check['inputs']}
+                         and gap.get('id') and gap.get('quote')])
     return index
 
 

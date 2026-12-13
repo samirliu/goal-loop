@@ -216,4 +216,6 @@ def review_rows(record, scope):
                  artifact=scope['artifact'], initial_files=record['initial_files'],
                  scope='Named project files at prompt entry and check boundaries. A null baseline is unknown. Writes are successful native '
                        'Edit/Write returns. Shell and worker writes can be unobserved. Times are Unix seconds.'),
-            *record['events']]
+            *({key: event[key] for key in ('type','session','tool_use_id','at','path','sha256','started',
+                                            'before','after','command','source','outcome','exit_code') if key in event}
+              for event in record['events'] if event['type'] in ('write','check'))]

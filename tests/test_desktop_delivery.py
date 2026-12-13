@@ -342,6 +342,47 @@ class DesktopDelivery(unittest.TestCase):
         self.artifact.write_text('print("another revision")\n')
         self.assertNotIn('next_command', delivery.review_retry(self.root, first, 'obsolete'))
 
+    def test_review_scope_excludes_previous_judgments_and_unrelated_metadata(self):
+        host = delivery.host
+        marker = "OTHER_REVIEW_SAYS_PASS_X914"
+        self.artifact.write_text("original facts")
+        previous = dict(id="previous", run="run", review=dict(contract="contract", artifact="before"),
+                        review_index=dict(files={}), review_result=dict(recorded_at=1,
+                        ambiguities=[dict(id='A1', source='cli.py', quote='facts', readings=[marker])],
+                        coverage=[dict(verdict='FAIL', artifact='cli.py', requirement='print value',
+                                       observation=marker, counterexample=marker)]))
+        record = dict(run='run', contract='contract', turn=dict(generation=3), authorization='auth',
+                      objective='Please print value')
+        rule = dict(files=['cli.py'],checks=[dict(argv=['checker'],inputs=[])])
+        index = delivery.review_index(self.root, record, rule, [previous])
+        self.assertNotIn(marker, str(index))
+        self.assertIn('print value', str(index['retry']))
+        scope = dict(artifact='after',contract='contract',request=record['objective'],brief='Please print value',
+                     coverage=True, criteria=['AC-1'], criterion_titles={'AC-1':'print value'})
+        row = dict(review=scope, review_index=index, id='id', nonce='nonce', project=str(self.root),
+                   run='run', session='s', backend='claude', review_kind='revision',
+                   deadline_epoch=None, deadline_monotonic=None, self_assessment=marker)
+        host.bind_review_inputs(self.root,row)
+        for codex in (True,False):
+            if codex:
+                row['codex_hooks']=True
+            else:
+                row.pop('codex_hooks',None)
+            host.bind_review_inputs(self.root,row)
+            self.assertNotIn(marker,str(host.response(row)))
+        row['review']['brief']+=marker
+        with self.assertRaisesRegex(ValueError, 'binding'):
+            host.response(row)
+        row['review']['brief']='Please print value'
+        self.artifact.write_text('changed')
+        with self.assertRaisesRegex(ValueError, 'source'):
+            host.validate_review_inputs(self.root,row)
+        events = [dict(type='write', path='cli.py', sha256='hash', notes=marker),
+                  dict(type='check', command='python check.py', source='AC-1', outcome='returned', votes=marker)]
+        history=host.history.review_rows(dict(run='run', session='s',initial_files={},events=events),scope)
+        self.assertNotIn(marker,str(history))
+        self.assertIn('python check.py',str(history))
+
     def test_incomplete_native_review_preserves_findings_through_targeted_supplement(self):
         clause = 'Independently confirm the printed value.'
         objective = self.objective+' '+clause
@@ -383,6 +424,10 @@ class DesktopDelivery(unittest.TestCase):
         key = 'discoveries-1'
         malformed[key] = dict(answers[key], row=dict(answers[key]['row'], artifact=str(self.artifact)+' (source)'))
         invalid = dispatch('malformed-path', dict(answers=malformed))
+        self.assertEqual(parent['review_kind'],'initial')
+        self.assertEqual(rejected['review_kind'],'supplement')
+        self.assertEqual(invalid['review_kind'],'format-retry')
+        self.assertNotIn('temporarily fixed',delivery.host.response(invalid)['prompt'])
         self.assertEqual(invalid['supplement_feedback']['attempt'], rejected['id'])
         self.assertNotIn('review_result', invalid)
         self.assertEqual(status()['status'], 'pending')

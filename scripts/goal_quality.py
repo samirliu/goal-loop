@@ -335,6 +335,63 @@ def supplement_questions(root, scope, original, parent):
     return items
 
 
+def review_binding(row):
+    fields = ('id','run','project','session','backend','codex_hooks','review','review_kind','review_index',
+              'review_versions','review_revision','review_history','staged_checks','supplement',
+              'supplement_questions','supplement_feedback','format_feedback','revision_questions')
+    return digest(encode({k:row[k] for k in fields if k in row}))
+
+
+def public_questions(scope, items, files):
+    """Project the private merge instructions onto the questions a cold reader can answer."""
+    public = {}
+    for key, item in items.items():
+        question = {}
+        raw = item.get('row', item.get('replace', item.get('finding',item)))
+        if isinstance(raw, dict):
+            requirement = raw.get('requirement')
+            if isinstance(requirement,str) and requirement and requirement in scope['request']:
+                question['requirement'] = requirement
+            for field in ('artifact','source'):
+                if isinstance(raw.get(field),str) and raw[field] in files:
+                    question[field] = raw[field]
+            if isinstance(raw.get('criteria'),list):
+                question['criteria'] = [c for c in raw['criteria'] if c in scope.get('criteria',())]
+            if 'ambiguity' in item and question.get('source') and isinstance(raw.get('quote'),str):
+                question['quote'] = raw['quote']
+        if 'missing' in item:
+            question['missing'] = item['missing']
+        if 'replace' in item:
+            question['replace'] = True
+        if reading := item.get('as_written'):
+            question['as_written'] = {'claim':reading['claim']}
+        if 'finding' in item and 'ambiguity' not in item:
+            # A disputed factual claim can be the subject of the question. Never
+            # pass a structured verdict, remediation advice or vote alongside it.
+            claim = raw.get('claim') if isinstance(raw,dict) else raw
+            if isinstance(claim,str):
+                question['claim_to_verify'] = claim
+            elif not question:
+                question['check'] = 'Independently inspect the original obligations for missing evidence.'
+        public[key] = question
+    return public
+
+
+def format_issue(error):
+    """Never echo validator input (which can contain a prior answer)."""
+    for token, instruction in (
+            ('project-relative', 'artifact must name one project-relative file'),
+            ('original user request', 'requirement must quote the original user request exactly'),
+            ('assigned ID', 'answer every assigned ID exactly once'),
+            ('missing fields', 'fill only the assigned missing fields'),
+            ('counterexample', 'check the required counterexample field'),
+            ('criteria', 'use only assigned AC IDs in criteria'),
+            ('observation', 'check the required observation field')):
+        if token in error:
+            return instruction
+    return 'Check the JSON shape, assigned fields, evidence references and literal quotes.'
+
+
 def apply_supplement(scope, original, items, answers):
     require(isinstance(answers, dict) and set(answers) == set(items),
             'review-supplement: answer every assigned ID exactly once')
@@ -535,6 +592,14 @@ def coverage_status(root, contract, artifact, iteration):
         scope = record.get('review') or {}
         result = record.get('review_result') or {}
         pending = record.get('supplement_needed')
+        if record.get('run') == runner['run'] and scope.get('contract') == contract and (pending or result):
+            if 'review_kind' in record:
+                require(record.get('review_binding') == review_binding(record), 'review-coverage: binding mismatch')
+                if any(current_version(n) != version for n,version in record['review_versions'].items()):
+                    continue
+                if (frozen := record.get('review_history')) and (
+                        Path(frozen).name != 'review-process-'+str(current_version(frozen))+'.jsonl'):
+                    continue
         if (pending and record['phase'] == 'returned' and not record.get('stale_return')
                 and record.get('run') == runner['run'] and scope.get('contract') == contract
                 and scope.get('iteration') == iteration and scope.get('artifact') == artifact):

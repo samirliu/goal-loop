@@ -43,6 +43,21 @@ class ReviewSupplement(unittest.TestCase):
         self.source = dict(self.row, requirement='Confirm its source.', verdict='UNVERIFIABLE',
                            observation='No attributable source is available.')
 
+    def test_supplement_questions_keep_only_reviewable_claims_and_format_fields(self):
+        marker = 'CONTROLLER_SAYS_PASS_714'
+        row = dict(self.row, verdict=marker, observation=marker, counterexample=marker)
+        items = {'R1':dict(replace=row, reason=marker, as_written=dict(claim='confirmed',suggestion=marker)),
+                 'R2':dict(row=row,missing=['observation']),
+                 'A1':dict(ambiguity=1,finding=dict(source='source',quote='facts',readings=[marker])),
+                 'findings-1':dict(finding=dict(claim='unsupported date',vote=marker))}
+        view = quality.public_questions(self.scope,items,{'answer','source'})
+        self.assertNotIn(marker,str(view))
+        self.assertEqual(view['A1'],dict(source='source',quote='facts'))
+        self.assertEqual(view['R2']['missing'],['observation'])
+        self.assertEqual(view['R1']['as_written'],dict(claim='confirmed'))
+        self.assertEqual(view['findings-1']['claim_to_verify'],'unsupported date')
+        self.assertNotIn(marker,quality.format_issue('project-relative '+marker))
+
     def test_only_the_positive_citation_that_close_would_invalidate_needs_replacement(self):
         for name in quality.CLOSE_VIEWS:
             path = self.root/name

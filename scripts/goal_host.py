@@ -583,6 +583,50 @@ def ready_launcher(row, verify=False):
     return shlex.join(['bash', str(script)])
 
 
+def review_names(root, row):
+    index = row.get('review_index') or {}
+    if index:
+        return [*index['files'], *(name for check in index['checks'] for name in check['inputs'])]
+    if row.get('codex_hooks') or row.get('review_history'):
+        return [*sorted(module('goal_context').planned_files(root/'.goal')),
+                *history.NAME.findall(row['review'].get('request', ''))]
+    return []
+
+
+def review_versions(root, row):
+    # Bind declared references even if too large to inline. Missing paths may
+    # be evidence of a defect. A later appearance must invalidate that review.
+    versions = history.hashes(root, review_names(root,row))
+    for name, value in versions.items():
+        if value == 'missing':
+            versions[name] = None
+        elif value == 'unobserved-size':
+            versions[name] = store._hash(module('goal_quality').read_file(root,name))
+        elif value.startswith('unobserved'):
+            raise ValueError('review-result: cannot bind reviewed source '+name)
+    return versions
+
+
+def bind_review_inputs(root, row):
+    row['review_versions'] = review_versions(root,row)
+    row['review_binding'] = module('goal_quality').review_binding(row)
+
+
+def validate_review_inputs(root, row):
+    if 'review_kind' not in row:
+        return
+    quality = module('goal_quality')
+    require(quality.review_binding(row)==row.get('review_binding'), 'review-result: input binding changed')
+    require(review_versions(root,row)==row['review_versions'], 'review-result: reviewed source changed during review')
+    if frozen := row.get('review_history'):
+        require(Path(frozen).name=='review-process-'+store._hash(quality.read_file(root,frozen))+'.jsonl',
+                'frozen review process evidence changed')
+    scope = row['review']
+    if 'process_basis' in scope:
+        require(quality.process_basis(root,root/'.goal/evidence/host',row)==scope['process_basis'],
+                'review-result: process changed during review')
+
+
 def response(row):
     ticket = row['id'] + ':' + row['nonce']
     python = row.get('command_python', sys.executable)
@@ -594,6 +638,9 @@ def response(row):
     command = shlex.join(args)
     if row.get('review'):
         scope = row['review']
+        if 'review_kind' in row:
+            require(module('goal_quality').review_binding(row)==row.get('review_binding'),
+                    'review-result: input binding changed')
         reading = ('Use cat FILE, ls DIRECTORY or view_image to inspect the project. '
                    if row.get('codex_hooks') else 'Independently inspect project_texts in the ready result first. '
                    'These are complete project files. Use Read, Grep or Glob for missing evidence. ')
@@ -625,10 +672,12 @@ def response(row):
                        'why_conditional_fails. Mark only the affected requirement UNVERIFIABLE. Fixable omissions '
                        'remain defects. On retry, retain the id and source excerpt if the same decision is missing.')
             if retry := index.get('retry'):
-                prompt += ('\nFor this revision start with the changed files, the prior findings and their '
+                prompt += ('\nFor this revision start with the changed files, the original obligations to recheck and their '
                            'dependencies. Inspect shared inputs and neighboring obligations they could affect. '
-                           'Confirm every required verdict against this revision. Prior verdicts are leads only.\n'
+                           'Confirm every required verdict against this revision. Derive each expected result from the original text.\n'
                            +json.dumps(retry, ensure_ascii=False))
+        if revision := row.get('revision_questions'):
+            prompt += '\nRecheck these original obligations and adjacent dependencies on this revision: '+json.dumps(revision,ensure_ascii=False)
         if scope.get('structured'):
             prompt += ('\nReturn one JSON object with the assigned arrays below. Keep each observation to one or two '
                        'decisive sentences. Cite project-relative files and lines. The host supplies the hashes and '
@@ -718,6 +767,9 @@ def response(row):
                        +', '.join(visual['views'])+'. The host verifies image hashes. Grade both calibration fixtures '
                        'even when the visual criterion fails. Cite one of the reviewed images in its verdict row.')
         if supplement := row.get('supplement'):
+            questions = module('goal_quality').public_questions(scope, row['supplement_questions'],
+                row.get('review_versions',{}))
+            assigned = {q[k] for q in questions.values() for k in ('source','artifact') if k in q}
             answer_keys = json.dumps({'answers': {key: {} for key in row['supplement_questions']}}, ensure_ascii=False)
             prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'
                       f'Project: {row["project"]}\nOriginal requirement: {scope["request"]}\n'
@@ -747,12 +799,14 @@ def response(row):
                       'both. For an unverified A answer also give decision_needed and why_conditional_fails '
                       'alongside kind and row. artifact contains ONE project-relative file path as a JSON string. '
                       'Put line numbers, hashes, quotations and other supporting paths in observation. '
-                      'Previously cited project paths: '+json.dumps(sorted(supplement.get('cited_versions', {})), ensure_ascii=False)+'. '
+                      'Previously cited project paths: '+json.dumps(sorted(assigned), ensure_ascii=False)+'. '
                       'Assigned criteria: '+json.dumps(scope.get('criterion_titles', {}), ensure_ascii=False)+
                       '\nFrozen process evidence: '+str(supplement.get('history') or 'none')+
-                      '\nAssigned questions: '+json.dumps(row['supplement_questions'], ensure_ascii=False))
+                      '\nAssigned questions: '+json.dumps(questions, ensure_ascii=False))
             if rejection := row.get('supplement_feedback'):
                 prompt += '\nPrevious answer to these same questions was rejected by the validator: '+json.dumps(rejection, ensure_ascii=False)
+        if retry := row.get('format_feedback'):
+            prompt += '\nRequired response format: '+retry['reason']
         if not scope.get('structured'):
             prompt += '\nReturn the verdict, decisive observation and project-relative reviewed file for each item.'
         if row.get('codex_hooks'):
@@ -876,6 +930,10 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
             if earlier['run'] != current['run']:
                 continue
             if earlier.get('supplement_needed') and not earlier.get('stale_return'):
+                try:
+                    validate_review_inputs(root,earlier)
+                except ERRORS:
+                    continue
                 if earlier['id'] not in answered and all(prior_scope.get(k) == scope.get(k) for k in
                         ('contract', 'iteration', 'artifact', 'process_basis', 'coverage_version', 'judgments')):
                     supplement = earlier['supplement_needed']
@@ -894,6 +952,12 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
                 if earlier.get('call_id'):
                     return dict(response(earlier), state='in-flight', native_call=earlier['call_id'],
                                 next='Use the original in-flight review and wait for its native return.')
+                try:
+                    validate_review_inputs(root,earlier)
+                except ERRORS:
+                    if _retire_unlaunched(path,path/('attempt-'+earlier['id']+'.json'),earlier):
+                        continue
+                    raise
                 return response(earlier)
         # Capturing the recovered return can itself change the map from pending
         # to pending-with-questions. Only the recovered parent authorizes that transition.
@@ -926,7 +990,7 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
                 if (rejected['session'] == row['session'] and rejected['run'] == row['run']
                         and rejected.get('supplement') == supplement
                         and rejected.get('supplement_questions') == row['supplement_questions']):
-                    row['supplement_feedback'] = dict(attempt=rejected['id'], reason=rejected_reason[:600])
+                    row['supplement_feedback'] = dict(attempt=rejected['id'], reason=quality.format_issue(rejected_reason))
                     rejected['supplement_rejection'] = row['supplement_feedback']
                     save(rejected_path, rejected)
         if process_record is not None:
@@ -955,6 +1019,23 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
                     staged[0].update(initial_files=initial, review_files=history.hashes(root, initial))
                 row['review_history'] = module('goal_delivery').publish_review_history(root, staged)
                 row['staged_checks'] = True
+        prior = max((a for a in earlier_attempts if a['run']==row['run'] and a.get('review_result')
+                     and (a.get('review') or {}).get('contract')==scope['contract']),
+                    key=lambda a:a['review_result']['recorded_at'],default=None)
+        row['review_kind'] = 'supplement' if supplement else 'revision' if prior else 'initial'
+        if prior and not supplement and not row.get('review_index'):
+            row['revision_questions'] = dict(receipt=prior['id'],
+                changed=[n for n,v in review_versions(root,row).items() if prior.get('review_versions',{}).get(n)!=v],
+                obligations=[r['requirement'] for r in prior['review_result'].get('coverage',[])
+                             if r.get('requirement') and r['requirement'] in request and r.get('verdict')!='PASS'])
+        if row.get('supplement_feedback'):
+            row['review_kind'] = 'format-retry'
+        elif recovered_ticket and rejected_reason and not supplement:
+            _, rejected = get(path,recovered_ticket)
+            if rejected['review']==scope and not rejected.get('stale_return'):
+                row['review_kind'] = 'format-retry'
+                row['format_feedback'] = dict(attempt=rejected['id'],reason=module('goal_quality').format_issue(rejected_reason))
+        bind_review_inputs(root,row)
         save(path/('attempt-'+identity+'.json'), row)
         return response(row)
 
@@ -1025,6 +1106,12 @@ def capture_review(root, ticket, receipt):
         return_sha = store._hash(store._encode(receipt))
         require(row.get('stale_return') != return_sha, 'review-result: stale at native return')
         require(return_sha in row['receipts'], 'review-result: native return was not observed for this attempt')
+        try:
+            validate_review_inputs(root,row)
+        except ERRORS:
+            row['stale_return'] = return_sha
+            save(target,row)
+            raise
         raw_return = path/('review-return-'+row['id']+'.json')
         if raw_return.is_file():
             require(load(raw_return)['return_sha256'] == return_sha, 'review-result: native return changed')
@@ -1940,13 +2027,12 @@ def attach(project, ticket, receipt):
 def review_sources(root, row):
     """Return complete small, declared project texts for the cold reader's own inspection."""
     index = row.get('review_index') or {}
-    if index:
-        names = [*index['files'], *(name for check in index['checks'] for name in check['inputs'])]
-    elif row.get('codex_hooks') or row.get('review_history'):
-        names = [*sorted(module('goal_context').planned_files(root/'.goal')),
-                 *history.NAME.findall(row['review'].get('request', ''))]
-    else:
-        return {}
+    names = review_names(root,row)
+    if row.get('supplement'):
+        questions = module('goal_quality').public_questions(row['review'],row['supplement_questions'],
+                                                           row.get('review_versions',{}))
+        needed = {q[k] for q in questions.values() for k in ('source','artifact') if k in q}
+        names = [n for n in names if n in needed]
     result = {}
     # Include the larger original assertions for registered reviews when they fit.
     extended = index and row.get('review_history')
@@ -1979,6 +2065,7 @@ def ready(project, ticket):
             crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
         else:
             require(row['call_id'] and row['agent_id'], 'review readiness requires a native launch')
+            validate_review_inputs(root,row)
         require(row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
         sources = review_sources(root, row) if (row.get('review') or {}).get('coverage') else {}
         if row['ready'] is None:
@@ -2035,6 +2122,8 @@ def ready(project, ticket):
                     originals['frozen_process'] = dict(path=name, text=data.decode('utf-8'))
             return dict(ticket=ticket, project=str(root), ready=row['ready'], **originals,
                         coverage_row_fields=sorted(module('goal_quality').coverage_fields(row['review'])))
+        if row.get('review'):
+            return dict(ticket=ticket,project=str(root),ready=row['ready'],assignment=response(row)['prompt'])
         return row
 
 
@@ -3041,6 +3130,11 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                                                        error='The observed edits or checks changed after ticket preparation.')
                                 return deny('Review evidence changed before dispatch. No reviewer launched. '
                                             'Use the current map and prepare a fresh ticket.\n'+fresh['next_command'])
+                        try:
+                            validate_review_inputs(root,row)
+                        except ERRORS:
+                            _retire_unlaunched(path,record,row)
+                            raise
                     else:
                         crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
                     require(row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(),
