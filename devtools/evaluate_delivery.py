@@ -651,7 +651,27 @@ def history_run(state, binding, prompt, native, metrics, evidence):
         required = re.findall(r'^- (AC-[0-9]+)\b', (state/'goal.md').read_text(), re.M)
     close = metrics.final_check_to_gate(events, field, delivered, required, gate_at)
     methods = metrics.local_trial_metrics([dict(run=run, decisions=events)])['goal_methods'].get(run, {})
+    reviews = [a for a in native.host.attempts(folder) if a.get('run')==run and a.get('review')]
+    purposes = {}
+    for attempt in reviews:
+        kind = attempt.get('review_kind') or ('supplement' if attempt.get('supplement') else 'legacy')
+        purposes[kind] = purposes.get(kind,0)+1
+    waves = [native.host.crew.load(p) for p in (state/'evidence/crew').glob('*.json')]
+    coordination = []
+    for wave in waves:
+        if wave.get('control_run') != run:
+            continue
+        stages = [dict(name=s['name'],seconds=s['end']-s['start'] if s['end'] is not None else None)
+                  for s in wave['stages']]
+        queue = [j['started']-j['dispatch'] for j in wave['jobs'].values()
+                 if j['dispatch'] is not None and j['started'] is not None]
+        coordination.append(dict(wave=wave['id'], mode=wave['mode'], quality=wave.get('quality'),
+                                 routing=wave.get('routing_evidence'), queue_seconds=queue,
+                                 stages=stages, worker_seconds=wave.get('worker_seconds'),elapsed=wave.get('elapsed')))
     return dict(control_run=run, entry='registered' if desktop.is_file() else 'ordinary',
+                method_metrics=methods, review_attempts=purposes, coordination=coordination,
+                substantive_reviews=sum(any(c.get('verdict')=='FAIL'
+                    for c in (a.get('review_result') or {}).get('coverage',())) for a in reviews),
                 gate_verified=gate_at is not None, finish_build=finish_build,
                 close_seconds=close['seconds'] if close else None,
                 trials=methods.get('trials', 0), adopted=methods.get('outcomes', {}).get('adopted', 0),
@@ -758,6 +778,8 @@ def main():
     capture.add_argument('--sessions-root',type=Path)
     accounting=sub.add_parser('accounting');accounting.add_argument('root',type=Path);accounting.add_argument('position',type=int)
     accounting.add_argument('receipt',type=Path);accounting.add_argument('--human-interventions',type=int)
+    probes=sub.add_parser('loop-probes',help='score independent known invalid and valid assumptions offline')
+    probes.add_argument('fixtures',type=Path)
     history=sub.add_parser('loop-history',help='inspect current and archived goal receipts by host and build')
     history.add_argument('projects',type=Path,nargs='*')
     history.add_argument('--intake',type=Path,action='append',default=[])
@@ -787,7 +809,10 @@ def main():
             s.add_argument('--session',required=True);s.add_argument('--accounting',type=Path)
             s.add_argument('--human-interventions',type=int)
     a=p.parse_args()
-    if a.action=='loop-history':
+    if a.action=='loop-probes':
+        metrics=load(Path(__file__).with_name('delivery_metrics.py'))
+        result=metrics.probe_audit(read(a.fixtures))
+    elif a.action=='loop-history':
         result=loop_history(a.projects or ([] if a.intake else [Path.cwd()]), a.intake)
     elif a.action=='loop-desktop-permissions':
         result=registered_check_permissions(a.plugin,a.project,a.check_count)

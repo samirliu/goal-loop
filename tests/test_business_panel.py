@@ -56,6 +56,18 @@ class BusinessPanel(unittest.TestCase):
         panel.prepare(self.root)
         self.plan = panel.live.ev.read(self.root/'plan.json')
 
+    def test_binding_requires_a_real_terminal_and_explicit_pair(self):
+        base=dict(case='a',entry='ordinary',build='1',model='flash',fixture='d',permission='a',
+                  qualified=True,extra=0,seconds=17,control_run='one',arm='baseline',pair='p')
+        current=dict(base,seconds=13,arm='trial',control_run='two')
+        self.assertEqual(panel.paired_result(base,current)['net_seconds'],4)
+        for invalid in (dict(qualified=False),dict(control_run='one'),dict(fixture='x'),dict(model='other'),
+                        dict(pair=None),dict(seconds=None),dict(arm='baseline')):
+            self.assertIsNone(panel.paired_result(base,dict(current,**invalid))['net_seconds'])
+        report=panel.summary(self.root,self.plan)
+        self.assertEqual(report['measures']['zero_touch_rate'],dict(n=0,total=20,unknown=20,rate=0))
+        self.assertFalse(panel.terminal_verified(dict(qualified=True, original_gate=True)))
+
     def test_public_only_solution_fails_held_out_examples(self):
         self.assertEqual(set(SOLUTIONS), set(panel.OPERATIONS))
         for name, solution in SOLUTIONS.items():

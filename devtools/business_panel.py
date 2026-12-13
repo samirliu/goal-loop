@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import math
+import delivery_metrics as metrics
 import os
 from pathlib import Path
 import shlex
@@ -102,6 +104,29 @@ def prepare(root):
                                       driver=live.ev.sha(Path(live.__file__)), jobs=jobs))
 
 
+def terminal_verified(result):
+    terminal = result.get('terminal') or {}
+    return bool(result.get('state')=='completed' and result.get('original_gate') is True
+                and terminal.get('artifact') and terminal.get('head') and terminal.get('native_receipt')
+                and terminal.get('terminal_at') is not None)
+
+
+def paired_result(base, trial):
+    """Matched, preassigned engineering observations only. Never score missing pairs as zero."""
+    match = (base.get('arm')=='baseline' and trial.get('arm')=='trial'
+             and all(base.get(k) and base[k]==trial.get(k)
+                     for k in ('case','entry','model','build','fixture','permission','pair'))
+             and base.get('control_run') and trial.get('control_run')
+             and base['control_run']!=trial['control_run'])
+    measured = match and all(r.get('qualified') and type(r.get('seconds')) in (float,int)
+                             and math.isfinite(r['seconds']) and r['seconds']>=0 for r in (base,trial))
+    return dict(net_seconds=base['seconds']-trial['seconds'] if measured else None,
+                comparison='paired' if measured else 'none',
+                qualified_delta=int(trial['qualified'])-int(base['qualified']) if match else None,
+                extra_delta=trial['extra']-base['extra'] if match and all(
+                    type(r.get('extra')) is int for r in (trial,base)) else None)
+
+
 def measures(rows):
     """Frozen P0 criteria. Never drop a failed or missing member of the matched pair."""
     baseline = {'release-summary': 177.630, 'migration': 272.663}
@@ -119,8 +144,12 @@ def measures(rows):
                                                        for r in jobs),
                                permission_requests=sum(r['permissions'] or 0 for r in jobs),
                                extra_interventions=sum(r['extra'] or 0 for r in jobs))
-    complete = all(r['state'] not in ('not-started', 'incomplete') for r in rows)
-    return dict(by_entry=by_entry, completed_panel=complete, zero_touch_90=(
+    missing = sum(r['state'] in ('not-started', 'incomplete') for r in rows)
+    complete = bool(rows) and not missing
+    return dict(by_entry=by_entry, completed_panel=complete,
+                zero_touch_rate=metrics.fraction(sum(r['zero_touch'] for r in rows),len(rows),missing),
+                extra_unknown=sum(r['extra'] is None for r in rows),
+                permissions_unknown=sum(r['permissions'] is None for r in rows),zero_touch_90=(
                 sum(r['zero_touch'] for r in rows) >= 0.9 * len(rows) if complete else None),
                 close_reference_474=baseline, close_median_seconds=latency,
                 close_40_percent_faster=latency <= threshold if latency is not None else None)
@@ -143,10 +172,12 @@ def summary(root, plan):
                         and frozen.get('initial_files') == live.ev.tree(inputs/'project')
                         and frozen.get('prompt_sha256') == hashlib.sha256(('/goal-loop-host:goal-loop '+
                               live.ev.read(inputs/'task.json')['objective']).encode()).hexdigest())
-        qualified = bool(verified and result.get('qualified') and result.get('original_gate')
+        qualified = bool(verified and result.get('qualified') and terminal_verified(result)
                          and result.get('graded_delivery_bytes') and result.get('independent_pass'))
         zero = qualified and result.get('extra_interventions') == 0 and result.get('permission_requests') == 0
         rows.append(dict(case=name, entry=mode, qualified=qualified, zero_touch=zero,
+                         control_run=result.get('control_run'),seconds=result.get('seconds') if verified else None,
+                         model=plan['model'],build=plan['build'],fixture=job['digest'],
                          state=result.get('state', 'incomplete' if run.exists() else 'not-started'),
                          independent_pass=result.get('independent_pass') if verified else None,
                          original_gate=result.get('original_gate') if verified else None,

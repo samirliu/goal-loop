@@ -131,7 +131,8 @@ def decision_evidence(record, origin):
                    changed_course=None, needed_change=None)
         row.update({key: event[key] for key in ('operations', 'focus', 'outcome', 'selection', 'terminal', 'tool_use_id',
                                                 'baseline_action', 'diagnostic_trial', 'advice_from', 'visual',
-                                                'local_trial_eligible', 'local_trial', 'method_work') if key in event})
+                                                'local_trial_eligible', 'local_trial', 'method_work',
+                                                'route','evidence','regressed_checks') if key in event})
         if before is not None:
             row.update(before=before, before_sha256=stamp, control_run=result['run'],
                        advised_action=event.get('advised_action', ADVICE_ACTIONS.get(event['action'])))
@@ -269,6 +270,47 @@ def correction_segments(row):
     return segments
 
 
+def fraction(n, total, unknown=0):
+    return dict(n=n, total=total, unknown=unknown, rate=n/total if total else None)
+
+
+def probe_audit(cases):
+    """Offline labels only. Count a missing probe against known bad fixtures."""
+    seen = set()
+    invalid, valid = [], []
+    for case in cases:
+        key, bad, blocked = case['case'], case['invalid'], case['blocked_before_advice']
+        if (not key or key in seen or type(bad) is not bool
+                or blocked is not None and type(blocked) is not bool):
+            raise ValueError('duplicate or invalid independent fixture')
+        seen.add(key)
+        (invalid if bad else valid).append(blocked)
+    def score(rows):
+        return fraction(rows.count(True),len(rows),rows.count(None))
+    return dict(detection=score(invalid),false_block=score(valid))
+
+
+def effective_changes(rows):
+    n = total = unknown = 0
+    for row in rows:
+        decisions = row.get('decisions') or []
+        indexed = {event['id']:event for event in decisions}
+        for event in decisions:
+            if event.get('changed_course') is not True:
+                continue
+            outcome = (event.get('outcome') or {}).get('decision')
+            other = indexed.get(outcome)
+            if (not other or other is event or other.get('evidence') or
+                    any(other.get(k)!=event.get(k) for k in ('contract','checks','generation','controller'))
+                    or other.get('trend') not in ('advanced','recovering','regressed','no-new-pass')
+                    or other.get('at',0)<event.get('at',0)):
+                unknown += 1
+                continue
+            total += 1
+            n += other['trend'] in ('advanced','recovering') and not other.get('regressed_checks')
+    return fraction(n,total,unknown)
+
+
 def drift_counts(rows):
     """Compare actual routing with independent labels based on facts available at that decision."""
     covered = unknown = 0
@@ -340,6 +382,7 @@ def drift_counts(rows):
     observed = advice['correct_with_observed_action']
     advice['not_followed_rate'] = advice['correct_but_not_followed']/observed if observed else None
     summary['advice'] = advice
+    summary['effective_changes'] = effective_changes(rows)
     return summary, missed, alarms, [basis for _, basis in unlabelled]
 
 
@@ -662,8 +705,9 @@ def local_trial_metrics(rows):
     counts['effect_missing'] = counts['eligible'] - counts['effect_judged']
     runs = {}
     recorded = set()
-    charged = set()
+    charged, first_seen = set(), set()
     for row in rows:
+        lookup = {e['id']:e for e in row.get('decisions') or ()}
         for event in row.get('decisions') or ():
             work = event.get('method_work')
             key = (row.get('control_run') or row['run'], event['id'])
@@ -673,21 +717,40 @@ def local_trial_metrics(rows):
             item = runs.setdefault(key[0], dict(opportunities=0, eligible=0, trials=0, reused=0,
                 outcomes={}, charged_read_lines=0, cost_unknown=0, observed_savings=0,
                 peak_depth=0, current_depth=0, judged=0, judged_trials=0, consumed=0, trials_missing_effect=0,
-                first_pass_errors_avoided=0, failed_attempt_read_lines=0, per_method={},
+                first_pass_errors_avoided=None, legacy_estimated_avoided=0, failed_attempt_read_lines=0,
+                actual_writes=0, failed_calls=0, per_method={}, first_attempts=0, first_passes=0,
+                first_unknown=0, reuse_attempts=0, reuse_unknown=0, degraded=0, unknown_use=0,
+                checks_of_assumptions={}, skips={},
                 initial_read_lines=0, displayed_source_lines=0, guidance_source_lines=0, verified_prior_return_uses=0))
             opportunity = work.get('opportunity')
             if opportunity:
                 item['opportunities'] += 1
                 item['eligible'] += bool(opportunity['eligible'])
+                if not opportunity['eligible']:
+                    reason = opportunity.get('reason','unknown')
+                    item['skips'][reason] = item['skips'].get(reason,0)+1
+            if work.get('probe'):
+                status = work['probe']['status']
+                item['checks_of_assumptions'][status]=item['checks_of_assumptions'].get(status,0)+1
             item['trials'] += work.get('mode') == 'trial'
             item['guidance_source_lines'] += work.get('presented_source_lines', 0)
             result = work.get('result') or {}
             status = result.get('status','pending')
             item['outcomes'][status] = item['outcomes'].get(status,0)+1
+            updated = set()
             for call_id, call in (work.get('initial_reads', {}) | work.get('calls', {})).items():
                 identity = (key[0], event.get('generation') or tuple(event.get('controller') or ()), call_id)
-                if call['kind'] == 'Read' and identity not in charged:
-                    charged.add(identity)
+                if identity in charged:
+                    continue
+                charged.add(identity)
+                item['failed_calls'] += call.get('ok') is False
+                if call['kind'] in ('Write','Edit') and call.get('ok'):
+                    item['actual_writes'] += 1
+                    updated.update(u for _,u in call.get('consumes',()))
+                    updated.update(call.get('edit_pattern',{}).get('units',()))
+                    if call.get('returned_citation'):
+                        updated.add(call['returned_citation']['unit'])
+                if call['kind'] == 'Read':
                     if call.get('display'):
                         item['displayed_source_lines'] += call['cost']
                         continue
@@ -697,25 +760,48 @@ def local_trial_metrics(rows):
                     item['cost_unknown'] += 'cost' not in call
                     if work.get('selected') and status not in ('adopted', 'reused'):
                         item['failed_attempt_read_lines'] += call.get('cost', 0)
+            following = lookup.get(result.get('checked') or (event.get('outcome') or {}).get('decision'),{})
+            suite = decision_receipt.case_results(following.get('observation')).get(work.get('criterion'))
+            for unit in updated:
+                first = (key[0],event.get('contract'),work.get('criterion'),unit)
+                if first in first_seen:
+                    continue
+                first_seen.add(first)
+                if (not suite or suite['all']!=work.get('population') or following.get('evidence')
+                        or any(event.get(k)!=following.get(k) for k in ('generation','controller','contract'))):
+                    item['first_unknown'] += 1
+                    continue
+                item['first_attempts'] += 1
+                item['first_passes'] += unit not in suite['failed']
             item['reused'] += status == 'reused'
             if selected := work.get('selected'):
-                used = bool(result.get('observed')) and status != 'unused'
-                judged = used and status in ('adopted', 'reused', 'no-gain', 'reverted')
+                if work.get('schema_version') == 2:
+                    used = result.get('use') == 'consumed'
+                    judged = used and result.get('effect') in ('better','no-gain','worse')
+                else:
+                    used = bool(result.get('observed')) and status != 'unused'
+                    judged = used and status in ('adopted','reused','no-gain','reverted')
+                    item['legacy_estimated_avoided'] += result.get('quality_gain') or 0
+                item['unknown_use'] += not used and status != 'unused'
+                item['degraded'] += used and status == 'reverted'
+                if work.get('mode') == 'reuse':
+                    if used and status in ('reused','no-gain','reverted'):
+                        item['reuse_attempts'] += 1
+                    elif status!='unused':
+                        item['reuse_unknown'] += 1
                 item['consumed'] += used
                 item['judged'] += judged
                 item['judged_trials'] += judged and work.get('mode') == 'trial'
                 item['trials_missing_effect'] += work.get('mode') == 'trial' and not judged
                 method = item['per_method'].setdefault(selected['id'], dict(parent=selected['parent'],
-                    metric=selected['metric'], depth=selected['depth'], uses=0, paired_read_line_difference=0,
-                    first_pass_errors_avoided=0))
+                    metric=selected['metric'], depth=selected['depth'], uses=0, local_read_line_difference=0,
+                    first_pass_errors_avoided=None))
                 method['uses'] += used
                 if selected['metric'] == 'write-calls':
-                    method.setdefault('paired_write_call_difference', 0)
-                    method['paired_write_call_difference'] += result.get('gain') or 0
+                    method.setdefault('estimated_write_call_difference', 0)
+                    method['estimated_write_call_difference'] += result.get('gain') or 0
                 else:
-                    method['paired_read_line_difference'] += result.get('gain') or 0
-                method['first_pass_errors_avoided'] += result.get('quality_gain') or 0
-                item['first_pass_errors_avoided'] += result.get('quality_gain') or 0
+                    method['local_read_line_difference'] += result.get('gain') or 0
                 if selected.get('step') == 'reuse-return' and status in ('adopted', 'reused'):
                     item['verified_prior_return_uses'] += 1
             item['current_depth'] = result.get('depth',work.get('state',{}).get('proven',0))
@@ -725,6 +811,9 @@ def local_trial_metrics(rows):
             if result.get('gain') is not None and (work.get('selected') or {}).get('step') not in ('reuse-return', 'batch-edit'):
                 item['observed_savings'] += result['gain']
     for item in runs.values():
+        item['first_pass'] = fraction(item['first_passes'],item['first_attempts'],item['first_unknown'])
+        item['reuse_success'] = fraction(item['reused'],item['reuse_attempts'],item['reuse_unknown'])
+        item['degradation'] = fraction(item['degraded'],item['consumed'],item['unknown_use'])
         item['effect_coverage'] = item['judged_trials'] / item['eligible'] if item['eligible'] else None
         item['whole_goal_net_savings'] = None  # An observed parent action is not a whole-goal counterfactual.
     counts['goal_methods'] = runs

@@ -26,6 +26,40 @@ def complete_coverage(count):
 
 
 class LoopScore(unittest.TestCase):
+    def test_visible_use_is_not_a_counterfactual_and_costs_are_unique(self):
+        events = [dict(id=str(i), generation=2, method_work=dict(schema_version=2,mode='reuse',
+            selected=dict(id='x',parent='default',metric='first-pass-errors',depth=1),
+            calls=dict(source=dict(kind='Read',cost=6), write=dict(kind='Write',ok=True)),
+            result=dict(use='consumed',observed=dict(unit=str(i)),status='reused',effect='unknown',
+                        comparison='none',first_pass_correct=True,quality_gain=1))) for i in (1,2)]
+        row=dict(run='r',decisions=events)
+        result=metrics.local_trial_metrics([row,row])['goal_methods']['r']
+        self.assertIsNone(result['first_pass_errors_avoided'])
+        self.assertEqual(result['charged_read_lines'],6)
+        self.assertEqual(result['reuse_success'],dict(n=2,total=2,unknown=0,rate=1))
+        self.assertEqual(result['judged'],0)
+        self.assertIsNone(result['whole_goal_net_savings'])
+        self.assertEqual(result['actual_writes'],1)
+
+    def test_follow_up_is_required_for_effective_course_change(self):
+        def event(i, changed=None, trend=None):
+            return dict(id=str(i),receipt=str(i),needed_change=None,changed_course=changed,
+                        checks=['AC-1'],at=i,trend=trend,action='diagnose')
+        a,b,c=event(1,True),event(2,None,'advanced'),event(3,True)
+        a['outcome']=dict(decision='2')
+        report=metrics.drift_counts([dict(run='1',decisions=[a,b,c])])[0]
+        self.assertEqual(report['effective_changes'],dict(n=1,total=1,unknown=1,rate=1))
+        b['trend']='regressed'
+        self.assertEqual(metrics.drift_counts([dict(run='1',decisions=[a,b,c])])[0]['effective_changes']['n'],0)
+
+    def test_known_counterexamples_include_unknown_and_false_alarms(self):
+        report=metrics.probe_audit([dict(case=str(i),invalid=bad,blocked_before_advice=flag)
+                     for i,(bad,flag) in enumerate([(True,True),(True,None),(False,False)])])
+        self.assertEqual(report['detection'],dict(n=1,total=2,unknown=1,rate=0.5))
+        self.assertEqual(report['false_block']['rate'],0)
+        self.assertIsNone(metrics.probe_audit([])['detection']['rate'])
+
+
     def test_first_twenty_preserve_unknown_work_and_separate_proven_experiments(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
