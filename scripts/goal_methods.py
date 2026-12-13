@@ -30,7 +30,8 @@ def guidance(root, event):
             return None
         if selected := work.get('selected'):
             current = file_bytes(root, selected['path'])
-            if current is None or version(current) != selected['version']:
+            if (current is None or version(current) != selected['version']
+                    or work.get('binding') != stamp(selected)):
                 return None
     return event.get('guidance')
 
@@ -250,7 +251,8 @@ def settle_edits(root, work, state, fixed, prior, event):
     data = file_bytes(root, path)
     if data is None or version(data) != write['after']:
         return
-    pattern_id = stamp([work['criterion'], path, 'batch-edit', pattern['source'], pattern['target']])
+    pattern_id = stamp([prior.get('run'),prior.get('contract'),work['criterion'],path,
+                        'batch-edit',pattern['source'],pattern['target']])
     closed = state.get('closed', [])
     if pattern_id in closed:
         return
@@ -535,7 +537,7 @@ def use(root, work, unit):
     )
 
 
-def settle(root, prior, event, suite, passed):
+def _settle(root, prior, event, suite, passed):
     work = prior['method_work']
     selected = work.get('selected')
     state = dict(work.get('state') or {})
@@ -609,17 +611,24 @@ def settle(root, prior, event, suite, passed):
                 break
     if old == now and selected and (observed := use(root, work, selected['unit'])):
         fallback = selected.get('fallback')
+        # A wrong choice made from a complete, unchanged display contradicts
+        # the revision assumption as well. A missing display alone does not.
+        retired = [selected['id']]
+        if (selected['step'] == 'reuse-return' and not observed['fresh_reads']
+                and fallback and fallback['step'] == 'select-revision'):
+            retired.append(fallback['id'])
+            fallback = fallback.get('fallback')
         work['result'] = dict(
             status='reverted',
             decision=event['id'],
-            observed=observed,
+            observed=observed, retired=retired,
             affected=work['files'],
             depth=(fallback or {}).get('depth', 0),
         )
         return dict(
             active=fallback,
             proven=(fallback or {}).get('depth', 0),
-            closed=[*state.get('closed', []), selected['id']],
+            closed=[*state.get('closed', []), *retired],
         )
     fixed = old - now
     cached = selected and selected['step'] == 'reuse-return'
@@ -661,6 +670,10 @@ def settle(root, prior, event, suite, passed):
     gain = selected['baseline'] - observed['cost']
     quality = selected.get('metric') == 'first-pass-errors'
     if quality:
+        # Positions are diagnostics only. Repeated agreement on the same ordinal
+        # cannot distinguish an evidence-based choice from an ordinal shortcut.
+        if observed['rank'] != selected['baseline_ordinal']:
+            selected = dict(selected, distinct_case=event['id'])
         used = (
             used
             and observed['complete']
@@ -687,13 +700,15 @@ def settle(root, prior, event, suite, passed):
     state.update(
         active=selected,
         last_use=observed,
-        proven=selected['depth'] if reused else selected['depth'] - 1,
+        proven=selected['depth'] if reused and (not quality or selected.get('distinct_case'))
+               else selected['depth'] - 1,
     )
     work['result'] = dict(
         status='reused' if reused else 'adopted',
         observed=observed,
         gain=gain,
         first_pass_correct=True if quality else None,
+        discriminating=selected.get('distinct_case') if quality else None,
         depth=state['proven'],
         decision=event['id'],
     )
@@ -702,10 +717,80 @@ def settle(root, prior, event, suite, passed):
     return state
 
 
-def decide(root, rows, event, files, *, enabled=True):
+def settle(root, prior, event, suite, passed):
+    """Keep observed use, attribution and control state independent."""
+    work = prior['method_work']
+    selected = work.get('selected')
+    invalid = selected and work.get('binding') != stamp(selected)
+    if invalid:
+        work['result'] = dict(status='unproven', reason='unbound-method')
+        state = {}
+    else:
+        state = _settle(root, prior, event, suite, passed)
+    result = work.get('result')
+    if work['state'].get('rejected'):
+        state['rejected'] = work['state']['rejected']
+    if not result:
+        return state
+    observed = result.get('observed')
+    status = result['status']
+    used = 'unused' if status == 'unused' else 'consumed' if observed else 'unknown'
+    calls = work.get('calls', {})
+    links = [dict(call=call, path=step['path'], before=step['before'], after=step['after'])
+             for call, step in calls.items() if step.get('ok') and step['kind'] != 'Read']
+    cost = dict(read_lines=sum(step.get('cost',0) for step in calls.values() if step['kind']=='Read'),
+                displayed_lines=work.get('presented_source_lines',0), writes=len(links),
+                failed_calls=sum(s.get('ok') is False for s in calls.values()))
+    if status == 'reverted' and selected and not observed and not invalid:
+        # A failed protection check still requires repair. Attribute it only if
+        # the exact proposed operation and its output can be reconstructed.
+        if selected['step'] == 'batch-edit':
+            if len(links)==1 and suite:
+                step = calls[links[0]['call']]
+                pattern = step.get('edit_pattern') or {}
+                if (pattern.get('source') == selected['source']
+                        and set(pattern['units']) <= set(selected['remaining'])
+                        and not work.get('opaque_operation')):
+                    used = 'consumed'
+        elif evidence := use(root, work, selected['unit']):
+            if evidence['source']==selected['path'] and evidence['version']==selected['version']:
+                used = 'consumed'
+    effect = 'unknown'
+    if used == 'consumed':
+        if status == 'reverted':
+            effect = 'worse'
+        elif status == 'no-gain':
+            effect = 'no-gain'
+        elif status in ('reused','adopted'):
+            if not result.get('first_pass_correct') or result.get('discriminating'):
+                effect = 'better'
+    result.update(use=used, effect=effect, comparison='local' if effect!='unknown' else 'none',
+                  cost=cost, links=links, checked=event['id'])
+    rejected = set(work['state'].get('rejected', []))
+    if selected and status in ('no-gain','reverted','unused'):
+        retired = result.setdefault('retired', [selected['id']])
+        cursor = selected
+        while cursor:
+            if cursor['id'] in retired:
+                rejected.add(cursor['hypothesis'])
+            cursor = cursor.get('fallback')
+    if rejected:
+        state['rejected'] = sorted(rejected)
+    return state
+
+
+def _display_options(step, facts):
+    # The original line identities determine presentation order. Never truncate
+    # an ambiguous set just to satisfy a narrower reading strategy.
+    if len(facts) != 1 and step not in ('select-revision', 'reuse-return'):
+        return []
+    return sorted(facts, key=lambda f:f['line'])
+
+
+def _fold(root, rows, event, files, *, enabled=True):
     """Fold one verification into its owning receipt and optionally advise one business action."""
     suites, passed = sample(event)
-    if event.get('evidence') or event.get('external_pending') or not enabled:
+    if event.get('evidence') or event.get('external_pending'):
         return None
     if rows and event in rows and rows[-1] is not event:
         return None
@@ -728,7 +813,7 @@ def decide(root, rows, event, files, *, enabled=True):
             event['method_pending_return'] = pending[0]
             return None
         state = settle(root, prior, event, suites.get(work['criterion']), passed)
-    if event.get('action') not in ('repair', 'diagnose', 'change-approach'):
+    if not enabled or event.get('action') not in ('repair', 'diagnose', 'change-approach'):
         return None
     key = next((key for key, suite in suites.items() if suite['failed']), None)
     rollback = (prior or {}).get('method_work', {}).get('result', {})
@@ -771,7 +856,8 @@ def decide(root, rows, event, files, *, enabled=True):
         and parent['decision'] == prior['id']
         and parent['method'] == (active['id'] if active else 'default')
     ):
-        remaining = [unit for unit in suite['failed'] if unit in parent['facts']]
+        remaining = [unit for unit in suite['failed'] if unit in parent['facts']
+                     and unit not in state.get('attempted',())]
         depth = active['depth'] + 1 if active else 1
         if not active or (state.get('proven') == active['depth'] and active['step'] != 'reuse-return'):
             quality = 'quality_loss' in parent
@@ -803,7 +889,7 @@ def decide(root, rows, event, files, *, enabled=True):
             gain = baseline - cost
             identity = stamp(
                 [
-                    parent['method'],
+                    event.get('run'), event.get('contract'), parent['method'],
                     key,
                     parent['source'],
                     parent['version'],
@@ -847,6 +933,8 @@ def decide(root, rows, event, files, *, enabled=True):
                     fallback=active,
                     trigger=parent['decision'],
                 )
+                if quality:
+                    selected['baseline_ordinal'] = parent['rank']
                 if step == 'reuse-return':
                     selected['receipt'] = dict(read=parent['read'], decision=parent['decision'],
                                                availability=parent.get('availability', 'file-read'))
@@ -867,11 +955,14 @@ def decide(root, rows, event, files, *, enabled=True):
                      and u not in state.get('attempted', [])), None)
         if unit is None:
             return None
-        locations = selected['index'][unit]['options']
         step = selected['step']
+        locations = _display_options(step,selected['index'][unit]['options'])
         location = selected['path']
-        if len(locations) > 1 and step not in ('select-revision', 'reuse-return'):
-            return recheck
+        actual = read_facts([unit], source.decode().splitlines(), 1).get(unit)
+        if not actual or actual['options'] != locations:
+            work['probe'] = dict(status='contradicted', reason='incomplete-source-index')
+            work['state'] = dict(closed=[*state.get('closed', []),selected['id']],proven=0)
+            return f'Recheck the complete applicable source for {unit}.'
         work['mode'] = 'reuse' if selected == active else 'trial'
         work['selected'] = dict(selected, unit=unit)
         if len(locations) == 1:
@@ -902,3 +993,82 @@ def decide(root, rows, event, files, *, enabled=True):
             advice = f'For {key}, repair {unit} using the original source. Read {location} first, apply the relevant evidence, then verify the original checks.'
         return ' '.join(filter(None, (recheck, advice)))
     return recheck
+
+# Evidence requirements for the small set of bounded transformations. None
+# interprets the user's domain terms or executes a synthesized checker.
+CHANGES = {
+    'batch-edit': ('combine-like-edits', 'outside-authorized-batch'),
+    'read-line': ('read-exact-range', 'missing-or-ambiguous-range'),
+    'prefer-source': ('inspect-cited-source-first', 'different-source-or-cost'),
+    'select-revision': ('compare-all-revisions', 'choice-not-supported-by-original-check'),
+    'reuse-return': ('use-complete-prior-display', 'changed-source-or-incomplete-display'),
+}
+
+
+def _probe(work, selected):
+    """Test the action on the frozen facts, never on a mutated product."""
+    step = selected['step']
+    unit = selected.get('unit')
+    if step == 'batch-edit':
+        allowed = set(selected['remaining'])
+        # A protected adjacent item must be excluded even if it looks identical.
+        protected = set(work['population']) - set(work['open'])
+        valid = allowed <= set(work['open']) and not (allowed & protected)
+        before, after = sorted(allowed | protected), sorted(allowed)
+        reason = 'preserve-checkpoint-and-protected-items'
+    else:
+        facts = selected['index'][unit]['options']
+        before = [(f['line'],f['hash']) for f in facts]
+        if step in ('select-revision', 'reuse-return'):
+            # Shuffle the storage order, preserving original line identities
+            # (which the requirement may intentionally make significant).
+            after = [(f['line'],f['hash']) for f in _display_options(step,facts[::-1])]
+            valid = before == after and (step!='reuse-return'
+                                         or work.get('presented_source_lines')==len(before))
+            reason = 'retain-complete-evidence-in-source-order'
+        else:
+            after = before[:1]
+            valid = len(before)==1 and before[0][0]==selected['offset']
+            reason = 'one-source-location'
+    return dict(status='supported' if valid else 'contradicted', reason=reason,
+                before=stamp(before), after=stamp(after), external_calls=0)
+
+
+def decide(root, rows, event, files, *, enabled=True):
+    """Settle the prior operation even if there is no budget for another trial."""
+    if event.get('method_work'):
+        return guidance(root, event) if enabled else None
+    if rows and rows[-1] is not event and (legacy := rows[-1].get('method_work')):
+        if legacy.get('schema_version',2) != 2:
+            return None
+    instruction = _fold(root, rows, event, files, enabled=enabled)
+    work = event.get('method_work')
+    if not work:
+        return instruction
+    selected = work.get('selected')
+    if opportunity := work.get('opportunity'):
+        opportunity.update(criterion=work['criterion'], threshold=1,
+                           reason='eligible' if opportunity['eligible'] else
+                           'insufficient-opportunities-or-gain')
+    if not selected:
+        if opportunity and opportunity['eligible']:
+            opportunity.update(eligible=False, reason='not-applicable')
+        return instruction
+    change, falsifier = CHANGES[selected['step']]
+    scope = dict(run=event.get('run'), contract=event.get('contract'),
+                 owner=event.get('controller',event.get('generation')),
+                 criterion=work['criterion'], population=stamp(work['population']),
+                 checks=stamp(event.get('checks')), path=selected['path'])
+    basis = (selected.get('pattern'), selected['baseline']) if selected['step']=='batch-edit' else (
+        selected['version'],selected['option_count'])
+    hypothesis = stamp([scope, change, basis])
+    selected.update(scope=scope,delta=change,falsifier=falsifier,hypothesis=hypothesis)
+    probe = work['probe'] = _probe(work, selected)
+    if probe['status']!='supported' or hypothesis in work['state'].get('rejected',[]):
+        work.pop('selected')
+        work.pop('mode')
+        if opportunity:
+            opportunity.update(eligible=False, reason='contradicted')
+        return None
+    work['binding'] = stamp(selected)
+    return instruction

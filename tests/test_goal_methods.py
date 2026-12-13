@@ -539,7 +539,7 @@ class MethodEvidence(unittest.TestCase):
 
     def test_same_cost_quality_trial_uses_the_correct_revision_on_a_new_unit(self):
         self.file.write_text(
-            ''.join(f'{case} obsolete\n{case} current\n' for case in self.cases)
+            ''.join(f'{case} obsolete\n{case} current\n' if case!='b' else 'b current\nb obsolete\n' for case in self.cases)
         )
         self.check()
         self.tool('Read', self.file)
@@ -560,8 +560,8 @@ class MethodEvidence(unittest.TestCase):
         self.assertEqual(result['depth'], 1)
 
     def test_derived_decisions_can_adopt_and_reuse_a_cited_revision(self):
-        self.file.write_text(''.join(f'{c} archived quota 8\n{c} signed quota 2\n' for c in self.cases))
-        expected = {c: f'{c} shortage [source:{2*i}]' for i,c in enumerate(self.cases, 1)}
+        self.file.write_text(''.join(f'{c} archived quota 8\n{c} signed quota 2\n' if c!='c' else 'c signed quota 2\nc archived quota 8\n' for c in self.cases))
+        expected = {c: f'{c} shortage [source:{2*i if c!="c" else 5}]' for i,c in enumerate(self.cases, 1)}
         self.check(expected=expected)
         self.tool('Read', self.file)
         self.write('a release [source:1]\n')
@@ -706,6 +706,53 @@ class MethodEvidence(unittest.TestCase):
         self.check()
         self.assertNotIn('offset=2',self.advice)
         self.assertNotIn('offset=3',self.advice)
+
+    def test_trial_scope_probe_and_separate_evidence(self):
+        work = self.trial()
+        self.assertEqual(work['probe']['status'],'supported')
+        self.assertEqual(work['selected']['scope']['criterion'],'AC-1')
+        self.assertTrue(work['selected']['falsifier'])
+        self.tool('Read', self.file)
+        self.write('a current\nb current\n')
+        self.check()
+        result = work['result']
+        self.assertEqual((result['use'],result['effect'],result['comparison']),('consumed','better','local'))
+        self.assertEqual(result['cost']['read_lines'],4)
+        self.assertEqual(result['links'][0]['path'],'answer')
+
+    def test_consistent_ordinal_does_not_establish_a_quality_improvement(self):
+        self.revision_sequence(reverse='')
+        for row in self.rows:
+            work = row.get('method_work',{})
+            if 'selected' in work:
+                self.assertNotEqual(work['selected']['step'],'reuse-return')
+                self.assertEqual(work['result']['depth'],0)
+        self.assertEqual(self.rows[4]['method_work']['result']['effect'],'unknown')
+
+    def test_observed_contradiction_invalidates_cached_dependency_not_only_child(self):
+        self.revision_sequence(reverse='bd',wrong=True)
+        parent = self.rows[-3]['method_work']['selected']
+        result = self.rows[-2]['method_work']['result']
+        self.assertEqual((result['status'],result['effect']),('reverted','worse'))
+        self.assertIn(parent['id'],result['retired'])
+        self.assertNotIn('selected',self.rows[-1]['method_work'])
+
+    def test_late_return_is_charged_when_no_trial_budget_remains(self):
+        work=self.trial()
+        self.tool('Read', self.file)
+        self.write('a current\nb current\n')
+        event=dict(id='last', action='repair', checks=['AC-1','AC-2'],
+                   observation=dict(passed=['AC-2'],cases={'AC-1':dict(all=self.cases,failed=['c','d'])}))
+        self.assertIsNone(self.methods.decide(self.root,self.rows,event,['answer'],enabled=False))
+        self.assertNotIn('method_work',event)
+        self.assertEqual(work['result']['status'],'adopted')
+
+    def test_reserved_method_cannot_replay_a_corrupt_index(self):
+        self.cached_trial()
+        row=self.rows[-1]
+        row['method_work']['selected']['index']['b']['options'][0]['line']=999
+        row['guidance']=self.advice
+        self.assertIsNone(self.methods.guidance(self.root,row))
 
     def test_disallow_inheriting_unbound_advice_on_restore_or_changed_source(self):
         self.cached_trial()
