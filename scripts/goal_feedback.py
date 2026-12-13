@@ -21,6 +21,74 @@ BEFORE_FIELDS = ('id', 'at', 'source', 'controller', 'generation', 'iteration', 
                  'checks', 'selection', 'observation', 'evidence', 'details', 'external_pending', 'visual')
 
 
+def route(facts, method=None, crew=None):
+    """Prioritize one action. Only adapters can authorize, issue tickets or settle."""
+    focus = facts.get('focus') or {}
+    prior = focus.get('prior') or {}
+    refs = [r for r in (facts.get('id'), prior.get('decision')) if r]
+    target = focus.get('criterion') or next(iter(facts.get('open_checks') or []),None)
+    def choose(action, reason, mode='direct', **fields):
+        return dict(action=action, reason_code=reason, mode=mode, target=target, basis_refs=refs, **fields)
+
+    action = facts.get('action') or 'observe'
+    if facts.get('paused') or facts.get('expired') or facts.get('stale') or facts.get('exhausted'):
+        return choose('wait','control')
+    if facts.get('in_flight') or facts.get('permission') or action == 'wait':
+        return choose('wait','pending')
+    if facts.get('external_pending') and not facts.get('open_checks'):
+        return choose('wait','external')
+    if action in ('report-gap','repair-review','resolve-review-conflict','resolve-review-evidence','finish-stage'):
+        return choose(action,'required-evidence')
+    if facts.get('regressed_checks') or facts.get('trend')=='regressed' or facts.get('recheck'):
+        return choose(action if action in ('diagnose','change-approach') else 'repair','restore-guards')
+    if not facts.get('open_checks'):
+        if facts.get('ready') or action=='submit':
+            return choose('submit','gate-ready')
+        if action in ('request-review','review') or facts.get('needs_review'):
+            return choose(action if action=='request-review' else 'review','required-review')
+        if action in ('observe','verify'):
+            return choose(action,'missing-measurement')
+    if action in ('change-approach','diagnose'):
+        if facts.get('local_trial'):
+            return choose(action,'authorized-diagnostic','trial')
+        return choose(action,'repeat-unchanged' if prior.get('same_artifact') else 'test-explanation','diagnostic')
+    if action == 'repair' and method and method.get('selected') and not facts.get('external_pending'):
+        return choose(action,'applicable-method',method['mode'],method_id=method['selected']['id'])
+    if crew and crew.get('choice')=='crew' and crew.get('eligible') and not facts.get('serial'):
+        return choose(action,'independent-work','crew')
+    return choose(action,'progress' if facts.get('trend') in ('advanced','recovering') else 'original-work')
+
+
+def apply_route(event, *, crew=None, **conditions):
+    """Render only the selected proposal. Keep native commands with their adapter."""
+    before = event.get('before',{})
+    facts = dict(before.get('routing_inputs',{}), **conditions)
+    facts.update({k:event[k] for k in ('id','action','trend','open_checks','regressed_checks',
+                                     'external_pending','focus','local_trial') if k in event})
+    work = event.get('method_work')
+    planned = route(facts, work, crew)
+    if work and work.get('selected') and not planned.get('method_id'):
+        for key in ('selected','mode','binding','presented_source_lines'):
+            work.pop(key,None)
+        if opportunity := work.get('opportunity'):
+            opportunity.update(eligible=False, reason=planned['reason_code'])
+        event.pop('guidance',None)
+    event['execution_route'] = planned
+    event['action'] = planned['action']
+    if planned['action']=='wait':
+        event.pop('guidance',None)
+    if planned['mode']=='diagnostic' and not event.get('guidance'):
+        focus = event.get('focus') or {}
+        example = focus.get('example') or {}
+        case = focus.get('case') or example.get('case') or planned['target']
+        prefix = 'The same version failed again. ' if planned['reason_code']=='repeat-unchanged' else ''
+        evidence = (' Expected '+str(example['expected'])+', observed '+str(example['actual'])+'.'
+                    if 'expected' in example and 'actual' in example else '')
+        event['guidance'] = (prefix+f'Recheck the original requirement for {case} independently of the prior explanation.'
+                             +evidence+' '+focus.get('probe','Use one existing counterexample before changing the repair.'))
+    return planned
+
+
 def decision_digest(facts):
     return hashlib.sha256(json.dumps(facts, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
 
@@ -56,6 +124,11 @@ def freeze_decision(event, *, run, contract, objective, requirements, previous=(
                       and r.get('contract', contract) == contract and r.get('checks') == event['checks']
                       and all(r.get(key) == event.get(key) for key in scope)]
         before['measurement_basis'] = evaluate(event['checks'], comparable, capture=True)['checkpoint']
+    # Persist facts, not the recommendation or the successor's outcome.
+    before['routing_inputs'] = {key:event[key] for key in
+        ('open_checks','regressed_checks','trend','external_pending','in_flight') if key in event}
+    before['routing_inputs'].update({k:v for k,v in (control or {}).items()
+                                    if k in ('paused','expired','exhausted','in_flight','serial')})
     event.update(before=before, before_sha256=decision_digest(before))
 
 

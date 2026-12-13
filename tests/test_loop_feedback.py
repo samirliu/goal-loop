@@ -12,6 +12,39 @@ spec.loader.exec_module(feedback)
 class LoopFeedback(unittest.TestCase):
     ids = ['AC-1', 'AC-2', 'AC-3']
 
+    def test_one_route_preserves_authority_and_never_runs_an_optimization_over_a_handoff(self):
+        base = dict(action='repair',trend='advanced',open_checks=['AC-1'],id='f1')
+        crew = dict(choice='crew',eligible=True)
+        method = dict(mode='trial',selected=dict(id='M1'))
+        for fields,action,mode in [
+            ({},'repair','trial'),
+            (dict(paused=True,ready=True),'wait','direct'),
+            (dict(in_flight=True,ready=True),'wait','direct'),
+            (dict(external_pending=True,open_checks=[]),'wait','direct'),
+            (dict(ready=True,open_checks=[]),'submit','direct'),
+            (dict(needs_review=True,open_checks=[]),'review','direct'),
+            (dict(trend='regressed',regressed_checks=['AC-2']),'repair','direct'),
+            (dict(action='change-approach',trend='no-new-pass'),'change-approach','diagnostic'),
+            (dict(action='diagnose',trend='no-new-pass'),'diagnose','diagnostic'),
+            (dict(action='report-gap'),'report-gap','direct')]:
+            result=feedback.route(dict(base,**fields),method,crew)
+            self.assertEqual((result['action'],result['mode']),(action,mode))
+            self.assertEqual(result.get('method_id'),'M1' if mode=='trial' else None)
+            self.assertIn('f1',result['basis_refs'])
+        self.assertEqual(feedback.route(base,None,crew)['mode'],'crew')
+        self.assertEqual(feedback.route(dict(base,serial=True),None,crew)['mode'],'direct')
+
+    def test_stalled_diagnostic_and_receipt_are_replayable_without_leaking_advice(self):
+        event=dict(id='d',at=10,checks=['AC-1'],action='change-approach',trend='no-new-pass',
+                   open_checks=['AC-1'],observation=[],focus=dict(criterion='AC-1',case='X',prior=dict(decision='a',same_artifact=True)))
+        feedback.freeze_decision(event, run='a',contract='c',objective='repair',requirements=['AC-1'])
+        self.assertNotIn('action',event['before']['routing_inputs'])
+        saved=event['before_sha256']
+        plan=feedback.apply_route(event)
+        self.assertIn('X',event['guidance'])
+        self.assertEqual(plan['reason_code'],'repeat-unchanged')
+        self.assertEqual(feedback.decision_digest(event['before']),saved)
+
     def test_only_a_complete_clean_verifier_batch_can_measure_progress(self):
         failures = 'GATE: NO-GO reason=verify-failures:fail=1 broken=0'
         row = 'GATE: VERIFY AC-1|FAIL|exit=1\n'

@@ -223,6 +223,10 @@ class EntryParity(unittest.TestCase):
         self.assertEqual([r['advised_action'] for r in rows], ['continue', 'change', 'continue', 'continue', 'continue'])
         self.assertEqual([r['trend'] for r in rows[2:]], ['advanced'] * 3)
 
+        self.assertEqual(rows[1]['execution_route']['mode'], 'diagnostic')
+        self.assertEqual(rows[1]['execution_route']['reason_code'], 'repeat-unchanged')
+        self.assertEqual([r['execution_route']['action'] for r in rows[2:]], ['repair']*3)
+
         labels = []
         for file, name, tool, call, count in ((repeat, 'repeat', 'Read', 'inspect', 4),
                                               (progress, 'progress', 'Edit', 'repair-2', 2)):

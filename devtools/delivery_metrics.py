@@ -132,7 +132,7 @@ def decision_evidence(record, origin):
         row.update({key: event[key] for key in ('operations', 'focus', 'outcome', 'selection', 'terminal', 'tool_use_id',
                                                 'baseline_action', 'diagnostic_trial', 'advice_from', 'visual',
                                                 'local_trial_eligible', 'local_trial', 'method_work',
-                                                'route','evidence','regressed_checks') if key in event})
+                                                'route','execution_route','evidence','regressed_checks') if key in event})
         if before is not None:
             row.update(before=before, before_sha256=stamp, control_run=result['run'],
                        advised_action=event.get('advised_action', ADVICE_ACTIONS.get(event['action'])))

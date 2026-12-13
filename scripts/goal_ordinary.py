@@ -183,6 +183,8 @@ def next_action(view):
     """Only suggest an action available on the currently compiled map."""
     if view.get('paused') or view.get('expired') or view.get('iteration_budget', {}).get('exhausted'):
         return
+    if view.get('execution_route', {}).get('action')=='wait':
+        return
     step = view.get('next')
     if step in ('implement-or-dispatch', 'review-and-close-iteration') and view.get('verify_current'):
         return 'Run the original verification on the saved revision first.\n'+view['verify_current']

@@ -185,6 +185,8 @@ def ordinary_feedback(state, contract, log, artifact=None):
     if result and rows and rows[-1].get('guidance') and result.get('artifact_current'):
         if instruction := method_module().guidance(state.parent, rows[-1]):
             result = dict(result, instruction=instruction)
+            if rows[-1].get('execution_route'):
+                result['execution_route'] = rows[-1]['execution_route']
     return result
 
 
@@ -235,6 +237,7 @@ def record_visual_decision(state, session, ticket):
         instruction = method_module().decide(state.parent, history, event, planned_files(state))
         if instruction:
             event['guidance'] = instruction
+    feedback.apply_route(event)
     save_verification(path, session['run'], scope['contract'], [*history, event])
 
 
@@ -360,6 +363,8 @@ def ordinary_tool_event(root, session, payload):
                         instruction = methods.decide(root, rows, current, planned_files(state))
                         if instruction:
                             current['guidance'] = instruction
+                        feedback.apply_route(current)
+                        instruction = current.get('guidance')
                         current['tool_use_id'] = call
                         save_verification(path, receipt['run'], receipt['contract'], rows)
                         return dict(decision=current['id'], instruction=instruction)
@@ -1184,6 +1189,19 @@ def compile_view(root, state, fd, auto=False):
                 [*command, *(['--auto'] if auto else []), '--review-note', note])
     if submissions:
         value['submissions'] = submissions
+    if loop_feedback and loop_feedback.get('artifact_current'):
+        current = dict(loop_feedback, paused=paused, expired=expired, exhausted=rounds['exhausted'],
+                       in_flight=any(w['finished'] is None for w in waves))
+        if next_step=='review-and-submit-close' and not value['pending'] and submissions.get('deliver',{}).get('ready_command'):
+            current.update(ready=True)
+        if next_step in ('repair-original-request','resolve-original-request-evidence'):
+            current.update(action='repair-review')
+        planned = feedback.route(current)
+        previous_route = loop_feedback.get('execution_route',{})
+        value['execution_route'] = (previous_route if previous_route.get('action')==planned['action']
+                                    and planned['action'] not in ('submit','wait','repair-review') else planned)
+        if value['execution_route']['action'] in ('submit','repair-review','wait'):
+            loop_feedback.pop('instruction',None)
     return value, commands
 
 
@@ -1225,6 +1243,10 @@ def entry_view(value):
 def verification_handoff(root, state, fd, summary, auto):
     fresh, _ = compile_view(root, state, fd, auto)
     summary['next'] = fresh['next']
+    if route := fresh.get('execution_route'):
+        summary['execution_route'] = route
+        if route['action']=='submit':
+            summary.pop('instruction',None)
     if fresh['next'] in ('review-and-submit-close', 'review-remaining-criteria-and-close'):
         if fresh['pending'] and any(s.get('active') and s.get('method_scope') == 'goal'
                                     for s in fresh['binding']['host_sessions']):
@@ -1344,6 +1366,12 @@ def verify_with_feedback(root, state, fd, command, value):
                 enabled=not value['iteration_budget']['exhausted'] and not external)
             if instruction:
                 event['guidance'] = summary['instruction'] = instruction
+        selected = feedback.apply_route(event)
+        summary['execution_route'] = selected
+        summary['action'] = selected['action']
+        if event.get('guidance'):
+            summary['instruction'] = event['guidance']
+        recent = dict(recent,action=selected['action'])
         save_verification(path, run, binding['contract'], [*history, event])
         summary.update(artifact=artifact, decision=event['id'], verify=value['verify_current'],
                        next=feedback.REPAIR_STEPS.get(recent['action']))

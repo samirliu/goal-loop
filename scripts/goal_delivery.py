@@ -1126,11 +1126,13 @@ def review_return(root, ticket, result):
         if event and event['files'] == files and event['checks'] == ids and event['observation'] is not None:
             if context.feedback.passed_checks(event['observation']) == ids:
                 ready, _, review = submission_readiness(root, path, record, event)
-                if ready and review and review.get('artifact') == scope['artifact']:
+                route = context.feedback.route(dict(id=event['id'], ready=bool(ready and review
+                    and review.get('artifact')==scope['artifact']),action='verify'))
+                if route['action']=='submit':
                     record['final_review'] = dict(artifact=scope['artifact'], generation=record['turn']['generation'],
                                                   files=files, ready=ticket['id'], check=event['id'])
                     host.save(root/RECEIPT, record)
-                    return dict(handoff, next='submit', instruction=SUBMIT_GUIDANCE)
+                    return dict(handoff, next='submit', execution_route=route, instruction=SUBMIT_GUIDANCE)
                 if review and review.get('status') in ('failed', 'unverifiable'):
                     return dict(handoff, next='repair-review', instruction='Use the outstanding original review findings on this revision.')
         return dict(handoff, next='verify', next_command=shlex.join(observe_argv(root)),
@@ -1238,6 +1240,7 @@ def observe_check(root, selection, generation, call, execution):
             event['details'] = details
         feedback = desktop_feedback(live, ids)
         event.update(action=feedback['action'], trend=feedback['trend'], open_checks=feedback['open_checks'],
+                     regressed_checks=feedback['regressed_checks'], run=live['run'], contract=live['contract'],
                      measurement_basis=feedback['measurement_basis'])
         prior = next_action(live, dict(generation=generation, at=event['started'], kind='check', decision=identity,
                                       tool_use_id=call, ok=observed is not None), event)
@@ -1275,6 +1278,8 @@ def observe_check(root, selection, generation, call, execution):
                 event['guidance'] = ('The registered checks passed. Run the command below now. '
                                      'Dispatch the returned role with its header as the foreground Agent prompt. '
                                      'Only the reviewer runs ready. Follow CONTEXT: REVIEW.\n'+command)
+        if pending and any(p.get('kind')!='stage' for p in pending):
+            event['in_flight'] = True
         freeze_check_decision(root, live, rule, event, pending=pending, review=review)
         if (root/'.goal/proposals/improvement.json').is_file() or any(d.get('local_trial') for d in decisions):
             improve = context.improvement_module()
@@ -1292,6 +1297,9 @@ def observe_check(root, selection, generation, call, execution):
                 enabled=live['deadline'] is None or finished < live['deadline'])
             if instruction:
                 event['guidance'] = instruction
+        context.feedback.apply_route(event, in_flight=bool(event.get('in_flight')))
+        if event['action']=='wait':
+            event['guidance']='Wait for the outstanding host operation before submitting this revision.'
         host.save(root/RECEIPT, live)
     sys.stdout.write(report['stdout'])
     sys.stderr.write(report['stderr'])
@@ -1549,6 +1557,8 @@ def stop(root, record, payload):
         record.setdefault('decisions', []).append(decision)
         feedback = desktop_feedback(record, ids)
         decision['measurement_basis'] = feedback['measurement_basis']
+        decision.update(trend=feedback['trend'], open_checks=feedback['open_checks'],
+                        regressed_checks=feedback['regressed_checks'])
         freeze_check_decision(root, record, rule, decision)
         record['empty'] = feedback['no_gain_streak']
         record['last_files'] = files
@@ -1593,6 +1603,9 @@ def stop(root, record, payload):
         if (gap and review and review['status'] != 'passed' and review['artifact'] == gap['artifact']
                 and gap['generation'] == attempt['generation']):
             action = 'report-gap'
+        decision['action'] = action
+        decision['execution_route'] = context.feedback.route(decision)
+        action = decision['execution_route']['action']
         gains = feedback['advances']
         advanced = gains > record.get('stop_advances', 0) or feedback['trend'] == 'recovering'
         record['stop_advances'] = max(gains, record.get('stop_advances', 0))
