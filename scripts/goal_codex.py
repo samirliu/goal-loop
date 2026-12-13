@@ -158,7 +158,7 @@ def business_patch(patch):
     return patch
 
 
-def project_read(root, tool, inputs):
+def project_read(root, tool, inputs, *, allowed=None):
     """Permit canonical file reads for a ticketed reviewer using Codex's shell or image viewer."""
     if not isinstance(inputs, dict):
         return False
@@ -189,6 +189,7 @@ def project_read(root, tool, inputs):
     cwd = Path(inputs.get('workdir') or root)
     return (cwd.is_absolute() and cwd.resolve().is_relative_to(root)
             and all(isinstance(n, str) and n and not n.startswith('-') and (cwd/n).resolve().is_relative_to(root)
+                    and (allowed is None or allowed((cwd/n).resolve()))
                     and ((cwd/n).is_dir() if listing else (cwd/n).is_file()) for n in names))
 
 

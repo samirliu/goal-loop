@@ -274,7 +274,7 @@ class DesktopDelivery(unittest.TestCase):
                                                                 coverage=[dict(row, verdict='FAIL')]))
         self.assertIsNone(delivery.recurring_ambiguities(self.root, rule, [earlier, attempt], attempt))
 
-    def dispatch_coverage_report(self, command, call, report):
+    def dispatch_coverage_report(self, command, call, report, *, inspect_scope=False):
         folder = self.root/'.goal/evidence/host'
         prepared = self.run_check_tool(command)
         self.assertEqual(prepared.returncode, 0, prepared.stderr)
@@ -284,6 +284,27 @@ class DesktopDelivery(unittest.TestCase):
         ready = dict(command=ticket['ready_command'])
         self.hook('PreToolUse', tool_name='Bash', tool_input=ready, agent_id=call)
         subprocess.run(shlex.split(ready['command']), env=self.env, check=True, capture_output=True)
+        if inspect_scope:
+            row = delivery.host.get(folder, ticket['ticket'])[1]
+            prior = row['supplement']['ticket'].split(':')[0]
+            report_path = folder/('review-return-'+prior+'.json')
+            self.assertTrue(report_path.is_file())
+            alias = self.root/'prior.txt'
+            alias.symlink_to(report_path)
+            for target in [self.artifact, self.root/'check.py', self.root/row['review_history'],
+                           self.root/'.goal/goal.md', folder/('review-dispatch-'+row['id']+'.json')]:
+                self.assertEqual(self.hook('PreToolUse', tool_name='Read', agent_id=call,
+                                          tool_input=dict(file_path=str(target))), {})
+            for tool, args in [('Read',dict(file_path=str(report_path))),
+                               ('Read',dict(file_path=str(alias))),
+                               ('Read',dict(file_path='.goal/loop-log.md')),
+                               ('Read',dict(file_path=str(folder/('attempt-'+prior+'.json')))),
+                               ('Grep',dict(path=str(self.root),pattern='verdict')),
+                               ('Glob',dict(pattern='.goal/evidence/host/*.json'))]:
+                with self.subTest(tool=tool,inputs=args):
+                    reply = self.hook('PreToolUse',tool_name=tool,tool_input=args,agent_id=call)
+                    self.assertEqual(reply.get('hookSpecificOutput',{}).get('permissionDecision'),'deny')
+            alias.unlink()
         observed = self.hook('PostToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call,
                   tool_response=dict(agentId=call, status='completed', content=json.dumps(report)))
         handoff = json.loads(observed['hookSpecificOutput']['additionalContext'].removeprefix('CONTEXT: REVIEW '))
@@ -326,7 +347,7 @@ class DesktopDelivery(unittest.TestCase):
         resolved = dict(observation, observation='The program prints one line only, so first-line and '
                         'every-line readings get the same fixed value.')
         supplemented, handoff = self.dispatch_coverage_report(command, 'ambiguity-reader',
-            dict(answers={'A1':dict(kind='resolved', row=resolved)}))
+            dict(answers={'A1':dict(kind='resolved', row=resolved)}), inspect_scope=True)
         self.assertEqual(handoff['next'], 'submit')
         self.assertEqual(supplemented['review_result']['ambiguities'], [])
         self.assertEqual(len(supplemented['review_result']['coverage']), 3)

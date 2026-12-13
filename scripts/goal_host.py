@@ -822,6 +822,9 @@ def response(row):
                       '\nAssigned questions: '+json.dumps(questions, ensure_ascii=False))
             if rejection := row.get('supplement_feedback'):
                 prompt += '\nPrevious answer to these same questions was rejected by the validator: '+json.dumps(rejection, ensure_ascii=False)
+        prompt += ('\nUse project originals. Inside .goal read only goal.md and the frozen process or dispatch '
+                   'file assigned to this ticket. Never read other reports, attempts or logs. '
+                   'Target text searches at specific business files or subdirectories.')
         if retry := row.get('format_feedback'):
             prompt += '\nRequired response format: '+retry['reason']
         if not scope.get('structured'):
@@ -2489,6 +2492,20 @@ def owned_write(root, files, value):
             'structured worker write outside owned scope')
 
 
+def reviewer_path(root, row, target):
+    """Keep the controller ledger and other reviewers' reports out of the ticket."""
+    if not target.is_relative_to(root):
+        return False
+    relative = target.relative_to(root)
+    if not any(part.casefold() == '.goal' for part in relative.parts):
+        return True
+    allowed = {'.goal/goal.md', '.goal/evidence/host/review-dispatch-'+row['id']+'.json'}
+    for name in (row.get('review_history'), (row.get('supplement') or {}).get('history')):
+        if isinstance(name, str) and re.fullmatch(r'\.goal/evidence/host/review-process-[0-9a-f]{64}\.jsonl', name):
+            allowed.add(name)
+    return relative.as_posix() in allowed
+
+
 def owned_shell(root, path, current, payload):
     """Bind first-tool tickets without guessing Start-event arrival order."""
     agent = payload.get('agent_id')
@@ -2529,15 +2546,28 @@ def owned_shell(root, path, current, payload):
         if row.get('codex_hooks'):
             if not row['ready']:
                 return deny('Start the assigned review by running this exact command: '+response(row)['ready_command'])
-            require(module('goal_codex').project_read(root, payload.get('tool_name'), tool),
+            require(module('goal_codex').project_read(
+                    root, payload.get('tool_name'), tool, allowed=lambda target: reviewer_path(root, row, target)),
                     'Inspect an existing project file with cat FILE, ls DIRECTORY or view_image. '
                     'Use the evidence paths and checker commands in your ready assignment, or list the project with ls .')
             return {}
         require(row['ready'] is not None and payload.get('tool_name') in ('Read', 'Grep', 'Glob'),
                 'independent review uses Read, Grep or Glob after its exact ready command')
-        target = tool.get('file_path', tool.get('path', '.')) if isinstance(tool, dict) else '.'
+        require(isinstance(tool, dict), 'missing review input')
+        name = payload['tool_name']
+        target = tool.get('file_path') if name == 'Read' else tool.get('path', '.')
         require(isinstance(target, str) and (root/target).resolve().is_relative_to(root),
                 'review file is outside the project')
+        resolved = (root/target).resolve()
+        require(reviewer_path(root, row, resolved),
+                'Use the current ticket and its frozen evidence. Other ledger files are private.')
+        if name == 'Grep':
+            require(resolved != root, 'Target Grep at a business file or subdirectory outside the ledger.')
+        if name == 'Glob':
+            pattern = tool.get('pattern')
+            require(isinstance(pattern, str) and not Path(pattern).is_absolute()
+                    and '..' not in Path(pattern).parts and '.goal' not in pattern.casefold(),
+                    'Use a project-relative business glob outside the ledger.')
         return {}
     crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
     if not shell:

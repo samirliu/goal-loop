@@ -363,6 +363,14 @@ class CodexGoal(unittest.TestCase):
         dispatch_bytes = dispatch_record.read_bytes()
         self.assertEqual(json.loads(dispatch_bytes)['payload']['reviewer'], 'reader')
         self.assertEqual(self.tool('PreToolUse','Bash','inspect',{'command':'cat answer.txt'},agent_id='reader'),{})
+        for target in (frozen,dispatch_record,state/'goal.md'):
+            self.assertEqual(self.tool('PreToolUse','Bash','bound-read',
+                                       {'command':shlex.join(['cat',str(target)])},agent_id='reader'),{})
+        for command in ['cat .goal/loop-log.md','cat answer.txt .goal/verdicts.rec',
+                        'ls .goal/evidence/host', 'cat .goal/evidence/host/review-return-old.json']:
+            with self.subTest(command=command):
+                blocked = self.tool('PreToolUse','Bash','private-read',{'command':command},agent_id='reader')
+                self.assertEqual(blocked.get('hookSpecificOutput',{}).get('permissionDecision'),'deny')
         denied = self.tool('PreToolUse','Bash','mutate',{'command':'touch forbidden'},agent_id='reader')
         self.assertEqual(denied['hookSpecificOutput']['permissionDecision'],'deny')
         report = json.dumps({'coverage':[dict(requirement=self.request, criteria=['AC-1'], verdict='PASS',
