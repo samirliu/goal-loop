@@ -441,7 +441,8 @@ def current_dispatch(project, value, task, state=None):
     if not value.get('dispatch_binding'):
         return
     with (read_ledger(project) if state is None else contextlib.nullcontext((state,None))) as (ledger,_):
-        require(dispatch_binding(project,value,ledger)==value['dispatch_binding'],
+        require(dispatch_binding(project,value,ledger)==value['dispatch_binding'] and
+                value['mode']==('crew' if value['execution_route']['mode']=='crew' else 'inline'),
                 'stale automatic plan; refresh affected inputs before dispatch')
         budget.require_iteration(ledger)
         cap, expired = budget.gate_limit(ledger,settlement=False)
@@ -454,6 +455,15 @@ def current_dispatch(project, value, task, state=None):
     if value['graph']['version']==2 and (frozen:=value['jobs'][task].get('dispatch_binding')):
         require(unit_binding(project,value['graph'],task,value.get('policy'),ledger=state)==frozen,
                 'stale automatic plan; upstream proof changed')
+
+
+def automatic_action(ready, route):
+    # Selection happens at begin, after cost and permission checks. A context
+    # read must not execute a routing policy or start a speculative worker.
+    spec = importlib.util.spec_from_file_location('crew_feedback',Path(__file__).with_name('goal_feedback.py'))
+    feedback = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(feedback)
+    return feedback.route(dict(id=route['wave_id'],action='continue',open_checks=ready),crew=route)
 
 
 def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None):
@@ -530,7 +540,8 @@ def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None):
             route['eligible'] = route['choice']=='crew'
             if route['eligible'] and policy:
                 require(policy_fits(policy,cap),'insufficient-qualified-budget; no dispatch')
-            value['mode'] = 'crew' if route['eligible'] else 'inline'
+            value['execution_route'] = automatic_action(ready,route)
+            value['mode'] = 'crew' if value['execution_route']['mode']=='crew' else 'inline'
             value['dispatch_binding'] = frozen
         save(path, value)
     finally:
@@ -763,11 +774,14 @@ def _plan(project, graph_path, history=None, policy=None, automatic=False):
         wholes = {t: batch_key(graph, baseline, inputs, state, t, policy) for t in keys}
         key = keys['cli' if __name__ == '__main__' else 'python-api']
         cap, expired = budget.gate_limit(state, settlement=False)
+        owner = controller(state)
     report = dict(choice='serial', reason='insufficient-observed-costs', condition=key, serial_lower=None, crew_upper=None,
                   observations=None, failures=None, pending=None, tokens=None, money=None, budget_fit='unknown')
-    owner = controller(state)
     report['ready_jobs'] = [j['id'] for j in jobs if not edges[j['id']]]
     report['effective_dependencies'] = {k: sorted(v) for k, v in edges.items()}
+    if owner['control'].get('mode')=='paused':
+        report.update(choice='stop',reason='paused')
+        return report
     if expired or cap is not None and cap <= time.monotonic():
         report.update(choice='stop', reason='time-budget-exhausted')
         return report
@@ -779,7 +793,8 @@ def _plan(project, graph_path, history=None, policy=None, automatic=False):
     for path in directory.glob('*.json'):
         value = load(path)
         transport = value.get('observer_transport')
-        if automatic and (value.get('control_run')!=owner['run'] or transport!=('cli' if __name__=='__main__' else 'python-api')):
+        if automatic and (value.get('control_run')!=owner['run'] or
+                          transport!=('cli' if __name__=='__main__' else 'python-api')):
             continue
         if transport not in keys:
             continue  # Legacy records cannot establish a producer identity.

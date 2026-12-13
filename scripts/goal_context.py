@@ -185,8 +185,9 @@ def ordinary_feedback(state, contract, log, artifact=None):
     if result and rows and rows[-1].get('guidance') and result.get('artifact_current'):
         if instruction := method_module().guidance(state.parent, rows[-1]):
             result = dict(result, instruction=instruction)
-            if rows[-1].get('execution_route'):
-                result['execution_route'] = rows[-1]['execution_route']
+    if result and rows and result.get('artifact_current') and (route:=rows[-1].get('execution_route')):
+        if route['action']==result['action'] and (not route.get('method_id') or result.get('instruction')):
+            result['execution_route'] = route
     return result
 
 
@@ -1378,7 +1379,7 @@ def verify_with_feedback(root, state, fd, command, value):
             instruction = method_module().decide(root, history, event, planned_files(state),
                 enabled=not value['iteration_budget']['exhausted'] and not external)
             if instruction:
-                event['guidance'] = summary['instruction'] = instruction
+                event['guidance'] = instruction
         selected = feedback.apply_route(event)
         summary['execution_route'] = selected
         summary['action'] = selected['action']
