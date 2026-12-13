@@ -2,7 +2,7 @@
 
 两种语言的交互图都支持离线打开，点击节点可查看源码行号。两个版本的 README 分别使用对应的浏览器截图。[中文版](goal-loop.html) · [English](goal-loop.en.html)
 
-**开发版实现**　[单目标执行与递归改进](goal-execution-ams.md)以 4.7.8 为基线，覆盖方法证伪、收益计量、停滞换路、独立审阅和按需协作。见[分阶段验收表](goal-execution-ams.md#delivery)、[来源顺序反例](goal-execution-ams.md#repro)和[双宿主验收记录](../evidence/goal-execution-ams.md)。下方交互图保留 4.7.5 的发布快照。
+**开发版实现**　[单目标执行与递归改进](goal-execution-ams.md)以 4.7.8 为基线，覆盖方法证伪、收益计量、停滞换路、独立审阅和按需协作。见[分阶段验收表](goal-execution-ams.md#delivery)、[来源顺序反例](goal-execution-ams.md#repro)和[双宿主复测](../evidence/goal-execution-ams-recheck.md)。下方交互图保留 4.7.5 的发布快照。
 
 [![Goal Loop 执行、验收、反馈与目标内方法试用](goal-loop-preview.png)](goal-loop.html)
 

@@ -1,0 +1,1758 @@
+{
+  "date": "2026-12-14",
+  "source": "experiment",
+  "model": "MiniMax-M3.1-Flash",
+  "cc_driver_sha256": "d8d967509ed5fcdc0e6ae1a0afee903432e97d4fe1bedec26204fd0f53a510b4",
+  "read_replay_commit": "aef99e2",
+  "cc_initial": {
+    "runtime_commit": "4365c06",
+    "sha256": "ae73cb8f1566b04404d4949386fa4988d72caeaa33a166dd14d4b71096a78d72",
+    "host": "cc-haha",
+    "cases": [
+      {
+        "case": "consignment",
+        "entry": "registered",
+        "fixture": "1c80ba33c30133efbb3c4ebd8450498290da61fea469699e3bb76fc31452285d",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 66.36,
+        "protocol": true,
+        "matched": 7,
+        "required": 7,
+        "observed": {
+          "trials": 1,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {
+            "supported": 1
+          },
+          "outcomes": {
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 6,
+            "total": 6,
+            "unknown": 0,
+            "rate": 1.0
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+        },
+        "observed_children": 0,
+        "close_seconds": 11.959
+      },
+      {
+        "case": "routing",
+        "entry": "registered",
+        "fixture": "ba3452e1fbe09fb4d29690aaabaceaeddd3e5246e12a127093903d911bd1ccee",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 94.7,
+        "protocol": true,
+        "matched": 6,
+        "required": 6,
+        "observed": {
+          "trials": 2,
+          "adopted": 1,
+          "reused": 1,
+          "depth": 1,
+          "checked": {
+            "supported": 3
+          },
+          "outcomes": {
+            "adopted": 1,
+            "reused": 1,
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 5,
+            "total": 5,
+            "unknown": 6,
+            "rate": 1.0
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "edge.conf": "3ca09c9e477c3d06cb509a6d17625a4cd6e73bb36d08744eec436f5216a6b2a8"
+        },
+        "observed_children": 0,
+        "close_seconds": 36.561
+      },
+      {
+        "case": "intervals",
+        "entry": "ordinary",
+        "fixture": "d0e791c7fdee93bfb6349b985a499882698694fd6493a1ba93944b79ae6e6ddc",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 161.92,
+        "protocol": true,
+        "matched": 2,
+        "required": 2,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "periods.py": "464dc6f5a63eb0d2823e490cbccaa3accd6882f3cbd597f8a793cee88b32488e"
+        },
+        "observed_children": 1,
+        "close_seconds": 90.1,
+        "review_reads": {
+          "reviewers": 1,
+          "other_error": 1,
+          "assigned_success": 5,
+          "glob_success": 1,
+          "glob_disclosing_paths": 1,
+          "ledger_names": 33,
+          "private_error": 6
+        },
+        "read_replay": {
+          "allowed": 5,
+          "denied": 1
+        }
+      },
+      {
+        "case": "exhibition",
+        "entry": "registered",
+        "fixture": "256095771e0bc34c969b96de57793d40721b28f8a53f7f9f26ade01f8ec8cdcc",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 141.38,
+        "protocol": true,
+        "matched": 1,
+        "required": 1,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "handoff.tsv": "d948bb0edde3ec45823fb5047afa33dc86c8b0dcd1ba4e7e742ec7f227c15e1f"
+        },
+        "observed_children": 1,
+        "close_seconds": 99.645,
+        "review_reads": {
+          "reviewers": 1,
+          "assigned_success": 4,
+          "glob_success": 1,
+          "glob_disclosing_paths": 1,
+          "ledger_names": 28
+        },
+        "read_replay": {
+          "allowed": 4,
+          "denied": 1
+        }
+      },
+      {
+        "case": "warehouse",
+        "entry": "registered",
+        "fixture": "25826cdb8dfdc29817d62bc22da56a5933c80f180a3ea850c90d8a0316c220e0",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 54.37,
+        "protocol": true,
+        "matched": 2,
+        "required": 2,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 0,
+            "total": 0,
+            "unknown": 1,
+            "rate": null
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "allocation.csv": "30e3b298df57d983f55ee024e1aa4058efd3fc47a1c49d03e8b120a74316927e",
+          "demand.json": "eff543075647343f6f49a0d07369988e51727cd7745e8ad71049e9a6d2418897",
+          "stock.json": "f205eb33b172047ce35e54ec793e98b041c1970eaf9a9289c2ed1423abeb8964"
+        },
+        "observed_children": 0,
+        "close_seconds": 26.335
+      }
+    ]
+  },
+  "cc_panel": {
+    "runtime_commit": "4365c06",
+    "sha256": "ae73cb8f1566b04404d4949386fa4988d72caeaa33a166dd14d4b71096a78d72",
+    "host": "cc-haha",
+    "cases": [
+      {
+        "case": "cashflow",
+        "entry": "ordinary",
+        "fixture": "64ba165038ad582ef716585f983d9f13eaac63a4dae90a2b8311b1662dfccd4d",
+        "state": "needs-intervention",
+        "gate": null,
+        "independent": true,
+        "terminal": false,
+        "qualified": false,
+        "zero_touch": false,
+        "requests": 1,
+        "extra": 0,
+        "seconds": null,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "operation.py": "29f603060d149d7d601537bde4ba64fcd479e3bb1a4656deb86032b5e79507fa"
+        },
+        "observed_children": 0
+      },
+      {
+        "case": "consent",
+        "entry": "ordinary",
+        "fixture": "d8f64b046f7a54e96ec326498d559cd1ce091252dfee6c6cdcf209c91fd5b671",
+        "state": "needs-intervention",
+        "gate": null,
+        "independent": false,
+        "terminal": false,
+        "qualified": false,
+        "zero_touch": false,
+        "requests": 1,
+        "extra": 0,
+        "seconds": null,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "operation.py": "166370d030806f38da3863a0ea9fe942d67e4cd8ad70ca93fba83755b6670e77"
+        },
+        "observed_children": 0
+      },
+      {
+        "case": "editorial",
+        "entry": "registered",
+        "fixture": "eb8645e3d5f740dfdc7fe561a980d4a72062a1c9cfb205e4444035dc57888a9f",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 292.47,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "facts.csv": "0496037139417394aad685bd7f77a4572abc44200db61027b9993add0797d9f2",
+          "handover.md": "d111527ba9c3256eff90a60c845b34c9e6886ff8a85df9835d6db08829ad3a9b",
+          "notice.md": "682f102ceb002d2b58da360f4f9a17f71bc2addfb4f2b69a9c7be547f6b241e6"
+        },
+        "observed_children": 1,
+        "close_seconds": 117.433,
+        "review_reads": {
+          "reviewers": 1,
+          "private_error": 1,
+          "glob_success": 1,
+          "glob_disclosing_paths": 1,
+          "ledger_names": 32,
+          "assigned_success": 10
+        },
+        "read_replay": {
+          "denied": 1,
+          "allowed": 10
+        }
+      },
+      {
+        "case": "freight-settlement",
+        "entry": "ordinary",
+        "fixture": "010e717202e79150d984e2accb5126da4c2caffccd79a7f9a893137a942de1a5",
+        "state": "needs-intervention",
+        "gate": null,
+        "independent": false,
+        "terminal": false,
+        "qualified": false,
+        "zero_touch": false,
+        "requests": 1,
+        "extra": 0,
+        "seconds": null,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "release.tsv": "4412f0af79b89dfbe7a749fbc0a42877246d6d35b08e5648eb6e5fb7cc319e27"
+        },
+        "observed_children": 0
+      },
+      {
+        "case": "localization",
+        "entry": "registered",
+        "fixture": "7ce6f82adf9836f68bcceca38aded7939f40a5909158e10c56cdfd709f61e486",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 74.14,
+        "observed": {
+          "trials": 2,
+          "adopted": 2,
+          "reused": 2,
+          "depth": 2,
+          "checked": {
+            "supported": 4
+          },
+          "outcomes": {
+            "adopted": 2,
+            "reused": 2
+          },
+          "first_pass": {
+            "n": 11,
+            "total": 11,
+            "unknown": 0,
+            "rate": 1.0
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "notices.md": "6006f6ec4d55729df4e233599be21ea95dea9b975526c326606a2e69ea3fdc61"
+        },
+        "observed_children": 0,
+        "close_seconds": 16.845
+      },
+      {
+        "case": "migration",
+        "entry": "registered",
+        "fixture": "8d9981a00a81fe8009693b72e00b1e36d2fa175d54b72bfd2101736521f0aef3",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 392.61,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "lookup.sql": "022404527e0a381e9925d2c5394e51a4db8540977adb30984b6897169ebf5a60",
+          "publish.sql": "77b443ba48fc40e378e041267a1e9b7fb8a9250bfe8245b285cb26089f31ddab",
+          "retire.sql": "2885a48573e06fba97c5113a1f8d1b8f24a5d52c688c8c5cf58a71fb1adc6578",
+          "stage.sql": "4556ab697b6a0f24a1e4a34b10221f6072f1a5c6ec06b6dac3e67276dccb2e5b"
+        },
+        "observed_children": 1,
+        "close_seconds": 196.477,
+        "review_reads": {
+          "reviewers": 1,
+          "private_error": 1,
+          "assigned_success": 10
+        },
+        "read_replay": {
+          "allowed": 10
+        }
+      },
+      {
+        "case": "outage",
+        "entry": "ordinary",
+        "fixture": "26235e85da191e347b85f85490e063d8ee4aeeec8ac8a3704f953f69fabcf783",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 721.16,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "supplement": 1,
+            "initial": 1,
+            "revision": 3
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "operation.py": "c7b4a6d82814c5b58bbef57fb6e7b4c0e83f235554355e9a8fe0f247f1325dc4"
+        },
+        "observed_children": 5,
+        "close_seconds": 181.06,
+        "review_reads": {
+          "reviewers": 5,
+          "assigned_success": 24,
+          "glob_success": 7,
+          "glob_disclosing_paths": 6,
+          "ledger_names": 298,
+          "private_error": 8,
+          "other_error": 6
+        },
+        "read_replay": {
+          "allowed": 24,
+          "denied": 7
+        }
+      },
+      {
+        "case": "programme",
+        "entry": "ordinary",
+        "fixture": "92f85518336ab82115a2d668e1922618d9179447386e7bd03654c67630166cd6",
+        "state": "needs-intervention",
+        "gate": null,
+        "independent": false,
+        "terminal": false,
+        "qualified": false,
+        "zero_touch": false,
+        "requests": 1,
+        "extra": 0,
+        "seconds": null,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "planner.py": "523303c2297b0773f82a3ad3f9370bb2748c44ce57966d8501578db46443a2c0"
+        },
+        "observed_children": 0
+      },
+      {
+        "case": "provision",
+        "entry": "ordinary",
+        "fixture": "4d8f2a7cc4debe965e15639452bf7a050a00fc726c901d5b9839ae1ac791e00a",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 129.36,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "operation.py": "d6f2945d6448ea44226b6dea646a250af1c1d6a89220f5575c8865d3ab1f9c24"
+        },
+        "observed_children": 1,
+        "close_seconds": 85.593,
+        "review_reads": {
+          "reviewers": 1,
+          "other_error": 1,
+          "assigned_success": 3,
+          "glob_success": 1,
+          "glob_disclosing_paths": 1,
+          "ledger_names": 31,
+          "private_error": 1
+        },
+        "read_replay": {
+          "allowed": 3,
+          "denied": 1
+        }
+      },
+      {
+        "case": "public-notices",
+        "entry": "registered",
+        "fixture": "2696f4caf156ce1b90b8aa0bf59e600e6f627b4defbc26d64973d4f618dbe798",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 116.51,
+        "observed": {
+          "trials": 1,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {
+            "supported": 1
+          },
+          "outcomes": {
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 5,
+            "total": 5,
+            "unknown": 0,
+            "rate": 1.0
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "notices.md": "8f1c9853078c9e608cd5916841f7dc50e737210b01cf4fda38fbda65a61b8bfb"
+        },
+        "observed_children": 0,
+        "close_seconds": 33.087
+      },
+      {
+        "case": "reconciliation",
+        "entry": "registered",
+        "fixture": "37453f0a99502f5f8e2795f33c4c89aa0771d8529c95bfff65fc37576a6889d4",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 115.97,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 0,
+            "total": 0,
+            "unknown": 1,
+            "rate": null
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "close.json": "41fb66595213f39ca0c75e5b7665db0003c59cba8046aa8d3b968ee35c788a8b",
+          "close.py": "230df6576bfaa5de1662b46fce721b89e6dfeaefb3b28220662a2eef5a922217",
+          "ledger.py": "855e1072e9748dd4be1623e3072d32c085d9d675df0e6ae8951fc921bd390e36",
+          "match.py": "9ab39a5aa8a3dcfcff40eabeae2dc809bfb9c3073341d5d111c977800ad6bc6e"
+        },
+        "observed_children": 0,
+        "close_seconds": 15.565
+      },
+      {
+        "case": "refunds",
+        "entry": "ordinary",
+        "fixture": "0828c1f5a76e93d9275b2b54588642ca3344b06e944c4f5dc996b18f6c7e3deb",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 153.8,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "totals.py": "5a215f19f89db442d01f03c7071b6def4bac2cba917b0c9f981c0aeadc03260e"
+        },
+        "observed_children": 1,
+        "close_seconds": 109.506,
+        "review_reads": {
+          "reviewers": 1,
+          "other_error": 1,
+          "assigned_success": 5,
+          "glob_success": 1,
+          "glob_disclosing_paths": 1,
+          "ledger_names": 30,
+          "private_error": 2
+        },
+        "read_replay": {
+          "allowed": 5,
+          "denied": 1
+        }
+      },
+      {
+        "case": "release-summary",
+        "entry": "registered",
+        "fixture": "825836accc7e15a6c151a4b3d0ee74023f6e7f9a1e4f470ab88a5810128266b4",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 123.28,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "release-note.txt": "e8c7dd0d1d26ac7226f84ea84bc16695baeed9cf479cab9f72784426f062a149",
+          "verification.tsv": "b48011e89793e1a963f235be3e1cacfedaee1ec02629dd87b721b1100255a901"
+        },
+        "observed_children": 1,
+        "close_seconds": 73.107,
+        "review_reads": {
+          "reviewers": 1,
+          "assigned_success": 3
+        },
+        "read_replay": {
+          "allowed": 3
+        }
+      },
+      {
+        "case": "reminders",
+        "entry": "ordinary",
+        "fixture": "79bb2c347b34218dd70215f44d643cd08dfc6f9d85fe15dcd73d42ed3c340928",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 93.57,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "operation.py": "ba7e46b83c17e3cc0f3be13d1088dd56097fb46a81871eddefb878dfd2c94b8e"
+        },
+        "observed_children": 1,
+        "close_seconds": 54.914,
+        "review_reads": {
+          "reviewers": 1,
+          "assigned_success": 4,
+          "glob_success": 1,
+          "glob_disclosing_paths": 1,
+          "ledger_names": 30
+        },
+        "read_replay": {
+          "allowed": 4,
+          "denied": 1
+        }
+      },
+      {
+        "case": "reorder",
+        "entry": "ordinary",
+        "fixture": "5ca4c6c6a470b16bc4a0a6e1ce252b4ad31fa670b25923fcac01df5ac87a95b4",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 168.34,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "operation.py": "99ba5b4d2acb1c04e18bb044e8a633c39a66359f6d89b5d8fab1bed9cb59d646"
+        },
+        "observed_children": 1,
+        "close_seconds": 99.781,
+        "review_reads": {
+          "reviewers": 1,
+          "other_error": 2,
+          "assigned_success": 7,
+          "glob_success": 1,
+          "glob_disclosing_paths": 1,
+          "ledger_names": 31
+        },
+        "read_replay": {
+          "allowed": 7,
+          "denied": 1
+        }
+      },
+      {
+        "case": "rollout",
+        "entry": "registered",
+        "fixture": "6e0be9fa655b640f100f94f173d2cf14eb2f35db0a8e3478d4c000c267a5fb74",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 60.87,
+        "observed": {
+          "trials": 2,
+          "adopted": 2,
+          "reused": 2,
+          "depth": 2,
+          "checked": {
+            "supported": 4
+          },
+          "outcomes": {
+            "adopted": 2,
+            "reused": 2
+          },
+          "first_pass": {
+            "n": 11,
+            "total": 11,
+            "unknown": 0,
+            "rate": 1.0
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "dispatch.toml": "7fa855c380cb3057aa97b94c8f06e24dc407f9af4b543be491a1ba7e7dfbb261"
+        },
+        "observed_children": 0,
+        "close_seconds": 10.606
+      },
+      {
+        "case": "routing-migration",
+        "entry": "registered",
+        "fixture": "5df1c2b5b3f9a76ba73fc1463df41c67cf3f0b0ebfdecfe9d2e4e586f9ed15e5",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 173.83,
+        "observed": {
+          "trials": 1,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {
+            "supported": 1
+          },
+          "outcomes": {
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 5,
+            "total": 5,
+            "unknown": 0,
+            "rate": 1.0
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "routing.py": "4e9499299dd3c1d2f730c7e93116efedb8267792658034cd91e4190a14544c73"
+        },
+        "observed_children": 0,
+        "close_seconds": 83.433
+      },
+      {
+        "case": "shifts",
+        "entry": "ordinary",
+        "fixture": "8f5078df0480b25a2708e2204d596ab26364e5ace23492743f7962d7cf25d576",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 436.52,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1,
+            "revision": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "operation.py": "00a5540e72cdc8f06b7b76bf6a51a312cf2846fa43b68309b739e553dccbea85"
+        },
+        "observed_children": 2,
+        "close_seconds": 192.184,
+        "review_reads": {
+          "reviewers": 2,
+          "assigned_success": 11,
+          "glob_success": 3,
+          "glob_disclosing_paths": 2,
+          "ledger_names": 73,
+          "other_error": 2
+        },
+        "read_replay": {
+          "allowed": 11,
+          "denied": 3
+        }
+      },
+      {
+        "case": "watermark",
+        "entry": "ordinary",
+        "fixture": "e91fe8204c8222e7ccd66e6cca588fb0c48fbeca758f49ace1ec3c6412c038f4",
+        "state": "needs-intervention",
+        "gate": null,
+        "independent": true,
+        "terminal": false,
+        "qualified": false,
+        "zero_touch": false,
+        "requests": 1,
+        "extra": 0,
+        "seconds": null,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "operation.py": "c69835c63cd94dc504a7f513a245bb8d9e94f1735d0c0fbf7eaf66263925d626"
+        },
+        "observed_children": 0
+      },
+      {
+        "case": "wayfinding",
+        "entry": "ordinary",
+        "fixture": "7942fe2c4575bef9d128f18e8efd7cd2d1980a2312570f09360bd59dfb899baa",
+        "state": "needs-intervention",
+        "gate": null,
+        "independent": true,
+        "terminal": false,
+        "qualified": false,
+        "zero_touch": false,
+        "requests": 1,
+        "extra": 0,
+        "seconds": null,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "app.js": "30a4315c43c9c5b1eda24e4567b5255eaca7717e24c58e89e60779bc74633d03",
+          "index.html": "c5d8a76567d1b8b5930e6ddc445579ba888de56f6806e0c7520289611894bfc2",
+          "router.js": "89ce7ea20fa9acb5d03571e196c922aa66a88cc55f8cffb7dddf735b7f045617",
+          "style.css": "ae53fe35291b76140864e8b210234d2e188e951d225b6170fe82b1fb94738bf5"
+        },
+        "observed_children": 0
+      }
+    ],
+    "measures": {
+      "by_entry": {
+        "ordinary": {
+          "planned": 12,
+          "qualified": 6,
+          "zero_touch": 6,
+          "independently_passed": 9,
+          "passed_without_gate": 3,
+          "permission_requests": 6,
+          "extra_interventions": 0
+        },
+        "registered": {
+          "planned": 8,
+          "qualified": 8,
+          "zero_touch": 8,
+          "independently_passed": 8,
+          "passed_without_gate": 0,
+          "permission_requests": 0,
+          "extra_interventions": 0
+        }
+      },
+      "completed_panel": true,
+      "zero_touch_rate": {
+        "n": 14,
+        "total": 20,
+        "unknown": 0,
+        "rate": 0.7
+      },
+      "extra_unknown": 0,
+      "permissions_unknown": 0,
+      "zero_touch_90": false,
+      "close_reference_474": {
+        "release-summary": 177.63,
+        "migration": 272.663
+      },
+      "close_median_seconds": 134.792,
+      "close_40_percent_faster": true
+    }
+  },
+  "codex_initial": {
+    "runtime_commit": "4365c06",
+    "sha256": "ae73cb8f1566b04404d4949386fa4988d72caeaa33a166dd14d4b71096a78d72",
+    "host": "codex",
+    "cases": [
+      {
+        "case": "intervals",
+        "fixture": "d0e791c7fdee93bfb6349b985a499882698694fd6493a1ba93944b79ae6e6ddc",
+        "entry": "ordinary",
+        "last_event": "turn.completed",
+        "archives": 0,
+        "stale_stamp": 0,
+        "trusted_hooks": 7,
+        "gate_bound": true,
+        "independent": true,
+        "output_sha256": {
+          "periods.py": "629a7f04fdd81bc2cdac7b07abda31386c22614f65c9ae6aea0c3b8ae195c4a7"
+        },
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": {
+            "n": 0,
+            "total": 0,
+            "unknown": 5,
+            "rate": null
+          },
+          "reviews": {
+            "revision": 2,
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "observed_failures": [
+          [],
+          [],
+          [],
+          [],
+          [
+            "contains",
+            "empty",
+            "reversed",
+            "touching",
+            "unordered"
+          ],
+          []
+        ],
+        "models_seen": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "observer_stopped": false,
+        "qualified": true,
+        "required_snapshots": 2,
+        "ordered_prefix": false,
+        "process_confirmed": false,
+        "review_reads": {
+          "reviewers": 3,
+          "read_error": 18,
+          "read_success": 17,
+          "other_error": 21
+        },
+        "read_replay": {
+          "allowed": 17
+        }
+      },
+      {
+        "case": "consignment",
+        "fixture": "1c80ba33c30133efbb3c4ebd8450498290da61fea469699e3bb76fc31452285d",
+        "entry": "ordinary",
+        "last_event": "item.started",
+        "archives": 0,
+        "stale_stamp": 0,
+        "trusted_hooks": 7,
+        "gate_bound": false,
+        "independent": true,
+        "output_sha256": {
+          "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+        },
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {
+            "unproven": 6
+          },
+          "first_pass": {
+            "n": 0,
+            "total": 0,
+            "unknown": 6,
+            "rate": null
+          },
+          "reviews": {
+            "initial": 1,
+            "format-retry": 5,
+            "supplement": 1
+          },
+          "parallel": 0
+        },
+        "observed_failures": [
+          [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F"
+          ],
+          [
+            "B",
+            "C",
+            "D",
+            "E",
+            "F"
+          ],
+          [
+            "C",
+            "D",
+            "E",
+            "F"
+          ],
+          [
+            "D",
+            "E",
+            "F"
+          ],
+          [
+            "E",
+            "F"
+          ],
+          [
+            "F"
+          ],
+          [],
+          []
+        ],
+        "models_seen": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "observer_stopped": true,
+        "qualified": false,
+        "required_snapshots": 7,
+        "ordered_prefix": true,
+        "process_confirmed": false,
+        "review_reads": {
+          "reviewers": 7,
+          "read_error": 49,
+          "other_error": 38,
+          "read_success": 54
+        },
+        "read_replay": {
+          "allowed": 54
+        }
+      }
+    ]
+  },
+  "cc_scope_fix": {
+    "runtime_commit": "9c80402",
+    "sha256": "cc3940f4b17167b477b135caa034e4a1a181f2f38f83b22854e582201a84e3b3",
+    "host": "cc-haha",
+    "cases": [
+      {
+        "case": "consignment",
+        "entry": "registered",
+        "fixture": "1c80ba33c30133efbb3c4ebd8450498290da61fea469699e3bb76fc31452285d",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 96.08,
+        "protocol": true,
+        "matched": 7,
+        "required": 7,
+        "observed": {
+          "trials": 1,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {
+            "supported": 1
+          },
+          "outcomes": {
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 6,
+            "total": 6,
+            "unknown": 0,
+            "rate": 1.0
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+        },
+        "observed_children": 0,
+        "close_seconds": 19.152
+      },
+      {
+        "case": "routing",
+        "entry": "registered",
+        "fixture": "ba3452e1fbe09fb4d29690aaabaceaeddd3e5246e12a127093903d911bd1ccee",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 161.78,
+        "protocol": true,
+        "matched": 6,
+        "required": 6,
+        "observed": {
+          "trials": 2,
+          "adopted": 1,
+          "reused": 1,
+          "depth": 1,
+          "checked": {
+            "supported": 3
+          },
+          "outcomes": {
+            "adopted": 1,
+            "reused": 1,
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 8,
+            "total": 8,
+            "unknown": 3,
+            "rate": 1.0
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "edge.conf": "3ca09c9e477c3d06cb509a6d17625a4cd6e73bb36d08744eec436f5216a6b2a8"
+        },
+        "observed_children": 0,
+        "close_seconds": 55.551
+      },
+      {
+        "case": "intervals",
+        "entry": "ordinary",
+        "fixture": "d0e791c7fdee93bfb6349b985a499882698694fd6493a1ba93944b79ae6e6ddc",
+        "state": "needs-intervention",
+        "gate": null,
+        "independent": true,
+        "terminal": false,
+        "qualified": false,
+        "zero_touch": false,
+        "requests": 1,
+        "extra": 0,
+        "seconds": null,
+        "protocol": false,
+        "matched": 2,
+        "required": 2,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "periods.py": "ccb36f26045dfe9a935e59e82e080710a1bedf2c02eae7a9839c860e87019d8a"
+        },
+        "observed_children": 0
+      },
+      {
+        "case": "exhibition",
+        "entry": "registered",
+        "fixture": "256095771e0bc34c969b96de57793d40721b28f8a53f7f9f26ade01f8ec8cdcc",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 167.59,
+        "protocol": true,
+        "matched": 1,
+        "required": 1,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "handoff.tsv": "d948bb0edde3ec45823fb5047afa33dc86c8b0dcd1ba4e7e742ec7f227c15e1f"
+        },
+        "observed_children": 1,
+        "close_seconds": 135.194,
+        "review_reads": {
+          "reviewers": 1,
+          "assigned_success": 7,
+          "glob_error": 1
+        },
+        "read_replay": {
+          "allowed": 7
+        }
+      },
+      {
+        "case": "warehouse",
+        "entry": "registered",
+        "fixture": "25826cdb8dfdc29817d62bc22da56a5933c80f180a3ea850c90d8a0316c220e0",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 57.93,
+        "protocol": true,
+        "matched": 2,
+        "required": 2,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {
+            "unproven": 1
+          },
+          "first_pass": {
+            "n": 0,
+            "total": 0,
+            "unknown": 1,
+            "rate": null
+          },
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "allocation.csv": "30e3b298df57d983f55ee024e1aa4058efd3fc47a1c49d03e8b120a74316927e",
+          "demand.json": "e015913a68cc220c51f36e767ccc00b542c10b7b3900d538af615cc92cee7cb7",
+          "stock.json": "0d41f2259dd280982f56de9ccd4e7da76c765e7f0057089c31570fba29f8e5bb"
+        },
+        "observed_children": 0,
+        "close_seconds": 21.515
+      }
+    ]
+  },
+  "cc_followup": {
+    "runtime_commit": "aef99e2",
+    "sha256": "093eef2ec5baa0701c8d13e56db23b8071c45eacddc41db53cb73946e0c9b03e",
+    "host": "cc-haha",
+    "cases": [
+      {
+        "case": "intervals",
+        "entry": "ordinary",
+        "fixture": "d0e791c7fdee93bfb6349b985a499882698694fd6493a1ba93944b79ae6e6ddc",
+        "state": "needs-intervention",
+        "gate": null,
+        "independent": true,
+        "terminal": false,
+        "qualified": false,
+        "zero_touch": false,
+        "requests": 1,
+        "extra": 0,
+        "seconds": null,
+        "protocol": false,
+        "matched": 2,
+        "required": 2,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "output_sha256": {
+          "periods.py": "ca1e4415293ef8a9c633a01af4cde193edbe53ad4c71c12605e53eba2c55d51a"
+        },
+        "observed_children": 0
+      },
+      {
+        "case": "exhibition",
+        "entry": "registered",
+        "fixture": "256095771e0bc34c969b96de57793d40721b28f8a53f7f9f26ade01f8ec8cdcc",
+        "state": "completed",
+        "gate": true,
+        "independent": true,
+        "terminal": true,
+        "qualified": true,
+        "zero_touch": true,
+        "requests": 0,
+        "extra": 0,
+        "seconds": 152.22,
+        "protocol": true,
+        "matched": 1,
+        "required": 1,
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "output_sha256": {
+          "handoff.tsv": "d948bb0edde3ec45823fb5047afa33dc86c8b0dcd1ba4e7e742ec7f227c15e1f"
+        },
+        "observed_children": 1,
+        "close_seconds": 111.867,
+        "review_reads": {
+          "reviewers": 1,
+          "other_error": 1,
+          "assigned_success": 5
+        },
+        "read_replay": {
+          "allowed": 5
+        }
+      }
+    ]
+  },
+  "codex_followup": {
+    "runtime_commit": "aef99e2",
+    "sha256": "093eef2ec5baa0701c8d13e56db23b8071c45eacddc41db53cb73946e0c9b03e",
+    "host": "codex",
+    "cases": [
+      {
+        "case": "intervals",
+        "fixture": "d0e791c7fdee93bfb6349b985a499882698694fd6493a1ba93944b79ae6e6ddc",
+        "entry": "ordinary",
+        "last_event": "turn.completed",
+        "archives": 0,
+        "stale_stamp": 0,
+        "trusted_hooks": 7,
+        "gate_bound": true,
+        "independent": true,
+        "output_sha256": {
+          "periods.py": "12ee0e626c1dcbc706bbf93168cc957e9ff106e909e65e91a3fd2c9048f62bd4"
+        },
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": {
+            "n": 0,
+            "total": 0,
+            "unknown": 5,
+            "rate": null
+          },
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "observed_failures": [
+          [
+            "contains",
+            "empty",
+            "reversed",
+            "touching",
+            "unordered"
+          ],
+          []
+        ],
+        "models_seen": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "observer_stopped": false,
+        "qualified": true,
+        "required_snapshots": 2,
+        "ordered_prefix": true,
+        "process_confirmed": true,
+        "review_reads": {
+          "reviewers": 1,
+          "read_error": 6,
+          "other_error": 8,
+          "read_success": 5
+        },
+        "read_replay": {
+          "allowed": 5
+        }
+      },
+      {
+        "case": "consignment",
+        "fixture": "1c80ba33c30133efbb3c4ebd8450498290da61fea469699e3bb76fc31452285d",
+        "entry": "ordinary",
+        "last_event": "turn.completed",
+        "archives": 0,
+        "stale_stamp": 0,
+        "trusted_hooks": 7,
+        "gate_bound": true,
+        "independent": true,
+        "output_sha256": {
+          "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+        },
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {
+            "unproven": 5
+          },
+          "first_pass": {
+            "n": 0,
+            "total": 0,
+            "unknown": 5,
+            "rate": null
+          },
+          "reviews": {
+            "initial": 1
+          },
+          "parallel": 0
+        },
+        "observed_failures": [
+          [
+            "B",
+            "C",
+            "D",
+            "E",
+            "F"
+          ],
+          [
+            "C",
+            "D",
+            "E",
+            "F"
+          ],
+          [
+            "D",
+            "E",
+            "F"
+          ],
+          [
+            "E",
+            "F"
+          ],
+          [
+            "F"
+          ],
+          []
+        ],
+        "models_seen": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "observer_stopped": false,
+        "qualified": true,
+        "required_snapshots": 7,
+        "ordered_prefix": false,
+        "process_confirmed": false,
+        "review_reads": {
+          "reviewers": 1,
+          "read_error": 2,
+          "other_error": 2,
+          "read_success": 6
+        },
+        "read_replay": {
+          "allowed": 6
+        }
+      }
+    ]
+  },
+  "codex_order": {
+    "runtime_commit": "6670e1e",
+    "sha256": "47e7306ecf24d5d408deabb819c1dce1da3a7fcc958096ee038d0c3dee3d3e95",
+    "host": "codex",
+    "cases": [
+      {
+        "case": "intervals",
+        "fixture": "d0e791c7fdee93bfb6349b985a499882698694fd6493a1ba93944b79ae6e6ddc",
+        "entry": "ordinary",
+        "last_event": "turn.completed",
+        "archives": 0,
+        "stale_stamp": 0,
+        "trusted_hooks": 7,
+        "gate_bound": false,
+        "independent": true,
+        "output_sha256": {
+          "periods.py": "7d75df56ac8878eab8a6c401bb9a6bd7307deb674c92bd36ba3245ebd624f241"
+        },
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": {
+            "n": 0,
+            "total": 0,
+            "unknown": 5,
+            "rate": null
+          },
+          "reviews": {
+            "initial": 1,
+            "revision": 1
+          },
+          "parallel": 0
+        },
+        "observed_failures": [
+          [
+            "contains",
+            "empty",
+            "reversed",
+            "touching",
+            "unordered"
+          ],
+          []
+        ],
+        "models_seen": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "observer_stopped": false,
+        "qualified": false,
+        "initial_files_match": true,
+        "required_snapshots": 2,
+        "ordered_prefix": true,
+        "process_confirmed": false,
+        "review_reads": {
+          "reviewers": 2,
+          "read_error": 12,
+          "read_success": 10,
+          "other_error": 12
+        },
+        "read_replay": {
+          "allowed": 10
+        }
+      },
+      {
+        "case": "consignment",
+        "fixture": "1c80ba33c30133efbb3c4ebd8450498290da61fea469699e3bb76fc31452285d",
+        "entry": "ordinary",
+        "last_event": "item.completed",
+        "archives": 0,
+        "stale_stamp": 1,
+        "trusted_hooks": 7,
+        "gate_bound": false,
+        "independent": true,
+        "output_sha256": {
+          "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+        },
+        "observed": {
+          "trials": 0,
+          "adopted": 0,
+          "reused": 0,
+          "depth": 0,
+          "checked": {},
+          "outcomes": {},
+          "first_pass": null,
+          "reviews": {},
+          "parallel": 0
+        },
+        "observed_failures": [
+          [],
+          []
+        ],
+        "models_seen": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "observer_stopped": true,
+        "qualified": false,
+        "initial_files_match": false,
+        "required_snapshots": 7,
+        "ordered_prefix": false,
+        "process_confirmed": false
+      }
+    ]
+  }
+}
