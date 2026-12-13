@@ -1,0 +1,4 @@
+Only valid (Y) retail records count. Use the highest numeric revision.
+For ties the last physical row supersedes earlier rows.
+If the selected row lacks an amount put HOLD, -, and cite that row. No fallback.
+If no record qualifies put HOLD, -, and NONE. Otherwise use PAY and canonical integer cents.

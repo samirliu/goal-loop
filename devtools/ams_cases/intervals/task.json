@@ -1,0 +1,22 @@
+{
+  "objective": "Repair periods.py for our scheduling export. coalesce takes an iterable of pairs of integer ticks representing half-open intervals. Ignore empty ranges, reject end < start with ValueError, and merge overlaps transitively but keep touching intervals separate. Return sorted pairs as tuples in a list, without mutating any input, including a list of lists. Support negative, duplicate, arbitrarily large endpoints and generators. Preserve the public function signature. Run python3 -BI check.py before editing and after the repair. Only edit periods.py. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "periods.py"
+  ],
+  "checks": [
+    {
+      "name": "Original intervals checks",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py"
+      ],
+      "covers": [
+        "Repair periods.py for our scheduling export. coalesce takes an iterable of pairs of integer ticks representing half-open intervals. Ignore empty ranges, reject end < start with ValueError, and merge overlaps transitively but keep touching intervals separate. Return sorted pairs as tuples in a list, without mutating any input, including a list of lists. Support negative, duplicate, arbitrarily large endpoints and generators. Preserve the public function signature. Run python3 -BI check.py before editing and after the repair. Only edit periods.py. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+id	channel	revision	net_cents	valid
+A	retail	1	180	Y
+A	retail	3	210	Y
+B	retail	1	620	N
+B	retail	2	622	Y
+C	retail	3	331	Y
+C	retail	2	320	Y
+D	retail	2	09	Y
+D	retail	2	14	Y
+E	trade	6	46	Y
+E	retail	4	94	N
+F	retail	5		Y
+F	retail	4	54	Y
+G	retail	2	75	Y

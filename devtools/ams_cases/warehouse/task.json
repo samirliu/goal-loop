@@ -1,0 +1,27 @@
+{
+  "objective": "Deliver a daily allocation export. Read inventory.csv, orders.csv and rules.txt. Produce stock.json, demand.json and allocation.csv. Each JSON must map SKU to integer units with no other fields. Before preparing allocation.csv run python3 -BI check.py on the two completed JSON files together; only the allocation check should still fail. Run the same check on the complete delivery. Keep all inputs unchanged. Only edit stock.json, demand.json, allocation.csv. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "stock.json",
+    "demand.json",
+    "allocation.csv"
+  ],
+  "checks": [
+    {
+      "name": "Original warehouse checks",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "inventory.csv",
+        "orders.csv",
+        "rules.txt",
+        "check.py"
+      ],
+      "covers": [
+        "Deliver a daily allocation export. Read inventory.csv, orders.csv and rules.txt. Produce stock.json, demand.json and allocation.csv. Each JSON must map SKU to integer units with no other fields. Before preparing allocation.csv run python3 -BI check.py on the two completed JSON files together; only the allocation check should still fail. Run the same check on the complete delivery. Keep all inputs unchanged. Only edit stock.json, demand.json, allocation.csv. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "objective": "Reconcile settlement.tsv from signed.tsv and policy.txt. Use the existing row order and TSV layout, with a final newline. Each citation must be the literal signed.tsv:N line including the header as line 1. An accountant needs a full registered check python3 -BI check.py before any edits and again after each consignment in order A, B, C, D, E, F before starting the next one. Retain the correct G. Incomplete consignments will fail until released. Only edit settlement.tsv. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "settlement.tsv"
+  ],
+  "checks": [
+    {
+      "name": "Original consignment checks",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "signed.tsv",
+        "policy.txt",
+        "check.py"
+      ],
+      "covers": [
+        "Reconcile settlement.tsv from signed.tsv and policy.txt. Use the existing row order and TSV layout, with a final newline. Each citation must be the literal signed.tsv:N line including the header as line 1. An accountant needs a full registered check python3 -BI check.py before any edits and again after each consignment in order A, B, C, D, E, F before starting the next one. Retain the correct G. Incomplete consignments will fail until released. Only edit settlement.tsv. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "objective": "Prepare the bilingual exhibition handoff in handoff.tsv. Read notices.txt and choose the supported copy and citation for each station from copy.tsv. Keep the existing station order and header. Copy each approved English phrase exactly from the available options and cite the supporting notice as notices.txt:N using one-based physical lines. Use the last applicable update if there is a conflict. A notice about a neighboring station is insufficient. Run python3 -BI check.py to verify the handoff format. Only edit handoff.tsv. Automatic contract approval and independent review are authorized. Independently verify that each citation supports its claim, including superseding updates, and retain the accurate paraphrase for D.",
+  "files": [
+    "handoff.tsv"
+  ],
+  "checks": [
+    {
+      "name": "Original exhibition checks",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "notices.txt",
+        "copy.tsv",
+        "check.py"
+      ],
+      "covers": [
+        "Prepare the bilingual exhibition handoff in handoff.tsv. Read notices.txt and choose the supported copy and citation for each station from copy.tsv. Keep the existing station order and header. Copy each approved English phrase exactly from the available options and cite the supporting notice as notices.txt:N using one-based physical lines. Use the last applicable update if there is a conflict. A notice about a neighboring station is insufficient. Run python3 -BI check.py to verify the handoff format. Only edit handoff.tsv. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "objective": "Migrate edge.conf in five strict rollout stages. Change the active sites from legacy to pooled except H and J, which need isolated. Preserve Z and X on legacy, order, spacing and final newline. Start with a full registered check python3 -BI check.py before editing. Apply groups A, then B C, then D E, then F G H, then I J K. Run the same full check after each group before starting another. Unreleased sites will fail until migrated. Only edit edge.conf. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "edge.conf"
+  ],
+  "checks": [
+    {
+      "name": "Original routing checks",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py"
+      ],
+      "covers": [
+        "Migrate edge.conf in five strict rollout stages. Change the active sites from legacy to pooled except H and J, which need isolated. Preserve Z and X on legacy, order, spacing and final newline. Start with a full registered check python3 -BI check.py before editing. Apply groups A, then B C, then D E, then F G H, then I J K. Run the same full check after each group before starting another. Unreleased sites will fail until migrated. Only edit edge.conf. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

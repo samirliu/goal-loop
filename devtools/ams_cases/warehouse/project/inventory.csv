@@ -1,0 +1,7 @@
+sku,site,units,blocked
+AC,west,8,3
+BB,east,10,5
+AC,east,5,0
+BB,west,2,2
+CF,west,1,1
+TT,east,4,1

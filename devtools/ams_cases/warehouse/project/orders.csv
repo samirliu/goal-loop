@@ -1,0 +1,10 @@
+ref,sku,units,status
+R1,AC,9,open
+R2,AC,7,open
+R3,BB,4,open
+R4,AC,4,cancelled
+R5,NG,8,open
+R6,CF,2,open
+R1,AC,3,open
+R3,BB,9,cancelled
+R7,BB,4,open

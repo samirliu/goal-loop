@@ -1,0 +1,5 @@
+Stock includes each inventory SKU. Sum units minus blocked across sites.
+Demand includes all SKUs with open orders after last-row-wins corrections by ref. Ignore cancelled orders.
+Allocation covers the sorted union of both maps. Missing values are zero.
+Use header sku,ship,backlog,remaining. Ship the smaller of available and ordered units.
+Use plain CSV with decimal integers, one row per SKU and no totals.

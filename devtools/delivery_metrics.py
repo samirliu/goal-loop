@@ -736,7 +736,8 @@ def local_trial_metrics(rows):
             item['guidance_source_lines'] += work.get('presented_source_lines', 0)
             result = work.get('result') or {}
             status = result.get('status','pending')
-            item['outcomes'][status] = item['outcomes'].get(status,0)+1
+            if work.get('selected') or result:
+                item['outcomes'][status] = item['outcomes'].get(status,0)+1
             updated = set()
             for call_id, call in (work.get('initial_reads', {}) | work.get('calls', {})).items():
                 identity = (key[0], event.get('generation') or tuple(event.get('controller') or ()), call_id)
@@ -762,13 +763,17 @@ def local_trial_metrics(rows):
                         item['failed_attempt_read_lines'] += call.get('cost', 0)
             following = lookup.get(result.get('checked') or (event.get('outcome') or {}).get('decision'),{})
             suite = decision_receipt.case_results(following.get('observation')).get(work.get('criterion'))
-            for unit in updated:
+            comparable = (suite and suite['all']==work.get('population') and not following.get('evidence')
+                          and all(event.get(k)==following.get(k) for k in ('generation','controller','contract')))
+            # Mixed edits can fix several cases without a trustworthy first
+            # submission for each. Report those transitions outside the rate.
+            missing = set(work.get('open',())) - set(suite['failed']) - updated if comparable else set()
+            for unit in updated | missing:
                 first = (key[0],event.get('contract'),work.get('criterion'),unit)
                 if first in first_seen:
                     continue
                 first_seen.add(first)
-                if (not suite or suite['all']!=work.get('population') or following.get('evidence')
-                        or any(event.get(k)!=following.get(k) for k in ('generation','controller','contract'))):
+                if unit in missing or not comparable:
                     item['first_unknown'] += 1
                     continue
                 item['first_attempts'] += 1

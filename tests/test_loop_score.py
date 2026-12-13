@@ -26,6 +26,21 @@ def complete_coverage(count):
 
 
 class LoopScore(unittest.TestCase):
+    def test_mixed_batch_with_missing_first_edits_is_unknown_not_pending(self):
+        population = list('ABCD')
+        events = [dict(id='x',generation=1,outcome=dict(decision='y'),method_work=dict(
+                       schema_version=2,criterion='AC-1',population=population,open=list('ABC'),
+                       calls={'e':dict(kind='Edit',ok=True,edit_pattern=dict(units=['A']))})),
+                  dict(id='y',generation=1,observation=dict(cases={'AC-1':dict(all=population,failed=[])}))]
+        row = dict(run='r',decisions=events)
+        scores = metrics.local_trial_metrics([row,row])['goal_methods']['r']
+        self.assertEqual(scores['first_pass'],dict(n=1,total=1,unknown=2,rate=1))
+        self.assertNotIn('pending',scores['outcomes'])
+        self.assertEqual(scores['trials'],0)
+        events[-1]['observation']['cases']['AC-1']['all'] = ['D']
+        scores = metrics.local_trial_metrics([row])['goal_methods']['r']
+        self.assertEqual(scores['first_pass'],dict(n=0,total=0,unknown=1,rate=None))
+
     def test_visible_use_is_not_a_counterfactual_and_costs_are_unique(self):
         events = [dict(id=str(i), generation=2, method_work=dict(schema_version=2,mode='reuse',
             selected=dict(id='x',parent='default',metric='first-pass-errors',depth=1),

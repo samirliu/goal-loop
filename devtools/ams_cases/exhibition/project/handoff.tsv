@@ -1,0 +1,7 @@
+station	copy	notice
+A	Open Tuesday to Sunday	notices.txt:1
+B	Closed each Tuesday	notices.txt:3
+C	Closed each Tuesday	notices.txt:3
+D	No admission charge; equipment loans require a deposit	notices.txt:4
+E	Open even in the rain	notices.txt:5
+F	Wheelchairs available only on weekends	notices.txt:6
