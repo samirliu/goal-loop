@@ -847,8 +847,11 @@ class ContextEntry(unittest.TestCase):
         def probe(command):
             return self.native_hook('PreToolUse', tool_name='Bash', tool_use_id='query', tool_input=dict(command=command))
         for command in (listing.replace('cat "$f"', 'rm "$f"'), listing.replace('/*.md', '/../*.md'),
-                        help_cmd.replace(' help ', ' clear '), help_cmd+'; echo extra'):
+                        help_cmd+'; echo extra'):
             self.assertEqual(probe(command), {})
+        denied = probe(help_cmd.replace(' help ', ' clear '))['hookSpecificOutput']
+        self.assertEqual(denied['permissionDecision'], 'deny')
+        self.assertIn('user management prompt', denied['permissionDecisionReason'])
         for cmd in (listing, help_cmd):
             guidance = probe(cmd)['hookSpecificOutput']
             self.assertEqual(guidance['permissionDecision'], 'deny')

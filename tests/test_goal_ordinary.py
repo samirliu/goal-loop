@@ -16,7 +16,10 @@ class OrdinaryGuidance(unittest.TestCase):
         initial = {'tools/check.js': 'a'*64, 'empty.py': None, 'unseen.py': 'missing', '../outside.py': 'b'*64}
         literal = 'node tools/check.js'
         self.assertEqual(guide.draft_example('交付说明。验收命令：`'+literal+'`。', initial), literal)
+        self.assertEqual(guide.draft_example('Run node tools/check.js before editing and after the change.', initial), literal)
         for request in ('Verify with python3 empty.py.', 'Verify with python3 unseen.py.',
+                        'Run node tools/check.js before deployment.', 'Run node tools/check.js && echo done.',
+                        'Test with node tools/check.js. Run node tools/check.js before editing and after the change.',
                         'Test with python3 ../outside.py.', 'Verify with node tools/check.js && echo ok.',
                         'Verify with node tools/check.js. Test with node tools/check.js.',
                         'See node tools/check.js in the source.', 'Test with node tools/check.js partial.'):

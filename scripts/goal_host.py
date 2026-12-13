@@ -151,6 +151,11 @@ def method_sources(root, path, backend, session, run, payload, *, initial, gener
         return payload
     observed = []
     if reading:
+        inputs = payload.get('tool_input')
+        if (name == 'Bash' and isinstance(inputs, dict) and isinstance(inputs.get('command'), str)
+                and 'goal_context.py' in inputs['command']):
+            # The execution map and stamp receipts are not business sources.
+            return payload
         methods = module('goal_methods')
         receipt = methods.initial_read(root, payload) if name == 'Read' else methods.initial_display(payload)
         observed = [receipt] if receipt else []

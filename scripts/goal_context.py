@@ -612,8 +612,12 @@ def execution_view(root, state, head, waves, enabled, default_policy_state=None)
     """Describe existing crew/host entrypoints without running a policy/planner."""
     graph_path = store._close_path(state, 'proposals/crew.json')
     graph_bytes = read_input(graph_path)
+    # Initial display signatures are optional read hints, never action authority.
+    # A read between show and submit must not revoke the map that just returned.
+    # Keep the actual artifact, sessions, review evidence and trials bound.
     host_files = {str(p.relative_to(state)): store._hash(store._close_path(state, str(p.relative_to(state))).read_bytes())
-                  for p in sorted((state/'evidence/host').glob('*.json'))}
+                  for p in sorted((state/'evidence/host').glob('*.json'))
+                  if p.is_symlink() or not re.fullmatch(r'method-reads-[0-9a-f]{64}\.json', p.name)}
     binding = dict(host=host_files)
     commands, details = {}, {}
     graph_input = dict(graph_path=str(graph_path),

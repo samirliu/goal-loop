@@ -205,8 +205,35 @@ class CodexGoal(unittest.TestCase):
         self.request += ' Verify with python3 -B verify.py.'
         entry = self.prompt('$goal-loop '+self.request)
         text = entry['hookSpecificOutput']['additionalContext']
-        self.assertIn('check: ' + chr(96) + 'python3 -B verify.py' + chr(96), text)
+        self.assertIn('check: `python3 -B verify.py`', text)
         self.assertNotIn('<command>', text)
+
+    def test_read_only_native_results_do_not_expire_the_stamp_they_returned(self):
+        self.start()
+        template = context.show(self.root, True)['author_contract']['template']
+        (self.state/'goal.md').write_text(template.replace('<outcome>', self.request).replace(
+            '<yes/no statement>', self.request).replace('<command>', 'python3 check.py'))
+        (self.state/'work-plan.md').write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+        (self.root/'check.py').write_text('raise SystemExit(1)')
+        (self.root/'source.tsv').write_text('A v1\nB v2\n')
+        before = context.show(self.root, True)
+        cmd = before['submissions']['stamp']['command']
+        cli = shlex.join([sys.executable, '-I', str(ROOT/'scripts/goal_context.py'),
+                          'show', str(self.root), '--brief', '--auto'])
+        self.tool('PostToolUse','exec_command','map',dict(cmd=cli), transcript_path=str(self.root/'transcript'),
+                  tool_response=json.dumps({'action': 'stamp', 'revision': before['revision']}, indent=2))
+        self.assertEqual(context.show(self.root, True)['revision'], before['revision'])
+        self.tool('PostToolUse','exec_command','source',dict(cmd='cat source.tsv'),
+                  transcript_path=str(self.root/'transcript'), tool_response='A v1\nB v2\n')
+        marker = host.session_path(host.folder(self.root)[1], 'codex', self.session, 'method-reads')
+        self.assertEqual([item['read'] for item in host.load(marker)['reads']], ['source'])
+        self.assertEqual(context.show(self.root, True)['revision'], before['revision'])
+        (self.root/'source.tsv').write_text('A v2\nB v2\n')
+        stale = subprocess.run(shlex.split(cmd), cwd=self.root, capture_output=True, text=True, timeout=45)
+        self.assertEqual(stale.returncode, 4, stale.stdout+stale.stderr)
+        self.assertIn('stale-context', stale.stderr)
+        self.assertIn('approved: PENDING', (self.state/'goal.md').read_text())
+        self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
 
     def test_shell_patches_and_management_cannot_replace_a_bound_objective(self):
         self.start()

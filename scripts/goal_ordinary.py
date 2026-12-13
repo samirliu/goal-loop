@@ -7,10 +7,16 @@ import sys
 
 def draft_example(request, initial):
     """A literal project check for the template. Never select checks for execution."""
-    matches = re.findall(
-        r'(?:^|[.!?。！？\n]\s*)(?:verify with |test with |验收命令[为是：:]\s*)'
-        r'(`?)((?:python(?:3(?:\.\d+)?)?|node|ruby|perl|php|bash|sh)'
-        r'(?: -[BISEs]+)* [\w./-]+\w)\1(?=\.(?:\s|$)|。|\n|$)', request, re.I)
+    literal = (r'(`?)((?:python(?:3(?:\.\d+)?)?|node|ruby|perl|php|bash|sh)'
+               r'(?: -[BISEs]+)* [\w./-]+\w)\1')
+    start = r'(?:^|[.!?。！？\n]\s*)'
+    matches = re.findall(start+r'(?:verify with |test with |验收命令[为是：:]\s*)'
+                         + literal + r'(?=\.(?:\s|$)|。|\n|$)', request, re.I)
+    # A required pre/post check is also a literal example. A standalone
+    # instruction to run a program need not be a check at all.
+    matches += re.findall(start+r'run '+literal+
+                          r'(?= before (?:editing|making changes|the (?:edit|change|repair)) and after\b)',
+                          request, re.I)
     if len(matches) != 1:
         return
     command = matches[0][1]
