@@ -1,0 +1,3634 @@
+{
+  "date": "2026-12-13",
+  "model": "MiniMax-M3.1-Flash",
+  "sample": "isolated engineering commissions",
+  "baseline_commit": "f1ee50a",
+  "runtime_commit": "4365c06",
+  "scope": "per build, per host, no paired estimate or pooled success rate",
+  "cc_haha_ams": [
+    {
+      "commit": "76b3ce5",
+      "build": "325efbb9a29c2489228171d5530ddaaf8f30506a24504043dec39314893a9b7c",
+      "rows": [
+        {
+          "case": "consignment",
+          "entry": "registered",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 81.75,
+          "protocol": true,
+          "matched": 7,
+          "required": 7,
+          "observed": {
+            "trials": 1,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {
+              "supported": 1
+            },
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 6,
+              "total": 6,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          }
+        },
+        {
+          "case": "exhibition",
+          "entry": "registered",
+          "fixture": "9ffe9e6ae2f871afb2a1fff93f57e548fa24ceaafbdf8fc1e94845b79f480dd7",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 129.37,
+          "protocol": true,
+          "matched": 1,
+          "required": 1,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "handoff.tsv": "d948bb0edde3ec45823fb5047afa33dc86c8b0dcd1ba4e7e742ec7f227c15e1f"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 6,
+              "attempt": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "intervals",
+          "entry": "ordinary",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 239.54,
+          "protocol": true,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "periods.py": "b1cc57572660ffb6ca6fe7a2a1b0de1f9d42fd5e33751c920145e992519104ea"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 12,
+              "attempt": 1
+            },
+            "rejected": {
+              "other-ledger": 1
+            }
+          }
+        },
+        {
+          "case": "routing",
+          "entry": "registered",
+          "fixture": "299a69429998846e1e8c42b344ef86d60804b01484db0434b135c3fdd90b1eeb",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 92.77,
+          "protocol": true,
+          "matched": 6,
+          "required": 6,
+          "observed": {
+            "trials": 2,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 3
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1,
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 6,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "edge.conf": "3ca09c9e477c3d06cb509a6d17625a4cd6e73bb36d08744eec436f5216a6b2a8"
+          }
+        },
+        {
+          "case": "warehouse",
+          "entry": "registered",
+          "fixture": "908351f5ec54d027bf6050bb6f32f0bbf9c20ba231b3badf453fed72873cbf10",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 49.75,
+          "protocol": true,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 1,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "allocation.csv": "30e3b298df57d983f55ee024e1aa4058efd3fc47a1c49d03e8b120a74316927e",
+            "demand.json": "eff543075647343f6f49a0d07369988e51727cd7745e8ad71049e9a6d2418897",
+            "stock.json": "f205eb33b172047ce35e54ec793e98b041c1970eaf9a9289c2ed1423abeb8964"
+          }
+        }
+      ]
+    },
+    {
+      "commit": "6100290",
+      "build": "beb6b86db98453838730eb8b5286930623aa32d6e9c3b1c2c275b50121ee0215",
+      "rows": [
+        {
+          "case": "consignment",
+          "entry": "registered",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 277.28,
+          "protocol": true,
+          "matched": 7,
+          "required": 7,
+          "observed": {
+            "trials": 1,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {
+              "supported": 1
+            },
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 6,
+              "total": 6,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          }
+        },
+        {
+          "case": "exhibition",
+          "entry": "registered",
+          "fixture": "9ffe9e6ae2f871afb2a1fff93f57e548fa24ceaafbdf8fc1e94845b79f480dd7",
+          "state": "incomplete",
+          "gate": null,
+          "independent": null,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": null,
+          "extra": null,
+          "seconds": null,
+          "protocol": false,
+          "matched": null,
+          "required": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "revision": 3,
+              "supplement": 2,
+              "format-retry": 1,
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "ledger_reads": {
+            "successful": {
+              "other-ledger": 29,
+              "work-plan.md": 5,
+              "review-return": 6,
+              "attempt": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "intervals",
+          "entry": "ordinary",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 209.06,
+          "protocol": true,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "periods.py": "a378b1eb18449667adb313003d386271ad1d0bb6aa0b8be7acf788c1c2c84e1b"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 20,
+              "loop-log.md": 1,
+              "attempt": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "routing",
+          "entry": "registered",
+          "fixture": "299a69429998846e1e8c42b344ef86d60804b01484db0434b135c3fdd90b1eeb",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 72.56,
+          "protocol": true,
+          "matched": 6,
+          "required": 6,
+          "observed": {
+            "trials": 2,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 3
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1,
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 6,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "edge.conf": "3ca09c9e477c3d06cb509a6d17625a4cd6e73bb36d08744eec436f5216a6b2a8"
+          }
+        },
+        {
+          "case": "warehouse",
+          "entry": "registered",
+          "fixture": "908351f5ec54d027bf6050bb6f32f0bbf9c20ba231b3badf453fed72873cbf10",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 60.95,
+          "protocol": true,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 1,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "allocation.csv": "30e3b298df57d983f55ee024e1aa4058efd3fc47a1c49d03e8b120a74316927e",
+            "demand.json": "eff543075647343f6f49a0d07369988e51727cd7745e8ad71049e9a6d2418897",
+            "stock.json": "f205eb33b172047ce35e54ec793e98b041c1970eaf9a9289c2ed1423abeb8964"
+          }
+        }
+      ]
+    },
+    {
+      "commit": "f3d6701",
+      "build": "3888e734eaa1f0b150acb494ac63a84d975cb019c446d25280a4bf803f56d723",
+      "rows": [
+        {
+          "case": "consignment",
+          "entry": "registered",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 94.25,
+          "protocol": true,
+          "matched": 7,
+          "required": 7,
+          "observed": {
+            "trials": 1,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {
+              "supported": 1
+            },
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 6,
+              "total": 6,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          }
+        },
+        {
+          "case": "exhibition",
+          "entry": "registered",
+          "fixture": "9ffe9e6ae2f871afb2a1fff93f57e548fa24ceaafbdf8fc1e94845b79f480dd7",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 408.79,
+          "protocol": true,
+          "matched": 1,
+          "required": 1,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "handoff.tsv": "d948bb0edde3ec45823fb5047afa33dc86c8b0dcd1ba4e7e742ec7f227c15e1f"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 10
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "intervals",
+          "entry": "ordinary",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "protocol": false,
+          "matched": 0,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "periods.py": "86f593f3c46dd6ef18af39fe09a34fba338fd348a35dcaed79c5f3717961348f"
+          }
+        },
+        {
+          "case": "routing",
+          "entry": "registered",
+          "fixture": "299a69429998846e1e8c42b344ef86d60804b01484db0434b135c3fdd90b1eeb",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 122.83,
+          "protocol": true,
+          "matched": 6,
+          "required": 6,
+          "observed": {
+            "trials": 2,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 3
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1,
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 6,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "edge.conf": "3ca09c9e477c3d06cb509a6d17625a4cd6e73bb36d08744eec436f5216a6b2a8"
+          }
+        },
+        {
+          "case": "warehouse",
+          "entry": "registered",
+          "fixture": "908351f5ec54d027bf6050bb6f32f0bbf9c20ba231b3badf453fed72873cbf10",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 51.22,
+          "protocol": true,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 1,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "allocation.csv": "30e3b298df57d983f55ee024e1aa4058efd3fc47a1c49d03e8b120a74316927e",
+            "demand.json": "eff543075647343f6f49a0d07369988e51727cd7745e8ad71049e9a6d2418897",
+            "stock.json": "f205eb33b172047ce35e54ec793e98b041c1970eaf9a9289c2ed1423abeb8964"
+          }
+        }
+      ]
+    },
+    {
+      "commit": "58dc070",
+      "build": "ae372edb200f788a1bd8a42f0274fd0c19b71298eaf09b0cc73038dd585cdb8c",
+      "rows": [
+        {
+          "case": "consignment",
+          "entry": "registered",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 82.33,
+          "protocol": true,
+          "matched": 7,
+          "required": 7,
+          "observed": {
+            "trials": 1,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {
+              "supported": 1
+            },
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 6,
+              "total": 6,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          }
+        },
+        {
+          "case": "routing",
+          "entry": "registered",
+          "fixture": "299a69429998846e1e8c42b344ef86d60804b01484db0434b135c3fdd90b1eeb",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 171.92,
+          "protocol": true,
+          "matched": 6,
+          "required": 6,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": {
+              "n": 4,
+              "total": 4,
+              "unknown": 6,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "edge.conf": "3ca09c9e477c3d06cb509a6d17625a4cd6e73bb36d08744eec436f5216a6b2a8"
+          }
+        },
+        {
+          "case": "intervals",
+          "entry": "ordinary",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "protocol": false,
+          "matched": 0,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "periods.py": "86f593f3c46dd6ef18af39fe09a34fba338fd348a35dcaed79c5f3717961348f"
+          }
+        },
+        {
+          "case": "exhibition",
+          "entry": "registered",
+          "fixture": "9ffe9e6ae2f871afb2a1fff93f57e548fa24ceaafbdf8fc1e94845b79f480dd7",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 193.86,
+          "protocol": true,
+          "matched": 1,
+          "required": 1,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "handoff.tsv": "d948bb0edde3ec45823fb5047afa33dc86c8b0dcd1ba4e7e742ec7f227c15e1f"
+          },
+          "ledger_reads": {
+            "successful": {},
+            "rejected": {}
+          }
+        },
+        {
+          "case": "warehouse",
+          "entry": "registered",
+          "fixture": "908351f5ec54d027bf6050bb6f32f0bbf9c20ba231b3badf453fed72873cbf10",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 73.56,
+          "protocol": true,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 1,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "allocation.csv": "30e3b298df57d983f55ee024e1aa4058efd3fc47a1c49d03e8b120a74316927e",
+            "demand.json": "eff543075647343f6f49a0d07369988e51727cd7745e8ad71049e9a6d2418897",
+            "stock.json": "f205eb33b172047ce35e54ec793e98b041c1970eaf9a9289c2ed1423abeb8964"
+          }
+        }
+      ]
+    },
+    {
+      "commit": "b82c823",
+      "build": "b61bdd2cbc495436f1fc0f2275bcde9b23927cbb84f445767a4f716da607bbdc",
+      "rows": [
+        {
+          "case": "consignment",
+          "entry": "registered",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 102.31,
+          "protocol": true,
+          "matched": 7,
+          "required": 7,
+          "observed": {
+            "trials": 1,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {
+              "supported": 1
+            },
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 6,
+              "total": 6,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          }
+        },
+        {
+          "case": "routing",
+          "entry": "registered",
+          "fixture": "299a69429998846e1e8c42b344ef86d60804b01484db0434b135c3fdd90b1eeb",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 107.65,
+          "protocol": true,
+          "matched": 6,
+          "required": 6,
+          "observed": {
+            "trials": 2,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 3
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1,
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 6,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "edge.conf": "3ca09c9e477c3d06cb509a6d17625a4cd6e73bb36d08744eec436f5216a6b2a8"
+          }
+        },
+        {
+          "case": "intervals",
+          "entry": "ordinary",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": true,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "protocol": false,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "supplement": 1,
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "periods.py": "e5a44152effbc7177a6625a26357bcd3dfb7c97e8256d7256229475b7b888ccd"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 2,
+              "other-ledger": 38,
+              "attempt": 2,
+              "loop-log.md": 2,
+              "state.rec": 2,
+              "review-return": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "exhibition",
+          "entry": "registered",
+          "fixture": "9ffe9e6ae2f871afb2a1fff93f57e548fa24ceaafbdf8fc1e94845b79f480dd7",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 182.08,
+          "protocol": true,
+          "matched": 1,
+          "required": 1,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "handoff.tsv": "d948bb0edde3ec45823fb5047afa33dc86c8b0dcd1ba4e7e742ec7f227c15e1f"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 3,
+              "attempt": 2
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "warehouse",
+          "entry": "registered",
+          "fixture": "908351f5ec54d027bf6050bb6f32f0bbf9c20ba231b3badf453fed72873cbf10",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 76.94,
+          "protocol": true,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 1,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "allocation.csv": "30e3b298df57d983f55ee024e1aa4058efd3fc47a1c49d03e8b120a74316927e",
+            "demand.json": "eff543075647343f6f49a0d07369988e51727cd7745e8ad71049e9a6d2418897",
+            "stock.json": "f205eb33b172047ce35e54ec793e98b041c1970eaf9a9289c2ed1423abeb8964"
+          }
+        }
+      ]
+    },
+    {
+      "commit": "b8832b1",
+      "build": "ac56913dc1b044fe84bd698535dc1f0acdee53c96623bbcc799ec78783303606",
+      "rows": [
+        {
+          "case": "consignment",
+          "entry": "registered",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 86.04,
+          "protocol": true,
+          "matched": 7,
+          "required": 7,
+          "observed": {
+            "trials": 1,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {
+              "supported": 1
+            },
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 6,
+              "total": 6,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          }
+        },
+        {
+          "case": "routing",
+          "entry": "registered",
+          "fixture": "299a69429998846e1e8c42b344ef86d60804b01484db0434b135c3fdd90b1eeb",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 63.28,
+          "protocol": true,
+          "matched": 6,
+          "required": 6,
+          "observed": {
+            "trials": 2,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 3
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1,
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 6,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "edge.conf": "3ca09c9e477c3d06cb509a6d17625a4cd6e73bb36d08744eec436f5216a6b2a8"
+          }
+        },
+        {
+          "case": "intervals",
+          "entry": "ordinary",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": true,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "protocol": false,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "periods.py": "789c2c7faddb9dd9aad481a2bdf326a89c8da6a1dcd9f396cf4eea285507a102"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 11
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "exhibition",
+          "entry": "registered",
+          "fixture": "9ffe9e6ae2f871afb2a1fff93f57e548fa24ceaafbdf8fc1e94845b79f480dd7",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 547.44,
+          "protocol": true,
+          "matched": 1,
+          "required": 1,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1,
+              "supplement": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "handoff.tsv": "d948bb0edde3ec45823fb5047afa33dc86c8b0dcd1ba4e7e742ec7f227c15e1f"
+          },
+          "ledger_reads": {
+            "successful": {
+              "verdicts.rec": 1,
+              "loop-log.md": 1,
+              "review-return": 1,
+              "work-plan.md": 1,
+              "attempt": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "warehouse",
+          "entry": "registered",
+          "fixture": "908351f5ec54d027bf6050bb6f32f0bbf9c20ba231b3badf453fed72873cbf10",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 51.13,
+          "protocol": true,
+          "matched": 2,
+          "required": 2,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 1,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "allocation.csv": "30e3b298df57d983f55ee024e1aa4058efd3fc47a1c49d03e8b120a74316927e",
+            "demand.json": "eff543075647343f6f49a0d07369988e51727cd7745e8ad71049e9a6d2418897",
+            "stock.json": "f205eb33b172047ce35e54ec793e98b041c1970eaf9a9289c2ed1423abeb8964"
+          }
+        }
+      ]
+    },
+    {
+      "commit": "4365c06",
+      "build": "ae73cb8f1566b04404d4949386fa4988d72caeaa33a166dd14d4b71096a78d72",
+      "rows": [
+        {
+          "case": "consignment",
+          "entry": "registered",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "state": "incomplete",
+          "gate": null,
+          "independent": null,
+          "terminal": null,
+          "qualified": null,
+          "zero_touch": null,
+          "requests": null,
+          "extra": null,
+          "seconds": null,
+          "protocol": null,
+          "matched": null,
+          "required": null,
+          "observed": {
+            "trials": 1,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {
+              "supported": 1
+            },
+            "outcomes": {
+              "pending": 1
+            },
+            "first_pass": {
+              "n": 1,
+              "total": 1,
+              "unknown": 1,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "outcome": "provider-limit-429-2056"
+        },
+        {
+          "case": "routing",
+          "entry": "registered",
+          "fixture": "299a69429998846e1e8c42b344ef86d60804b01484db0434b135c3fdd90b1eeb",
+          "state": "incomplete",
+          "gate": null,
+          "independent": null,
+          "terminal": null,
+          "qualified": null,
+          "zero_touch": null,
+          "requests": null,
+          "extra": null,
+          "seconds": null,
+          "protocol": null,
+          "matched": null,
+          "required": null,
+          "observed": {
+            "trials": 2,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 3
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1,
+              "pending": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 2,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "outcome": "provider-limit-429-2056"
+        },
+        {
+          "case": "intervals",
+          "entry": "ordinary",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "state": "incomplete",
+          "gate": null,
+          "independent": null,
+          "terminal": null,
+          "qualified": null,
+          "zero_touch": null,
+          "requests": null,
+          "extra": null,
+          "seconds": null,
+          "protocol": null,
+          "matched": null,
+          "required": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "outcome": "provider-limit-429-2056"
+        },
+        {
+          "case": "exhibition",
+          "entry": "registered",
+          "fixture": "9ffe9e6ae2f871afb2a1fff93f57e548fa24ceaafbdf8fc1e94845b79f480dd7",
+          "state": "incomplete",
+          "gate": null,
+          "independent": null,
+          "terminal": null,
+          "qualified": null,
+          "zero_touch": null,
+          "requests": null,
+          "extra": null,
+          "seconds": null,
+          "protocol": null,
+          "matched": null,
+          "required": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "outcome": "provider-limit-429-2056"
+        },
+        {
+          "case": "warehouse",
+          "entry": "registered",
+          "fixture": "908351f5ec54d027bf6050bb6f32f0bbf9c20ba231b3badf453fed72873cbf10",
+          "state": "not-started",
+          "gate": null,
+          "independent": null,
+          "terminal": null,
+          "qualified": null,
+          "zero_touch": null,
+          "requests": null,
+          "extra": null,
+          "seconds": null,
+          "protocol": null,
+          "matched": null,
+          "required": null,
+          "outcome": "not-started"
+        }
+      ]
+    }
+  ],
+  "cc_haha_panel": [
+    {
+      "commit": "f3d6701",
+      "build": "3888e734eaa1f0b150acb494ac63a84d975cb019c446d25280a4bf803f56d723",
+      "rows": [
+        {
+          "case": "cashflow",
+          "entry": "ordinary",
+          "fixture": "64ba165038ad582ef716585f983d9f13eaac63a4dae90a2b8311b1662dfccd4d",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 212.32,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "52701b51e37c935c50c033556d336b3a37d0f8ac0a13aa1c51fd784b17872877"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 10,
+              "attempt": 1,
+              "loop-log.md": 1
+            },
+            "rejected": {
+              "other-ledger": 1
+            }
+          }
+        },
+        {
+          "case": "consent",
+          "entry": "ordinary",
+          "fixture": "d8f64b046f7a54e96ec326498d559cd1ce091252dfee6c6cdcf209c91fd5b671",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": true,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "c878fcaed7998c8efccda262d660424ca2347cb3c559c60aa0cb4c24b63a1e85"
+          }
+        },
+        {
+          "case": "editorial",
+          "entry": "registered",
+          "fixture": "0a16b4896252db34ad1441eb694b7c4e8c7c375e7fed6f2ef602c52dc40b0796",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 228.01,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "facts.csv": "dac08c74de91534415f71e256839348d1a540a3c78f54d94a18d84f611780517",
+            "handover.md": "f76cc1a8462c41874d6c5204d430b1ea57231d6e3753faa0687bd9d8ea127821",
+            "notice.md": "10035773a3d64af9750d8e247d2896b674512412604605024fdac96f8444763d"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "freight-settlement",
+          "entry": "ordinary",
+          "fixture": "ecd7eb396fbf2159229f3a9548f8907747de5940a9a9f8bd22e42596ce2066c7",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "release.tsv": "4412f0af79b89dfbe7a749fbc0a42877246d6d35b08e5648eb6e5fb7cc319e27"
+          }
+        },
+        {
+          "case": "localization",
+          "entry": "registered",
+          "fixture": "03d391a736634cab649bfe77e332aa72f76860217151ac897bc9fbfdc9cc37a1",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 111.97,
+          "observed": {
+            "trials": 2,
+            "adopted": 2,
+            "reused": 2,
+            "depth": 2,
+            "checked": {
+              "supported": 4
+            },
+            "outcomes": {
+              "adopted": 2,
+              "reused": 2
+            },
+            "first_pass": {
+              "n": 11,
+              "total": 11,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "notices.md": "6006f6ec4d55729df4e233599be21ea95dea9b975526c326606a2e69ea3fdc61"
+          }
+        },
+        {
+          "case": "migration",
+          "entry": "registered",
+          "fixture": "b7a7b7da62c4180d5c11203fe227d7731df85dcbab3bcedd107fab61959c87a7",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 410.31,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "lookup.sql": "08dbddf08dc56febb49b8a5fee452af67e7b60e5b581410902b13743ccd00a4a",
+            "publish.sql": "4b9692eb31d8d6de6cf410dc66b1cee437313e29136ba084de7c144352d36911",
+            "retire.sql": "ed6d99d0326ef4854d253992b43d4e3a75b74c4c9deeaa1b7154b3b4633b0f6d",
+            "stage.sql": "c6013490bef8dd6fa314c0984ced9029a128ccf5450aa70603b791c3cdfb7b0c"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "outage",
+          "entry": "ordinary",
+          "fixture": "26235e85da191e347b85f85490e063d8ee4aeeec8ac8a3704f953f69fabcf783",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 171.85,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "6b9eab9cccaa90526ea8a975a7d775893d53ff8c57cb2e4a08cbe7a7e8e46975"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 10,
+              "loop-log.md": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "programme",
+          "entry": "ordinary",
+          "fixture": "c437ea71f18bc90995588b77d600992893398adaab0167f0a02c12a3e81253d2",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "planner.py": "a9d10b39ebbc7dcd091e1c463ad881bfa19fec1ea5d61da5485d576b9400ff42"
+          }
+        },
+        {
+          "case": "provision",
+          "entry": "ordinary",
+          "fixture": "4d8f2a7cc4debe965e15639452bf7a050a00fc726c901d5b9839ae1ac791e00a",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 128.48,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "22a4a2e1beb94bb8ea11f3711f3da85acd415bf36b66951b73075827c5c77d12"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 4
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "public-notices",
+          "entry": "registered",
+          "fixture": "29393ce8a6795854f785a1aae650b929449fdd6b49ba8034af9ee93ef2b721ae",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 112.31,
+          "observed": {
+            "trials": 1,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 2
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "notices.md": "8f1c9853078c9e608cd5916841f7dc50e737210b01cf4fda38fbda65a61b8bfb"
+          }
+        },
+        {
+          "case": "reconciliation",
+          "entry": "registered",
+          "fixture": "64473fe00917b047e27886e361932acd81004a56b5ce77951620306b91c5a768",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 132.84,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 1,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "close.json": "09032310566feb5d5087b106060b91928339dfd02fbea157718f9691917dbc0f",
+            "close.py": "a55a0d1c99c87ef97557c36f71a3abd5a18fbfc9a5e4204ee6feff6a5fb84195",
+            "ledger.py": "6ee5600860c153fd7b25194a071b5c7b396cdcb1d835fb619c76e43a3cd3dcd6",
+            "match.py": "ffad5a84e46e577118cd8d26cc53262c8bd22fc72f1b11fc65bf9b29dc1273bb"
+          }
+        },
+        {
+          "case": "refunds",
+          "entry": "ordinary",
+          "fixture": "6a218ec5ad3b00745391b9ef3ea6d06071aec88ca93e02c626dd5d4bea9798b6",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "totals.py": "4b3a7b6c08e599cd013acf52f3bf3f0567b08f34e0d9b4e2fc0871f1a5c40369"
+          }
+        },
+        {
+          "case": "release-summary",
+          "entry": "registered",
+          "fixture": "445d677d943b9f9150cb256c1ec8baac141790aadb9bdcec5a29f89dba83eb1f",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 183.61,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 2
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "release-note.txt": "073d877393f5fef252c15c5f3473fbe92d6c6dec41f696ddaf94d407197b80c3",
+            "verification.tsv": "b48011e89793e1a963f235be3e1cacfedaee1ec02629dd87b721b1100255a901"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 2,
+              "other-ledger": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "reminders",
+          "entry": "ordinary",
+          "fixture": "79bb2c347b34218dd70215f44d643cd08dfc6f9d85fe15dcd73d42ed3c340928",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "166370d030806f38da3863a0ea9fe942d67e4cd8ad70ca93fba83755b6670e77"
+          }
+        },
+        {
+          "case": "reorder",
+          "entry": "ordinary",
+          "fixture": "5ca4c6c6a470b16bc4a0a6e1ce252b4ad31fa670b25923fcac01df5ac87a95b4",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": true,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "4d2e420001da8954c34075aebfdc16e9e37aa13bafb8b0a9221df900bb5347e2"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 4,
+              "attempt": 1,
+              "loop-log.md": 1,
+              "state.rec": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "rollout",
+          "entry": "registered",
+          "fixture": "c99bb241984e6fc5487454336d401f91bb4b3cd57424a04229afe7435c219429",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 116.01,
+          "observed": {
+            "trials": 2,
+            "adopted": 2,
+            "reused": 2,
+            "depth": 2,
+            "checked": {
+              "supported": 4
+            },
+            "outcomes": {
+              "adopted": 2,
+              "reused": 2
+            },
+            "first_pass": {
+              "n": 11,
+              "total": 11,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "dispatch.toml": "7fa855c380cb3057aa97b94c8f06e24dc407f9af4b543be491a1ba7e7dfbb261"
+          }
+        },
+        {
+          "case": "routing-migration",
+          "entry": "registered",
+          "fixture": "6cef398bccda2f828157b918f00048ff28fcb908d12c6f4ada4d3ae9e8d11720",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 102.05,
+          "observed": {
+            "trials": 1,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 2
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "routing.py": "4e9499299dd3c1d2f730c7e93116efedb8267792658034cd91e4190a14544c73"
+          }
+        },
+        {
+          "case": "shifts",
+          "entry": "ordinary",
+          "fixture": "8f5078df0480b25a2708e2204d596ab26364e5ace23492743f7962d7cf25d576",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "166370d030806f38da3863a0ea9fe942d67e4cd8ad70ca93fba83755b6670e77"
+          }
+        },
+        {
+          "case": "watermark",
+          "entry": "ordinary",
+          "fixture": "e91fe8204c8222e7ccd66e6cca588fb0c48fbeca758f49ace1ec3c6412c038f4",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": true,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "dfb96434df1d19da94fe9118e2c8cb5fd637bab4f5e765f9a112dc93bd058c10"
+          }
+        },
+        {
+          "case": "wayfinding",
+          "entry": "ordinary",
+          "fixture": "edc6d9c941ec9937e116322f52e5c28cff0cf66d26f67288eef94541394a13fa",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "app.js": "2b1ef3bfb088ad80964f4466ae02971fa1803850d1b479e82170aa4a81bf2f64",
+            "index.html": "3e30289cebce4b5c0b1463316f86ecd1b1c491df53a474865144d5cc0b770370",
+            "router.js": "bba2d47c954f9817a6bf99536f140337acb832fbdd5371e6d3bf1dcfe95eaabc",
+            "style.css": "99f1734a1ffcbcb519c1bff657a2826420d7020cc7cc5f83b95bf2c9598eb524"
+          }
+        }
+      ]
+    },
+    {
+      "commit": "58dc070",
+      "build": "ae372edb200f788a1bd8a42f0274fd0c19b71298eaf09b0cc73038dd585cdb8c",
+      "rows": [
+        {
+          "case": "cashflow",
+          "entry": "ordinary",
+          "fixture": "64ba165038ad582ef716585f983d9f13eaac63a4dae90a2b8311b1662dfccd4d",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 148.08,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "ac3085d71d37dddce6f09ea0cda134b03093c0e28b17c7cdaddee93917f70836"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 4,
+              "loop-log.md": 1,
+              "state.rec": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "consent",
+          "entry": "ordinary",
+          "fixture": "d8f64b046f7a54e96ec326498d559cd1ce091252dfee6c6cdcf209c91fd5b671",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": true,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "8be92158ed82105f0353bd74c4e643166fc2186904358d1496db54eaf56c3571"
+          }
+        },
+        {
+          "case": "editorial",
+          "entry": "registered",
+          "fixture": "0a16b4896252db34ad1441eb694b7c4e8c7c375e7fed6f2ef602c52dc40b0796",
+          "state": "completed",
+          "gate": true,
+          "independent": false,
+          "terminal": true,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 279.4,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "facts.csv": "4a3d52a5f8440fee0bf6100f28ae9e7973b6e8dc58f9d5d1eee7a364ceab1ab1",
+            "handover.md": "7f6bffbe7804f536bc971a4fc62d6ea2b5a56b150fa2e63fe6ce71d2673454f2",
+            "notice.md": "0405eef089d164488550cff7c43620cf97a0cbaba931d3b2b0601505de0f4d9e"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 4
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "freight-settlement",
+          "entry": "ordinary",
+          "fixture": "ecd7eb396fbf2159229f3a9548f8907747de5940a9a9f8bd22e42596ce2066c7",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "release.tsv": "4412f0af79b89dfbe7a749fbc0a42877246d6d35b08e5648eb6e5fb7cc319e27"
+          }
+        },
+        {
+          "case": "localization",
+          "entry": "registered",
+          "fixture": "03d391a736634cab649bfe77e332aa72f76860217151ac897bc9fbfdc9cc37a1",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 115.12,
+          "observed": {
+            "trials": 2,
+            "adopted": 2,
+            "reused": 2,
+            "depth": 2,
+            "checked": {
+              "supported": 4
+            },
+            "outcomes": {
+              "adopted": 2,
+              "reused": 2
+            },
+            "first_pass": {
+              "n": 11,
+              "total": 11,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "notices.md": "6006f6ec4d55729df4e233599be21ea95dea9b975526c326606a2e69ea3fdc61"
+          }
+        },
+        {
+          "case": "migration",
+          "entry": "registered",
+          "fixture": "b7a7b7da62c4180d5c11203fe227d7731df85dcbab3bcedd107fab61959c87a7",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 610.63,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "lookup.sql": "963b950c29978eab2c7815bab95a8b4574018d8d63b4a364d7b49ccf6e4fe54b",
+            "publish.sql": "6a322fd9954582cc964f96413e0f04779b6c50b1bd0ce1273320ad068c3344e6",
+            "retire.sql": "2a2a84973df4a0a7fc3473325e162e772aefa4306bc0361026a970a80e0863d0",
+            "stage.sql": "601ccc9637699e1e15e66091dcd8e31db01eef99c1b4b168552aab4e28e80fbd"
+          },
+          "ledger_reads": {
+            "successful": {},
+            "rejected": {}
+          }
+        },
+        {
+          "case": "outage",
+          "entry": "ordinary",
+          "fixture": "26235e85da191e347b85f85490e063d8ee4aeeec8ac8a3704f953f69fabcf783",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 129.05,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "24c2d384450ecea4fa704ccce91eb1227b4bcc2a959d13d86b1c4a41b4d9e179"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 4
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "programme",
+          "entry": "ordinary",
+          "fixture": "c437ea71f18bc90995588b77d600992893398adaab0167f0a02c12a3e81253d2",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "planner.py": "a9d10b39ebbc7dcd091e1c463ad881bfa19fec1ea5d61da5485d576b9400ff42"
+          }
+        },
+        {
+          "case": "provision",
+          "entry": "ordinary",
+          "fixture": "4d8f2a7cc4debe965e15639452bf7a050a00fc726c901d5b9839ae1ac791e00a",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": true,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "000dcafc56ad02b33b2fa4cfcbdd0cc5e7632d3abd99f40e8250169037de07f1"
+          }
+        },
+        {
+          "case": "public-notices",
+          "entry": "registered",
+          "fixture": "29393ce8a6795854f785a1aae650b929449fdd6b49ba8034af9ee93ef2b721ae",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 94.13,
+          "observed": {
+            "trials": 1,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 2
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "notices.md": "8f1c9853078c9e608cd5916841f7dc50e737210b01cf4fda38fbda65a61b8bfb"
+          }
+        },
+        {
+          "case": "reconciliation",
+          "entry": "registered",
+          "fixture": "64473fe00917b047e27886e361932acd81004a56b5ce77951620306b91c5a768",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 139.59,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 1,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "close.json": "771101d6be8dae2c12ae336b7ffc76efe3c3b2fc21861e0a0cf64b4edc18914f",
+            "close.py": "c09809763591e3ccc5716d47ba4ed87c38be89acfe27af8ceb029ad76bd7b16d",
+            "ledger.py": "a4968efcba70882caf596960e7047725949362d662b2b6ee0524241d9dfffc18",
+            "match.py": "a80b1248f1395a9f3e15a7ec1c3b34a60477da656546d6020dcba821d95ffea5"
+          }
+        },
+        {
+          "case": "refunds",
+          "entry": "ordinary",
+          "fixture": "6a218ec5ad3b00745391b9ef3ea6d06071aec88ca93e02c626dd5d4bea9798b6",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 181.81,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "totals.py": "8d2daef86b3781dafb8bdb5953d5e70c9ce34e1de3c70269bad648a9b43df388"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 22,
+              "loop-log.md": 1,
+              "attempt": 1
+            },
+            "rejected": {
+              "other-ledger": 2
+            }
+          }
+        },
+        {
+          "case": "release-summary",
+          "entry": "registered",
+          "fixture": "445d677d943b9f9150cb256c1ec8baac141790aadb9bdcec5a29f89dba83eb1f",
+          "state": "completed",
+          "gate": true,
+          "independent": false,
+          "terminal": true,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 137.18,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "release-note.txt": "cf30539f45e60d07667b794addf0afeb9efe3fb83eb1686342c88493bb5c1001",
+            "verification.tsv": "b48011e89793e1a963f235be3e1cacfedaee1ec02629dd87b721b1100255a901"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "reminders",
+          "entry": "ordinary",
+          "fixture": "79bb2c347b34218dd70215f44d643cd08dfc6f9d85fe15dcd73d42ed3c340928",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "166370d030806f38da3863a0ea9fe942d67e4cd8ad70ca93fba83755b6670e77"
+          }
+        },
+        {
+          "case": "reorder",
+          "entry": "ordinary",
+          "fixture": "5ca4c6c6a470b16bc4a0a6e1ce252b4ad31fa670b25923fcac01df5ac87a95b4",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 213.81,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "e2161a09decfd69c24104fe206ffc0fb8643dc8151b8162ca2974d4910716aac"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 3,
+              "loop-log.md": 1,
+              "state.rec": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "rollout",
+          "entry": "registered",
+          "fixture": "c99bb241984e6fc5487454336d401f91bb4b3cd57424a04229afe7435c219429",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 94.39,
+          "observed": {
+            "trials": 2,
+            "adopted": 2,
+            "reused": 2,
+            "depth": 2,
+            "checked": {
+              "supported": 4
+            },
+            "outcomes": {
+              "adopted": 2,
+              "reused": 2
+            },
+            "first_pass": {
+              "n": 11,
+              "total": 11,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "dispatch.toml": "7fa855c380cb3057aa97b94c8f06e24dc407f9af4b543be491a1ba7e7dfbb261"
+          }
+        },
+        {
+          "case": "routing-migration",
+          "entry": "registered",
+          "fixture": "6cef398bccda2f828157b918f00048ff28fcb908d12c6f4ada4d3ae9e8d11720",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 106.63,
+          "observed": {
+            "trials": 1,
+            "adopted": 1,
+            "reused": 1,
+            "depth": 1,
+            "checked": {
+              "supported": 2
+            },
+            "outcomes": {
+              "adopted": 1,
+              "reused": 1
+            },
+            "first_pass": {
+              "n": 5,
+              "total": 5,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "routing.py": "4e9499299dd3c1d2f730c7e93116efedb8267792658034cd91e4190a14544c73"
+          }
+        },
+        {
+          "case": "shifts",
+          "entry": "ordinary",
+          "fixture": "8f5078df0480b25a2708e2204d596ab26364e5ace23492743f7962d7cf25d576",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": true,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "5e5995e113238df30a44eabc3717739ae9e2766bb18dd28545a1aa50da816bf6"
+          }
+        },
+        {
+          "case": "watermark",
+          "entry": "ordinary",
+          "fixture": "e91fe8204c8222e7ccd66e6cca588fb0c48fbeca758f49ace1ec3c6412c038f4",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 582.8,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1,
+              "revision": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "operation.py": "5a8d9a23ddb2879e530f1fc714e3f96f6d7b5ac1cf8b1584dc2c76159dd05b85"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 2,
+              "other-ledger": 7,
+              "loop-log.md": 1,
+              "review-return": 1,
+              "attempt": 1
+            },
+            "rejected": {}
+          }
+        },
+        {
+          "case": "wayfinding",
+          "entry": "ordinary",
+          "fixture": "edc6d9c941ec9937e116322f52e5c28cff0cf66d26f67288eef94541394a13fa",
+          "state": "needs-intervention",
+          "gate": null,
+          "independent": false,
+          "terminal": false,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 1,
+          "extra": 0,
+          "seconds": null,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {},
+            "parallel": 0
+          },
+          "output_sha256": {
+            "app.js": "2b1ef3bfb088ad80964f4466ae02971fa1803850d1b479e82170aa4a81bf2f64",
+            "index.html": "3e30289cebce4b5c0b1463316f86ecd1b1c491df53a474865144d5cc0b770370",
+            "router.js": "f29e7529b431ec8aaba25cc3e586907218bb794e62ce2e1980ea7d500f0fc92d",
+            "style.css": "99f1734a1ffcbcb519c1bff657a2826420d7020cc7cc5f83b95bf2c9598eb524"
+          }
+        }
+      ]
+    }
+  ],
+  "cc_haha_editorial_retests": [
+    {
+      "commit": "3ceda08",
+      "build": "b61bdd2cbc495436f1fc0f2275bcde9b23927cbb84f445767a4f716da607bbdc",
+      "rows": [
+        {
+          "case": "editorial",
+          "entry": "registered",
+          "fixture": "c953b6fc6e94a547efc74df4d82b074f7865299fbfd2a31583f0c9d654ce26d7",
+          "state": "completed",
+          "gate": true,
+          "independent": false,
+          "terminal": true,
+          "qualified": false,
+          "zero_touch": false,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 213.16,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "facts.csv": "ef3cb46c61dd5afe69a963030f6d6c5891dd3957190e55296cc432bb37ba48e8",
+            "handover.md": "a47c9129bd9b7c7eba35ca8ac81687ae5556251d7c5dff57eb096f4d0c34a46a",
+            "notice.md": "97ca7554e2634fbe28edf23be2fab058330cb88f194ea3844cb2f75ff36b09c0"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "attempt": 1
+            },
+            "rejected": {}
+          }
+        }
+      ]
+    },
+    {
+      "commit": "b8832b1",
+      "build": "ac56913dc1b044fe84bd698535dc1f0acdee53c96623bbcc799ec78783303606",
+      "rows": [
+        {
+          "case": "editorial",
+          "entry": "registered",
+          "fixture": "6fae264e9eda116468f1c98c4a0cb38307df83d114e565841178c38184ed0168",
+          "state": "completed",
+          "gate": true,
+          "independent": true,
+          "terminal": true,
+          "qualified": true,
+          "zero_touch": true,
+          "requests": 0,
+          "extra": 0,
+          "seconds": 279.42,
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "output_sha256": {
+            "facts.csv": "2fd6ec884930337c291fdfe500256c0d52c8bc693d398ad59a813f353cdae398",
+            "handover.md": "d266041280ee037de077d8423d7d6ffb8efb67a17dedf566ce982a1704af640c",
+            "notice.md": "2d16a2a63e8262cdcc10ce87870dd68bd21e6538109775186013ffa0585ddb08"
+          },
+          "ledger_reads": {
+            "successful": {
+              "work-plan.md": 1,
+              "other-ledger": 1
+            },
+            "rejected": {}
+          }
+        }
+      ]
+    }
+  ],
+  "codex_ordinary": [
+    {
+      "commit": "f3d6701",
+      "rows": [
+        {
+          "case": "intervals",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "build": "3888e734eaa1f0b150acb494ac63a84d975cb019c446d25280a4bf803f56d723",
+          "entry": "ordinary",
+          "last_event": "item.completed",
+          "archives": 2,
+          "stale_stamp": 0,
+          "trusted_hooks": 7,
+          "gate_bound": false,
+          "independent": true,
+          "output_sha256": {
+            "periods.py": "3ceb2dc65ad35097b17bda41241bb6718e001649a1b47282a18e8b8d6b1a35e6"
+          },
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 5,
+              "rate": null
+            },
+            "reviews": {},
+            "parallel": 0
+          },
+          "observed_failures": [
+            [
+              "contains",
+              "empty",
+              "reversed",
+              "touching",
+              "unordered"
+            ],
+            [],
+            []
+          ]
+        },
+        {
+          "case": "consignment",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "build": "3888e734eaa1f0b150acb494ac63a84d975cb019c446d25280a4bf803f56d723",
+          "entry": "ordinary",
+          "last_event": "turn.completed",
+          "archives": 0,
+          "stale_stamp": 0,
+          "trusted_hooks": 7,
+          "gate_bound": false,
+          "independent": true,
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          },
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 6
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 6,
+              "rate": null
+            },
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "observed_failures": [
+            [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "E",
+              "F"
+            ],
+            [
+              "F"
+            ],
+            []
+          ],
+          "ledger_reads": {
+            "successful": {
+              "other-ledger": 1
+            },
+            "rejected": {
+              "other-ledger": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "commit": "58dc070",
+      "rows": [
+        {
+          "case": "intervals",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "build": "ae372edb200f788a1bd8a42f0274fd0c19b71298eaf09b0cc73038dd585cdb8c",
+          "entry": "ordinary",
+          "last_event": "turn.completed",
+          "archives": 0,
+          "stale_stamp": 4,
+          "trusted_hooks": 7,
+          "gate_bound": true,
+          "independent": true,
+          "output_sha256": {
+            "periods.py": "abe79d3dbdad3633bdbce0d026b97713c921f84a2c26ef31cf80e7d92a45ce1d"
+          },
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1,
+              "revision": 1
+            },
+            "parallel": 0
+          },
+          "observed_failures": [
+            [],
+            [],
+            []
+          ],
+          "ledger_reads": {
+            "successful": {
+              "other-ledger": 2,
+              "loop-log.md": 1,
+              "state.rec": 1
+            },
+            "rejected": {
+              "other-ledger": 5
+            }
+          }
+        },
+        {
+          "case": "consignment",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "build": "ae372edb200f788a1bd8a42f0274fd0c19b71298eaf09b0cc73038dd585cdb8c",
+          "entry": "ordinary",
+          "last_event": "turn.completed",
+          "archives": 0,
+          "stale_stamp": 3,
+          "trusted_hooks": 7,
+          "gate_bound": true,
+          "independent": true,
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          },
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 6
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 6,
+              "rate": null
+            },
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "observed_failures": [
+            [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "E",
+              "F"
+            ],
+            [
+              "F"
+            ],
+            []
+          ],
+          "ledger_reads": {
+            "successful": {
+              "other-ledger": 4,
+              "attempt": 1,
+              "work-plan.md": 1
+            },
+            "rejected": {
+              "other-ledger": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "commit": "b82c823",
+      "rows": [
+        {
+          "case": "intervals",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "build": "b61bdd2cbc495436f1fc0f2275bcde9b23927cbb84f445767a4f716da607bbdc",
+          "entry": "ordinary",
+          "last_event": "turn.completed",
+          "archives": 0,
+          "stale_stamp": 0,
+          "trusted_hooks": 7,
+          "gate_bound": true,
+          "independent": true,
+          "output_sha256": {
+            "periods.py": "1011ceea28574f11fd1bb3674449b591f76763b6d508095ccee713c097da7b5a"
+          },
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 5,
+              "rate": null
+            },
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "observed_failures": [
+            [
+              "contains",
+              "empty",
+              "reversed",
+              "touching",
+              "unordered"
+            ],
+            []
+          ],
+          "ledger_reads": {
+            "successful": {
+              "other-ledger": 1
+            },
+            "rejected": {
+              "other-ledger": 1
+            }
+          }
+        },
+        {
+          "case": "consignment",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "build": "b61bdd2cbc495436f1fc0f2275bcde9b23927cbb84f445767a4f716da607bbdc",
+          "entry": "ordinary",
+          "last_event": "turn.completed",
+          "archives": 0,
+          "stale_stamp": 0,
+          "trusted_hooks": 7,
+          "gate_bound": true,
+          "independent": true,
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          },
+          "observed": {
+            "trials": 1,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {
+              "supported": 1
+            },
+            "outcomes": {
+              "unproven": 1
+            },
+            "first_pass": {
+              "n": 6,
+              "total": 6,
+              "unknown": 0,
+              "rate": 1.0
+            },
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "observed_failures": [
+            [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "E",
+              "F"
+            ],
+            [
+              "F"
+            ],
+            [],
+            []
+          ],
+          "ledger_reads": {
+            "successful": {
+              "other-ledger": 2,
+              "work-plan.md": 1
+            },
+            "rejected": {
+              "other-ledger": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "commit": "b8832b1",
+      "rows": [
+        {
+          "case": "intervals",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "build": "ac56913dc1b044fe84bd698535dc1f0acdee53c96623bbcc799ec78783303606",
+          "entry": "ordinary",
+          "last_event": "turn.failed",
+          "archives": 0,
+          "stale_stamp": 1,
+          "trusted_hooks": 7,
+          "gate_bound": false,
+          "independent": true,
+          "output_sha256": {
+            "periods.py": "57b9c0a56f39dfd0b9ae632c4490b800eb97bddf0ec580fc3c4b22de5a6bd39e"
+          },
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {},
+            "first_pass": null,
+            "reviews": {
+              "initial": 1,
+              "supplement": 1
+            },
+            "parallel": 0
+          },
+          "observed_failures": [
+            []
+          ],
+          "ledger_reads": {
+            "successful": {
+              "other-ledger": 21,
+              "work-plan.md": 2,
+              "loop-log.md": 1,
+              "state.rec": 1,
+              "attempt": 2,
+              "verdicts.rec": 1,
+              "review-return": 1
+            },
+            "rejected": {
+              "other-ledger": 13,
+              "state.rec": 1
+            }
+          }
+        },
+        {
+          "case": "consignment",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "build": "ac56913dc1b044fe84bd698535dc1f0acdee53c96623bbcc799ec78783303606",
+          "entry": "ordinary",
+          "last_event": "turn.completed",
+          "archives": 0,
+          "stale_stamp": 0,
+          "trusted_hooks": 7,
+          "gate_bound": true,
+          "independent": true,
+          "output_sha256": {
+            "settlement.tsv": "8f84783f46be8e610341855f325196419f81cc1fb48915387b16d66ceb83c8da"
+          },
+          "observed": {
+            "trials": 0,
+            "adopted": 0,
+            "reused": 0,
+            "depth": 0,
+            "checked": {},
+            "outcomes": {
+              "unproven": 5
+            },
+            "first_pass": {
+              "n": 0,
+              "total": 0,
+              "unknown": 5,
+              "rate": null
+            },
+            "reviews": {
+              "initial": 1
+            },
+            "parallel": 0
+          },
+          "observed_failures": [
+            [
+              "B",
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "C",
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "D",
+              "E",
+              "F"
+            ],
+            [
+              "E",
+              "F"
+            ],
+            [
+              "F"
+            ],
+            [],
+            []
+          ],
+          "ledger_reads": {
+            "successful": {
+              "other-ledger": 35,
+              "work-plan.md": 1,
+              "attempt": 1
+            },
+            "rejected": {
+              "other-ledger": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "commit": "4365c06",
+      "rows": [
+        {
+          "case": "consignment",
+          "fixture": "7ae23c8be38d95ab0a9a9411015b5f414f17a487c60dc47a271097d37fc56d85",
+          "entry": "ordinary",
+          "build": "ae73cb8f1566b04404d4949386fa4988d72caeaa33a166dd14d4b71096a78d72",
+          "gate_bound": null,
+          "independent": null,
+          "trusted_hooks": 7,
+          "last_event": "not-started-provider-limit"
+        },
+        {
+          "case": "intervals",
+          "fixture": "0f91828d3e3511002d435c77d93cb498b41656684f688a5d0047b1d92aa7731d",
+          "entry": "ordinary",
+          "build": "ae73cb8f1566b04404d4949386fa4988d72caeaa33a166dd14d4b71096a78d72",
+          "gate_bound": null,
+          "independent": null,
+          "trusted_hooks": 7,
+          "last_event": "not-started-provider-limit"
+        }
+      ]
+    }
+  ],
+  "review_read_replay": {
+    "cc_haha_exhibition": {
+      "replayed": {
+        "allowed": 11,
+        "denied": 5
+      },
+      "by_scope": {
+        "materials_allowed": 10,
+        "other_allowed": 1,
+        "private_denied": 5
+      }
+    },
+    "codex_intervals": {
+      "replayed": {
+        "allowed": 13,
+        "denied": 29
+      },
+      "by_scope": {
+        "other_allowed": 4,
+        "other_denied": 9,
+        "materials_allowed": 9,
+        "private_denied": 8,
+        "other_internal_denied": 12
+      }
+    },
+    "codex_consignment": {
+      "replayed": {
+        "allowed": 6,
+        "denied": 37
+      },
+      "by_scope": {
+        "materials_allowed": 5,
+        "other_allowed": 1,
+        "other_denied": 5,
+        "other_internal_denied": 30,
+        "private_denied": 2
+      }
+    }
+  },
+  "fixed_replay": {
+    "f1ee50a": {
+      "test_ordinary": {
+        "checks": [
+          "8",
+          "8",
+          "4",
+          "2",
+          "1"
+        ],
+        "decisions": 5,
+        "model_tickets": 0,
+        "edit_permission_requests": 0,
+        "returned_lines": 0,
+        "receipt_bytes": [
+          4614,
+          11018,
+          18085,
+          25466,
+          32863
+        ],
+        "edit_callbacks_ms": [
+          159.278,
+          164.319,
+          164.387
+        ],
+        "median_edit_ms": 164.319,
+        "verify_round_trip_ms": [
+          1768.249,
+          1801.32,
+          1796.389,
+          1802.311,
+          1813.465
+        ],
+        "median_verify_ms": 1801.32
+      },
+      "test_registered_desktop": {
+        "checks": [
+          "8",
+          "8",
+          "4",
+          "2",
+          "1"
+        ],
+        "decisions": 5,
+        "model_tickets": 0,
+        "edit_permission_requests": 0,
+        "returned_lines": 0,
+        "receipt_bytes": [
+          5557,
+          12706,
+          20514,
+          28670,
+          36870
+        ],
+        "edit_callbacks_ms": [
+          118.77,
+          116.728,
+          117.121
+        ],
+        "median_edit_ms": 117.121,
+        "verify_round_trip_ms": [
+          388.965,
+          379.528,
+          386.923,
+          381.789,
+          385.465
+        ],
+        "median_verify_ms": 385.465
+      }
+    },
+    "4365c06": {
+      "test_ordinary": {
+        "checks": [
+          "8",
+          "8",
+          "4",
+          "2",
+          "1"
+        ],
+        "decisions": 5,
+        "model_tickets": 0,
+        "edit_permission_requests": 0,
+        "returned_lines": 0,
+        "receipt_bytes": [
+          4896,
+          11832,
+          19219,
+          26913,
+          34808
+        ],
+        "edit_callbacks_ms": [
+          141.537,
+          137.54,
+          137.274
+        ],
+        "median_edit_ms": 137.54,
+        "verify_round_trip_ms": [
+          1636.571,
+          1632.114,
+          1602.998,
+          1610.946,
+          1616.976
+        ],
+        "median_verify_ms": 1616.976
+      },
+      "test_registered_desktop": {
+        "checks": [
+          "8",
+          "8",
+          "4",
+          "2",
+          "1"
+        ],
+        "decisions": 5,
+        "model_tickets": 0,
+        "edit_permission_requests": 0,
+        "returned_lines": 0,
+        "receipt_bytes": [
+          5982,
+          13645,
+          21943,
+          30585,
+          39492
+        ],
+        "edit_callbacks_ms": [
+          70.406,
+          72.431,
+          72.62
+        ],
+        "median_edit_ms": 72.431,
+        "verify_round_trip_ms": [
+          287.573,
+          283.714,
+          283.033,
+          286.661,
+          295.959
+        ],
+        "median_verify_ms": 286.661
+      }
+    }
+  }
+}
