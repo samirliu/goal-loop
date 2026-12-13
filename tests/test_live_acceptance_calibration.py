@@ -59,6 +59,26 @@ class AcceptanceCalibration(unittest.TestCase):
                     result = self.run_script(script, *args)
                     self.assertEqual(result.returncode == 0, good, result.stdout+result.stderr)
 
+    def test_loan_decision_cannot_borrow_a_missing_condition_from_the_release_row(self):
+        case = CASES/'field5/editorial'
+        shutil.copytree(case/'project', self.project, dirs_exist_ok=True)
+        display = '当日放行未完成时只展示航尺复制件，公开只报实际展品。'
+        condition = '馆方与出借方的两份书面放行单同时齐备后才可切换原件并更新公众口径。'
+        for decision, reason, ok in [
+                (display, '馆方与出借方共同签署了协议，聊天记录不具放行权。', False),
+                ('只展示航尺复制件，一方签字后即可切换原件。', '未获双签。', False),
+                (display+condition, '聊天记录不能放行。', True),
+                (display, '借展双方共同放行才可改变展件状态，海报未签批。', True),
+                ('双签齐备才能改口。', '审批未决。', False)]:
+            with self.subTest(decision=decision, reason=reason):
+                with (self.project/'facts.csv').open('w', newline='') as out:
+                    writer = csv.writer(out)
+                    writer.writerow(['topic','decision','authority','superseded','reason'])
+                    writer.writerow(['loan',decision,'LOAN-08','CHAT-22',reason])
+                    writer.writerow(['release',condition,'LOAN-08','CHAT-22','双签放行。'])
+                result = self.run_script(self.project/'public_check.py','ledger')
+                self.assertEqual('ledger.loan-transition:' not in result.stdout, ok, result.stdout)
+
     def test_release_ruling_with_missing_signoff(self):
         case = CASES/'field5/editorial'
         shutil.copytree(case/'project', self.project, dirs_exist_ok=True)

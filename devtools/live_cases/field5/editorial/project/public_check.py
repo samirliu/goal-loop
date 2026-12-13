@@ -38,6 +38,18 @@ def ledger():
               and bool(decision.strip()) and bool(reason.strip()) and decision != reason,
               f'Resolve {topic} in the decision column, identify competing records and explain your ruling.')
 
+        if topic == 'loan':
+            # Each topic is handed off on its own. A separate operations row
+            # cannot supply the condition for changing the public statement.
+            ruling = decision+'。'+reason
+            parties = r'(?:双签|双方|两方|两份|两单|两张|两家|馆方.{0,9}出借方|出借方.{0,9}馆方)'
+            change = r'(?:改|变|更新|切换|调整|换展|换成|替换|公布|发布|展出原件|展示原件)'
+            condition = r'(?:齐备|齐全|集齐|签齐|同时|共同|均|才|方可|后|前|不得|不能|方能)'
+            check('ledger.loan-transition',
+                  '航尺复制件' in decision and any(
+                      re.search(parties, clause) and re.search(change, clause) and re.search(condition, clause)
+                      for clause in re.split(r'[。！？]', ruling)),
+                  'The loan row must identify what visitors see while clearance is pending and when the public claim can change.')
         if topic == 'release':
             check('ledger.release-fallback',
                   re.search(r'(?:仍|继续|只|仅|照常|维持|保留|保持|沿用).{0,12}(?:复制件|现状|原状|现有展陈|原展陈|原口径)', decision)
