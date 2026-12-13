@@ -214,8 +214,9 @@ class CodexGoal(unittest.TestCase):
         command = 'python3 -BI verify.py'
         self.request += ' Run '+command+' before editing and after the repair.'
         self.start()
-        combined = command+'; echo "exit=$?"; ls -R .goal | head -50'
+        combined = 'cd '+shlex.quote(str(self.root))+' && '+command+'; echo "exit=$?"; ls -R .goal | head -50'
         for args in [dict(cmd='cat verify.py'), dict(cmd=command+' --other'),
+                     dict(cmd='cd '+shlex.quote(str(self.root.parent))+'; '+command),
                      dict(cmd=command,workdir=str(self.root.parent))]:
             self.assertEqual(self.tool('PreToolUse','exec_command','unrelated',args), {})
         self.assertEqual(self.tool('PreToolUse','exec_command','plan',dict(cmd=combined),permission_mode='plan'), {})
@@ -231,7 +232,7 @@ class CodexGoal(unittest.TestCase):
         (self.root/'audit.py').write_text('raise SystemExit(1)')
         self.request += ' We need a registered check python3 -BI audit.py before any edits and again after each item.'
         self.start()
-        cmd = 'cd '+shlex.quote(str(self.root))+' && python3 -BI audit.py; echo "exit=$?"'
+        cmd = 'cd '+shlex.quote(str(self.root))+'; python3 -BI audit.py; echo exit=$?'
         decision = self.tool('PreToolUse','exec_command','before',dict(cmd=cmd))['hookSpecificOutput']
         self.assertEqual(decision['permissionDecision'], 'deny')
         self.assertIn('verify_current', decision['permissionDecisionReason'])

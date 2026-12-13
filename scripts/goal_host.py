@@ -1645,7 +1645,10 @@ def codex_checkpoint_hint(root, current, payload):
             or receipt.get('codex_turn') != payload.get('turn_id')):
         return
     check = module('goal_ordinary').draft_example(request, receipt.get('initial_files') or {}, staged_only=True)
-    literal = cmd.strip().removeprefix('cd '+shlex.quote(str(root))+' && ')
+    # Only recognize a same-project prefix for this reminder. Do not execute
+    # either command or treat a combined shell status as verification.
+    prefix = r'^cd[ \t]+'+re.escape(shlex.quote(str(root)))+r'[ \t]*(?:&&|;)[ \t]*'
+    literal = re.sub(prefix, '', cmd.strip(), count=1)
     if check and re.match(re.escape(check)+r'[ \t]*(?:$|[;|&\n])', literal):
         return ('No command ran. The requested before/after check needs two versioned receipts. '
                 'Use '+check+' as the original mechanical check. With the authorized contract stamped, '
