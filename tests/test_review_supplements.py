@@ -43,6 +43,18 @@ class ReviewSupplement(unittest.TestCase):
         self.source = dict(self.row, requirement='Confirm its source.', verdict='UNVERIFIABLE',
                            observation='No attributable source is available.')
 
+    def test_replacement_that_could_change_the_verdict_cannot_strand_a_source_question(self):
+        gap = dict(id='opening',source='source',quote='open at ten')
+        rejected = dict(self.source,unexpected='malformed field')
+        original = dict(coverage=[rejected],ambiguities=[gap])
+        items = quality.supplement_items(self.scope,original)
+        self.assertEqual(set(items),{'R1','A1'})
+        fixed = dict(self.source,verdict='PASS',observation='The original text supports both readings.')
+        merged, _ = quality.apply_supplement(self.scope,original,items,dict(R1=fixed,A1=dict(kind='resolved',row=fixed)))
+        self.assertEqual(merged['ambiguities'],[])
+        self.assertEqual(original['ambiguities'],[gap])
+        self.assertFalse(quality.supplement_items(self.scope,dict(coverage=[self.source],ambiguities=[gap])))
+
     def test_supplement_questions_keep_only_reviewable_claims_and_format_fields(self):
         marker = 'CONTROLLER_SAYS_PASS_714'
         row = dict(self.row, verdict=marker, observation=marker, counterexample=marker)

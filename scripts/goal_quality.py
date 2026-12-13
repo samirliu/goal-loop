@@ -289,12 +289,18 @@ def supplement_items(scope, report, *, root=None):
         require(isinstance(notes, list), 'review-report: invalid '+section)
         for index, note in enumerate(notes, 1):
             items[f'{section}-{index}'] = dict(finding=note)
-    # A report that passes every obligation but also lists a source ambiguity
-    # has not established whether that question changes the actual result.
-    # Keep the passing rows and ask a fresh reader to settle just that question.
+    return include_source_questions(scope,report,items)
+
+
+def include_source_questions(scope,report,items):
+    # A replacement can turn an invalid UNVERIFIABLE row into a supported
+    # statement. Ask about the surviving ambiguity on the same ticket. Never
+    # re-open an intact negative verdict to obtain a more favorable answer.
+    rows = report['coverage']
     if scope.get('review_phrases') and rows and all(
-            isinstance(row, dict) and row.get('verdict') == 'PASS' and row.get('counterexample') is None
-            for row in rows):
+            ('replace' in items.get(f'R{i}',{}) or 'verdict' in items.get(f'R{i}',{}).get('missing',())
+             or isinstance(row,dict) and row.get('verdict')=='PASS' and row.get('counterexample') is None)
+            for i,row in enumerate(rows,1)):
         gaps = report.get('ambiguities', [])
         require(isinstance(gaps, list) and all(isinstance(gap, dict) for gap in gaps),
                 'review-result: invalid reported ambiguities')
@@ -332,7 +338,7 @@ def supplement_questions(root, scope, original, parent):
                 coverage_rows(root, scope, [row], complete=False)
             except (QualityError, OSError) as exc:
                 items[f'R{index}'] = dict(replace=row, reason=str(exc))
-    return items
+    return include_source_questions(scope,original,items)
 
 
 def review_binding(row):

@@ -74,6 +74,21 @@ class DesktopDelivery(unittest.TestCase):
         return subprocess.run([sys.executable, '-I', str(SCRIPTS/name), *map(str, args)],
                               cwd=self.root, env=self.env, capture_output=True, text=True, timeout=18)
 
+    def test_bound_model_cannot_archive_or_patch_the_stamped_goal(self):
+        self.hook('UserPromptSubmit', prompt=self.prompt)
+        ledger = self.root/'.goal'
+        original = (ledger/'goal.md').read_bytes()
+        commands = delivery.host.module('goal_commands')
+        clear = commands.command('clear', self.root, 'claude', self.session)
+        patch = "apply_patch <<'PATCH'\n*** Begin Patch\n*** Delete File: .goal/goal.md\n*** End Patch\nPATCH"
+        for call, command in enumerate([clear, 'cd '+shlex.quote(str(self.root))+' && '+clear+' | head -10', patch]):
+            with self.subTest(command=command):
+                result = self.hook('PreToolUse', tool_use_id='archive-'+str(call),
+                                   tool_name='Bash', tool_input=dict(command=command))
+                self.assertEqual(result.get('hookSpecificOutput',{}).get('permissionDecision'), 'deny', result)
+        self.assertEqual((ledger/'goal.md').read_bytes(), original)
+        self.assertFalse((ledger/'history').exists())
+
     def test_status_reports_failed_native_turn_and_leaves_authorized_work_resumable(self):
         self.hook('UserPromptSubmit', prompt=self.prompt)
         before = delivery.current(self.root)

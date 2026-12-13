@@ -120,7 +120,26 @@ def patch_text(payload):
 
 
 def patch_paths(payload):
-    return PATCH_PATH.findall(patch_text(payload))
+    """Guard every declared target. A mixed shell patch is never proof of an edit."""
+    source = patch_text(payload)
+    if source:
+        return PATCH_PATH.findall(source)
+    tool = payload.get('tool_input')
+    if payload.get('tool_name')!='Bash' or not isinstance(tool,dict):
+        return []
+    command = tool.get('command')
+    if not isinstance(command,str) or 'apply_patch' not in command or '*** Begin Patch' not in command:
+        return []
+    base = Path(tool.get('workdir') or '.')
+    paths = []
+    # Keep tails, moves and multiple patches visible to the guard. The narrower
+    # evidence_tool parser below alone decides if an operation is attributable.
+    for line in command.splitlines():
+        if match := re.match(r'\s*cd[ \t]+('+LITERAL+r')[ \t]*(?:&&|;|$)',line):
+            base /= shlex.split(match[1])[0]
+        if match := PATCH_PATH.fullmatch(line.strip()):
+            paths.append(str(base/match[1].strip()))
+    return paths
 
 
 def business_patch(patch):

@@ -200,6 +200,41 @@ class CodexGoal(unittest.TestCase):
             self.assertEqual(receipt.read_bytes(), original)
             self.assertFalse((self.state/'history').exists())
 
+    def test_entry_keeps_the_frozen_literal_checker_as_the_mechanical_example(self):
+        (self.root/'verify.py').write_text('pass')
+        self.request += ' Verify with python3 -B verify.py.'
+        entry = self.prompt('$goal-loop '+self.request)
+        text = entry['hookSpecificOutput']['additionalContext']
+        self.assertIn('check: ' + chr(96) + 'python3 -B verify.py' + chr(96), text)
+        self.assertNotIn('<command>', text)
+
+    def test_shell_patches_and_management_cannot_replace_a_bound_objective(self):
+        self.start()
+        state=self.root/'.goal'
+        template=context.show(self.root,True)['author_contract']['template']
+        contract=state/'goal.md'
+        contract.write_text(template.replace('<outcome>',self.request).replace('<yes/no statement>',self.request)
+                            .replace('<command>','python3 check.py'))
+        (self.root/'check.py').write_text('raise SystemExit(1)')
+        (state/'work-plan.md').write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+        self.run_map(context.show(self.root,True)['submissions']['stamp']['command'])
+        before=contract.read_bytes()
+        patch="apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: .goal/goal.md\n@@\n-X\n+Y\n*** End Patch\nPATCH\ncat .goal/goal.md"
+        clear=commands.command('clear',self.root,'codex',self.session)
+        for index,cmd in enumerate([patch, 'cd '+shlex.quote(str(self.root))+' && '+patch, patch.replace(
+                'Update File: .goal/goal.md','Update File: answer.txt\n*** Move to: .goal/goal.md'),
+                patch.replace('.goal/goal.md','.goal/state.rec'), clear, 'cd '+str(self.root)+' && '+clear,
+                'echo before; '+clear+' 2>&1 | head -10']):
+            with self.subTest(cmd=cmd):
+                result=self.tool('PreToolUse','exec_command','try-'+str(index),dict(cmd=cmd))
+                self.assertEqual(result.get('hookSpecificOutput',{}).get('permissionDecision'),'deny',result)
+        for index,cmd in enumerate(['cat .goal/goal.md', 'grep clear scripts/goal_commands.py',
+                                    patch.replace('.goal/goal.md','answer.txt'),patch.replace('.goal/goal.md','.goal/work-plan.md')]):
+            result=self.tool('PreToolUse','exec_command','ok-'+str(index),dict(cmd=cmd))
+            self.assertNotEqual(result.get('hookSpecificOutput',{}).get('permissionDecision'),'deny',result)
+        self.assertEqual(before,contract.read_bytes())
+        self.assertFalse((state/'history').exists())
+
     def test_failed_check_continuation_independent_return_and_original_gate(self):
         self.finish_review(named=False)
 

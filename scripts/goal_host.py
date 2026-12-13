@@ -647,7 +647,8 @@ def response(row):
                     'review-result: input binding changed')
         reading = ('Use cat FILE, ls DIRECTORY or view_image to inspect the project. '
                    if row.get('codex_hooks') else 'Independently inspect project_texts in the ready result first. '
-                   'These are complete project files. Use Read, Grep or Glob for missing evidence. ')
+                   'These are complete project files. Use targeted Read, Grep or Glob for missing evidence. '
+                   'Limit searches to the named project files. Never search parent directories or plugin sources. ')
         prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'+reading+
                   'Preserve any calibration requirements. Keep the report in your final response.\n'+scope['brief'])
         if index := row.get('review_index'):
@@ -674,7 +675,8 @@ def response(row):
                        'interpretations). If the current product cannot satisfy a requirement even with conditional wording, '
                        'cite the exact requirement and include decision_needed (the specific external decision) and '
                        'why_conditional_fails. Mark only the affected requirement UNVERIFIABLE. Fixable omissions '
-                       'remain defects. On retry, retain the id and source excerpt if the same decision is missing.')
+                       'remain defects. Only report ambiguities still unresolved in this revision. '
+                       'On retry, retain the id and source excerpt if the same decision is missing.')
             if retry := index.get('retry'):
                 prompt += ('\nFor this revision start with the changed files, the original obligations to recheck and their '
                            'dependencies. Inspect shared inputs and neighboring obligations they could affect. '
@@ -2338,6 +2340,24 @@ def deny(reason):
                                    'permissionDecisionReason': 'goal-loop: ' + reason}}
 
 
+def model_clear(payload):
+    """A tool invocation is not a user's management prompt. Never turn a failed check into an archive."""
+    info = payload.get('tool_input')
+    if payload.get('tool_name') not in ('Bash', 'exec_command', 'functions.exec_command', 'shell_command', 'shell') or not isinstance(info,dict):
+        return False
+    command = info.get('command', info.get('cmd'))
+    if not isinstance(command,str) or 'goal_commands.py' not in command or 'clear' not in command:
+        return False
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        words = list(lexer)
+    except ValueError:
+        return False
+    return any(Path(arg).name == 'goal_commands.py' and words[i+1] == 'clear'
+               for i,arg in enumerate(words[:-1]))
+
+
 def maintenance_command(root, backend, session, payload):
     inputs = payload.get('tool_input')
     if payload.get('tool_name') != 'Bash' or not isinstance(inputs, dict) or set(inputs) - {'command', 'description', 'timeout'}:
@@ -2785,13 +2805,14 @@ def codex_prompt(arguments, target, session, payload):
         turn = identity(payload.get('turn_id'))
         begin(root, backend, session, origin=capture(backend, session, 'prompt'),
               request=arguments, reuse=True, codex_turn=turn, codex_payload=payload)
-        return work_prompt(root, backend)
+        receipt = load(session_path(folder(root)[1], backend, session, 'prompt'))
+        return work_prompt(root, backend, receipt=receipt)
     except (*ERRORS, RuntimeError) as exc:
         message = 'Goal Loop / Codex: '+str(exc)
         return dict(decision='block', reason=message, systemMessage=message)
 
 
-def work_prompt(root, backend, *, request=None):
+def work_prompt(root, backend, *, request=None, receipt=None):
     command = shlex.join([sys.executable, '-I', str(Path(__file__).with_name('goal_context.py')),
                           'show', str(root), '--brief'])
     instruction = ('Goal Loop / Codex bound this objective to the native session. ' if backend == 'codex'
@@ -2799,7 +2820,8 @@ def work_prompt(root, backend, *, request=None):
     if not (root/'.goal/goal.md').exists():
         if request:
             instruction += 'Original objective: '+json.dumps(request, ensure_ascii=False)+'\n'
-        author = module('goal_context').author_contract(root/'.goal')
+        receipt = receipt or {}
+        author = ordinary_author(root, receipt.get('request') or request or '', receipt.get('initial_files') or {})
         instruction += ('Inspect the relevant project files, then write '+
                         author['path']+' from this template:\n'+author['template']+
                         '\nWrite '+author['work_plan']+' with '+author['task_line']+'. ')
@@ -2812,7 +2834,11 @@ def work_prompt(root, backend, *, request=None):
                     'For required checkpoints, verify_current saves the evidence. Only create snapshot files '
                     'if requested. Repair remaining rows before requesting the final coverage review.')
     if backend == 'codex':
-        instruction += (' For auditable source citations use cat FILE or cat -n FILE with workdir, '
+        instruction += (' When the user gives an exact checker, use that command as the mechanical criterion. '
+                        'Cover the other obligations through independent review. Test extra checks before stamping. '
+                        'Never edit a stamped contract, clear the run or replace the ledger to repair a check. '
+                        'Report a faulty frozen check with its failing input and expected result. '
+                        'For auditable source citations use cat FILE or cat -n FILE with workdir, '
                         'and use native apply_patch for the project edit.')
     return {'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': instruction}}
 
@@ -2951,7 +2977,12 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                     'The host binds the session at that tool call with no overall time limit. '
                     'Only if the user specified a deadline, run the bind command at the end first, inserting '
                     'the requested duration in seconds immediately before --context. '
-                    +author['first_step']+' Use Read, Grep and Glob for inspection. '
+                    +author['first_step']+' Inspect only files in this project. For Grep or Glob use the project root '
+                    'or a named input, never its parent or the plugin directory. '
+                    'Use the exact original checker and mapped commands as standalone Bash calls. '
+                    'For optional probes prefer the existing checker and Read. Avoid ad hoc python -c, '
+                    'shell listings, pipelines or redirection when the current map already supplies the answer. '
+                    'For stale context use the returned refresh command. Do not change a stamped contract. '
                     'Record the original objective and its checks in '+author['path']+' using this template:\n'
                     +author['template']+'Add the deliverable to '+author['work_plan']+' using '+author['task_line']+'.\n'
                     'Keep project exploration inside '+str(root)+'. Use Read on the existing work-plan before Edit. '
@@ -2968,6 +2999,12 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
         return {}
     maintenance = None
     if event == 'PreToolUse':
+        if model_clear(payload):
+            bound = session_path(path, backend, session)
+            owner = load(bound) if bound.is_file() else {}
+            if desktop or owner.get('codex_hooks') or owner.get('review_transcript'):
+                return deny('Only a user management prompt may archive this goal. Do not clear or start a new run. '
+                            'Preserve the approved contract and report any irreconcilable checker conflict.')
         try:
             maintenance = maintenance_command(root, backend, session, payload)
         except ValueError as exc:
@@ -3029,8 +3066,12 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                     marker.unlink(missing_ok=True)
         payload = codex.normalized(payload)
         event = payload['hook_event_name']
-        if event == 'PreToolUse' and current.get('active'):
-            for name in codex.patch_paths(payload):
+    if event == 'PreToolUse' and current.get('active'):
+        inputs = payload.get('tool_input')
+        if codex_native or (backend == 'claude' and payload.get('tool_name') == 'Bash'
+                            and isinstance(inputs, dict) and isinstance(inputs.get('command'), str)
+                            and 'apply_patch' in inputs['command']):
+            for name in (codex or module('goal_codex')).patch_paths(payload):
                 dest = (root/name).resolve()
                 if dest == root/'.goal/goal.md' and store.current_approval(root/'.goal'):
                     return deny('This contract has already been stamped. Keep the approved version for the Gate.')
