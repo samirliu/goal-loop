@@ -207,6 +207,25 @@ class CodexGoal(unittest.TestCase):
         text = entry['hookSpecificOutput']['additionalContext']
         self.assertIn('check: `python3 -B verify.py`', text)
         self.assertNotIn('<command>', text)
+        self.assertEqual(self.tool('PreToolUse','exec_command','single',dict(cmd='python3 -B verify.py')), {})
+
+    def test_requested_baseline_redirects_once_before_a_raw_or_combined_check(self):
+        (self.root/'verify.py').write_text('raise SystemExit(1)')
+        command = 'python3 -BI verify.py'
+        self.request += ' Run '+command+' before editing and after the repair.'
+        self.start()
+        combined = command+'; echo "exit=$?"; ls -R .goal | head -50'
+        for args in [dict(cmd='cat verify.py'), dict(cmd=command+' --other'),
+                     dict(cmd=command,workdir=str(self.root.parent))]:
+            self.assertEqual(self.tool('PreToolUse','exec_command','unrelated',args), {})
+        self.assertEqual(self.tool('PreToolUse','exec_command','plan',dict(cmd=combined),permission_mode='plan'), {})
+        decision = self.tool('PreToolUse','exec_command','check',dict(cmd=combined))['hookSpecificOutput']
+        self.assertEqual(decision['permissionDecision'], 'deny')
+        for text in (command, 'verify_current', 'before editing'):
+            self.assertIn(text, decision['permissionDecisionReason'])
+        self.assertFalse((self.state/'evidence/verification-feedback.json').exists())
+        self.assertEqual(self.tool('PreToolUse','exec_command','retry',dict(cmd=combined)), {})
+        self.assertEqual(self.tool('PreToolUse','exec_command','retry-raw',dict(cmd=command)), {})
 
     def test_read_only_native_results_do_not_expire_the_stamp_they_returned(self):
         self.start()

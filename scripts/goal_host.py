@@ -785,24 +785,28 @@ def response(row):
                        +', '.join(visual['views'])+'. The host verifies image hashes. Grade both calibration fixtures '
                        'even when the visual criterion fails. Cite one of the reviewed images in its verdict row.')
         if supplement := row.get('supplement'):
-            questions = module('goal_quality').public_questions(scope, row['supplement_questions'],
-                row.get('review_versions',{}))
+            quality = module('goal_quality')
+            questions = quality.public_questions(scope, row['supplement_questions'], row.get('review_versions',{}))
             assigned = {q[k] for q in questions.values() for k in ('source','artifact') if k in q}
-            answer_keys = json.dumps({'answers': {key: {} for key in row['supplement_questions']}}, ensure_ascii=False)
+            shape = quality.supplement_shape(scope, row['supplement_questions'])
+            answer_keys = json.dumps({'answers': shape}, ensure_ascii=False)
             prompt = (f'GOAL_HOST_TICKET {ticket}\nFirst run this exact Bash command: {command}\n'
                       f'Project: {row["project"]}\nOriginal requirement: {scope["request"]}\n'
                       'Supplement the saved native report for this exact revision. Use the evidence below and '
                       'read only the cited files needed for these questions. Complete this JSON shape with an '
-                      f'answer for every ID. Keep the exact keys: {answer_keys}. '
+                      f'answer for every ID. Replace each <fill> using the required JSON type. Return JSON only: {answer_keys}. '
                       'For R IDs return only the missing fields, counterexample=null only after checking the claim. '
-                      'If marked replace, return the corrected complete row. For a request-quote error, '
+                      'If marked replace, put the corrected coverage fields directly under that ID. For a request-quote error, '
                       'copy only a contiguous substring of Original requirement into requirement. Put context, '
                       'source details and evidence in observation. '
                       'For as_written, keep the requirement and artifact. Assess the quoted claim in context. '
                       'For PASS, quote the literal claim in observation and cite direct evidence for that meaning. '
                       'If it requires the proposed change, give FAIL with the actual and supported claims. '
                       'For C IDs provide a complete coverage row quoting the assigned requirement. '
-                      'For findings and A IDs return {kind,row}. For row.requirement copy a contiguous quote from '
+                      'Use criteria as an array of AC IDs and verdict as PASS, FAIL or UNVERIFIABLE. '
+                      'For FAIL supply counterexample with subject, expected and actual. ')
+            if any('kind' in answer for answer in shape.values()):
+                prompt += ('Only IDs with kind in the shape take {kind,row}. For row.requirement copy a contiguous quote from '
                       'Original requirement. When reviewing a referenced specification, quote the user clause '
                       'naming it and put the specification text in observation. Include criteria (AC IDs), '
                       'verdict, artifact, observation and counterexample in row. '
@@ -815,7 +819,8 @@ def response(row):
                       'is a defect. For A IDs, inspect the quoted source and the behavior of the saved delivery '
                       'under both readings. Use resolved only with evidence that the current delivery satisfies '
                       'both. For an unverified A answer also give decision_needed and why_conditional_fails '
-                      'alongside kind and row. artifact contains ONE project-relative file path as a JSON string. '
+                      'alongside kind and row. ')
+            prompt += ('artifact contains ONE project-relative file path as a JSON string. '
                       'Put line numbers, hashes, quotations and other supporting paths in observation. '
                       'Previously cited project paths: '+json.dumps(sorted(assigned), ensure_ascii=False)+'. '
                       'Assigned criteria: '+json.dumps(scope.get('criterion_titles', {}), ensure_ascii=False)+
@@ -1601,6 +1606,31 @@ def help_probe(package, words):
         for group in parts)
 
 
+def codex_checkpoint_hint(root, current, payload):
+    """A raw Codex shell check cannot bind the two versions for staged review."""
+    request = current.get('request') or ''
+    inputs = payload['tool_input']
+    cmd = inputs.get('command')
+    if ('before' not in request.lower() or not isinstance(cmd, str)
+            or inputs.get('workdir') not in (None, str(root), '.') or inputs.get('run_in_background')
+            or (root/'.goal/evidence/verification-feedback.json').exists()):
+        return
+    prompt = session_path(root/'.goal/evidence/host', 'codex', current['session'], 'prompt')
+    if not prompt.is_file():
+        return
+    receipt = load(prompt)
+    if (receipt.get('request') != request or receipt.get('project') != str(root)
+            or receipt.get('codex_turn') != payload.get('turn_id')):
+        return
+    check = module('goal_ordinary').draft_example(request, receipt.get('initial_files') or {}, staged_only=True)
+    literal = cmd.strip().removeprefix('cd '+shlex.quote(str(root))+' && ')
+    if check and re.match(re.escape(check)+r'[ \t]*(?:$|[;|&\n])', literal):
+        return ('No command ran. The requested before/after check needs two versioned receipts. '
+                'Use '+check+' as the original mechanical check. With the authorized contract stamped, '
+                'run verify_current from the current map as a standalone command before editing the deliverable, '
+                'then again after the repair. A direct shell result cannot supply these receipts.')
+
+
 def startup_redirect(root, path, current, payload):
     """Return the draft directly for first-time setup probes, including parallel CLI help."""
     if (payload.get('tool_name') not in ('Bash', 'Grep', 'Glob') or payload.get('permission_mode') == 'plan'
@@ -1621,9 +1651,13 @@ def startup_redirect(root, path, current, payload):
                 or inspect_plugin):
             return
         return setup_handoff(root, path, current, request, package, False, 'draft-help')
-    if (isinstance(cwd, str) and Path(cwd).resolve() == root and current.get('review_transcript')
+    if (isinstance(cwd, str) and Path(cwd).resolve() == root
+            and (current.get('review_transcript') or current.get('codex_hooks'))
             and not session_path(path/'turns', current['backend'], current['session'], 'followup').exists()):
-        for kind, provide in (('baseline', baseline_hint), ('inline', verification_hint)):
+        hints = (('baseline', baseline_hint), ('inline', verification_hint))
+        if current.get('codex_hooks'):
+            hints = (('checkpoint', codex_checkpoint_hint),)
+        for kind, provide in hints:
             hint = provide(root, current, payload)
             if not hint:
                 continue

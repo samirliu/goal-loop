@@ -502,6 +502,10 @@ class DesktopDelivery(unittest.TestCase):
         delivery.authorize(self.root, manifest)
         self.hook('UserPromptSubmit', prompt='/goal-loop-host:goal-loop ' + objective)
         self.artifact.write_text('print("fixed")\n')
+        # Supply a real passing receipt. Stop may legitimately request verification
+        # first if the opportunistic preflight exceeds its hook budget under load.
+        checked = self.run_check_tool(shlex.join(delivery.observe_argv(self.root)))
+        self.assertEqual(checked.returncode, 0, checked.stderr)
         stop = self.hook('Stop', last_assistant_message='Saved.', stop_hook_active=False)
         self.assertEqual(stop.get('decision'), 'block', stop)
         prepared = self.run_check_tool(delivery.current(self.root)['stop']['prepare_review'])

@@ -37,6 +37,24 @@ class PreservationEvidence(unittest.TestCase):
 
 
 class ReviewSupplement(unittest.TestCase):
+    def test_supplement_shape_distinguishes_direct_rows_from_dispositions(self):
+        scope = dict(coverage_version=2, request='Apply the policy.')
+        items = dict(R1=dict(replace=dict(observation='private judgment')),
+                     R2=dict(missing=['criteria']), C1=dict(requirement=scope['request']),
+                     A1=dict(ambiguity=1), F1=dict(finding='check the claim'))
+        shape = quality.supplement_shape(scope, items)
+        self.assertNotIn('private judgment', str(shape))
+        for key in ('R1', 'C1'):
+            self.assertEqual(set(shape[key]), quality.coverage_fields(scope))
+        self.assertEqual(set(shape['R2']), {'criteria'})
+        for key in ('A1', 'F1'):
+            self.assertEqual(set(shape[key]), {'kind', 'row'})
+            self.assertEqual(shape[key]['row'], shape['R1'])
+        with self.assertRaisesRegex(quality.QualityError, 'direct coverage row') as rejected:
+            quality.apply_supplement(scope, dict(coverage=[{}]), dict(R1=items['R1']),
+                                     dict(R1=dict(kind='resolved', row={})))
+        self.assertIn('directly under', quality.format_issue(str(rejected.exception)))
+
     def test_supplement_identifies_a_specification_quote_in_the_request_field(self):
         answer = dict(kind='resolved', row=dict(requirement='Trim ASCII spaces.', verdict='PASS'))
         with self.assertRaisesRegex(quality.QualityError, 'A1.row.requirement must quote'):

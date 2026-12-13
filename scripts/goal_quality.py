@@ -383,9 +383,24 @@ def public_questions(scope, items, files):
     return public
 
 
+def supplement_shape(scope, items):
+    """Describe only assigned fields. Never seed answers from a previous review."""
+    fields = dict.fromkeys(sorted(coverage_fields(scope)), '<fill>')
+    answers = {}
+    for key, item in items.items():
+        if 'missing' in item:
+            answers[key] = dict.fromkeys(item['missing'], '<fill>')
+        elif 'replace' in item or 'requirement' in item:
+            answers[key] = fields
+        else:
+            answers[key] = dict(kind='<fill>', row=fields)
+    return answers
+
+
 def format_issue(error):
     """Never echo validator input (which can contain a prior answer)."""
     for token, instruction in (
+            ('direct coverage row', 'put coverage fields directly under the assigned ID, without kind or row'),
             ('project-relative', 'artifact must name one project-relative file'),
             ('original user request', 'requirement must quote the original user request exactly'),
             ('assigned ID', 'answer every assigned ID exactly once'),
@@ -411,6 +426,9 @@ def apply_supplement(scope, original, items, answers):
             require(set(answer) == set(item['missing']), 'review-supplement: fill only the missing fields for '+key)
             rows[int(key[1:])-1] = dict(item['row'], **answer)
             continue
+        if 'replace' in item or 'requirement' in item:
+            require('kind' not in answer and 'row' not in answer,
+                    'review-supplement: expected a direct coverage row for '+key)
         if 'replace' in item:
             if reading := item.get('as_written'):
                 prior = item['replace']

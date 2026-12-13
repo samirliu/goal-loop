@@ -5,7 +5,7 @@ import shlex
 import sys
 
 
-def draft_example(request, initial):
+def draft_example(request, initial, *, staged_only=False):
     """A literal project check for the template. Never select checks for execution."""
     literal = (r'(`?)((?:python(?:3(?:\.\d+)?)?|node|ruby|perl|php|bash|sh)'
                r'(?: -[BISEs]+)* [\w./-]+\w)\1')
@@ -14,6 +14,8 @@ def draft_example(request, initial):
                          + literal + r'(?=\.(?:\s|$)|。|\n|$)', request, re.I)
     # A required pre/post check is also a literal example. A standalone
     # instruction to run a program need not be a check at all.
+    if staged_only and matches:
+        return
     matches += re.findall(start+r'run '+literal+
                           r'(?= before (?:editing|making changes|the (?:edit|change|repair)) and after\b)',
                           request, re.I)
