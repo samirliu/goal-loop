@@ -668,7 +668,28 @@ def history_run(state, binding, prompt, native, metrics, evidence):
         coordination.append(dict(wave=wave['id'], mode=wave['mode'], quality=wave.get('quality'),
                                  routing=wave.get('routing_evidence'), queue_seconds=queue,
                                  stages=stages, worker_seconds=wave.get('worker_seconds'),elapsed=wave.get('elapsed')))
-    return dict(control_run=run, entry='registered' if desktop.is_file() else 'ordinary',
+    graph = state/'proposals/crew.json'
+    valid_graph = bool(coordination)
+    if graph.is_file() and not graph.is_symlink():
+        try:
+            native.host.crew.load_graph(graph)
+            valid_graph = True
+        except (ValueError,OSError,TypeError,KeyError):
+            pass
+    opportunities = [w['routing'] for w in coordination if w.get('routing')]
+    reasons = {}
+    for event in opportunities:
+        reason = event['reason']
+        reasons[reason] = reasons.get(reason,0)+1
+    if not opportunities:
+        reasons['no-wave' if valid_graph else 'missing-or-invalid-graph'] = 1
+    crew_summary = dict(valid_graph=valid_graph, reasons=reasons,
+                        automatic=sum(r['requested']=='auto' for r in opportunities),
+                        eligible=sum(r.get('eligible') is True for r in opportunities),
+                        concurrent=sum(r.get('actual_mode')=='crew' for r in opportunities),
+                        suggested_unobserved=sum(r.get('eligible') is True and r.get('actual_mode')!='crew'
+                                                 for r in opportunities))
+    return dict(control_run=run, entry='registered' if desktop.is_file() else 'ordinary', crew=crew_summary,
                 method_metrics=methods, review_attempts=purposes, coordination=coordination,
                 substantive_reviews=sum(any(c.get('verdict')=='FAIL'
                     for c in (a.get('review_result') or {}).get('coverage',())) for a in reviews),

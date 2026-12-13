@@ -318,6 +318,23 @@ class ContextActions(unittest.TestCase):
                                 env=env, capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0, 'an expired inherited cap granted a fresh settlement')
 
+    def test_reusable_graph_maps_auto_without_running_planner_on_show(self):
+        self.initialize()
+        proposals=self.state/'proposals'
+        proposals.mkdir(exist_ok=True)
+        graph=dict(version=2,context={},capacity=2,inputs=[],instruments=[],
+                   jobs=[dict(id='T'+str(i),files=[name],inputs=[],deps=[],check=['true'])
+                         for i,name in enumerate(('answer','second'),1)],final_check=['true'])
+        (proposals/'crew.json').write_text(json.dumps(graph))
+        view=self.view()
+        self.assertEqual(view['execution_input']['template']['mode'],'auto')
+        self.assertEqual(view['execution_input']['ready_jobs'],['T1','T2'])
+        self.assertFalse(list((self.state/'evidence/crew').glob('*.json')))
+        wave=self.execute(view,'begin-wave').stdout.strip()
+        evidence=json.loads((self.state/'evidence/crew'/(wave+'.json')).read_bytes())['payload']
+        self.assertEqual(evidence['mode'],'inline')
+        self.assertEqual(evidence['routing_evidence']['reason'],'worker-permission-unknown')
+
     def test_recorded_wave_maps_plan_begin_prepare_and_missing_native_receipt(self):
         self.initialize()
         entered = subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'begin',

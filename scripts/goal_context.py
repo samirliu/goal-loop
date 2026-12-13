@@ -622,7 +622,7 @@ def execution_view(root, state, head, waves, enabled, default_policy_state=None)
         return binding, commands, details, graph_input
     binding['graph_bytes'] = store._hash(graph_bytes)
     try:
-        graph, _, _ = crew.load_graph(graph_path)
+        graph, _, edges = crew.load_graph(graph_path)
     except (ValueError, OSError, KeyError, TypeError) as exc:
         graph_input['error'] = str(exc)
         binding['graph_error'] = str(exc)
@@ -639,10 +639,14 @@ def execution_view(root, state, head, waves, enabled, default_policy_state=None)
                  and set(v) <= {'launch', 'terminal'} and all(isinstance(s, str) and s and '\0' not in s for s in v.values())
                  for k, v in receipts.items()), 'invalid execution receipt paths')
     binding['input'] = store._hash(data) if data else None
-    draft = dict(mode=None, trial='context-'+head[:20]+'-w'+str(len(waves)+1),
+    automatic = graph['version']==2 and len(graph['jobs'])>=2
+    default_mode = 'auto' if automatic else None
+    draft = dict(mode=default_mode, trial='context-'+head[:20]+'-w'+str(len(waves)+1),
                  policy_state=request.get('policy_state'), receipts={})
     description = dict(graph_input, path=str(path), template=draft,
-                       next='Run plan, choose mode from its measured advice, and provide actual host receipt paths when available; regenerate context.')
+                       next='Use begin-wave for the measured auto route or select inline for serial work. Supply actual receipts only.' if automatic else
+                            'Run plan, choose mode from its measured advice, and provide actual host receipt paths when available; regenerate context.',
+                       ready_jobs=[task for task,deps in edges.items() if not deps])
     if not enabled:
         return binding, commands, details, description
     common = [sys.executable, '-I', str(HERE/'goal_crew.py')]
@@ -661,8 +665,8 @@ def execution_view(root, state, head, waves, enabled, default_policy_state=None)
     commands['plan'] = common+['plan', *args]
     active = sorted([w for w in waves if w['finished'] is None], key=lambda w: w['started'])
     if not active:
-        mode, trial = request.get('mode'), request.get('trial', draft['trial'])
-        crew.require(mode is None or mode in ('inline', 'crew'), 'invalid execution mode')
+        mode, trial = request.get('mode',default_mode), request.get('trial', draft['trial'])
+        crew.require(mode is None or mode in ('inline', 'crew','auto'), 'invalid execution mode')
         crew.require(isinstance(trial, str) and trial, 'invalid execution trial')
         repeated = any(w['trial'] == trial for w in waves)
         commands['begin-wave'] = common+['begin', *args, '--mode', mode, '--trial', trial] if mode and not repeated else None
@@ -677,6 +681,7 @@ def execution_view(root, state, head, waves, enabled, default_policy_state=None)
         description['active_waves'] = [w['id'] for w in active]
         return binding, {}, details, description
     wave = active[0]
+    description.update(ready_jobs=crew.ready_jobs(wave),routing=wave.get('routing_evidence'))
     # Load checksummed host receipts with the existing adapter's reader.
     spec = importlib.util.spec_from_file_location('context_host', HERE/'goal_host.py')
     host = importlib.util.module_from_spec(spec); spec.loader.exec_module(host)
@@ -1026,6 +1031,14 @@ def compile_view(root, state, fd, auto=False):
                 details['retry-close'] = dict(parameters=dict(operation_id=meta['operation'], intent=meta['intent'],
                     original_arguments=meta['arguments'], historical_result=meta['result']),
                     sources=[str(state/'store/commits')], missing=[])
+    if exec_details.get('begin-wave',{}).get('parameters',{}).get('mode')=='auto':
+        current_route = (loop_feedback or {}).get('execution_route',{})
+        if (rounds['exhausted'] or next_step.startswith(('review-','resolve-','wait-','repair-original-'))
+                or loop_feedback and loop_feedback.get('artifact_current') and (
+                    loop_feedback['action'] not in ('repair','continue') or current_route.get('method_id')
+                    or current_route.get('reason_code')=='restore-guards')):
+            exec_commands.pop('begin-wave',None)
+            exec_input['next']='Finish the current required action before planning another wave.'
     commands.update(exec_commands)
     details.update(exec_details)
     if not expired:

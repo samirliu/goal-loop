@@ -1922,6 +1922,7 @@ def prepare(project, wave, task, session=None, call_id=None):
         worker = crew.Wave(root, wave)
         graph = crew.load(worker.path)
         require(task in graph['jobs'], 'unregistered host task')
+        crew.current_dispatch(root,graph,task)
         prior = [r for r in attempts(path) if r['wave'] == wave and r['task'] == task]
         with crew.read_ledger(root) as (state, _):
             iteration = int(next(line.split('=', 1)[1] for line in (state/'state.rec').read_text().splitlines()
@@ -3136,7 +3137,9 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                             _retire_unlaunched(path,record,row)
                             raise
                     else:
-                        crew.policy_current(crew.load(crew.Wave(root, row['wave']).path).get('policy'))
+                        wave = crew.load(crew.Wave(root, row['wave']).path)
+                        crew.policy_current(wave.get('policy'))
+                        crew.current_dispatch(root,wave,row['task'])
                     require(row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(),
                             'attempt cancellation requested')
                     require('files' not in tool or tool['files'] == row['files'], 'native owned scope differs from registered task')

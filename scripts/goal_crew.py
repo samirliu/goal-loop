@@ -117,6 +117,7 @@ def condition_key(graph, baseline, inputs, state, transport, policy=None):
                  contract=store._hash((state / 'goal.md').read_bytes()), observer=store._hash(Path(__file__).read_bytes()),
                  observer_transport=transport,
                  check_freeze=store._hash((state / 'check_freeze').read_bytes()) if (state / 'check_freeze').exists() else None)
+    value['plan'] = plan_inputs(state)
     if policy is not None:
         value['routing'] = policy_identity(policy)
     return store._hash(store._encode(value))
@@ -371,14 +372,101 @@ def load(path):
     return value
 
 
+def plan_inputs(state):
+    return {name: store._hash(path.read_bytes()) if path.exists() else None
+            for name in ('interfaces.md','work-plan.md')
+            for path in [store._close_path(state,name)]}
+
+
+def controller(state):
+    """Read only the stable parts of host authority. Activity counters can change in flight."""
+    def receipt(path):
+        require(not path.is_symlink(), 'invalid controller receipt')
+        value = json.loads(path.read_bytes())
+        require(value['sha256']==store._hash(store._encode(value['payload'])), 'controller receipt changed')
+        return value['payload']
+    run = budget.runner_data((state/'runner.json').read_bytes())['run'] if (state/'runner.json').is_file() else None
+    path = store._close_path(state,store.CONTROL_FILE)
+    control = receipt(path) if path.exists() else {}
+    sessions = []
+    for path in sorted((state/'evidence/host').glob('session-*.json')):
+        session = receipt(path)
+        if session.get('run')==run and session.get('active'):
+            sessions.append({k:session.get(k) for k in ('backend','session','run','codex_hooks','generation','capacity')})
+    desktop = state/'evidence/host/desktop-delivery.json'
+    generation = (receipt(desktop).get('turn') or {}).get('generation') if desktop.is_file() else None
+    return dict(run=run,control=control,sessions=sessions,generation=generation)
+
+
+def ready_jobs(value):
+    return [task for task,row in value['jobs'].items() if row['adopted'] is None and
+            row['dispatch'] is None and row['returned'] is None and
+            all(value['jobs'][d]['adopted'] is not None for d in value['edges'][task])]
+
+
+def capability(state, owner, graph):
+    sessions = owner['sessions']
+    if owner['control'].get('mode')=='paused':
+        return 'paused'
+    if graph['capacity']<2:
+        return 'capacity'
+    # A standalone API observer can drive its own local processes. It cannot
+    # use this path to delegate to native agents in a bound host session.
+    if not sessions and __name__!='__main__' and not owner['run'] and not owner['control']:
+        return None
+    if len(sessions)!=1 or sessions[0]['backend']!='claude':
+        return 'worker-permission-unknown'
+    if sessions[0].get('capacity') is not None and sessions[0]['capacity']<graph['capacity']:
+        return 'capacity'
+    if not (state/'interfaces.md').is_file():
+        return 'missing-interfaces'
+    scopes = dict(re.findall(r'^- \[[ x]\] (T[0-9]+)\b[^\n]*?\bfiles[=:] *([^|\n]+)',
+                             (state/'work-plan.md').read_text(),re.M))
+    if any(set(job['files'])!={f.strip() for f in scopes.get(job['id'],'').split(',')} for job in graph['jobs']):
+        return 'plan-scope-mismatch'
+
+
+def dispatch_binding(project, value, state):
+    graph, _, _ = load_graph(value['graph_path'])
+    request = store._close_path(state,'proposals/execution.json')
+    mode = json.loads(request.read_bytes()).get('mode') if request.exists() else None
+    return dict(authority=controller(state), mode=mode, graph=store._hash(store._encode(graph)),
+                condition=condition_key(graph,value['baseline'],scope_digest(project,graph['inputs']),
+                                        state,value['observer_transport'],value.get('policy')),
+                costs={path.stem: store._hash(path.read_bytes()) for path in sorted(folder(project).glob('*.json'))
+                       if path.stem in value['routing_evidence'].get('cost_refs',[])})
+
+
+def current_dispatch(project, value, task, state=None):
+    if not value.get('dispatch_binding'):
+        return
+    with (read_ledger(project) if state is None else contextlib.nullcontext((state,None))) as (ledger,_):
+        require(dispatch_binding(project,value,ledger)==value['dispatch_binding'],
+                'stale automatic plan; refresh affected inputs before dispatch')
+        budget.require_iteration(ledger)
+        cap, expired = budget.gate_limit(ledger,settlement=False)
+        require(not expired and (cap is None or cap>time.monotonic()), 'time-budget-exhausted; no dispatch')
+    files = next(j['files'] for j in value['graph']['jobs'] if j['id']==task)
+    expected = {n:value['baseline'][n] for n in files}
+    for prev in value['edges'][task]:
+        expected.update({n:v for n,v in (value['jobs'][prev]['adopted_digest'] or {}).items() if n in files})
+    require(scope_digest(project,files)==expected, 'stale automatic plan; output changed')
+    if value['graph']['version']==2 and (frozen:=value['jobs'][task].get('dispatch_binding')):
+        require(unit_binding(project,value['graph'],task,value.get('policy'),ledger=state)==frozen,
+                'stale automatic plan; upstream proof changed')
+
+
 def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None):
-    require(mode in ('inline', 'crew') and isinstance(trial, str) and bool(trial), 'invalid mode/trial identity')
+    requested = mode
+    require(mode in ('inline', 'crew','auto') and isinstance(trial, str) and bool(trial), 'invalid mode/trial identity')
     project = Path(project).resolve(strict=True)
     graph, ordered, edges = load_graph(graph_path)
     policy = routing(project, graph, policy_state)
     if policy is not None and policy['decision']['choice'] == 'serial':
         mode = 'inline'
     with read_ledger(project) as (state, _):
+        owner = controller(state)
+        require(owner['control'].get('mode')!='paused','goal paused; no dispatch')
         cap, expired = budget.gate_limit(state, settlement=False)
         require(not expired and (cap is None or cap > time.monotonic()), 'time-budget-exhausted; no dispatch')
         budget.require_iteration(state)
@@ -410,8 +498,40 @@ def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None):
     try:
         store.fcntl.flock(fd, store.fcntl.LOCK_EX | store.fcntl.LOCK_NB)
         policy_current(policy)
+        if requested=='auto':
+            require(not any(load(p)['finished'] is None for p in path.parent.glob('*.json')), 'active wave; resume it')
         if graph['version'] == 2:
             reuse_units(project, value, retry_note)
+        value['control_run'] = owner['run']
+        ready = ready_jobs(value)
+        route = dict(ready_jobs=ready,eligible=None,reason='explicit-request',choice='crew' if mode=='crew' else 'serial',
+                     requested=requested,actual_mode=None,wave_id=identity)
+        value['routing_evidence'] = route
+        if requested=='auto':
+            value['graph_path'] = str(Path(graph_path).resolve(strict=True))
+            advice = _plan(project,graph_path,policy=policy,automatic=True)
+            require(advice['choice']!='stop', advice['reason']+'; no dispatch')
+            require(advice['condition']==key, 'stale automatic condition')
+            route.update({k:advice.get(k) for k in ('choice','reason','serial_lower','crew_upper','budget_fit',
+                                                     'observations','failures','condition')})
+            route['cost_refs'] = advice.get('cost_refs',[])
+            with read_ledger(project) as (ledger,_):
+                frozen = dispatch_binding(project,value,ledger)
+                require(frozen['authority']==owner and frozen['condition']==key and
+                        frozen['graph']==store._hash(store._encode(graph)) and
+                        scope_digest(project,baseline)==baseline,'stale automatic plan')
+                reason = capability(ledger,owner,graph)
+            if frozen['mode']=='inline' or policy and policy['decision']['choice']=='serial':
+                reason = 'explicit-serial'
+            if len(ready)<2:
+                reason = 'already-reused' if any(j.get('reused_from') for j in value['jobs'].values()) else 'dependency-or-scope-bound'
+            if reason:
+                route.update(choice='serial',reason=reason)
+            route['eligible'] = route['choice']=='crew'
+            if route['eligible'] and policy:
+                require(policy_fits(policy,cap),'insufficient-qualified-budget; no dispatch')
+            value['mode'] = 'crew' if route['eligible'] else 'inline'
+            value['dispatch_binding'] = frozen
         save(path, value)
     finally:
         os.close(fd)
@@ -475,6 +595,7 @@ class Wave:
                 require(row['dispatch'] is None, 'duplicate dispatch')
                 require(row['returned'] is None, 'worker was already cancelled')
                 with read_ledger(self.project) as (state, _):
+                    current_dispatch(self.project,value,task,state)
                     require(not self.refresh_deadline(value, state), 'time-budget-exhausted; no dispatch')
                     budget.require_iteration(state)
                 require(value['deadline'] is None or time.monotonic() < value['deadline'], 'time-budget-exhausted; no dispatch')
@@ -495,6 +616,7 @@ class Wave:
                     row['dispatch_binding'] = unit_binding(self.project, value['graph'], task, value.get('policy'))
             elif event == 'started':
                 require(row['dispatch'] is not None and row['started'] is None and row['returned'] is None, 'invalid started event')
+                current_dispatch(self.project,value,task)
                 row['started'] = now
             elif event == 'cancel':
                 require(row['dispatch'] is None and row['returned'] is None and isinstance(note, str) and note,
@@ -609,6 +731,11 @@ class Wave:
             value['worker_seconds'] = sum(r['returned']-r['dispatch'] for r in value['jobs'].values() if r['dispatch'] is not None)
             value['stage_seconds'] = {name: sum(r['end']-r['start'] for r in value['stages'] if r['name'] == name)
                                       if any(r['name'] == name for r in value['stages']) else None for name in STAGES}
+            if route := value.get('routing_evidence'):
+                intervals = [(j['started'],j['returned']) for j in value['jobs'].values() if j['started'] is not None]
+                excess = sum(end-start for start,end in intervals)-union_length(intervals)
+                route.update(overlap_seconds=max(0,excess),
+                             actual_mode=('crew' if excess>1e-9 else 'inline') if intervals else None)
             for task, row in value['jobs'].items():
                 parents = [value['jobs'][d]['adopted'] for d in value['edges'][task]] or [0]
                 ready = max(parents) if all(p is not None for p in parents) else None
@@ -625,7 +752,7 @@ def union_length(intervals):
     return total
 
 
-def _plan(project, graph_path, history=None, policy=None):
+def _plan(project, graph_path, history=None, policy=None, automatic=False):
     graph, jobs, edges = load_graph(graph_path)
     with read_ledger(project) as (state, _):
         baseline = scope_digest(Path(project).resolve(), [n for j in jobs for n in j['files']])
@@ -638,6 +765,8 @@ def _plan(project, graph_path, history=None, policy=None):
         cap, expired = budget.gate_limit(state, settlement=False)
     report = dict(choice='serial', reason='insufficient-observed-costs', condition=key, serial_lower=None, crew_upper=None,
                   observations=None, failures=None, pending=None, tokens=None, money=None, budget_fit='unknown')
+    owner = controller(state)
+    report['ready_jobs'] = [j['id'] for j in jobs if not edges[j['id']]]
     report['effective_dependencies'] = {k: sorted(v) for k, v in edges.items()}
     if expired or cap is not None and cap <= time.monotonic():
         report.update(choice='stop', reason='time-budget-exhausted')
@@ -650,6 +779,8 @@ def _plan(project, graph_path, history=None, policy=None):
     for path in directory.glob('*.json'):
         value = load(path)
         transport = value.get('observer_transport')
+        if automatic and (value.get('control_run')!=owner['run'] or transport!=('cli' if __name__=='__main__' else 'python-api')):
+            continue
         if transport not in keys:
             continue  # Legacy records cannot establish a producer identity.
         if value.get('condition') == keys[transport]:
@@ -658,6 +789,7 @@ def _plan(project, graph_path, history=None, policy=None):
               and len(value['jobs']) == 1):
             singles.append(value)
     observed = rows + singles
+    report['cost_refs'] = sorted(r['id'] for r in observed)
     report.update(observations=len(observed), single_observations=len(singles),
                   failures=sum(r.get('quality') is False for r in observed),
                   pending=sum(r.get('finished') is None for r in observed))
@@ -744,6 +876,8 @@ def plan(project, graph_path, history=None, policy_state=None):
                               qualified_cost_upper=policy['observed_cost_upper'])
             else:
                 report.update(choice='serial', reason='dependency-or-scope-bound')
+    report['eligible'] = report['choice']=='crew'
+    report.update(actual_mode=None,wave_id=None)
     return report
 
 
@@ -753,7 +887,7 @@ def main():
     parser.add_argument('--project', default='.')
     parser.add_argument('--graph')
     parser.add_argument('--wave')
-    parser.add_argument('--mode', choices=('inline', 'crew'))
+    parser.add_argument('--mode', choices=('inline', 'crew','auto'))
     parser.add_argument('--trial')
     parser.add_argument('--task')
     parser.add_argument('--event')

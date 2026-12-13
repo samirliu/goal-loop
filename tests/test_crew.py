@@ -95,6 +95,111 @@ class Crew(unittest.TestCase):
         self.assertTrue(result['quality'])
         return result
 
+    def test_auto_uses_observed_costs_for_two_real_workers_then_joins_once(self):
+        self.planner_profile(serial_elapsed=.8, crew_elapsed=.45, crew_duration=.20)
+        advice=crew.plan(self.project,self.graph)
+        self.assertEqual(advice['choice'],'crew')
+        self.assertEqual(advice['ready_jobs'],['T1','T2'])
+        wave=self.fresh('auto','with-observations')
+        decision=crew.load(wave.path)['routing_evidence']
+        self.assertEqual((decision['eligible'],decision['actual_mode'],decision['wave_id']),(True,None,wave.path.stem))
+        workers=[]
+        for task,name,value in [('T1','a.out','A'), ('T2','b.out','B')]:
+            wave.event(task,'dispatch')
+            proc=subprocess.Popen([sys.executable,'-I','-c',
+                'import sys,time,pathlib; sys.stdin.readline();time.sleep(.03);pathlib.Path(sys.argv[1]).write_text(sys.argv[2])',
+                name,value],cwd=self.project,stdin=subprocess.PIPE)
+            workers.append((task,proc))
+            self.addCleanup(lambda p=proc: (p.kill(),p.wait()) if p.poll() is None else None)
+            wave.event(task,'started')
+        for _,proc in workers:
+            proc.stdin.close()
+        for task,proc in workers:
+            wave.event(task,'returned',proc.wait())
+            self.assertEqual(wave.validate(task),0)
+            wave.event(task,'adopt')
+        result=wave.finish()
+        self.assertTrue(result['quality'])
+        self.assertGreater(result['routing_evidence']['overlap_seconds'],0)
+        self.assertEqual(result['routing_evidence']['actual_mode'],'crew')
+
+    def test_auto_serial_cold_start_and_stale_authority(self):
+        wave=self.fresh('auto','cold')
+        row=crew.load(wave.path)
+        self.assertEqual(row['mode'],'inline')
+        self.assertEqual(row['routing_evidence']['reason'],'insufficient-observed-costs')
+        self.assertFalse(row['routing_evidence']['eligible'])
+        with self.assertRaisesRegex(ValueError,'active wave'):
+            self.fresh('auto','racing')
+        self.graph.write_text(json.dumps(dict(json.loads(self.graph.read_text()),capacity=1)))
+        with self.assertRaisesRegex(ValueError,'stale'):
+            wave.event('T1','dispatch')
+        self.write_graph()
+        (self.state/'interfaces.md').write_text('different interface')
+        with self.assertRaisesRegex(ValueError,'stale'):
+            wave.event('T1','dispatch')
+
+    def test_auto_rechecks_costs_and_explicit_serial_takes_precedence(self):
+        (self.graph.parent/'execution.json').write_text('{"mode":"inline"}')
+        self.planner_profile(serial_elapsed=.8,crew_elapsed=.45,crew_duration=.20)
+        wave=self.fresh('auto','serial-opt-out')
+        self.assertEqual(crew.load(wave.path)['mode'],'inline')
+        self.assertEqual(crew.load(wave.path)['routing_evidence']['reason'],'explicit-serial')
+
+    def test_auto_rechecks_costs_before_dispatch(self):
+        self.planner_profile(serial_elapsed=.8, crew_elapsed=.45, crew_duration=.20)
+        wave=self.fresh('auto','changing')
+        self.assertEqual(crew.load(wave.path)['mode'],'crew')
+        path=next(p for p in wave.folder.glob('*.json') if p!=wave.path)
+        sample=crew.load(path)
+        sample['elapsed']+=1
+        crew.save(path,sample)
+        with self.assertRaisesRegex(ValueError,'stale'):
+            wave.event('T1','dispatch')
+        self.assertEqual(crew.load(wave.path)['jobs']['T1']['dispatch'],None)
+
+    def test_only_redo_failed_module_then_release_join_after_adoption(self):
+        value=self.write_graph()
+        value.update(version=2,inputs=['shared'])
+        (self.project/'shared').write_text('spec')
+        for job in value['jobs']:
+            job['inputs']=['shared']
+        check=[sys.executable,'-c','from pathlib import Path as P;assert P("joined").read_text()==P("a.out").read_text()+P("b.out").read_text()=="AB"']
+        value['jobs'].append(dict(id='T3',files=['joined'],deps=['T1','T2'],inputs=['a.out','b.out'],check=check))
+        value['final_check']=check
+        self.graph.write_text(json.dumps(value))
+        wave=self.fresh('crew','authorized')
+        for task in ('T1','T2'):
+            wave.event(task,'dispatch')
+            wave.event(task,'started')
+        self.work(wave,'T1')
+        wave.event('T2','fault',note='controlled worker loss')
+        wave.event('T3','cancel',note='blocked by T2')
+        original=wave.finish()
+        self.assertFalse(original['quality'])
+        self.assertGreater(original['routing_evidence']['overlap_seconds'],0)
+        first=(self.project/'a.out').stat().st_mtime_ns
+        retry=crew.Wave(self.project,crew.begin(self.project,self.graph,'auto','repair',retry_note='restore lost work'))
+        route=crew.load(retry.path)['routing_evidence']
+        self.assertEqual(route['ready_jobs'],['T2'])
+        self.assertEqual(route['reason'],'already-reused')
+        with self.assertRaisesRegex(ValueError,'dependency not adopted'):
+            retry.event('T3','dispatch')
+        retry.event('T2','dispatch')
+        retry.event('T2','started')
+        self.work(retry,'T2')
+        retry.event('T3','dispatch')
+        retry.event('T3','started')
+        (self.project/'joined').write_text('AB')
+        retry.event('T3','returned',0)
+        self.assertEqual(retry.validate('T3'),0)
+        retry.event('T3','adopt')
+        done=retry.finish()
+        self.assertTrue(done['quality'])
+        self.assertEqual(done['jobs']['T1']['reused_from']['wave'],wave.path.stem)
+        self.assertEqual((self.project/'a.out').stat().st_mtime_ns,first)
+        self.assertEqual((self.project/'shared').read_text(),'spec')
+
     def test_decision_flips_with_observed_startup_cost(self):
         for profile, startup, expected in [('low', 0.005, 'crew'), ('high', 0.8, 'serial')]:
             self.write_graph(profile)
