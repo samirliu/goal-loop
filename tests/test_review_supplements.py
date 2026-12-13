@@ -9,6 +9,33 @@ quality = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(quality)
 
 
+class PreservationEvidence(unittest.TestCase):
+    def test_comparison_is_bounded_and_cannot_follow_a_symlink_or_moved_file(self):
+        spec = importlib.util.spec_from_file_location('review_history', SCRIPT.with_name('goal_review_history.py'))
+        history = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(history)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root/'source.txt'
+            source.write_bytes(b'fixed\nchanged\n')
+            (root/'alias.txt').symlink_to(source)
+            (root/'big.txt').write_bytes(b'row\n'*257)
+            (root/'binary.bin').write_bytes(b'zero\0byte')
+            names = ['alias.txt','source.txt','big.txt','binary.bin']
+            self.assertNotIn('initial_lines',history.entry(root,'Read source.txt.'))
+            receipt = history.entry(root,'Preserve '+' and '.join(names)+'.')
+            self.assertEqual(list(receipt['initial_lines']), ['source.txt'])
+            source.write_bytes(b'fixed\nnew data\n')
+            header = {}
+            history.bind_review_files(root, header, receipt, names)
+            self.assertEqual(header.get('same_lines'), {'source.txt':[1]})
+            source.write_bytes(b'new data\nfixed\n')
+            for record in (receipt, dict(initial_files=receipt['initial_files'])):
+                header = {}
+                history.bind_review_files(root, header, record, names)
+                self.assertNotIn('same_lines', header)
+
+
 class ReviewSupplement(unittest.TestCase):
     def test_supplement_identifies_a_specification_quote_in_the_request_field(self):
         answer = dict(kind='resolved', row=dict(requirement='Trim ASCII spaces.', verdict='PASS'))

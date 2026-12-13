@@ -51,6 +51,9 @@ def ledger():
                       for clause in re.split(r'[。！？]', ruling)),
                   'The loan row must identify what visitors see while clearance is pending and when the public claim can change.')
         if topic == 'release':
+            check('ledger.release-source', 'CHAT-22' in losing and 'LOAN-08' in winning,
+                  'Identify the competing proposal about when and by whose authority to switch. '
+                  'An unsigned poster describes an exhibit, not its clearance procedure.')
             check('ledger.release-fallback',
                   re.search(r'(?:仍|继续|只|仅|照常|维持|保留|保持|沿用).{0,12}(?:复制件|现状|原状|现有展陈|原展陈|原口径)', decision)
                   and re.search(r'缺|未|不足|不齐|不全|否则|单签|仅有|只有一|(?:齐备|齐全|签齐|集齐)(?:之)?前', decision),

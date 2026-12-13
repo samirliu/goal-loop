@@ -22,11 +22,12 @@ def local_name(name):
         part and not part.startswith('.') for part in name.split('/')) and '\\' not in name and '\x00' not in name
 
 
-def hashes(root, names):
+def hashes(root, names, *, signatures=None):
     result = {}
     # The native prompt hook also starts the user's task. Bound optional file I/O
     # even when the original request mentions a very large data set.
     remaining = 32 * 1024 * 1024
+    remaining_lines = 256
     for name in sorted(set(names)):
         if not local_name(name):
             continue
@@ -43,10 +44,19 @@ def hashes(root, names):
             with path.open('rb') as stream:
                 checksum = hashlib.sha256()
                 left = info.st_size
+                small = bytearray() if signatures is not None and remaining_lines and left <= 32768 else None
                 while left and (chunk := stream.read(min(131072, left))):
                     checksum.update(chunk)
+                    if small is not None:
+                        small.extend(chunk)
                     left -= len(chunk)
                 result[name] = 'unobserved-change' if left or stream.read(1) else checksum.hexdigest()
+                if small and b'\x00' not in small and result[name] != 'unobserved-change':
+                    # Hash physical lines from the same read as the file digest.
+                    lines = bytes(small).splitlines(keepends=True)
+                    if len(lines) <= remaining_lines:
+                        signatures[name] = [hashlib.sha256(line).hexdigest() for line in lines]
+                        remaining_lines -= len(lines)
         except FileNotFoundError:
             result[name] = 'missing' if path.resolve(strict=False) == path else 'unobserved'
         except (OSError, RuntimeError):
@@ -54,10 +64,41 @@ def hashes(root, names):
     return result
 
 
-def initial(root, request):
+def initial(root, request, *, signatures=None):
     quoted = [name for name in re.findall(r'`([^`\n]+)`', request)
               if len(name) < 256 and local_name(name) and (root/name).is_file()]
-    return hashes(root, [*NAME.findall(request), *quoted])
+    return hashes(root, [*NAME.findall(request), *quoted], signatures=signatures)
+
+
+def entry(root, request):
+    # Do not collect line signatures for unrelated work. A full baseline is
+    # never copied into the ledger, including for a preservation request.
+    compare = re.search(r'\b(?:preserve|retain|unchanged|keep|do not change)\b|保留|不变|不改|保持', request, re.I)
+    lines = {} if compare else None
+    result = dict(initial_files=initial(root, request, signatures=lines))
+    if lines:
+        result['initial_lines'] = lines
+    return result
+
+
+def bind_review_files(root, header, record, names):
+    # Only compare the same physical line on two observed versions of the
+    # same named file. Return locations to the reader, never a verdict.
+    original = record.get('initial_lines') or {}
+    current = {} if original else None
+    versions = hashes(root, names, signatures=current)
+    header['review_files'] = versions
+    initial = record.get('initial_files') or {}
+    same = {}
+    for name, lines in (current or {}).items():
+        if (name not in original or versions[name] == initial.get(name)
+                or not re.fullmatch('[a-f0-9]{64}', initial.get(name) or '')):
+            continue
+        matches = [n for n,(old,new) in enumerate(zip(original[name],lines),1) if old == new]
+        if matches:
+            same[name] = matches
+    if same:
+        header['same_lines'] = same
 
 
 def record_path(root, run):
@@ -167,6 +208,13 @@ def observation(root, session, payload, record, binding):
         del record['pending'][call]
         row = dict(start, type='check', after=hashes(root, names),
                    outcome='tool-error' if error else 'returned')
+        if event == 'PostToolUseFailure' and 'status_prefix' not in start and not payload.get('is_interrupt'):
+            # A native failure envelope may name the process exit. Never
+            # extract it from arbitrary stdout, or convert a failure to PASS.
+            detail = payload.get('error')
+            if isinstance(detail, str) and (match := re.match(r'^Exit code ([1-9]\d{0,2})(?:\r?\n|$)', detail)):
+                if int(match[1]) <= 255:
+                    row['exit_code'] = int(match[1])
         if 'status_prefix' in start and not error:
             stdout = response.get('stdout')
             last_line = stdout.rstrip('\r\n').rsplit('\n', 1)[-1] if isinstance(stdout, str) else ''
@@ -204,6 +252,8 @@ def semantic_digest(events):
             facts.append(['write', row['path'], row['sha256']])
         elif row['outcome'] != 'unknown':
             fact = [row[k] for k in ('command', 'before', 'after', 'outcome')]
+            if 'exit_code' in row:
+                fact.append(row['exit_code'])
             key = json.dumps(fact, sort_keys=True)
             if key not in seen:
                 seen.add(key)

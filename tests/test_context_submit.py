@@ -1136,6 +1136,36 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(coverage(scope['iteration']), 'unverifiable')
         self.assertEqual(coverage(scope['iteration']+1), 'unverifiable')
 
+    def test_preservation_proof_binds_named_lines_and_native_failure_without_return_text(self):
+        root, state = self.f.project, self.f.state
+        (root/'api.txt').write_text('identifier A\nprivate row\n')
+        (root/'other.txt').write_text('not authorized as evidence')
+        self.begin_review_session('Use api.txt. Preserve the identifier. Run python3 check.py before editing and after the change.')
+        folder = state/'evidence/host'
+        prompt = json.loads(next(folder.glob('prompt-*.json')).read_text())['payload']
+        for call, error in [('bad', 'Exit code 1\nprivate failure output'), ('unknown','Interrupted. Exit code 1')]:
+            fields = dict(tool_name='Bash', tool_input=dict(command='python3 check.py'), tool_use_id=call,
+                          transcript_path=prompt['native_transcript'])
+            self.native_hook('PreToolUse', **fields)
+            self.native_hook('PostToolUseFailure', error=error, **fields)
+        (root/'api.txt').write_text('identifier A\nnew row\n')
+        self.author(dict(context=self.f.view()))
+        (state/'work-plan.md').write_text('- [x] T1 answer | files=answer\n')
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        self.f.execute(self.f.view(), 'verify')
+        review = self.f.view()['submissions']['close']['review']
+        ticket = json.loads(subprocess.check_output(shlex.split(review['prepare_command'])))
+        attempt = json.loads((folder/('attempt-'+ticket['ticket'].split(':')[0]+'.json')).read_text())['payload']
+        frozen = (root/attempt['review_history']).read_text()
+        binding, failed, unknown, *_ = map(json.loads, frozen.splitlines())
+        self.assertEqual(binding.get('same_lines'), {'api.txt':[1]})
+        self.assertEqual(binding['review_files']['api.txt'], sha256(b'identifier A\nnew row\n').hexdigest())
+        self.assertEqual((failed['outcome'],failed.get('exit_code')), ('tool-error',1))
+        self.assertNotIn('exit_code', unknown)
+        for secret in ('identifier A','private row','private failure output','other.txt'):
+            self.assertNotIn(secret, frozen)
+            self.assertNotIn(secret, json.dumps(prompt))
+
     def test_unquoted_baseline_with_once_keeps_native_check_evidence(self):
         self.begin_review_session('Run the frozen public check python3 -BI check.py once against the starter. '
                                   'Then run python3 -BI check.py manifest before shipping.')

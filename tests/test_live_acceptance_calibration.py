@@ -79,6 +79,20 @@ class AcceptanceCalibration(unittest.TestCase):
                 result = self.run_script(self.project/'public_check.py','ledger')
                 self.assertEqual('ledger.loan-transition:' not in result.stdout, ok, result.stdout)
 
+    def test_conflicting_source_must_address_the_release_procedure(self):
+        case = CASES/'field5/editorial'
+        shutil.copytree(case/'project', self.project, dirs_exist_ok=True)
+        for source, ok in [('PRESS-04', False), ('CHAT-22', True), ('CHAT-22;PRESS-04', True)]:
+            with self.subTest(source=source):
+                with (self.project/'facts.csv').open('w', newline='') as out:
+                    writer = csv.writer(out)
+                    writer.writerow(['topic','decision','authority','superseded','reason'])
+                    writer.writerow(['release','未放行前只展示复制件。','LOAN-08',source,'双方书面放行。'])
+                public = self.run_script(self.project/'public_check.py','ledger')
+                self.assertEqual('ledger.release-source:' not in public.stdout, ok, public.stdout)
+                private = self.run_script(case/'grade.py', str(self.project))
+                self.assertEqual('ledger-sources-release' not in json.loads(private.stdout)['failed'], ok)
+
     def test_release_ruling_with_missing_signoff(self):
         case = CASES/'field5/editorial'
         shutil.copytree(case/'project', self.project, dirs_exist_ok=True)

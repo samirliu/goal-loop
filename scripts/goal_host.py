@@ -267,6 +267,7 @@ def relocated_prompt(root, backend, session, request):
                     and store._hash(wanted.encode()) == receipt['request_sha256']):
                 moved = dict(prompt, project=str(root), bind_on_first_tool=False)
                 moved.pop('initial_files', None)  # The prompt snapshot was taken in the launcher.
+                moved.pop('initial_lines', None)
                 matches.append(moved)
     return matches[0] if len(matches) == 1 else None
 
@@ -334,7 +335,7 @@ def begin(project, backend, session, seconds=None, origin=None, request=None, *,
                     'registered desktop goal is bound to another session; use resume')
         if codex_turn is not None and not cached.exists():
             prompt = dict(version=1, project=str(root), origin=observed, request=request, codex_turn=codex_turn,
-                          initial_files=history.initial(root, request), build_sha256=observed_build())
+                          build_sha256=observed_build(), **history.entry(root, request))
             if codex_payload:
                 record_codex_prompt(root, session, codex_payload, prompt)
             save(cached, prompt)
@@ -701,7 +702,9 @@ def response(row):
                 'quote the user clause naming that file and put the detail in observation. Use the plan file '
                 'list to locate evidence. Record a process obligation only when the user asked for that process. '
                 'Read specifications explicitly referenced by the request. Check each material obligation in those '
-                'sources against its own artifact and the actual assertion. For source mappings, check each '
+                'sources against its own artifact and the actual assertion. For an obligation assigned to a '
+                'specific row or section, check it there. A neighboring row cannot supply a missing condition. '
+                'For source mappings, check each '
                 'citation against its specific claim. A conflicting source must contradict that decision, '
                 'not merely discuss a related topic. Report unsupported factual claims in '
                 'the affected coverage row. Test the literal claim in its surrounding context. If it holds only '
@@ -725,7 +728,10 @@ def response(row):
             if row.get('review_history'):
                 history = row['review_history']
                 prompt += (' For a supported process claim use the frozen artifact '+history+
-                           '. If frozen_process is present in ready, read its complete contents there directly.')
+                           '. If frozen_process is present in ready, read its complete contents there directly. '
+                           'In the binding, same_lines gives 1-based lines with identical bytes in that file '
+                           'at entry and review. Inspect those lines in the current file for a preservation claim. '
+                           'An observed nonzero check exit proves a failed run. A tool error alone may be inconclusive.')
                 if row.get('staged_checks'):
                     prompt += ('\nFor requested work or verification order, read the frozen original checks with '
                                + shlex.join(['cat', history]) + '. Each original-check line identifies the '
@@ -1014,8 +1020,9 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
             # Recording its later Bash return in ordinary-process would invalidate that map.
             evidence = history.review_rows(ordinary, scope)
             staged = context.staged_review_rows(root, current, scope, ordinary_native=True)
+            if staged or ordinary.get('initial_lines'):
+                history.bind_review_files(root, evidence[0], ordinary, history.scope_files(root, ordinary, request))
             if staged:
-                evidence[0]['review_files'] = history.hashes(root, history.scope_files(root, ordinary, request))
                 evidence[0]['verification_sha256'] = staged[0]['verification_sha256']
                 evidence.extend(staged[1:])
             row['review_history'] = module('goal_delivery').publish_review_history(root, evidence)
@@ -1027,7 +1034,8 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
                 initial = prompt.get('initial_files')
                 if (initial and prompt.get('codex_turn') and prompt.get('project') == str(root)
                         and prompt.get('request') == current.get('request')):
-                    staged[0].update(initial_files=initial, review_files=history.hashes(root, initial))
+                    staged[0]['initial_files'] = initial
+                    history.bind_review_files(root, staged[0], prompt, initial)
                 row['review_history'] = module('goal_delivery').publish_review_history(root, staged)
                 row['staged_checks'] = True
         prior = max((a for a in earlier_attempts if a['run']==row['run'] and a.get('review_result')
@@ -2674,8 +2682,11 @@ def control_command(root, path, current, payload):
 def enable_review_history(root, session, receipt):
     target = history.record_path(root, session['run'])
     if not target.exists():
+        initial = dict(initial_files=receipt.get('initial_files'))
+        if receipt.get('initial_lines'):
+            initial['initial_lines'] = receipt['initial_lines']
         save(target, dict(version=1, run=session['run'], session=session['session'],
-                          initial_files=receipt.get('initial_files'), pending={}, events=[], basis=None))
+                          pending={}, events=[], basis=None, **initial))
     session['review_transcript'] = receipt['native_transcript']
 
 
@@ -2956,7 +2967,7 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                         bind_on_first_tool = not desktop and fresh_ordinary_entry(root)
                         if bind_on_first_tool:
                             value['bind_on_first_tool'] = True
-                            value['initial_files'] = history.initial(root, prompt)
+                            value.update(history.entry(root, prompt))
                     if release_submission is not None:
                         value['release_submission'] = release_submission
                 save(cached, value)
