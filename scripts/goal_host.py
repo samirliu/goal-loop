@@ -445,14 +445,11 @@ def bind_first_project_tool(root, path, backend, session, payload):
     if backend != 'claude' or payload.get('agent_id') is not None or not fresh_ordinary_entry(root):
         return None
     name, tool = payload.get('tool_name'), payload.get('tool_input')
-    if not isinstance(tool, dict) or name not in ('Read', 'Glob', 'Grep', 'Write', 'Edit'):
+    if not isinstance(tool, dict) or payload.get('permission_mode') == 'plan':
         return None
-    target = tool.get('path', '.') if name in ('Glob', 'Grep') else tool.get('file_path')
-    if not isinstance(target, str) or not target:
+    if name == 'Bash' and not module('goal_ordinary').ledger_probe(root, tool.get('command')):
         return None
-    target = (root/target).resolve()
-    if not target.is_relative_to(root) or (target.is_relative_to(root/'.goal')
-            and not (name == 'Write' and target == root/'.goal/goal.md')):
+    if name not in ('Bash', 'Read', 'Glob', 'Grep', 'Write', 'Edit'):
         return None
     cached = session_path(path, backend, session, 'prompt')
     if not cached.is_file():
@@ -462,8 +459,19 @@ def bind_first_project_tool(root, path, backend, session, payload):
     if (receipt.get('project') != str(root) or not receipt.get('bind_on_first_tool')
             or not isinstance(transcript, str) or receipt.get('native_transcript') != transcript):
         return None
+    if name != 'Bash':
+        name_arg = tool.get('path', '.') if name in ('Glob', 'Grep') else tool.get('file_path')
+        if not isinstance(name_arg, str) or not name_arg:
+            return None
+        target = (root/name_arg).resolve()
+        if not target.is_relative_to(root):
+            if name != 'Read' or not package_reference(Path(__file__).resolve().parents[1], target):
+                return None
+        elif target.is_relative_to(root/'.goal') and not (name == 'Write' and target == root/'.goal/goal.md'):
+            return None
     try:
-        return begin(root, backend, session, origin=receipt['origin'], exclusive=True)
+        begin(root, backend, session, origin=receipt['origin'], exclusive=True)
+        return active(path, root, session, backend)
     except ValueError as exc:
         if str(exc) != 'an existing goal owns this project; use status or resume':
             raise
@@ -1845,10 +1853,17 @@ def startup_redirect(root, path, current, payload):
             return
     command = payload['tool_input'].get('command')
     store_path = root/'.goal/store'
-    if (not isinstance(command, str) or (str(package) not in command and '.goal' not in command)
-            or package.is_relative_to(root) or (goal_control(root) or {}).get('mode') == 'paused'):
+    if not isinstance(command, str) or not request or inspect_plugin or command in request:
         return
-    if not request or inspect_plugin:
+    if package.is_relative_to(root) or (goal_control(root) or {}).get('mode') == 'paused':
+        return
+    guide = module('goal_ordinary')
+    drafted = (root/'.goal/goal.md').exists()
+    if (not drafted and current.get('review_transcript') == payload.get('transcript_path')
+            and current.get('review_transcript') and isinstance(cwd, str) and Path(cwd).resolve() == root
+            and not payload['tool_input'].get('run_in_background') and guide.draft_checker_probe(root, request, command)):
+        return setup_handoff(root, path, current, request, package, False, 'draft-checker', payload)
+    if str(package) not in command and '.goal' not in command:
         return
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
@@ -1861,17 +1876,9 @@ def startup_redirect(root, path, current, payload):
     # Ledger inspection, package discovery and CLI help may share one model
     # turn. A response in one category cannot inform a concurrent tool call
     # in another. A deliberate retry keeps normal host permissions.
-    drafted = (root/'.goal/goal.md').exists()
     if help_probe(package, words):
         kind = 'draft-cli-help'
-    elif 'for' in words and module('goal_ordinary').ledger_listing(root, words):
-        kind = 'draft-ledger'
-    elif (words[0] in ('ls', 'cat', 'head', 'tail', 'find', 'pwd') and not re.search(r'[$`]', command)
-          and not re.search(r'[<>]|(?<!&)&(?!&)', re.sub(r'(?<!\S)2>/dev/null(?=\s|$)', '', command))
-          and any('..' not in Path(word).parts and (root/word).resolve().is_relative_to(root/'.goal')
-                  for word in words)
-          and all(word in ('pwd', 'ls', 'cat', 'head', 'tail', 'find', 'grep', 'echo', 'rg')
-                  for i, word in enumerate(words) if not i or words[i-1] in (';', '&&', '|', '||'))):
+    elif guide.ledger_probe(root, command, words):
         kind = 'draft-store' if '.goal/store' in command else 'draft-ledger'
     elif (words[0] == 'ls' and len(words) >= 5 and words[-3:-1] == ['|', 'head']
           and re.fullmatch(r'-\d+', words[-1]) and Path(words[-4]) in

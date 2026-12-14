@@ -86,19 +86,20 @@ def ledger_listing(root, words):
         return False
     index = words.index('for')
     prefix, loop = words[:index], loop_parts(words[index:])
-    if prefix and (prefix[-1] != ';' or prefix[0] != 'ls' or len(prefix) < 3):
+    separators = (';', '&&')
+    if prefix and (prefix[-1] not in separators or prefix[0] != 'ls' or len(prefix) < 3):
         return False
     if prefix:
-        end = prefix.index(';')
+        end = next(i for i, word in enumerate(prefix) if word in separators)
         rest = prefix[end+1:]
-        if (end < 2 or root/prefix[end-1] != root/'.goal'
+        if (end < 2 or (root/prefix[end-1]).resolve() != root/'.goal'
                 or not all(re.fullmatch('-[la]+', arg) for arg in prefix[1:end-1])
                 or rest and not (len(rest) == 3 and rest[0] == 'echo' and re.fullmatch(r'[ =-]+', rest[1]))):
             return False
     if not loop:
         return False
     var, inputs, body = loop
-    if len(inputs) != 1 or root/inputs[0] != root/'.goal/*.md':
+    if len(inputs) != 1 or (root/inputs[0]).resolve() != root/'.goal/*.md':
         return False
     if len(body) == 5 and body[0] == 'echo' and body[2] == ';' and body[1].strip(' =-') == var:
         body = body[3:]
@@ -110,6 +111,40 @@ def shell_words(command):
     lexer.whitespace_split = True
     lexer.commenters = ''
     return list(lexer)
+
+
+def ledger_probe(root, command, words=None):
+    """Identify a redundant read-only ledger listing, including the initial shell call."""
+    if not isinstance(command, str) or '.goal' not in command or '\n' in command:
+        return False
+    if words is None:
+        try:
+            words = shell_words(command)
+        except ValueError:
+            return False
+    if 'for' in words:
+        return ledger_listing(root, words)
+    return (bool(words) and words[0] in ('ls', 'cat', 'head', 'tail', 'find', 'pwd')
+            and not re.search(r'[$\x60]', command)
+            and not re.search(r'[<>]|(?<!&)&(?!&)', re.sub(r'(?<!\S)2>/dev/null(?=[ \t;|&]|$)', '', command))
+            and all(word in ('pwd', 'ls', 'cat', 'head', 'tail', 'find', 'grep', 'echo', 'rg')
+                    for i, word in enumerate(words) if not i or words[i-1] in (';', '&&', '|', '||'))
+            and any('.goal' in Path(word).parts and '..' not in Path(word).parts
+                    and (root/word).resolve().is_relative_to(root/'.goal') for word in words))
+
+
+def draft_checker_probe(root, request, command):
+    """A literal project checker for which the draft can supply the next step."""
+    if not re.search(r'\b(?:check\w*|verif\w*|test\w*|acceptance)\b|验收|验证|检查', request, re.I):
+        return False
+    match = re.fullmatch(
+        r'(?:python3?(?:\.\d+)?|node|ruby|sh|bash) (?:-[BISEs]+ )*'
+        r'((?:[\w.-]+/)*(?:[\w.-]+_)?(?:check|test|verify|audit)[\w.-]*\.(?:py|js|mjs|rb|sh))(?: [\w.-]+)*',
+        command, re.I)
+    if not match or shlex.join(shell_words(command)) != command:
+        return False
+    candidate = root/match[1]
+    return candidate.is_file() and candidate.resolve() == candidate and candidate.is_relative_to(root) and '..' not in candidate.parts
 
 
 def draft_probe(command, example):
@@ -139,7 +174,7 @@ def sample(root, command, target):
     if any(s in command for s in ('$(', '`')):
         return False
     names = (target, './'+target, str(root/target))
-    if '\n' in command:
+    if '\n' in command and '<<' in command.split('\n', 1)[0]:
         # Quoted delimiters only. Do not swallow trailing shell operations.
         first, *body = command.rstrip('\n').split('\n')
         doc = re.fullmatch(r"""(.+?)\s*<<\s*(['"])(\w+)\2""", first)

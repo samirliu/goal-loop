@@ -364,6 +364,25 @@ class ContextEntry(unittest.TestCase):
     def setUp(self):
         self.f=fixtures.ContextActions(); self.f.setUp(); self.addCleanup(self.f.doCleanups)
 
+    def test_first_ledger_probe_supplies_the_draft_from_the_original_prompt(self):
+        root, state = self.f.project, self.f.state
+        (root/'check.py').write_text('raise SystemExit(1)\n')
+        self.native_hook('UserPromptSubmit', prompt='/goal-loop Write answer. Verify with python3 check.py.')
+        host = state/'evidence/host'
+        prompt = json.loads(next(host.glob('prompt-*.json')).read_bytes())['payload']
+        command = ('ls -la '+str(state)+'; cat '+str(state/'goal.md')+
+                   ' 2>/dev/null; echo "---WORKPLAN---"; cat '+str(state/'work-plan.md')+' 2>/dev/null')
+        def probe(cmd):
+            return self.native_hook('PreToolUse', tool_name='Bash', tool_input={'command':cmd},
+                                    transcript_path=prompt['native_transcript'], tool_use_id=uuid.uuid4().hex)
+        self.assertEqual(probe(command+'; touch unexpected'), {})
+        self.assertFalse((state/'runner.json').exists())
+        guidance = probe(command)['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('approved: PENDING', guidance)
+        self.assertIn('check: `python3 check.py`', guidance)
+        self.assertTrue((state/'runner.json').exists())
+        self.assertFalse((state/'goal.md').exists())
+
     def test_fresh_native_read_binds_original_goal_without_authorizing_tool(self):
         prompt = '/goal-loop Read the project answer and report its value.'
         entry = self.native_hook('UserPromptSubmit', prompt=prompt)
@@ -828,12 +847,17 @@ class ContextEntry(unittest.TestCase):
         docs = str(ROOT/'references/commands.md')
         self.assertIn('approved: PENDING', probe('Read', file_path=docs)['hookSpecificOutput']['permissionDecisionReason'])
         self.assertEqual(probe('Read', file_path=docs), {})
+        (root/'check_stage.py').write_text('raise SystemExit(1)\n')
+        first_check = 'python3 check_stage.py eligibility'
+        self.assertIn('approved: PENDING', probe('Bash', command=first_check)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe('Bash', command=first_check), {})
         self.author(dict(context=self.f.view()))
         self.assertEqual(self.stamp(self.f.view()).returncode, 0)
         self.native_hook('PostToolUse', tool_name='Write', tool_input=dict(file_path='answer'),
                          transcript_path=session['review_transcript'], tool_use_id='saved', tool_response={})
         verify = self.f.view()['verify_current'].removesuffix(' --auto')
         for command in ("printf 'first' | python3 answer", "printf 'second' | python3 answer",
+                        "python3 -c \"\nfrom pathlib import Path\nprint(Path('answer').read_text())\n\"",
                         "python3 - <<'PY'\nfrom pathlib import Path\nprint(Path('answer').read_text())\nPY"):
             hint = probe('Bash', command=command)['hookSpecificOutput']['permissionDecisionReason']
             self.assertIn(verify, hint)
