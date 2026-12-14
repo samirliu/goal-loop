@@ -2,6 +2,8 @@
 
 2026-12-14 · [实施规格](../architecture/goal-execution-ams.md) · [上轮验收](goal-execution-ams.md) · [逐笔记录和 SHA-256](goal-execution-ams-recheck.json)
 
+普通入口的权限中断、收尾和证据缺口已进入下一轮修复与复测。[执行可靠性验收](goal-execution-reliability.md)
+
 **结论**　额度恢复后，原冻结构建的固定面板有 14/20 笔零接手合格交付。6 笔中断全部来自普通入口的权限请求。其中 3 份产物已通过外部验收，仍缺交付回执。未达到 18/20 工程目标。后续开发提交只做针对性验证，没有重跑整套面板。
 
 ## 口径

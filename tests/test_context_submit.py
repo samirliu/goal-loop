@@ -832,6 +832,9 @@ class ContextEntry(unittest.TestCase):
         command = [sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'status', '--project', str(root)]
         status = json.loads(subprocess.check_output(command, timeout=20))
         self.assertEqual(status['evidence_gap'], blocked['evidence_gap'])
+        stopped = subprocess.run(shlex.split(review['prepare_command']), capture_output=True, text=True, timeout=20)
+        self.assertNotEqual(stopped.returncode, 0)
+        self.assertIn('missing independent answer for questions R1', stopped.stderr)
         self.assertEqual(len(list((state/'evidence/host').glob('attempt-*.json'))), 3)
         (root/'source.txt').write_text('changed source')
         self.f.execute(self.f.view(), 'verify')
