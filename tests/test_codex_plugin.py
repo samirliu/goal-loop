@@ -255,21 +255,32 @@ class CodexGoal(unittest.TestCase):
         plan = self.state/'work-plan.md'
         plan.write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
         self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
+        patch = '*** Begin Patch\n*** Update File: answer.txt\n@@\n-original\n+partial\n*** End Patch'
+        decision = self.tool('PreToolUse', 'apply_patch', 'early-change', {'patch': patch})
+        self.assertIn('verify_current', decision['hookSpecificOutput']['permissionDecisionReason'])
         if late:
             artifact.write_text('partial')
             self.run_map(context.show(self.root, True)['verify_current'], expected=2)
             artifact.write_text('original')
-        self.run_map(context.show(self.root, True)['verify_current'], expected=2)
+        else:
+            self.run_map(context.show(self.root, True)['verify_current'], expected=2)
+        if not late:
+            self.assertEqual(self.tool('PreToolUse', 'apply_patch', 'later-change', {'patch': patch}), {})
         artifact.write_text('correct')
         plan.write_text(plan.read_text().replace('[ ]','[x]'))
-        self.run_map(context.show(self.root, True)['verify_current'])
+        if not late:
+            self.run_map(context.show(self.root, True)['verify_current'])
         view = context.show(self.root, True)
-        cmd = view['submissions']['close']['review']['prepare_command']
-        step = subprocess.run(shlex.split(cmd), cwd=self.root, capture_output=True, text=True, timeout=45)
         if late:
-            self.assertNotEqual(step.returncode, 0)
-            self.assertIn('missing pre-edit evidence', step.stderr)
+            self.assertEqual(view['next'], 'report-evidence-gap')
+            self.assertEqual(view['evidence_gap']['reason'], 'missing-baseline')
+            self.assertEqual(view['evidence_gap']['files'], ['answer.txt'])
+            self.assertNotIn('close', view.get('submissions', {}))
+            self.assertEqual(commands.status(self.root)['state'], 'blocked')
+            self.assertEqual(self.hook('Stop'), {})
         else:
+            cmd = view['submissions']['close']['review']['prepare_command']
+            step = subprocess.run(shlex.split(cmd), cwd=self.root, capture_output=True, text=True, timeout=45)
             self.assertEqual(step.returncode, 0, step.stderr)
             frozen = next((self.state/'evidence/host').glob('review-process-*.jsonl'))
             header, first, *_ = map(json.loads, frozen.read_text().splitlines())
@@ -339,7 +350,10 @@ class CodexGoal(unittest.TestCase):
     def test_resumed_review_retains_original_files_and_new_controller_checks(self):
         self.finish_review(named=False, resume=True)
 
-    def finish_review(self, *, named, resume=False):
+    def test_claimed_close_routes_to_the_receipt_and_preserves_user_controls(self):
+        self.finish_review(named=False, close_then_receipt=True)
+
+    def finish_review(self, *, named, resume=False, close_then_receipt=False):
         basis = self.root/'basis.tsv'
         basis.write_text('expected\tcorrect\n')
         self.request += ' Consult basis.tsv.'
@@ -464,7 +478,33 @@ class CodexGoal(unittest.TestCase):
         basis.write_text('expected\tincomplete\n')
         self.assertNotIn('deliver', context.show(project, True)['submissions'])
         basis.write_text('expected\tcorrect\n')
-        deliver = context.show(project, True)['submissions']['deliver']['ready_command']
+        view = context.show(project, True)
+        if close_then_receipt:
+            entry = view['submissions']['close']
+            step = subprocess.run(shlex.split(entry['command']), cwd=project, capture_output=True,
+                                  text=True, timeout=45, input=json.dumps(dict(
+                progress='yes', exit_signal='yes', adversarial='clear',
+                adversarial_note='The bound independent review verified the saved answer.')))
+            self.assertEqual(step.returncode, 0, step.stdout+step.stderr)
+            claimed = context.show(project, True)
+            self.assertEqual(claimed['next'], 'verify-gate-and-deliver')
+            self.assertNotIn('end', claimed['actions'])
+            receipt = claimed['next_command']
+            self.assertIn(' receipt ', receipt)
+            _, end = context.controller_view(project, state)
+            stopped = self.tool('PreToolUse', 'exec_command', 'model-end', {'cmd':shlex.join(end)})
+            self.assertIn(receipt, stopped['hookSpecificOutput']['permissionDecisionReason'])
+            self.assertFalse(list((state/'evidence/host').glob('accepted-*.json')))
+            self.assertEqual(self.tool('PreToolUse','exec_command','delivery',dict(cmd=receipt)), {})
+            output = self.run_map(receipt)
+            response = self.tool('PostToolUse','exec_command','delivery',dict(cmd=receipt),
+                                 tool_response=dict(exit_code=0, output=output))
+            self.assertIn('Final Gate passed', response['hookSpecificOutput']['additionalContext'])
+            self.assertEqual(len(list((state/'evidence/host').glob('accepted-*.json'))), 1)
+            self.assertEqual(self.prompt('$goal-loop pause')['decision'], 'block')
+            self.assertEqual(commands.status(project)['state'], 'paused')
+            return
+        deliver = view['submissions']['deliver']['ready_command']
         self.run_map(deliver)
         self.assertTrue(commands.check(project)['completion_verified'])
         self.assertEqual(dispatch_record.read_bytes(), dispatch_bytes)

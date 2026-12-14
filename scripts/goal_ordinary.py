@@ -143,8 +143,15 @@ def sample(root, command, target):
         # Quoted delimiters only. Do not swallow trailing shell operations.
         first, *body = command.rstrip('\n').split('\n')
         doc = re.fullmatch(r"""(.+?)\s*<<\s*(['"])(\w+)\2""", first)
-        return bool(doc and body and body[-1] == doc[3] and doc[3] not in body[:-1]
-                    and script_invocation(shell_words(doc[1]), names))
+        if not doc or not body or body[-1] != doc[3] or doc[3] in body[:-1]:
+            return False
+        argv = shell_words(doc[1])
+        if script_invocation(argv, names):
+            return True
+        return (len(argv) >= 2 and re.fullmatch(r'python(?:3(?:\.\d+)?)?', Path(argv[0]).name) is not None
+                and argv[-1] == '-' and all(re.fullmatch('-[BISEs]+', opt) for opt in argv[1:-1])
+                and any(quote+name+quote in line for line in body[:-1]
+                        for name in names for quote in ("'", '"')))
     argv = shell_words(command)
     if argv[:2] == ['cd', str(root)] and argv[2:3] == ['&&']:
         argv = argv[3:]
@@ -196,6 +203,10 @@ def next_action(view):
     if view.get('execution_route', {}).get('action')=='wait':
         return
     step = view.get('next')
+    if view.get('evidence_gap'):
+        return view['evidence_gap']['instruction']
+    if view.get('next_command'):
+        return 'Run the current delivery command on its own.\n'+view['next_command']
     if step in ('implement-or-dispatch', 'review-and-close-iteration') and view.get('verify_current'):
         return 'Run the original verification on the saved revision first.\n'+view['verify_current']
     if step == 'review-and-submit-close' and not view.get('pending'):
@@ -203,6 +214,13 @@ def next_action(view):
         if ready:
             return ('The independent review passed. If no defect remains, submit this revision to the Gate.\n'
                     +ready)
+    if step == 'review-and-submit-close' and view.get('pending'):
+        return 'Check the completed items and mark only those [x] in .goal/work-plan.md. Follow the edit handoff.'
+    if step in ('repair-open-check', 'change-approach-on-open-check', 'diagnose-one-open-check'):
+        checks = (view.get('loop_feedback') or {}).get('open_checks', [])
+        return ('Use the saved results for '+', '.join(checks)+' to make the next scoped repair. '
+                'Run the original verification on the next required revision.\n'+view['verify_current']
+                if checks and view.get('verify_current') else None)
     if step != 'review-remaining-criteria-and-close':
         return
     if view.get('pending'):

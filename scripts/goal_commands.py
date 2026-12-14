@@ -257,6 +257,10 @@ def status(project):
                 measured = context_result('ordinary_feedback', state, goal, (state/'loop-log.md').read_text())
                 if measured is not None:
                     result['loop_feedback'] = measured
+                if mode == 'active' and value and any(s.get('codex_hooks') for s in sessions):
+                    gap = context_result('checkpoint_gap', state, value['run'], store._hash(goal.encode()))
+                    if gap:
+                        result.update(state='blocked', evidence_gap=gap, next=gap['instruction'])
             owners = [s for s in sessions if s.get('active')]
             if (value and mode == 'active' and not rounds['exhausted'] and len(owners) == 1
                     and owners[0].get('backend') == 'claude' and owners[0].get('review_transcript')

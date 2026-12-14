@@ -1089,6 +1089,10 @@ def review_retry(root, ticket, reason):
                 and stop.get('prepare_review') and stop.get('files') == index.get('files')
                 and index.get('files') is not None
                 and host.crew.scope_digest(root, list(index['files'])) == index['files']):
+            coverage = context.quality.coverage_status(root, scope['contract'], scope['artifact'], scope['iteration'])
+            if gap := (coverage or {}).get('gap'):
+                return dict(rejected_review=ticket['id'], next='report-gap', evidence_gap=gap,
+                            instruction=gap['instruction'])
             reply.update(next='request-review', next_command=stop['prepare_review'],
                          instruction='Run next_command and use the returned review ticket for the outstanding evidence.')
     return reply
@@ -1614,6 +1618,8 @@ def stop(root, record, payload):
                 detail = ('Repair the independent findings on '+review['artifact']+' before reporting. '+
                           json.dumps(review, ensure_ascii=False))
         gap = record.get('review_gap')
+        if review and review.get('gap'):
+            action = 'report-gap'
         if (gap and review and review['status'] != 'passed' and review['artifact'] == gap['artifact']
                 and gap['generation'] == attempt['generation']):
             action = 'report-gap'

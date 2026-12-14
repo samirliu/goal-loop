@@ -50,7 +50,17 @@ def submit_package(command, project):
         return script.resolve().parents[1]
 
 
-def gate_receipt(content, project, package):
+def receipt_package(command, project):
+    args = shlex.split(command)
+    if (len(args) != 5 or shlex.join(args) != command or args[1] != '-I'
+            or args[3:] != ['receipt', project] or not re.fullmatch(r'python3(?:\.\d+)?', Path(args[0]).name)):
+        return
+    script = Path(args[2])
+    if script.is_absolute() and script.parts[-2:] == ('scripts', 'goal_context.py'):
+        return script.resolve().parents[1]
+
+
+def gate_receipt(content, project, package, *, standalone=False):
     if not isinstance(content, str) or not content.strip():
         return None
     lines = content.strip().splitlines()
@@ -67,7 +77,7 @@ def gate_receipt(content, project, package):
                 or Path(args[1]).resolve() != package/'scripts'/f'goal_{name}.sh'):
             return None
     artifacts = GO.findall(receipt['checks']['gate']['stdout'])
-    if len(artifacts) == 1 and GO.findall(content) == artifacts:
+    if len(artifacts) == 1 and (standalone or GO.findall(content) == artifacts):
         return artifacts[0], receipt['head']
 
 
@@ -396,14 +406,15 @@ def codex_terminal(admission, native, names):
                     # both the literal suffix and its result, never a pipeline.
                     echo = re.search(r';\s*echo "([Ee][Xx][Ii][Tt])=\$\?"\s*$', command)
                     literal = command[:echo.start()] if echo else command
-                    if ' deliver ' not in literal or '|' in literal:
-                        continue
-                    package = submit_package(literal, project)
+                    standalone = receipt_package(literal, project)
+                    package = standalone
+                    if not package and ' deliver ' in literal and '|' not in literal:
+                        package = submit_package(literal, project)
                     if package:
-                        pending[data['call_id']] = (at, package, echo[1] if echo else None)
+                        pending[data['call_id']] = (at, package, echo[1] if echo else None, bool(standalone))
             elif kind == 'function_call_output' and data['call_id'] in pending:
                 call = data['call_id']
-                started, package, echo = pending.pop(call)
+                started, package, echo, standalone = pending.pop(call)
                 gate = None
                 output = data['output']
                 if not isinstance(output, str) or not re.search(r'(?m)^Process exited with code 0$', output.split('\nOutput:\n')[0]):
@@ -416,7 +427,7 @@ def codex_terminal(admission, native, names):
                     result, _, status = result.rpartition('\n')
                     if status != echo+'=0':
                         continue
-                receipt = gate_receipt(result, project, package)
+                receipt = gate_receipt(result, project, package, standalone=standalone)
                 if receipt and admission['origin']['epoch'] <= started <= at:
                     artifact, head = receipt
                     gate = dict(artifact=artifact, head=head, gate_at=at, gate_result=call, settlement_seconds=at-started)

@@ -413,6 +413,37 @@ def format_issue(error):
     return 'Check the JSON shape, assigned fields, evidence references and literal quotes.'
 
 
+def review_format_key(attempt):
+    """Compare reviews of the same material and the same assigned questions."""
+    scope = attempt['review']
+    parent = attempt.get('supplement') or {}
+    return digest(encode([attempt['run'], scope['contract'], scope['artifact'],
+                          scope.get('process_basis'), scope.get('judgments'), attempt.get('review_versions'),
+                          parent.get('ticket'), attempt.get('supplement_questions')]))
+
+
+def review_format_gap(rejected, outstanding):
+    groups = {}
+    for attempt in rejected:
+        parent = (attempt.get('supplement') or {}).get('ticket')
+        unresolved = parent in outstanding if outstanding else parent is None
+        if unresolved:
+            groups.setdefault(review_format_key(attempt), []).append(attempt)
+    for group in groups.values():
+        latest = max(group, key=lambda attempt: attempt['review_rejection']['at'])
+        feedback = latest['review_rejection']['reason']
+        repeated = [a for a in group if a['review_rejection']['reason'] == feedback]
+        if len(repeated) < 2 and len(group) < 3:
+            continue
+        questions = sorted(latest.get('supplement_questions', {}))
+        subject = 'questions '+', '.join(questions) if questions else 'the assigned review'
+        return dict(reason='review-format', questions=questions, feedback=feedback,
+                    attempts=sorted(a['id'] for a in group),
+                    instruction='Report the missing independent answer for '+subject+'. '
+                    'The reviewer returned invalid answers again for the same evidence. '
+                    'Keep the existing observations. The latest correction was to '+feedback.rstrip('.')+'.')
+
+
 def apply_supplement(scope, original, items, answers):
     require(isinstance(answers, dict) and set(answers) == set(items),
             'review-supplement: answer every assigned ID exactly once')
@@ -597,11 +628,19 @@ def coverage_status(root, contract, artifact, iteration):
         return None
     runner = json.loads(read_file(root, '.goal/runner.json'))
     reports = []
+    rejected = []
     pending_supplements = set()
     host = root/'.goal/evidence/host'
     ordinary = not (host/'desktop-delivery.json').exists()
     basis_loaded, basis = False, None
     versions = {}
+    def same_process(scope):
+        nonlocal basis_loaded, basis
+        if not basis_loaded:
+            basis = process_basis(root, host, runner)
+            basis_loaded = True
+        return scope.get('process_basis') == basis
+
     def current_version(name):
         if name not in versions:
             try:
@@ -616,7 +655,8 @@ def coverage_status(root, contract, artifact, iteration):
         scope = record.get('review') or {}
         result = record.get('review_result') or {}
         pending = record.get('supplement_needed')
-        if record.get('run') == runner['run'] and scope.get('contract') == contract and (pending or result):
+        rejection = record.get('review_rejection')
+        if record.get('run') == runner['run'] and scope.get('contract') == contract and (pending or result or rejection):
             if 'review_kind' in record:
                 require(record.get('review_binding') == review_binding(record), 'review-coverage: binding mismatch')
                 if any(current_version(n) != version for n,version in record['review_versions'].items()):
@@ -624,12 +664,19 @@ def coverage_status(root, contract, artifact, iteration):
                 if (frozen := record.get('review_history')) and (
                         Path(frozen).name != 'review-process-'+str(current_version(frozen))+'.jsonl'):
                     continue
+        if (rejection and record['phase'] == 'returned' and record['ready'] and not record.get('stale_return')
+                and record['run'] == runner['run'] and scope.get('contract') == contract
+                and scope.get('artifact') == artifact and rejection['return_sha256'] in record['receipts']
+                and ('process_basis' not in scope or same_process(scope))
+                and all(current_version(name) == expected for name, expected in record.get('sources_shown', {}).items())):
+            require(digest(encode(record)) == envelope['sha256'], 'review-coverage: corrupt rejection receipt')
+            rejected.append(record)
         if (pending and record['phase'] == 'returned' and not record.get('stale_return')
                 and record.get('run') == runner['run'] and scope.get('contract') == contract
                 and scope.get('iteration') == iteration and scope.get('artifact') == artifact):
             require(digest(encode(record)) == envelope['sha256'] and pending['return_sha256'] in record['receipts'],
                     'review-coverage: corrupt supplement request')
-            if 'process_basis' not in scope or scope['process_basis'] == process_basis(root, host, runner):
+            if 'process_basis' not in scope or same_process(scope):
                 pending_supplements.add(record['id'])
         if not (record['phase'] == 'returned' and record.get('run') == runner['run']
                 and scope.get('contract') == contract and scope.get('artifact') == artifact
@@ -645,12 +692,8 @@ def coverage_status(root, contract, artifact, iteration):
                         and ('UNVERIFIABLE' in verdicts or result.get('ambiguities')))
         if scope['iteration'] != iteration and not evidence_gap:
             continue
-        if evidence_gap or (ordinary and 'process_basis' in scope and verdicts == {'PASS'}):
-            if not basis_loaded:
-                basis = process_basis(root, host, runner)
-                basis_loaded = True
-            if ('process_basis' in scope or basis is not None) and scope.get('process_basis') != basis:
-                continue
+        if (evidence_gap or ordinary and 'process_basis' in scope and verdicts == {'PASS'}) and not same_process(scope):
+            continue
         if any(current_version(name) != expected for name, expected in record.get('sources_shown', {}).items()):
             continue
         current = [row for row in result['coverage'] if row['artifact'] is None
@@ -665,6 +708,8 @@ def coverage_status(root, contract, artifact, iteration):
     # A later same-version review cannot discard an open contrary finding.
     defects = [row for _, result in reports for row in result['coverage'] if row['verdict'] != 'PASS']
     if not reports or outstanding and not any(row['verdict'] == 'FAIL' for row in defects):
+        if gap := review_format_gap(rejected, outstanding):
+            return dict(status='unverifiable', gap=gap, receipts=gap['attempts'], observations=[], ambiguities=[])
         return dict(status='pending', supplements=sorted(outstanding)) if outstanding else dict(status='pending')
     ambiguities = [row for _, result in reports for row in result.get('ambiguities', [])]
     status = ('failed' if any(row['verdict'] == 'FAIL' for row in defects) else

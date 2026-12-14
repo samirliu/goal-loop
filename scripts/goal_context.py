@@ -142,6 +142,22 @@ def verification_records(receipt, digest):
     return [row for row in receipt.get('observations', []) if row.get('contract', receipt.get('contract')) == digest]
 
 
+def checkpoint_gap(state, run, contract):
+    """A later measurement cannot change the first recorded pre-edit checkpoint."""
+    receipt = verification_receipt(read_input(store._close_path(state, VERIFICATION_FEEDBACK)))
+    if receipt.get('run') != run:
+        return
+    first = next(iter(verification_records(receipt, contract)), {})
+    checkpoint = first.get('entry_checkpoint')
+    if checkpoint and checkpoint['files'] != checkpoint['initial_files']:
+        changed = [name for name, digest in checkpoint['initial_files'].items()
+                   if checkpoint['files'].get(name) != digest]
+        return dict(reason='missing-baseline', decision=first['id'], criterion=checkpoint['criterion'],
+                    files=changed, instruction='Report the missing pre-edit evidence for '+checkpoint['criterion']+
+                    ' in '+', '.join(changed)+'. Keep the saved work and the original check records. '
+                    'The first recorded check used changed files. Restoring earlier bytes cannot establish the original order.')
+
+
 def staged_review_rows(root, session, scope, *, ordinary_native=False):
     """A compact view of the ordinary controller's original checks, for an independent reader."""
     data = read_input(store._close_path(root/'.goal', VERIFICATION_FEEDBACK))
@@ -909,8 +925,12 @@ def compile_view(root, state, fd, auto=False):
     contract_digest = store._hash(contract.encode()) if authored else None
     coverage = quality.coverage_status(root, contract_digest, artifact, iteration) if stamped else None
     coverage_open = coverage is not None and coverage['status'] != 'passed'
+    evidence_gap = (coverage or {}).get('gap')
     instruments = instrument_view(root, state, fd, settlement_cap) if stamped else None
     sessions, end_command = controller_view(root, state)
+    ordinary = [s for s in sessions if s.get('active') and (s.get('codex_hooks') or s.get('review_transcript'))]
+    if stamped and runner and any(s.get('codex_hooks') for s in ordinary):
+        evidence_gap = checkpoint_gap(state, runner['run'], contract_digest) or evidence_gap
     control_path = state/store.CONTROL_FILE
     control_bytes = read_input(control_path)
     control = None
@@ -1084,6 +1104,9 @@ def compile_view(root, state, fd, auto=False):
     if paused:
         commands = {k:v for k, v in commands.items() if k in ('status', 'receipt', 'close', 'retry-close', 'recover-improvement', 'end')}
         next_step = 'paused-use-resume-or-clear'
+    if evidence_gap and not (claimed or paused or expired):
+        commands = {name: command for name, command in commands.items() if name in ('status', 'recover-improvement', 'end')}
+        next_step = 'report-evidence-gap'
     value = dict(version=2, project=str(root), revision=revision, binding=binding,
                  goal=objective[1].strip() if objective else (contract.splitlines() or ['Goal contract not authored'])[0], stamped=stamped,
                  acceptance=acceptance,
@@ -1218,6 +1241,17 @@ def compile_view(root, state, fd, auto=False):
                 [*command, *(['--auto'] if auto else []), '--review-note', note])
     if submissions:
         value['submissions'] = submissions
+    if next_step == 'report-evidence-gap':
+        value['evidence_gap'] = evidence_gap
+    if not paused and ordinary and not (state/'evidence/host/desktop-delivery.json').exists():
+        delivery = submissions.get('deliver', {}).get('ready_command')
+        if next_step == 'verify-gate-and-deliver' and 'receipt' in commands:
+            delivery = shlex.join(commands['receipt'])
+        if delivery or next_step == 'report-evidence-gap':
+            value['actions'].pop('end', None)
+            value.pop('session_end', None)
+        if delivery:
+            value['next_command'] = delivery
     if loop_feedback and loop_feedback.get('artifact_current'):
         current = dict(loop_feedback, paused=paused, expired=expired, exhausted=rounds['exhausted'],
                        in_flight=any(w['finished'] is None for w in waves))
@@ -1225,6 +1259,8 @@ def compile_view(root, state, fd, auto=False):
             current.update(ready=True)
         if next_step in ('repair-original-request','resolve-original-request-evidence'):
             current.update(action='repair-review')
+        elif next_step == 'report-evidence-gap':
+            current.update(action='report-gap')
         planned = feedback.route(current)
         previous_route = loop_feedback.get('execution_route',{})
         value['execution_route'] = (previous_route if previous_route.get('action')==planned['action']
@@ -1272,6 +1308,9 @@ def entry_view(value):
 def verification_handoff(root, state, fd, summary, auto):
     fresh, _ = compile_view(root, state, fd, auto)
     summary['next'] = fresh['next']
+    if gap := fresh.get('evidence_gap'):
+        summary.update(evidence_gap=gap, action='report-gap', instruction=gap['instruction'])
+        return
     if route := fresh.get('execution_route'):
         summary['execution_route'] = route
         if route['action']=='submit':
@@ -1480,6 +1519,8 @@ def run_bound_action(project, revision, action, auto, *, current_check):
                          'stale-check: use the current goal check command')
         else:
             require_current_action(root, value, revision, action)
+        if action == 'verify' and (gap := value.get('evidence_gap')):
+            raise ValueError(gap['instruction'])
         if action not in ('recover', 'end'):
             _, expired_now = budget.gate_limit(state, settlement=False)
             value['expired'] = value.get('expired', False) or expired_now

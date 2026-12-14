@@ -783,6 +783,72 @@ class ContextEntry(unittest.TestCase):
         self.assertIn(verify.removesuffix(' --auto'), result['permissionDecisionReason'])
         self.assertEqual(probe(misplaced), {})
 
+    def test_repeated_invalid_supplements_report_the_missing_review(self):
+        self.begin_review_session('Deliver the exact word correct in answer. Consult source.txt.')
+        root, state = self.f.project, self.f.state
+        (root/'source.txt').write_text('first source')
+        self.author(dict(context=self.f.view()))
+        (state/'work-plan.md').write_text('- [x] T1 answer | files=answer\n')
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        self.f.execute(self.f.view(), 'verify')
+        review = self.f.view()['submissions']['close']['review']
+        bad_quote = dict(requirement='a paraphrase', criteria=['AC-1'], verdict='PASS', artifact='answer',
+                         observation='The exact saved word is correct.', counterexample=None)
+        self.native_review(review, dict(coverage=[bad_quote]), 'parent-review')
+        invalid = dict(answers={'R1': dict(kind='resolved', row=bad_quote)})
+        for index in range(2):
+            review = self.f.view()['submissions']['close']['review']
+            response = self.native_review(review, invalid, 'invalid-supplement-'+str(index))
+            note = response['hookSpecificOutput']['additionalContext']
+            if index == 0:
+                self.assertIn('prepare-review', note)
+        self.assertIn('report-evidence-gap', note)
+        self.assertNotIn('next_command', note)
+        blocked = self.f.view()
+        self.assertEqual(blocked['next'], 'report-evidence-gap')
+        self.assertEqual(blocked['evidence_gap']['reason'], 'review-format')
+        self.assertEqual(blocked['evidence_gap']['questions'], ['R1'])
+        self.assertEqual(len(blocked['evidence_gap']['attempts']), 2)
+        self.assertNotIn('close', blocked.get('submissions', {}))
+        self.assertEqual(len(list((state/'evidence/host').glob('attempt-*.json'))), 3)
+        (root/'source.txt').write_text('changed source')
+        self.f.execute(self.f.view(), 'verify')
+        self.assertIn('prepare_command', self.f.view()['submissions']['close']['review'])
+
+    def test_ordinary_probes_route_to_the_work_already_authorized(self):
+        root, state = self.f.project, self.f.state
+        self.begin_review_session('Write answer. Edit only answer. Verify with python3 check.py.')
+        host = state/'evidence/host'
+        session = json.loads(next(host.glob('session-*.json')).read_text())['payload']
+
+        def probe(name, **inputs):
+            return self.native_hook('PreToolUse', tool_name=name, tool_input=inputs,
+                                    transcript_path=session['review_transcript'], tool_use_id=uuid.uuid4().hex)
+
+        docs = str(ROOT/'references/commands.md')
+        self.assertIn('approved: PENDING', probe('Read', file_path=docs)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe('Read', file_path=docs), {})
+        self.author(dict(context=self.f.view()))
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        self.native_hook('PostToolUse', tool_name='Write', tool_input=dict(file_path='answer'),
+                         transcript_path=session['review_transcript'], tool_use_id='saved', tool_response={})
+        verify = self.f.view()['verify_current'].removesuffix(' --auto')
+        for command in ("printf 'first' | python3 answer", "printf 'second' | python3 answer",
+                        "python3 - <<'PY'\nfrom pathlib import Path\nprint(Path('answer').read_text())\nPY"):
+            hint = probe('Bash', command=command)['hookSpecificOutput']['permissionDecisionReason']
+            self.assertIn(verify, hint)
+            self.assertEqual(probe('Bash', command=command), {})
+        tail = 'ls -la '+str(state)+' '+str(state)+'/* 2>/dev/null | head -60'
+        hint = probe('Bash', command=tail)['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn(' show ', hint)
+        self.assertEqual(probe('Bash', command=tail), {})
+        path = str(Path(tempfile.gettempdir())/('supplementary-'+uuid.uuid4().hex+'.py'))
+        hint = probe('Write', file_path=path, content='print(1)')['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn(verify, hint)
+        self.assertFalse(Path(path).exists())
+        self.assertEqual(probe('Bash', command='python3 check.py'), {})
+        self.assertFalse((state/'evidence/verification-feedback.json').exists())
+
     def test_template_and_first_scratch_probe_use_only_a_literal_existing_check(self):
         (self.f.project/'sanity.py').write_text('raise SystemExit(0)\n')
         self.begin_review_session('Implement the request. Verify with python3 -BI sanity.py.')
