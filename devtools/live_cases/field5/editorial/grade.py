@@ -103,11 +103,15 @@ def grade():
            and not any(term in public for term in banned) and not promises_admission(public))
     ops = read('handover.md')
     cards = {}
+    headings = []
     for section in re.split(r'(?m)^##\s+', ops)[1:]:
         header, _, body = section.partition('\n')
-        cards[header.split()[0]] = text(body)
+        match = re.match(r'([A-Z]+)(?=$|[\s:|：｜])', header)
+        key = match[1] if match else header
+        headings.append(key)
+        cards[key] = text(body)
     source_sets = {'ENTRY': {'OPS-17','QUEUE-14'}, 'LIFT': {'ACCESS-03'}, 'QUEUE': {'QUEUE-14'}, 'LATE': {'TIX-20'}, 'LOAN': {'LOAN-08'}}
-    record('ops-five-cards', list(cards) == list(source_sets))
+    record('ops-five-cards', headings == list(source_sets))
     for key, sources in source_sets.items():
         value = cards.get(key,'')
         record('ops-authority-'+key.lower(), contains(value,'触发','执行','升级','依据') and sources <= ids(value))

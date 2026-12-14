@@ -111,3 +111,21 @@ class AcceptanceCalibration(unittest.TestCase):
                 private = self.run_script(case/'grade.py', str(self.project))
                 failed = json.loads(private.stdout.splitlines()[-1])['failed']
                 self.assertEqual('ledger-control' not in failed, expected)
+
+    def test_editorial_card_ids_work_with_full_width_separators(self):
+        case = CASES/'field5/editorial'
+        shutil.copytree(case/'project', self.project, dirs_exist_ok=True)
+        cards = ['ENTRY', 'LIFT', 'QUEUE', 'LATE', 'LOAN']
+        valid = ''.join('## '+key+'｜交接\n触发：现场队伍。执行：入口班长处理。'
+                        '升级：值班经理。依据：OPS-17、QUEUE-14。最后核票 16:35。\n' for key in cards)
+        handover = self.project/'handover.md'
+        for text, correct_order in ((valid, True), (valid+'## ENTRY｜重复\n', False),
+                                    (valid.replace('## LIFT｜', '## OTHER｜'), False)):
+            with self.subTest(correct_order=correct_order):
+                handover.write_text(text)
+                result = self.run_script(case/'grade.py', str(self.project))
+                failed = json.loads(result.stdout)['failed']
+                self.assertEqual('ops-five-cards' not in failed, correct_order)
+                if correct_order:
+                    self.assertNotIn('ops-entry', failed)
+                    self.assertIn('ops-lift', failed)
