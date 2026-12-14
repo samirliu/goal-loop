@@ -124,8 +124,12 @@ def ledger_probe(root, command, words=None):
             return False
     if 'for' in words:
         return ledger_listing(root, words)
+    if words and words[0] == 'cat' and not any(word in (';', '&&', '|', '||') for word in words):
+        return False
     return (bool(words) and words[0] in ('ls', 'cat', 'head', 'tail', 'find', 'pwd')
             and not re.search(r'[$\x60]', command)
+            and not any(word in ('-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprintf', '-fls')
+                        for word in words)
             and not re.search(r'[<>]|(?<!&)&(?!&)', re.sub(r'(?<!\S)2>/dev/null(?=[ \t;|&]|$)', '', command))
             and all(word in ('pwd', 'ls', 'cat', 'head', 'tail', 'find', 'grep', 'echo', 'rg')
                     for i, word in enumerate(words) if not i or words[i-1] in (';', '&&', '|', '||'))

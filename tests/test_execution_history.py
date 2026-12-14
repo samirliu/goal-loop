@@ -46,7 +46,7 @@ class ExecutionHistory(unittest.TestCase):
         self.names = evaluation.read(ROOT/'assets/install-files.json')
         self.artifact = 'v2-'+'a'*64
 
-    def rollout(self, *, wrong_call=False, result_code=0, final=True, child=False, echoed=None):
+    def rollout(self, *, wrong_call=False, result_code=0, final=True, child=False, echoed=None, standalone=None):
         project, turn = str(self.project), self.turn
         command = shlex.join([sys.executable, '-I', str(ROOT/'scripts/goal_context.py'), 'submit', project,
                               '1'*64, 'deliver', '--auto', '--review-note', 'Independent review passed.'])
@@ -56,6 +56,9 @@ class ExecutionHistory(unittest.TestCase):
         checks['gate']['stdout'] = gate
         result = dict(version=1, completion_verified=True, unresolved=[], project=project, head='f'*64, checks=checks)
         output = f'Process exited with code {result_code}\nOutput:\n'+gate+'\n'+json.dumps(result)
+        if standalone is not None:
+            command = shlex.join([sys.executable, '-I', str(ROOT/'scripts/goal_context.py'), standalone, project])
+            output = f'Process exited with code {result_code}\nOutput:\n'+json.dumps(result)
         if echoed is not None:
             command = 'cd '+shlex.quote(project)+' && '+command+'; echo "EXIT=$?"'
             output += '\nEXIT='+str(echoed)+'\n'
@@ -96,6 +99,14 @@ class ExecutionHistory(unittest.TestCase):
         self.rollout()
         for key, value in [('native_event', dict(turn_id='wrong')), ('request_sha256', '0'*64), ('build_sha256', '0'*64)]:
             self.assertIsNone(evidence.codex_terminal(dict(self.admission, **{key: value}), native, self.names))
+
+    def test_native_receipt_can_finish_a_close_with_its_own_bound_result(self):
+        self.rollout(standalone='receipt')
+        self.assertEqual(evidence.codex_terminal(self.admission, native, self.names)['artifact'], self.artifact)
+        for changes in (dict(standalone='end'), dict(standalone='receipt', wrong_call=True),
+                        dict(standalone='receipt', result_code=2), dict(standalone='receipt', final=False)):
+            self.rollout(**changes)
+            self.assertIsNone(evidence.codex_terminal(self.admission, native, self.names))
 
     def test_group_by_host_and_build_keep_archived_and_unbound_without_credit(self):
         run = self.admission['control_run']

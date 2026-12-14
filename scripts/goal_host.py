@@ -1521,8 +1521,13 @@ def verification_hint(root, current, payload):
     if (not current.get('review_transcript') or not isinstance(cmd, str) or not request or cmd in request):
         return
     inline = ' -c ' in cmd
-    if not inline and not re.fullmatch(r'(?:python3?|node|ruby|perl|php|sh|bash) [\w./-]+(?: [\w-]+)*', cmd):
+    script_call = re.fullmatch(r'(?:python3?|node|ruby|perl|php|sh|bash) (?:-[BISEs]+ )*'
+                               r'([\w./-]+)(?: [\w-]+)*', cmd)
+    if not inline and not script_call:
         return
+    script = script_call[1].removeprefix('./') if script_call else None
+    if script_call and script != script_call[1]:
+        cmd = cmd[:script_call.start(1)]+script+cmd[script_call.end(1):]
     draft = not store.current_approval(root/'.goal')
     if draft and not inline:
         return
@@ -1531,7 +1536,6 @@ def verification_hint(root, current, payload):
         return
     if not inline:
         # Only redirect a standalone project script actually frozen in the plan.
-        script = cmd.split()[1]
         if (payload.get('transcript_path') != current['review_transcript']
                 or payload['tool_input'].get('run_in_background')
                 or not history.local_name(script) or script.startswith(('-', '/'))
@@ -1597,7 +1601,7 @@ def ordinary_probe(root, path, current, payload):
             or not isinstance(payload.get('cwd'), str) or Path(payload['cwd']).resolve() != root
             or payload.get('permission_mode') == 'plan'
             or tool.get('run_in_background') or not isinstance(cmd, str) or not cmd or not request
-            or (cmd not in request and not re.search(r'\.\./.*goal_context\.py|\||<<| -[cer] | --eval ', cmd))
+            or (cmd not in request and not re.search(r'\.\./.*goal_context\.py|\||<<| -[cer] | --eval |;[ \t]*echo ', cmd))
             or session_path(path/'turns', 'claude', current['session'], 'followup').exists()):
         return
     guide = module('goal_ordinary')
@@ -1614,7 +1618,13 @@ def ordinary_probe(root, path, current, payload):
         kind, basis = 'reviewed-check', run
         reason = ('The requested check already passed on this revision. A new standalone check can '
                   'invalidate the review. The final Gate runs the original checks again.')
-    elif history.check_binding(root, request, cmd):
+    elif binding := history.check_binding(root, request, cmd):
+        check = binding['command']
+        if ('status_prefix' in binding and history.check_source(root, request, check)
+                and not history.check_source(root, request, cmd)):
+            return offer_once(root, path, current, payload, 'standalone-check', run,
+                              'No command ran. The native tool exposes the actual exit code. Run the original '
+                              'check on its own to preserve its result and project permissions.\n'+check)
         return
     elif not drafted:
         record = load(history.record_path(root, run))
@@ -1843,6 +1853,9 @@ def startup_redirect(root, path, current, payload):
             hint = provide(root, current, payload)
             if not hint:
                 continue
+            if kind == 'inline':
+                return offer_once(root, path, current, payload, kind, current['run'],
+                                  hint+'\nIf separately needed, retry under normal host permissions.')
             with locked(root):
                 folder = safe(path/'turns')
                 marker = session_path(folder, current['backend'], current['session'], kind)
@@ -1863,7 +1876,7 @@ def startup_redirect(root, path, current, payload):
             and current.get('review_transcript') and isinstance(cwd, str) and Path(cwd).resolve() == root
             and not payload['tool_input'].get('run_in_background') and guide.draft_checker_probe(root, request, command)):
         return setup_handoff(root, path, current, request, package, False, 'draft-checker', payload)
-    if str(package) not in command and '.goal' not in command:
+    if str(package) not in command and '.goal' not in command and '/references/' not in command:
         return
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
@@ -1880,6 +1893,11 @@ def startup_redirect(root, path, current, payload):
         kind = 'draft-cli-help'
     elif guide.ledger_probe(root, command, words):
         kind = 'draft-store' if '.goal/store' in command else 'draft-ledger'
+    elif (current.get('review_transcript') and current['review_transcript'] == payload.get('transcript_path')
+          and words[0] in ('grep', 'rg') and words[-3:-1] == ['|', 'head'] and re.fullmatch(r'-\d+', words[-1])
+          and not {';', '&', '&&', '||', '|', '>', '<'}.intersection(words[:-3])
+          and package_reference(package, (root/words[-4]).resolve())):
+        kind = 'package-reference'
     elif (words[0] == 'ls' and len(words) >= 5 and words[-3:-1] == ['|', 'head']
           and re.fullmatch(r'-\d+', words[-1]) and Path(words[-4]) in
           (package, package/'scripts', package/'references')

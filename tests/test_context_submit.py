@@ -829,6 +829,9 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(blocked['evidence_gap']['questions'], ['R1'])
         self.assertEqual(len(blocked['evidence_gap']['attempts']), 2)
         self.assertNotIn('close', blocked.get('submissions', {}))
+        command = [sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'status', '--project', str(root)]
+        status = json.loads(subprocess.check_output(command, timeout=20))
+        self.assertEqual(status['evidence_gap'], blocked['evidence_gap'])
         self.assertEqual(len(list((state/'evidence/host').glob('attempt-*.json'))), 3)
         (root/'source.txt').write_text('changed source')
         self.f.execute(self.f.view(), 'verify')
@@ -847,6 +850,9 @@ class ContextEntry(unittest.TestCase):
         docs = str(ROOT/'references/commands.md')
         self.assertIn('approved: PENDING', probe('Read', file_path=docs)['hookSpecificOutput']['permissionDecisionReason'])
         self.assertEqual(probe('Read', file_path=docs), {})
+        query = 'grep -n verify_current '+shlex.quote(docs)+' | head -60'
+        self.assertIn('approved: PENDING', probe('Bash', command=query)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe('Bash', command=query), {})
         (root/'check_stage.py').write_text('raise SystemExit(1)\n')
         first_check = 'python3 check_stage.py eligibility'
         self.assertIn('approved: PENDING', probe('Bash', command=first_check)['hookSpecificOutput']['permissionDecisionReason'])
@@ -871,6 +877,10 @@ class ContextEntry(unittest.TestCase):
         self.assertIn(verify, hint)
         self.assertFalse(Path(path).exists())
         self.assertEqual(probe('Bash', command='python3 check.py'), {})
+        wrapped = 'python3 check.py; echo "EXIT=$?"'
+        advice = probe('Bash', command=wrapped)['hookSpecificOutput']['permissionDecisionReason']
+        self.assertTrue(advice.splitlines()[-1] == 'python3 check.py')
+        self.assertEqual(probe('Bash', command=wrapped), {})
         self.assertFalse((state/'evidence/verification-feedback.json').exists())
 
     def test_template_and_first_scratch_probe_use_only_a_literal_existing_check(self):
@@ -973,6 +983,11 @@ class ContextEntry(unittest.TestCase):
         self.assertIn(self.f.view()['verify_current'].removesuffix(' --auto'), hint['permissionDecisionReason'])
         self.assertFalse((self.f.state/'evidence/verification-feedback.json').exists())
         self.assertEqual(probe('Bash', command), {})
+        alias = dict(command='python3 ./check.py eligibility')
+        self.assertIn(self.f.view()['verify_current'].removesuffix(' --auto'),
+                      probe('Bash', alias)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe('Bash', alias), {})
+        self.assertEqual(probe('Bash', dict(command='python3 ./check.py other')), {})
 
     def test_changed_process_evidence_retires_only_an_unlaunched_review(self):
         self.begin_review_session('Write answer. Run python3 check.py.')
@@ -1270,6 +1285,9 @@ class ContextEntry(unittest.TestCase):
                 ('manifest', prefix+'python3 -BI check.py manifest', 'checked')]:
             fields = dict(tool_name='Bash', tool_input=dict(command=command), tool_use_id=call,
                           transcript_path=prompt['native_transcript'])
+            if call == 'baseline':
+                reply = self.native_hook('PreToolUse', **dict(fields, tool_use_id='baseline-guidance'))
+                self.assertIn('Run the original check', reply['hookSpecificOutput']['permissionDecisionReason'])
             self.native_hook('PreToolUse', **fields)
             self.native_hook('PostToolUse', tool_response=dict(stdout=stdout), **fields)
         record = json.loads(next(folder.glob('ordinary-process-*.json')).read_text())['payload']
@@ -1282,6 +1300,7 @@ class ContextEntry(unittest.TestCase):
         folder = self.f.state/'evidence/host'
         prompt = json.loads(next(folder.glob('prompt-*.json')).read_text())['payload']
         command = 'python3 check.py counts'
+        self.native_hook('UserPromptSubmit', prompt='Run the examples with their explicit status echo.')
         for call, suffix, stdout in [('ok', '; echo "exit=$?"', 'checked counts\nexit=0'),
                                       ('bad', '; echo "exit=$?"', 'wrong counts\nexit=2'),
                                       ('rc', '; echo "rc=$?"', 'checked counts\nrc=0'),

@@ -199,7 +199,7 @@ def status(project):
     state = root/'.goal'
     if not state.exists():
         return dict(state='none', project=str(root), next='Start a goal with /goal-loop <objective>.')
-    with access(root) as (_, state, _):
+    with access(root) as (_, state, ledger_fd):
         if (state/CLEAR_PENDING).exists():
             return dict(state='recovery-required', project=str(root), next=command('recover', root),
                         reason='Interrupted clear; the archive must be finished before starting another goal.')
@@ -257,12 +257,18 @@ def status(project):
                 measured = context_result('ordinary_feedback', state, goal, (state/'loop-log.md').read_text())
                 if measured is not None:
                     result['loop_feedback'] = measured
-                if mode == 'active' and value and any(s.get('codex_hooks') for s in sessions):
-                    gap = context_result('checkpoint_gap', state, value['run'], store._hash(goal.encode()))
+                if mode in ('active', 'ended') and value:
+                    gap = None
+                    if any(s.get('codex_hooks') for s in sessions):
+                        gap = context_result('checkpoint_gap', state, value['run'], store._hash(goal.encode()))
+                    if not gap and sum(r.get('run') == value['run'] and bool(r.get('review_rejection'))
+                                       for r in rows) >= 2:
+                        view, _ = context_result('compile_view', root, state, ledger_fd)
+                        gap = view.get('evidence_gap')
                     if gap:
                         result.update(state='blocked', evidence_gap=gap, next=gap['instruction'])
             owners = [s for s in sessions if s.get('active')]
-            if (value and mode == 'active' and not rounds['exhausted'] and len(owners) == 1
+            if (value and result['state'] == 'active' and not rounds['exhausted'] and len(owners) == 1
                     and owners[0].get('backend') == 'claude' and owners[0].get('review_transcript')
                     and not (state/'evidence/host'/('accepted-'+value['run']+'.json')).exists()):
                 # Only a native record in this profile for the bound controller may
