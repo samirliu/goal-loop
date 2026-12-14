@@ -12,9 +12,9 @@ cc-haha 和 Codex 的管理命令由宿主直接执行。`resume` 恢复原目�
 
 ## 目标怎样执行
 
-[![Goal Loop 4.7.5 单目标执行架构，包含执行与修复、独立验收、进展反馈、目标内方法复用及原 Gate。](docs/architecture/goal-loop-preview.png)](docs/architecture/goal-loop.html)
+[![Goal Loop 4.7.9 单目标执行架构，包含执行与修复、独立验收、进展反馈、目标内方法复用及原 Gate。](docs/architecture/goal-loop-preview.png)](docs/architecture/goal-loop.html)
 
-下载或克隆仓库后，用浏览器打开 **`docs/architecture/goal-loop.html`**。图中的源码链接固定在 4.7.5 发布提交。GitHub 文件页可直接查看上方截图。[交互图文件](docs/architecture/goal-loop.html) · [目标模板](docs/objective-template.md)
+下载或克隆仓库后，用浏览器打开 **`docs/architecture/goal-loop.html`**。图中的源码链接固定在 4.7.9 发布提交。GitHub 文件页可直接查看上方截图。[交互图文件](docs/architecture/goal-loop.html) · [目标模板](docs/objective-template.md)
 
 | 环节 | 在一笔目标里实际做什么 |
 | --- | --- |

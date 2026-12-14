@@ -10,9 +10,9 @@
 
 ## How it works
 
-[![Goal Loop 4.7.5 architecture showing Loop, Evals, Metrics, Evolve, the delivery Gate, and offline evaluation](docs/architecture/goal-loop.en-preview.png)](docs/architecture/goal-loop.en.html)
+[![Goal Loop 4.7.9 architecture showing Loop, Evals, Metrics, Evolve, the delivery Gate, and offline evaluation](docs/architecture/goal-loop.en-preview.png)](docs/architecture/goal-loop.en.html)
 
-Open the English interactive diagram locally after downloading or cloning the repository. Its source links point to the 4.7.5 release commit. [English interactive diagram](docs/architecture/goal-loop.en.html) · [Objective template and examples](docs/objective-template.md)
+Open the English interactive diagram locally after downloading or cloning the repository. Its source links point to the 4.7.9 release commit. [English interactive diagram](docs/architecture/goal-loop.en.html) · [Objective template and examples](docs/objective-template.md)
 
 | Stage | What it does |
 | --- | --- |

@@ -4,7 +4,7 @@
 
 ## 架构资料
 
-4.7.5 架构图标明两个入口、登记目标全检后的审阅、目标内方法复用、原 Gate 和双宿主离线复盘。交互图和截图随默认插件包提供。[离线交互图](architecture/goal-loop.html) · [架构截图](architecture/goal-loop-preview.png) · [源码仓库中的设计与复验](https://github.com/samirliu/goal-loop/tree/main/docs/architecture)
+4.7.9 架构图记录普通与登记入口、检查时序、审阅交接、目标内方法试用、原 Gate 和离线评估。交互图和截图随默认插件包提供。[离线交互图](architecture/goal-loop.html) · [架构截图](architecture/goal-loop-preview.png) · [源码仓库中的设计与复验](https://github.com/samirliu/goal-loop/tree/main/docs/architecture)
 
 [4.7.9 普通目标权限与审阅复测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md) · [4.7.8 普通目标的授权中断与审阅交接](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-handoffs.md) · [目标执行设计](https://github.com/samirliu/goal-loop/blob/main/docs/architecture/goal-execution.md)
 
