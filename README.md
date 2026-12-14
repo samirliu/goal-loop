@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**v4.7.8** gives Claude Code, cc-haha, and Codex a verifiable way to finish multi-step work. Start with a deliverable and acceptance criteria. The plugin keeps the original request, records checks against the files they ran on, and lets you resume from the project ledger after an interruption.
+**v4.7.9** gives Claude Code, cc-haha, and Codex a verifiable way to finish multi-step work. Start with a deliverable and acceptance criteria. The plugin keeps the original request, records checks against the files they ran on, and lets you resume from the project ledger after an interruption.
 
 - **Keep execution tied to acceptance.** Goal Loop uses open issues and check results to guide the next action. It requests independent review when the original requirements need judgment.
 - **Carry progress between sessions.** The host runs `status`, `pause`, `resume`, and `clear` as commands. `resume --run` explicitly continues work from the saved goal.
@@ -23,7 +23,7 @@ Open the English interactive diagram locally after downloading or cloning the re
 
 The **original Gate** decides delivery. Ordinary goals must pass the original audit and Gate on the current revision. Registered desktop goals also require the host turn to reach its native terminal state. The offline history and scoring tools help maintainers review delivery quality, handovers, and time to close.
 
-**New in 4.7.8** · When an edit invalidates a pending approval command, the controller can point to the current command and reject the stale one with a read-only refresh instruction. In cc-haha, review dispatch checks the evidence version, supplemental reviews receive the exact answer keys, and a repeated check on an already reviewed revision can prompt submission to the original Gate. The test reports track independent acceptance, Gate completion, and permission requests. [Validation results](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-handoffs.md)
+**New in 4.7.9** · Ordinary goals keep requested checks tied to the right revision and offer the next review command after verification. Status queries preserve the active goal. Codex reviewers can read a single in-scope file with line numbers and receive guidance if a reviewer fails to start. The focused cc-haha retest delivered two of four previously interrupted tasks without intervention. See the [autonomy validation](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-execution-autonomy.md) and [review and permission retest](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md).
 
 In the 4.7.5 cc-haha trials with MiniMax-M3.1-Flash, five registered goals passed the original Gate and independent business checks without extra handovers. Two ordinary goals stopped at permission prompts. Three registered tasks showed verified adoption and reuse of a method. The final Codex build passed targeted regressions. Its live task evidence comes from development builds. [Trial results and build IDs](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/cross-business-close.md)
 

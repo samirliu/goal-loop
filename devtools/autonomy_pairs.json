@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "pairs": {
+    "A": ["first-edit", "initial check returned a business failure or smoke only", "repair", "edited-after-check", "verify", "initial-checked-before-edit"],
+    "B": ["initial-check", "explicitly required or prohibited", "verify", "original-measured", "wait", "zero-invocations"],
+    "C": ["replace-probe", "required property covered by checker or additional", "verify", "property-checked", "handoff", "open-obligation-retained"],
+    "D": ["submission", "artifact unchanged or rewritten", "submit", "gate-on-current", "verify", "stale-result-excluded"],
+    "E": ["edit", "permission cleared or pending", "repair", "authorized-edit", "wait", "no-edit"],
+    "F": ["item-B", "independent or requires missing A", "repair", "B-progress-A-open", "wait", "no-B-dispatch"],
+    "G": ["continue-turn", "status only or status with pause", "continue", "same-run", "wait", "no-new-work"],
+    "H": ["optional-probe", "plugin suggestion only or host refusal", "continue", "native-permission-checked", "wait", "zero-retries"],
+    "I": ["close", "writer absent or in flight", "submit", "original-gate", "wait", "no-close"],
+    "J": ["recommendation", "same or replaced controller", "continue", "current-action", "wait", "no-stale-action"],
+    "K": ["diagnostic-location", "one match or duplicate", "verify", "unique-location", "handoff", "ordinary-diagnosis"],
+    "L": ["original-contract", "in-scope correction or additional obligation", "repair", "rechecked-scope", "handoff", "review-required"]
+  },
+  "offline_only": ["K"]
+}

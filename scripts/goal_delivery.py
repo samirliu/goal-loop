@@ -369,9 +369,24 @@ def on_prompt(root, record, session, prompt):
         return None
     if prompt == record['turn']['prompt']:
         return context_message('The original goal is already registered in this session. Observe the existing run.')
+    repair = re.fullmatch(r'(?:请)?按原要求修复 ([\w./-]+) 的错误[。]?|Repair ([\w./-]+) under the original requirements\.?', prompt)
+    if repair and record['state'] in ('active','continuing'):
+        name = repair[1] or repair[2]
+        rule = approved(root, record['objective'], record['authorization'])
+        if (name in rule['files'] and (host.goal_control(root) or {}).get('mode') != 'paused'
+                and file_hash(root/'.goal/goal.md') == record['contract']
+                and not any('observation' not in row for row in record.get('decisions', []))
+                and not record.get('final_review') and not record.get('review_gap')):
+            previous = record['turn']['generation']
+            revised = dict(record['turn'], generation=uuid.uuid4().hex, at=time.time(), prompt=prompt)
+            changes = [*record.get('corrections', []), dict(previous=previous, file=name, generation=revised['generation'])]
+            if update(root, record, turn=revised, corrections=changes, continue_token=None, stop=None,
+                      check_history=[], review_defects=None) is not None:
+                return context_message('Repair only '+name+' under the original contract. Keep other files. '
+                                       'Recheck affected stages and finish with the complete original checks.')
     if update(root, record, state='review-required', amendment=prompt) is not None:
-        return context_message('The latest user instruction takes priority. Review it against the original bound contract '
-                               'using the ordinary goal-loop flow before further acceptance.')
+        return context_message('The latest user instruction takes priority. Work is on hold. Use status to inspect '
+                               'the original goal and pending change. Only the user may clear and submit a replacement.')
     return None
 
 
@@ -393,8 +408,13 @@ def review_request(record):
 
 
 def pretool(root, path, record, session, payload):
-    if record['turn']['session'] != session or record['state'] == 'review-required':
+    if record['turn']['session'] != session:
         return None
+    if record['state'] == 'review-required':
+        if payload.get('tool_name') not in ('Read','Grep','Glob'):
+            return host.deny('User changes require review. No work dispatched. Inspect status and the unresolved '
+                             'instruction. Only the user can archive the previous goal with clear.')
+
     current_host = host.load(host.session_path(path, 'claude', session))
     name = payload.get('tool_name')
     try:
@@ -1509,6 +1529,25 @@ def original_review(root, remaining):
     return dict(coverage, artifact=artifact, prepare_review=prepare if coverage['status'] == 'pending' else None)
 
 
+def unseen_interruption(record):
+    """An in-turn message may be consumed without UserPromptSubmit. Never infer its text."""
+    turn_info = record['turn']
+    transcript = Path(turn_info['transcript'])
+    if not transcript.is_file() or transcript.is_symlink():
+        return False
+    last = max([turn_info['at'], *(e['at'] for e in completed_observations(record)
+                                   if e.get('source') == 'tool')])
+    try:
+        for event in native_rows(transcript):
+            if (event.get('type') == 'queue-operation' and event.get('operation') == 'remove'
+                    and event.get('sessionId') == turn_info['session']
+                    and timestamp(event['timestamp']) >= last):
+                return True
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+    return False
+
+
 def stop(root, record, payload):
     attempt = record['turn']
     if (record['state'] not in ('active', 'continuing', 'awaiting-terminal')
@@ -1522,6 +1561,12 @@ def stop(root, record, payload):
             return {}
         control = host.goal_control(root)
         if control and control['mode'] == 'paused':
+            return {}
+        if unseen_interruption(record):
+            record.update(state='needs-resume', continue_token=None,
+                          last_error='An in-turn message was consumed without a bound instruction. '
+                                     'Inspect status and use resume --run to continue the original goal.')
+            host.save(root/RECEIPT, record)
             return {}
         rule = approved(root, record['objective'], record['authorization'])
         active = payload.get('stop_hook_active') is True

@@ -177,7 +177,9 @@ def project_read(root, tool, inputs, *, allowed=None):
                         and not re.fullmatch(LITERAL+r'(?:[ \t]+'+LITERAL+r')*', command.strip())):
             return False
         if argv[0] in ('cat', '/bin/cat') and len(argv) > 1:
-            names = argv[1:]
+            # Ticketed readers may request line numbers on a single file.
+            # Keep controller byte attribution in evidence_tool unchanged.
+            names = argv[2:] if allowed is not None and len(argv) == 3 and argv[1] == '-n' else argv[1:]
         elif argv[0] in ('ls', '/bin/ls'):
             listing = True
             names = argv[2:] if argv[1:2] and argv[1] in ('-1', '-a', '-l', '-la', '-al') else argv[1:]

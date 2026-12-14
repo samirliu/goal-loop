@@ -5,25 +5,49 @@ import shlex
 import sys
 
 
+def user_instruction(request):
+    return re.sub(r'^\s*(?:/(?:goal-loop-host:)?goal-loop|\$(?:goal-loop:)?goal-loop)\s+', '', request)
+
+
+def forbidden_before(request):
+    """Only an explicit, direct prohibition, never a quoted example."""
+    request = user_instruction(request)
+    start = r'(?:^|[.!?。！？\n]\s*)'
+    cmd = r'`?((?:python[\d.]*|node|ruby|perl|php|bash|sh)(?: -[BISEs]+)* [\w./-]+\w)`?'
+    patterns = [
+        start+r'(?:do not|don[’\']t|never) (?:run|execute) (?:the (?:original )?check )?'+cmd+r' before (?:editing|making changes|any edits)\b',
+        start+r'(?:before editing,? (?:do not|never) run |(?:请勿在修改前|(?:请)?修改前(?:不要|禁止|不允许|请勿))(?:运行|执行)\s*)'+cmd+r'(?=[。.!\n]|$)']
+    return {c for pattern in patterns for c in re.findall(pattern, request, re.I)}
+
+
 def draft_example(request, initial, *, staged_only=False):
     """A literal project check for the template. Never select checks for execution."""
+    request = user_instruction(request)
     literal = (r'(`?)((?:python(?:3(?:\.\d+)?)?|node|ruby|perl|php|bash|sh)'
                r'(?: -[BISEs]+)* [\w./-]+\w)\1')
     start = r'(?:^|[.!?。！？\n]\s*)'
-    matches = re.findall(start+r'(?:verify with |test with |验收命令[为是：:]\s*)'
+    matches = re.findall(start+r'(?:verify with |test with |验收命令(?:[为是][：:]?|[：:])\s*)'
                          + literal + r'(?=\.(?:\s|$)|。|\n|$)', request, re.I)
     # A required pre/post check is also a literal example. A standalone
     # instruction to run a program need not be a check at all.
     if staged_only and matches:
-        return
+        if len(matches) != 1 or not re.search(
+                re.escape(matches[0][1])+r'`?[。.]\s*(?:请)?在?修改前和修复后各(?:跑|运行|执行)一次(?:。|$)', request):
+            return
     introduction = r'(?:'+start+r'(?:run|execute) |' \
-                   r'\b(?:registered|original|baseline|acceptance|frozen) (?:check|command):? )'
+                   +start+r'(?:(?:we need a |run the )?(?:registered|original|baseline|acceptance|frozen) (?:check|command):? ))'
     stages = (r'(?= before (?:editing|making changes|the (?:edit|change|repair)|(?:any |all )?(?:edits|changes))'
               r' and (?:again )?after\b)')
     matches += re.findall(introduction+literal+stages, request, re.I)
+    matches += re.findall(start+r'before editing,? (?:run|execute) '+literal+
+                          r'\.\s*run it again after\b', request, re.I)
+    matches += re.findall(start+r'(?:请)?修改前和修复后各(?:运行|执行|跑)一次\s*'+literal+
+                          r'(?=。|$)', request)
     if len(matches) != 1:
         return
     command = matches[0][1]
+    if command in forbidden_before(request):
+        return
     words = command.split()
     if (not re.fullmatch('[a-f0-9]{64}', initial.get(words[-1]) or '')
             or words[-1].startswith(('/', '-')) or '..' in Path(words[-1]).parts):
@@ -56,6 +80,18 @@ def single_check(request, initial, command):
                               r'separate\w*|standalone|(?:each|every) (?:time|edit|change|step|revision))\b|'
                               r'再[次跑做]|重复|分别|单独|阶段|每次|复[跑验测]|之后',
                               request, re.I))
+
+
+def current_pass(view, rows, criterion):
+    """Only a complete current native verdict can replace a redundant optional check."""
+    if (view.get('evidence_gap') or view.get('next') not in
+            ('review-and-submit-close', 'review-remaining-criteria-and-close') or not rows):
+        return False
+    row = rows[-1]
+    return bool(row.get('type') == 'original-check' and row.get('native_call')
+                and row.get('artifact') and row['artifact'] == view['binding']['artifact']
+                and criterion in row['checks'] and row['checks'] == row['observation']
+                and (row.get('details') or {}).get(criterion, {}).get('exit') == 0)
 
 
 def reviewed_check(view, rows, criterion):
@@ -137,6 +173,37 @@ def ledger_probe(root, command, words=None):
                     and (root/word).resolve().is_relative_to(root/'.goal') for word in words))
 
 
+def runtime_inventory(root, request, command):
+    """Offer a project check instead of an optional, literal toolchain inventory."""
+    if '--version' not in command or '\n' in command or command in request:
+        return False
+    if re.search(r'\b(?:install|versions?|environment|inventory|dependencies|diagnose|setup)\b|安装|版本|依赖|环境', request, re.I):
+        return False
+    version = external = False
+    for part in command.split(';'):
+        part = part.strip()
+        if part in ('echo', 'echo ---', 'echo "---"', "echo '---'"):
+            continue
+        if re.fullmatch(r'(?:node|python3?|ruby|php) --version', part):
+            version = True
+            continue
+        listing = re.fullmatch(r'ls (?:-[al1]+ )?([\w./@+-]+)(?: 2>/dev/null)?(?: \| head(?: -\d+)?)?', part)
+        if not listing:
+            return False
+        path = Path(listing[1])
+        if '..' in path.parts or listing[1] in request:
+            return False
+        if root/path in (root, root/'.goal'):
+            continue
+        if not path.is_absolute() or path.is_relative_to(root):
+            return False
+        external = True
+    if not version or not external:
+        return False
+    return any(draft_checker_probe(root, request, cmd) for cmd in
+               re.findall(r'\b(?:python3?|node|ruby|sh|bash) (?:-[BISEs]+ )*[\w./-]+\.\w+', request))
+
+
 def draft_checker_probe(root, request, command):
     """A literal project checker for which the draft can supply the next step."""
     if not re.search(r'\b(?:check\w*|verif\w*|test\w*|acceptance)\b|验收|验证|检查', request, re.I):
@@ -191,6 +258,9 @@ def sample(root, command, target):
                 and argv[-1] == '-' and all(re.fullmatch('-[BISEs]+', opt) for opt in argv[1:-1])
                 and any(quote+name+quote in line for line in body[:-1]
                         for name in names for quote in ("'", '"')))
+    sample_input = re.fullmatch(r"([^<>;&|\\\n]+)\s+<<<\s*'[^'\n]*'", command)
+    if sample_input:
+        return bool(script_invocation(shell_words(sample_input[1]), names))
     argv = shell_words(command)
     if argv[:2] == ['cd', str(root)] and argv[2:3] == ['&&']:
         argv = argv[3:]
@@ -214,7 +284,11 @@ def sample(root, command, target):
                 groups.append([])
             else:
                 groups[-1].append(arg)
-        return all(stdin_sample(part, names) for part in groups)
+        # A bare echo between stdin examples (or at the end) prints a newline.
+        # Do not accept labels, another destination, or a batch of just echoes.
+        return stdin_sample(groups[0], names) and all(
+            stdin_sample(part, names) or (part == ['echo'] and groups[i-1] != ['echo'])
+            for i, part in enumerate(groups[1:], 1))
     if (len(argv) >= 3 and re.fullmatch(r'python(?:3(?:\.\d+)?)?|node|ruby|perl|php', Path(argv[0]).name)
             and all(re.fullmatch('-[BISEs]+', opt) for opt in argv[1:-2])
             and argv[-2] in ('-c', '-e', '-r', '--eval')):

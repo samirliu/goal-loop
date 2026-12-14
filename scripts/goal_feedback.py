@@ -35,10 +35,14 @@ def route(facts, method=None, crew=None):
         return choose('wait','control')
     if facts.get('in_flight') or facts.get('permission') or action == 'wait':
         return choose('wait','pending')
-    if facts.get('external_pending') and not facts.get('open_checks'):
-        return choose('wait','external')
     if action in ('report-gap','repair-review','resolve-review-conflict','resolve-review-evidence','finish-stage'):
         return choose(action,'required-evidence')
+    if facts.get('external_pending'):
+        independent = facts.get('independent_checks') or []
+        target = next((ac for ac in facts.get('open_checks', []) if ac in independent), None)
+        if target is None:
+            return choose('wait','external')
+        return choose('repair','independent-local-check')
     if facts.get('regressed_checks') or facts.get('trend')=='regressed' or facts.get('recheck'):
         return choose(action if action in ('diagnose','change-approach') else 'repair','restore-guards')
     if not facts.get('open_checks'):
@@ -125,10 +129,12 @@ def freeze_decision(event, *, run, contract, objective, requirements, previous=(
                       and all(r.get(key) == event.get(key) for key in scope)]
         before['measurement_basis'] = evaluate(event['checks'], comparable, capture=True)['checkpoint']
     # Persist facts, not the recommendation or the successor's outcome.
-    before['routing_inputs'] = {key:event[key] for key in
-        ('open_checks','regressed_checks','trend','external_pending','in_flight') if key in event}
-    before['routing_inputs'].update({k:v for k,v in (control or {}).items()
-                                    if k in ('paused','expired','exhausted','in_flight','serial')})
+    keys = ('open_checks','regressed_checks','trend','external_pending','independent_checks','in_flight',
+            'permission','paused','expired','exhausted','stale','serial','ready','needs_review','recheck')
+    before['routing_inputs'] = {key:event[key] for key in keys if key in event}
+    for key, value in (control or {}).items():
+        if key in keys:
+            before['routing_inputs'][key] = value or before['routing_inputs'].get(key, value)
     event.update(before=before, before_sha256=decision_digest(before))
 
 

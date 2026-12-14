@@ -879,6 +879,9 @@ def main():
             record=load(ROOT/'scripts/goal_context.py').verification_receipt(a.receipt.read_bytes(), strict=True)
         else:
             record=load(ROOT/'scripts/goal_host.py').load(a.receipt)
+            if a.receipt.name.startswith('boundary-'):
+                metrics = load(Path(__file__).with_name('delivery_metrics.py'))
+                record = metrics.boundary_evidence(a.receipt.absolute().parent, record['before']['run'])
         if a.decision:
             if legacy:
                 p.error('legacy receipt has no decision identities')

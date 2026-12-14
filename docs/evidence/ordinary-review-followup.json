@@ -1,0 +1,587 @@
+{
+  "codex": [
+    {
+      "baseline": true,
+      "before_ready": 4,
+      "commands": 24,
+      "denied": 11,
+      "file": "55afad652995d463d9843065269b3568274a3e2b88c4b3e9183b327c146d822c",
+      "independent_pass": true,
+      "model": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "name": "current",
+      "numbered_denied": 4,
+      "numbered_ok": 0,
+      "original_gate": true,
+      "plugin": "4.7.8+codex.500f64e3dc03922e",
+      "reviewers": 2,
+      "service_errors": {},
+      "turn_completed": true
+    },
+    {
+      "baseline": true,
+      "before_ready": 3,
+      "commands": 19,
+      "denied": 8,
+      "file": "b3ceede935ebe6712b2d93dceaba657e1918cf0fef2eba22a29d1ad21df8a5d6",
+      "independent_pass": true,
+      "model": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "name": "focus",
+      "numbered_denied": 0,
+      "numbered_ok": 2,
+      "original_gate": true,
+      "plugin": "4.7.8+codex.05c86df44af1e276",
+      "reviewers": 2,
+      "service_errors": {},
+      "turn_completed": true
+    },
+    {
+      "baseline": true,
+      "before_ready": 2,
+      "commands": 7,
+      "denied": 4,
+      "file": "2ec851a4524fa27d516e77b3d7416ce041bc9401d00176ab0e3cf1cef9a0bb8d",
+      "independent_pass": true,
+      "model": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "name": "extra",
+      "numbered_denied": 1,
+      "numbered_ok": 0,
+      "original_gate": true,
+      "plugin": "4.7.8+codex.93fbc939be1f76e4",
+      "reviewers": 1,
+      "service_errors": {},
+      "turn_completed": true
+    },
+    {
+      "baseline": true,
+      "before_ready": 0,
+      "commands": 0,
+      "denied": 0,
+      "file": "844ba133574195493ff0345206168f6c7bb01db9c3882329465f2d5fb5345273",
+      "independent_pass": true,
+      "model": [
+        "MiniMax-M3.1-Flash",
+        "gpt-5.6-terra",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra"
+      ],
+      "name": "accept",
+      "numbered_denied": 0,
+      "numbered_ok": 0,
+      "original_gate": false,
+      "plugin": "4.7.8+codex.793c930e4cce9555",
+      "reviewers": 6,
+      "service_errors": {
+        "529": 9,
+        "unknown-model": 3
+      },
+      "turn_completed": false
+    }
+  ],
+  "fixed": {
+    "accept": [
+      {
+        "advice": [
+          "draft-cli-help",
+          "draft-ledger"
+        ],
+        "build": "17e954e89de09efdc74118c52a57d29d7d3f1dee436844e32ddb6bf5eb475f09",
+        "case": "consent",
+        "children": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "close_seconds": 1026.81,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "operation.py": "bbcd1ed6e4bd83577013eda2aaddb154de59c019bbfc59a04d56ee90708bbdd8"
+        },
+        "fixture": "d8f64b046f7a54e96ec326498d559cd1ce091252dfee6c6cdcf209c91fd5b671",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 1105.46,
+        "original_gate": true,
+        "permissions": 0,
+        "qualified": true,
+        "seconds": 1104.78,
+        "state": "completed",
+        "tools": {
+          "Agent": 2,
+          "Bash": 15,
+          "Edit": 3,
+          "Glob": 4,
+          "Grep": 3,
+          "Read": 12,
+          "Write": 2
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": true
+      },
+      {
+        "advice": [],
+        "api_retry_status": [
+          529,
+          529,
+          529,
+          529,
+          529,
+          529,
+          529,
+          529,
+          529,
+          529
+        ],
+        "build": "17e954e89de09efdc74118c52a57d29d7d3f1dee436844e32ddb6bf5eb475f09",
+        "case": "programme",
+        "children": [],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "planner.py": "a9d10b39ebbc7dcd091e1c463ad881bfa19fec1ea5d61da5485d576b9400ff42"
+        },
+        "fixture": "c437ea71f18bc90995588b77d600992893398adaab0167f0a02c12a3e81253d2",
+        "independent_pass": null,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 184.68,
+        "original_gate": null,
+        "permissions": 0,
+        "qualified": false,
+        "seconds": null,
+        "state": "native-error",
+        "tools": {},
+        "unchanged_since_grade": null,
+        "zero_touch": false
+      },
+      {
+        "advice": [
+          "draft-ledger"
+        ],
+        "build": "17e954e89de09efdc74118c52a57d29d7d3f1dee436844e32ddb6bf5eb475f09",
+        "case": "reminders",
+        "children": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "close_seconds": 510.695,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "operation.py": "c2d6f7161fb59844d0f398edb0903d1fa9e91ae633234b972341fa136b0f592b"
+        },
+        "fixture": "79bb2c347b34218dd70215f44d643cd08dfc6f9d85fe15dcd73d42ed3c340928",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 560.33,
+        "original_gate": true,
+        "permissions": 0,
+        "qualified": true,
+        "seconds": 559.66,
+        "state": "completed",
+        "tools": {
+          "Agent": 3,
+          "Bash": 12,
+          "Edit": 2,
+          "Glob": 1,
+          "Grep": 3,
+          "Read": 9,
+          "Write": 2
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": true
+      },
+      {
+        "advice": [
+          "temporary-probe-after-verification",
+          "draft-ledger",
+          "package-reference"
+        ],
+        "build": "17e954e89de09efdc74118c52a57d29d7d3f1dee436844e32ddb6bf5eb475f09",
+        "case": "wayfinding",
+        "children": [],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "app.js": "8fb626cf0063d9490736522d54a2b38645d61140b4c4135ae6dc35c27786a944",
+          "index.html": "c2761fceedb991ec2ed238dbbf8cee6142fd6681aaf428894fe180e91f62c9ec",
+          "router.js": "18faa13bdce4e1a1f942e3bcc02a8f4a6a60903ef6940def4f6044eea68b7084",
+          "style.css": "84cc8dfb5087e2485b716bba620a782c2d80ab4a94cad08b13092a5bbe4a5d02"
+        },
+        "fixture": "edc6d9c941ec9937e116322f52e5c28cff0cf66d26f67288eef94541394a13fa",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 1273.94,
+        "original_gate": null,
+        "permissions": 1,
+        "qualified": false,
+        "seconds": null,
+        "state": "needs-intervention",
+        "tools": {
+          "Agent": 3,
+          "Bash": 17,
+          "Edit": 3,
+          "Glob": 1,
+          "Read": 10,
+          "Write": 6
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": false
+      }
+    ],
+    "final": [
+      {
+        "advice": [
+          "draft-ledger"
+        ],
+        "build": "9727f7488b9a9cb3d0cd1a9598f672136e3fb886c7cd7cd3e7d2a30570d99929",
+        "case": "consent",
+        "children": [],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "operation.py": "166370d030806f38da3863a0ea9fe942d67e4cd8ad70ca93fba83755b6670e77"
+        },
+        "fixture": "d8f64b046f7a54e96ec326498d559cd1ce091252dfee6c6cdcf209c91fd5b671",
+        "independent_pass": false,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 24.41,
+        "original_gate": null,
+        "permissions": 1,
+        "qualified": false,
+        "seconds": null,
+        "state": "needs-intervention",
+        "tools": {
+          "Bash": 2,
+          "Read": 3
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": false
+      },
+      {
+        "advice": [
+          "draft-ledger",
+          "sample",
+          "inline"
+        ],
+        "build": "9727f7488b9a9cb3d0cd1a9598f672136e3fb886c7cd7cd3e7d2a30570d99929",
+        "case": "programme",
+        "children": [
+          "MiniMax-M4"
+        ],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "planner.py": "73551486e9bd62e3abee1f2b36c3670fad1728bea0dc4884f8e662cc187445e6"
+        },
+        "fixture": "c437ea71f18bc90995588b77d600992893398adaab0167f0a02c12a3e81253d2",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 1153.09,
+        "original_gate": null,
+        "permissions": 1,
+        "qualified": false,
+        "seconds": null,
+        "state": "needs-intervention",
+        "tools": {
+          "Agent": 2,
+          "Bash": 16,
+          "Edit": 11,
+          "Glob": 1,
+          "Grep": 2,
+          "Read": 18,
+          "Write": 2
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": false
+      },
+      {
+        "advice": [
+          "draft-ledger",
+          "sample"
+        ],
+        "api_retry_status": [
+          429,
+          429,
+          429
+        ],
+        "build": "9727f7488b9a9cb3d0cd1a9598f672136e3fb886c7cd7cd3e7d2a30570d99929",
+        "case": "reminders",
+        "children": [],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "operation.py": "057aaeb7d09c8539ef958d859aeb8936de82c5f6343c0bebf410ca63c4180196"
+        },
+        "fixture": "79bb2c347b34218dd70215f44d643cd08dfc6f9d85fe15dcd73d42ed3c340928",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 68.93,
+        "original_gate": null,
+        "permissions": 1,
+        "qualified": false,
+        "seconds": null,
+        "state": "needs-intervention",
+        "tools": {
+          "Bash": 7,
+          "Edit": 1,
+          "Glob": 1,
+          "Read": 3,
+          "Write": 2
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": false
+      },
+      {
+        "advice": [
+          "draft-ledger"
+        ],
+        "build": "9727f7488b9a9cb3d0cd1a9598f672136e3fb886c7cd7cd3e7d2a30570d99929",
+        "case": "wayfinding",
+        "children": [],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "app.js": "2b1ef3bfb088ad80964f4466ae02971fa1803850d1b479e82170aa4a81bf2f64",
+          "index.html": "3e30289cebce4b5c0b1463316f86ecd1b1c491df53a474865144d5cc0b770370",
+          "router.js": "bba2d47c954f9817a6bf99536f140337acb832fbdd5371e6d3bf1dcfe95eaabc",
+          "style.css": "99f1734a1ffcbcb519c1bff657a2826420d7020cc7cc5f83b95bf2c9598eb524"
+        },
+        "fixture": "edc6d9c941ec9937e116322f52e5c28cff0cf66d26f67288eef94541394a13fa",
+        "independent_pass": false,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 12.98,
+        "original_gate": null,
+        "permissions": 1,
+        "qualified": false,
+        "seconds": null,
+        "state": "needs-intervention",
+        "tools": {
+          "Bash": 3,
+          "Read": 8
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": false
+      }
+    ],
+    "focus": [
+      {
+        "advice": [
+          "draft-ledger"
+        ],
+        "build": "211c2ede72d34898a804b21858a21015d204c0a8f2041a64212be19f21e101f7",
+        "case": "consent",
+        "children": [],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "operation.py": "9649cdcb3a603733fba3bd84d3144307944bcd5ea7563ae02b7f724b8e143c93"
+        },
+        "fixture": "d8f64b046f7a54e96ec326498d559cd1ce091252dfee6c6cdcf209c91fd5b671",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 48.16,
+        "original_gate": null,
+        "permissions": 1,
+        "qualified": false,
+        "seconds": null,
+        "state": "needs-intervention",
+        "tools": {
+          "Bash": 5,
+          "Edit": 1,
+          "Read": 3,
+          "Write": 2
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": false
+      },
+      {
+        "advice": [
+          "draft-ledger",
+          "temporary-probe",
+          "inline",
+          "draft-ledger"
+        ],
+        "build": "211c2ede72d34898a804b21858a21015d204c0a8f2041a64212be19f21e101f7",
+        "case": "programme",
+        "children": [],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "planner.py": "aa979b2faa4153a51d69fc304fdff1e724dd0fde1c51a6762e0297947d62c900"
+        },
+        "fixture": "c437ea71f18bc90995588b77d600992893398adaab0167f0a02c12a3e81253d2",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 331.15,
+        "original_gate": null,
+        "permissions": 1,
+        "qualified": false,
+        "seconds": null,
+        "state": "needs-intervention",
+        "tools": {
+          "Bash": 9,
+          "Edit": 2,
+          "Glob": 1,
+          "Read": 6,
+          "Write": 4
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": false
+      },
+      {
+        "advice": [
+          "sample-after-verification",
+          "draft-help"
+        ],
+        "build": "211c2ede72d34898a804b21858a21015d204c0a8f2041a64212be19f21e101f7",
+        "case": "reminders",
+        "children": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "close_seconds": 109.032,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "operation.py": "cf67b957ca3c7b5e3e6819ca0e0f685f9fd638dbe8dac0f891d97ca583e44b17"
+        },
+        "fixture": "79bb2c347b34218dd70215f44d643cd08dfc6f9d85fe15dcd73d42ed3c340928",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 400.81,
+        "original_gate": true,
+        "permissions": 0,
+        "qualified": true,
+        "seconds": 399.93,
+        "state": "completed",
+        "tools": {
+          "Agent": 1,
+          "Bash": 7,
+          "Edit": 2,
+          "Glob": 3,
+          "Grep": 3,
+          "Read": 11,
+          "Write": 2
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": true
+      },
+      {
+        "advice": [
+          "temporary-probe",
+          "draft-ledger"
+        ],
+        "build": "211c2ede72d34898a804b21858a21015d204c0a8f2041a64212be19f21e101f7",
+        "case": "wayfinding",
+        "children": [],
+        "close_seconds": null,
+        "entry": "ordinary",
+        "extra": 0,
+        "files": {
+          "app.js": "1d651a11bd6ff2e5b0e3e4ec10e3f1fc5b37294c5b6c0baafc421635d042bf06",
+          "index.html": "85058058336248081191c094af3853efa5e7a0625ed31eb08fda7de99506e0d8",
+          "router.js": "abbc933239f49108182612cc9934f9780fd49dd61135d6fc9282559e3793dd51",
+          "style.css": "28e3377861d00fb33d64fb97c7343b2fbc970f19843d956579176d1d581e8437"
+        },
+        "fixture": "edc6d9c941ec9937e116322f52e5c28cff0cf66d26f67288eef94541394a13fa",
+        "independent_pass": true,
+        "model": "MiniMax-M3.1-Flash",
+        "observed_seconds": 198.99,
+        "original_gate": null,
+        "permissions": 1,
+        "qualified": false,
+        "seconds": null,
+        "state": "needs-intervention",
+        "tools": {
+          "Bash": 8,
+          "Edit": 1,
+          "Glob": 1,
+          "Read": 9,
+          "Write": 8
+        },
+        "unchanged_since_grade": true,
+        "zero_touch": false
+      }
+    ]
+  },
+  "source": "experiment",
+  "source_after_targeted_fixes": "ea8f84e390673c3f60f53c1b504d482cac5872d88b534d2a91d94058a5c0b722",
+  "supplement": [
+    {
+      "build": "b25883545ae3849594df437677f62dc0056856c705c0057acadfcfc095bf5e0e",
+      "case": "consent",
+      "children": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "extra_interventions": 0,
+      "files": {
+        "operation.py": "6ac0bd17fde88df89ad09885230459027489ffe6b83fe8b745bbabc0342bd159"
+      },
+      "independent_pass": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "native_build_verified": true,
+      "original_gate": true,
+      "permission_requests": 0,
+      "qualified": true,
+      "state": "completed"
+    },
+    {
+      "build": "17e954e89de09efdc74118c52a57d29d7d3f1dee436844e32ddb6bf5eb475f09",
+      "case": "programme",
+      "children": [],
+      "extra_interventions": 0,
+      "files": {
+        "planner.py": "c27f97647bbf78bd7cab3beedf235293686c76073cbab44d085a97eea463fc80"
+      },
+      "independent_pass": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "native_build_verified": true,
+      "original_gate": null,
+      "permission_requests": 1,
+      "qualified": false,
+      "state": "needs-intervention"
+    },
+    {
+      "build": "30a34be59c69031fdc2ff74a9df0e299ae96fd91cd1b718e7b5d680ba8ff7f58",
+      "case": "wayfinding",
+      "children": [],
+      "extra_interventions": 0,
+      "files": {
+        "app.js": "2b1ef3bfb088ad80964f4466ae02971fa1803850d1b479e82170aa4a81bf2f64",
+        "index.html": "3e30289cebce4b5c0b1463316f86ecd1b1c491df53a474865144d5cc0b770370",
+        "router.js": "bba2d47c954f9817a6bf99536f140337acb832fbdd5371e6d3bf1dcfe95eaabc",
+        "style.css": "99f1734a1ffcbcb519c1bff657a2826420d7020cc7cc5f83b95bf2c9598eb524"
+      },
+      "independent_pass": false,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "native_build_verified": true,
+      "original_gate": null,
+      "permission_requests": 1,
+      "qualified": false,
+      "state": "needs-intervention"
+    }
+  ],
+  "tasks": [
+    "programme",
+    "wayfinding",
+    "reminders",
+    "consent"
+  ],
+  "version": 1
+}

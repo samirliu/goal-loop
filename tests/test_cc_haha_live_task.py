@@ -15,6 +15,14 @@ import release_evidence as evidence
 
 
 class DesktopTask(unittest.TestCase):
+    def test_pin_review_roles_without_mutating_profile(self):
+        original = dict(id="provider", models={"main": "other", "haiku": "flash", "custom": "other"})
+        isolated = live.isolated_provider(original, "flash")
+        self.assertEqual(isolated["id"], original["id"])
+        self.assertEqual(set(isolated["models"]), {"main", "haiku", "sonnet", "opus", "fable", "custom"})
+        self.assertEqual(set(isolated["models"].values()), {"flash"})
+        self.assertEqual(original["models"], {"main": "other", "haiku": "flash", "custom": "other"})
+
     def test_final_check_latency_excludes_discarded_revisions_and_duplicate_checks(self):
         def check(at, files, passed, source='tool'):
             return dict(id=str(at), at=at, files=files, source=source, selection='all', code=0 if passed else 1,

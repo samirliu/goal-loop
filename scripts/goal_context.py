@@ -147,7 +147,7 @@ def checkpoint_gap(state, run, contract):
     receipt = verification_receipt(read_input(store._close_path(state, VERIFICATION_FEEDBACK)))
     if receipt.get('run') != run:
         return
-    first = next(iter(verification_records(receipt, contract)), {})
+    first = next((row for row in verification_records(receipt, contract) if row.get('entry_checkpoint')), {})
     checkpoint = first.get('entry_checkpoint')
     if checkpoint and checkpoint['files'] != checkpoint['initial_files']:
         changed = [name for name, digest in checkpoint['initial_files'].items()
@@ -209,6 +209,10 @@ def ordinary_feedback(state, contract, log, artifact=None):
     if result and rows and result.get('artifact_current') and (route:=rows[-1].get('execution_route')):
         if route['action']==result['action'] and (not route.get('method_id') or result.get('instruction')):
             result['execution_route'] = route
+    if (result and result.get('artifact_current') and result.get('source') == 'verify'
+            and rows and rows[-1].get('artifact') == artifact and rows[-1].get('external_pending')):
+        result = dict(result, external_pending=rows[-1]['external_pending'],
+                      independent_checks=rows[-1].get('independent_checks', []))
     return result
 
 
@@ -929,7 +933,7 @@ def compile_view(root, state, fd, auto=False):
     instruments = instrument_view(root, state, fd, settlement_cap) if stamped else None
     sessions, end_command = controller_view(root, state)
     ordinary = [s for s in sessions if s.get('active') and (s.get('codex_hooks') or s.get('review_transcript'))]
-    if stamped and runner and any(s.get('codex_hooks') for s in ordinary):
+    if stamped and runner and ordinary:
         evidence_gap = checkpoint_gap(state, runner['run'], contract_digest) or evidence_gap
     control_path = state/store.CONTROL_FILE
     control_bytes = read_input(control_path)
@@ -1261,10 +1265,16 @@ def compile_view(root, state, fd, auto=False):
             current.update(action='repair-review')
         elif next_step == 'report-evidence-gap':
             current.update(action='report-gap')
+        if current.get('external_pending') and ordinary:
+            current['independent_checks'] = independent_checks(state, current['open_checks'], current['external_pending'])
         planned = feedback.route(current)
+        if planned['reason_code'] == 'external' and not evidence_gap:
+            value['next'] = 'wait-for-external-result'
+            value.pop('next_command', None)
         previous_route = loop_feedback.get('execution_route',{})
         value['execution_route'] = (previous_route if previous_route.get('action')==planned['action']
-                                    and planned['action'] not in ('submit','wait','repair-review') else planned)
+                                    and planned['action'] not in ('submit','wait','repair-review')
+                                    and not current.get('external_pending') else planned)
         if value['execution_route']['action'] in ('submit','repair-review','wait'):
             loop_feedback.pop('instruction',None)
     return value, commands
@@ -1316,8 +1326,14 @@ def verification_handoff(root, state, fd, summary, auto):
         if route['action']=='submit':
             summary.pop('instruction',None)
     if fresh['next'] in ('review-and-submit-close', 'review-remaining-criteria-and-close'):
-        if fresh['pending'] and any(s.get('active') and s.get('method_scope') == 'goal'
-                                    for s in fresh['binding']['host_sessions']):
+        ordinary = any(s.get('active') and s.get('method_scope') == 'goal'
+                       for s in fresh['binding']['host_sessions'])
+        if ordinary:
+            summary['evidence_policy'] = (
+                'Use the saved results for this revision. Before optional probes, inspect the source and '
+                'let independent review identify any concrete gap. Avoid scratch files and shell experiments. '
+                'Preserve mandatory runtime checks and report missing evidence.')
+        if fresh['pending'] and ordinary:
             summary.update(next='finish-work-plan', pending_tasks=fresh['pending'],
                            plan=str(state/'work-plan.md'), after_plan_edit=fresh['verify_current'],
                            instruction='Check that each task is actually complete. Mark only finished tasks '
@@ -1325,6 +1341,13 @@ def verification_handoff(root, state, fd, summary, auto):
                                        'If the handoff is missing, run after_plan_edit.')
             return
         summary['submit'] = fresh['submissions']['close']
+        if (ordinary and fresh['next'] == 'review-remaining-criteria-and-close'
+                and not fresh['pending'] and not fresh.get('paused') and not fresh.get('expired')
+                and not fresh.get('iteration_budget', {}).get('exhausted')
+                and (fresh.get('execution_route') or {}).get('action') != 'wait'
+                and (prepare := summary['submit'].get('review', {}).get('prepare_command'))):
+            summary.update(next_command=prepare, instruction='Prepare the independent review on these files now. '
+                           'Use its returned ticket. The original Gate still decides delivery.')
         if 'deliver' in fresh['submissions']:
             summary['deliver'] = fresh['submissions']['deliver']
             if command := summary['deliver'].get('ready_command'):
@@ -1337,6 +1360,38 @@ def verification_handoff(root, state, fd, summary, auto):
         summary['coverage'] = fresh['submissions']['close']['review']['coverage']
 
 
+def independent_checks(state, opened, blocked):
+    """Require an explicit AC-to-job mapping in the existing v2 plan."""
+    graph_path = store._close_path(state, 'proposals/crew.json')
+    if not graph_path.is_file() or not (state/'work-plan.md').is_file():
+        return []
+    try:
+        graph, jobs, edges = crew.load_graph(graph_path)
+    except (ValueError, KeyError, TypeError, OSError):
+        return []
+    if graph['version'] != 2:
+        return []
+    rows = (state/'work-plan.md').read_text().splitlines()
+    bindings = {}
+    for job in jobs:
+        matches = [line for line in rows if re.match(r'^- \[[ x]\] '+job['id']+r'\b', line)]
+        if len(matches) != 1 or set(job['files']) != {f.strip() for _,files in PLAN_SCOPE.findall(matches[0]) for f in files.split(',')}:
+            return []
+        checks = re.findall(r'\bAC-\d+\b', matches[0])
+        for ac in checks:
+            if ac in bindings:
+                return []
+            bindings[ac] = job['id']
+    if not set(blocked) <= bindings.keys():
+        return []
+    if not all((state.parent/name).is_file() and (state.parent/name).resolve() == state.parent/name
+               for name in graph['inputs']):
+        return []
+    waiting = {bindings[k] for k in blocked}
+    return [k for k in opened if k in bindings and bindings[k] not in waiting
+            and not edges[bindings[k]]]
+
+
 def verify_with_feedback(root, state, fd, command, value):
     binding = value['binding']
     artifact = binding['artifact']
@@ -1344,7 +1399,8 @@ def verify_with_feedback(root, state, fd, command, value):
     before = read_input(path)
     controllers = [row for row in binding['host_sessions'] if row.get('active')]
     checkpoint = None
-    if before is None and len(controllers) == 1 and controllers[0].get('codex_hooks'):
+    if len(controllers) == 1 and (controllers[0].get('codex_hooks') or controllers[0].get('review_transcript')) and not any(
+            row.get('entry_checkpoint') for row in verification_records(verification_receipt(before), binding['contract'])):
         checkpoint = controller_host().entry_checkpoint(root, controllers[0])
     started = time.time()
     result = protected(root, [*command, '--expect-artifact', artifact], value['deadline_monotonic'], fd, 'exclusive-read')
@@ -1391,6 +1447,12 @@ def verify_with_feedback(root, state, fd, command, value):
                 external[match[2]] = match[4]
         if external:
             event['external_pending'] = external
+            # A controller-less local-only checker can repair its own bound floor.
+            # In a native run require an existing graph and disjoint ready work.
+            if not controllers and not value['pending']:
+                event['independent_checks'] = [k for k in recent['open_checks'] if k not in external]
+            else:
+                event['independent_checks'] = independent_checks(state, recent['open_checks'], external)
             if (not recent['open_checks'] and not value['pending']
                     and not (set(recent['other_checks']) - external.keys())):
                 recent = dict(recent, action='wait')
@@ -1441,6 +1503,8 @@ def verify_with_feedback(root, state, fd, command, value):
                 event['guidance'] = instruction
         selected = feedback.apply_route(event)
         summary['execution_route'] = selected
+        if selected['reason_code'] == 'independent-local-check':
+            event['guidance'] = 'Repair only '+selected['target']+'. Keep external requirements pending.'
         summary['action'] = selected['action']
         if event.get('guidance'):
             summary['instruction'] = event['guidance']
@@ -1498,6 +1562,20 @@ def require_current_action(root, value, revision, action):
                          'Inspect the current map and recheck the request before resubmitting.\n'+refresh)
 
 
+def guard_draft(value):
+    if value.get('stamped'):
+        return
+    for owner in value.get('binding', {}).get('host_sessions', []):
+        request = owner.get('request') or ''
+        if not request:
+            continue
+        forbidden = controller_host().module('goal_ordinary').forbidden_before(request)
+        for line in value.get('acceptance', []):
+            if any(cmd in check for check in re.findall(r'check: *`([^`]+)`', line) for cmd in forbidden):
+                raise ValueError('Pre-edit check prohibited by original request. Stamp runs the checks. '
+                                 'Resolve the ordering conflict before approval.')
+
+
 def run_bound_action(project, revision, action, auto, *, current_check):
     # The lock is retained across exec, so a cooperating ledger writer cannot
     # change the validated revision before the existing command consumes it.
@@ -1514,6 +1592,8 @@ def run_bound_action(project, revision, action, auto, *, current_check):
             os.close(fd)
     with access(project, write=action in ('stamp', 'gate', 'verify', 'close', 'retry-close', 'receipt', 'recover'), recovery=action in ('recover', 'end'), verify=False) as (root, state, fd):
         value, commands = compile_view(root, state, fd, auto)
+        if action in ('stamp','verify','gate'):
+            guard_draft(value)
         if current_check:
             crew.require(action == 'verify' and revision and value.get('binding', {}).get('verification_scope') == revision,
                          'stale-check: use the current goal check command')
@@ -1583,6 +1663,7 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
         crew.require(action in value.get('submissions', {}), 'submission unavailable; use current context')
         if action == 'stamp':
             crew.require(not request, 'stamp submission takes no judgment fields')
+            guard_draft(value)
             # Smoke and approval share the existing deadline and write lock.
             # A repair normally starts with failing criteria. A completed
             # FAIL is a valid smoke observation, never a completion claim;

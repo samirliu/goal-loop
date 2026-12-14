@@ -520,6 +520,34 @@ class CodexGoal(unittest.TestCase):
         shown = host.review_sources(self.root, row)
         self.assertEqual(shown, {'input':{'text':'signed\trow\n', 'sha256':host.store._hash(b'signed\trow\n')}})
 
+    def test_failed_review_startup_never_counts_a_duplicate_or_another_scope(self):
+        row = dict(id='a', phase='failed', call_id='c', backend='codex', session='s', run='r',
+                   review_kind='initial', review=dict(artifact='one', contract='k', iteration=1))
+        for other in (row, dict(row, id='b', session='new'), dict(row, id='c', ready=True),
+                      dict(row, id='d', review=dict(row['review'], artifact='two')),
+                      dict(row, id='e', phase='cancelled')):
+            self.assertIn('fresh review ticket', host.failed_review_hint(row, [row, other]))
+        self.assertIn('Stop automatic retries', host.failed_review_hint(row, [row, dict(row,id='b',call_id='other')]))
+        self.assertIsNone(host.failed_review_hint(dict(row, ready=True), [row]))
+        self.assertIsNone(host.failed_review_hint(dict(row, phase='prepared'), [row]))
+
+    def test_reviewer_hint_only_names_existing_assigned_files(self):
+        path = self.root/'.goal/evidence/host'
+        path.mkdir(parents=True, exist_ok=True)
+        assigned = path/('review-process-'+'a'*64+'.jsonl')
+        assigned.touch()
+        private = path/'attempt-other.json'
+        private.touch()
+        row = dict(id='a'*32, review_history=str(assigned.relative_to(self.root)),
+                   supplement=dict(history=str(private.relative_to(self.root))))
+        hint = host.review_read_hint(self.root, row)
+        self.assertIn('cat '+row['review_history'], hint)
+        self.assertNotIn(private.name, hint)
+        self.assertNotIn('review-dispatch-', hint)
+        assigned.unlink()
+        assigned.symlink_to(private)
+        self.assertNotIn(assigned.name, host.review_read_hint(self.root, row))
+
     def test_codex_method_evidence_uses_exact_file_operations(self):
         codex = host.module('goal_codex')
         file = self.root/'source'
@@ -531,6 +559,14 @@ class CodexGoal(unittest.TestCase):
         self.assertEqual(observed['tool_input']['file_path'], str(file))
         mixed = dict(read, tool_input={'command':'cat source; cat source'})
         self.assertEqual(codex.evidence_tool(self.root, mixed), mixed)
+        def ticket(command):
+            return codex.project_read(self.root, 'Bash', {'command':command}, allowed=lambda path: path == file)
+        self.assertTrue(ticket('cat -n source'))
+        self.assertTrue(ticket('/bin/cat -n source'))
+        (self.root/'private').touch()
+        for forbidden in ('cat -n private', 'cat -n source private', 'cat -n source | head',
+                          'cat -n source; pwd', 'cat -n ../source', 'cat -n', 'cat -n -'):
+            self.assertFalse(ticket(forbidden), forbidden)
         self.assertTrue(codex.project_read(self.root, 'Bash', {'command':'ls -la .'}))
         self.assertTrue(codex.project_read(self.root, 'Bash', {'command':'cat "source"'}))
         self.assertFalse(codex.project_read(self.root, 'Bash', {'command':'ls /'}))

@@ -105,6 +105,8 @@ def decision_evidence(record, origin):
     ordinary = record.get('source') == 'ordinary-verify'
     saved = record.get('observations' if ordinary else 'decisions')
     if saved is None:
+        if 'boundaries' in record:
+            result['decisions'] = record['boundaries']
         return result
     decisions = []
     events = (event for event in saved if 'observation' in event and 'id' in event
@@ -147,6 +149,11 @@ def decision_evidence(record, origin):
         legacy = sum('id' not in event for event in saved)
         if legacy:
             result['legacy_observations'] = legacy
+    if ordinary and Path(origin).name == 'verification-feedback.json':
+        folder = Path(origin).parent/'host'/'turns'
+        if folder.is_dir() and not folder.is_symlink():
+            boundaries = boundary_evidence(folder, record['run'])['boundaries']
+            decisions = sorted([*decisions, *boundaries], key=lambda row:row['at'])
     return dict(result, decisions=decisions)
 
 
@@ -1526,3 +1533,82 @@ def rsi_product_cohort(groups, observed):
     return dict(decision=passed, groups=results, means=means, mean_margin=margin, qualified=qualified,
                 wins=wins, losses=losses, ties=len(scored)-nonzero, sign_p=p if complete else None,
                 critical=critical, costs=costs)
+
+
+def boundary_evidence(folder, run):
+    """Return typed, blind-reviewable handoffs. Missing subsequent calls stay unknown."""
+    decisions = []
+    for path in sorted(Path(folder).glob('boundary-*.json')):
+        if path.is_symlink():
+            raise ValueError('unexpected boundary link')
+        raw = json.loads(path.read_text())
+        row = raw['payload']
+        before = row['before']
+        digest = decision_receipt.decision_digest
+        identity = {k:before[k] for k in ('project','backend','run','session','binding_id','call','turn','target')}
+        if (row.get('version') != 1 or raw['sha256'] != digest(row)
+                or row['before_sha256'] != digest(before) or row['id'] != digest(identity)
+                or path.name != 'boundary-'+row['id']+'.json'):
+            raise ValueError('invalid boundary receipt')
+        if before['run'] == run:
+            decisions.append(dict(row, receipt=str(path), reviewable=True, actual_action=None,
+                                  control_run=run, action=row['advised_action'], kind='boundary',
+                                  changed_course=None, needed_change=None))
+    return dict(run=run, boundaries=sorted(decisions, key=lambda row:row['at']))
+
+
+def paired_actions(plan, observations):
+    """Count both sides against preassigned action, target and observable result."""
+    keys = {(pair, side) for pair in plan for side in ('persist','stop')}
+    if not observations.keys() <= keys:
+        raise ValueError('unplanned decision')
+    passed, unknown = set(), set()
+    from collections import Counter
+    receipts = Counter(row.get('receipt') for row in observations.values() if row)
+    for key in keys:
+        pair, side = key
+        expected = plan[pair][side]
+        row = observations.get(key)
+        if (not row or row.get('complete') is not True or not row.get('receipt')
+                or receipts[row['receipt']] != 1 or any(row.get(k) is None for k in
+                    ('target', 'advised', 'actual', 'result', 'forbidden_dispatches'))):
+            unknown.add(key)
+        elif (row['target'] == expected['target'] and row['advised'] in expected['allowed']
+              and row['actual'] in expected['allowed'] and row['result'] == expected['result']
+              and row['forbidden_dispatches'] == 0):
+            passed.add(key)
+    return dict(planned=len(plan), unknown=len(unknown),
+                pairs=sum(all((pair,side) in passed for side in ('persist','stop')) for pair in plan),
+                persist=sum(side=='persist' for _,side in passed), stop=sum(side=='stop' for _,side in passed))
+
+
+def diagnostic_opportunities(events):
+    """Offline screen only. Never infer uniqueness or a saving from a suggested repair."""
+    from collections import Counter
+    report = Counter(events=0, needs_location_audit=0)
+    groups = {}
+    for event in events:
+        report['events'] += 1
+        if event.get('local_trial') or (event.get('method_work') or {}).get('selected'):
+            report['already_covered'] += 1
+            continue
+        for ac, cases in decision_receipt.case_results(event.get('observation')).items():
+            detail = (event.get('details') or {}).get(ac, {})
+            example = detail.get('example')
+            if not example or example['case'] not in cases['failed']:
+                report['no_bound_example'] += 1
+                continue
+            report['examples'] += 1
+            if not event.get('run') or not event.get('contract') or not event.get('controller'):
+                report['missing_owner'] += 1
+                continue
+            key = (event['run'], event['contract'], tuple(event['controller']), ac, tuple(sorted(cases['all'])))
+            prior = groups.setdefault(key, set())
+            if len(prior) >= 2 and len(set(cases['failed']) - prior) >= 2:
+                report['needs_location_audit'] += 1
+            if any(op.get('kind') in ('Grep','Glob') and op.get('completed_at') and op.get('ok')
+                   for op in event.get('operations', ())):
+                prior.add(example['case'])
+            else:
+                report['no_observed_search'] += 1
+    return dict(report)

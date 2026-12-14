@@ -84,6 +84,12 @@ def status_permissions(plugin, project):
                                 'status', '--project', str(project)])+')' for python in interpreters]
 
 
+def isolated_provider(provider, model):
+    """Pin the test roles in a copy. The user's provider can map reviewers elsewhere."""
+    roles = {'main', 'haiku', 'sonnet', 'opus', 'fable', *provider.get('models', {})}
+    return dict(provider, models=dict.fromkeys(sorted(roles), model))
+
+
 def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=False):
     if await_permissions and not ordinary:
         raise ValueError('awaiting operator permissions requires ordinary entry')
@@ -96,7 +102,7 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
     matches = [p for p in registry['providers'] if model in p.get('models', {}).values()]
     if len(matches) != 1:
         raise ValueError(f'expected one configured cc-haha provider for {model}; found {len(matches)}')
-    provider = matches[0]
+    provider = isolated_provider(matches[0], model)
     if provider.get('apiFormat') != 'anthropic' or provider.get('authStrategy') not in ('auth_token', 'api_key'):
         raise ValueError('this driver needs an Anthropic-compatible cc-haha provider')
     pid = provider['id']
@@ -582,7 +588,8 @@ def collect(out, sid):
                   actual_tools=dict(tools), state=state, original_gate=original_gate,
                   graded_delivery_bytes=graded_delivery_bytes, independent_pass=grade.returncode==0,
                   after_registered_pass=after_registered_pass(events, end, group_calls, native.report_pass),
-                  qualified=bool(verified and models==[frozen['model']] and delivered and grade.returncode==0),
+                  qualified=bool(verified and models==[frozen['model']] and delivered and grade.returncode==0
+                                 and all(not group or group == [frozen['model']] for group in child_models.values())),
                   child_models=child_models, user_submissions=len(sent), **interactions,
                   native_answer_at=terminal.get('native_answer_at', None if failed else message_complete_at),
                   native_message_complete_at=message_complete_at,

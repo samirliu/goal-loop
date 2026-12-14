@@ -12,6 +12,34 @@ spec.loader.exec_module(guide)
 
 
 class OrdinaryGuidance(unittest.TestCase):
+    def test_system_inventory_only_with_local_checker_and_optional_literal_listing(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            cmd = 'node --version; ls /opt/local/modules 2>/dev/null | head -5; ls /opt/lib/ | head -20'
+            request = 'Verify with python3 -BI public_check.py first.'
+            self.assertFalse(guide.runtime_inventory(root, request, cmd))
+            (root/'public_check.py').touch()
+            self.assertTrue(guide.runtime_inventory(root, request, cmd))
+            combined = 'ls -la '+str(root/'.goal')+'; echo "---"; node --version; echo "---"; ls /opt/lib/ 2>/dev/null | head'
+            self.assertTrue(guide.runtime_inventory(root, request, combined))
+            for extra in ('; touch file', '; ls ../elsewhere', '; echo $(pwd)', '; pwd', ' && echo ---'):
+                self.assertFalse(guide.runtime_inventory(root, request, combined+extra))
+            for suffix in (' Check dependencies.', ' Inspect /opt/lib/.', ' 请确认版本。'):
+                self.assertFalse(guide.runtime_inventory(root, request+suffix, cmd))
+            for bad in (cmd+'; echo x', cmd+' >out', 'node --version; ls '+str(root),
+                        'node --version; ls /opt/../etc', 'node --version', 'node --version; ls /opt/$(pwd)'):
+                self.assertFalse(guide.runtime_inventory(root, request, bad))
+
+    def test_late_check_requires_a_full_current_measurement(self):
+        view = dict(next='review-remaining-criteria-and-close', binding=dict(artifact='new'))
+        row = dict(type='original-check', native_call='call', artifact='new', checks=['AC-1','AC-2'],
+                   observation=['AC-1','AC-2'], details={'AC-2':{'exit':0}})
+        self.assertTrue(guide.current_pass(view, [row], 'AC-2'))
+        for change in (dict(artifact='old'),dict(native_call=None),dict(observation=['AC-2']),
+                       dict(details={}),dict(type='observed-edit')):
+            self.assertFalse(guide.current_pass(view, [row, dict(row, **change)], 'AC-2'))
+        self.assertFalse(guide.current_pass(dict(view,evidence_gap={'reason':'missing'}),[row],'AC-2'))
+
     def test_draft_needs_one_literal_existing_project_checker(self):
         initial = {'tools/check.js': 'a'*64, 'empty.py': None, 'unseen.py': 'missing', '../outside.py': 'b'*64}
         literal = 'node tools/check.js'
@@ -52,11 +80,13 @@ class OrdinaryGuidance(unittest.TestCase):
         example = "printf '%s' 'two; lines' | python3 -BI app.py"
         doc = "python3 app.py <<'END'\ntext\nEND"
         loop = 'for data in 1 2 3; do echo "$data"; printf "%s" "$data" | python3 app.py; done'
-        for command in (example, example+'; echo data|python3 ./app.py', doc, loop, example+' && '+example,
+        for command in (example, example+'; echo; '+example+'; echo', example+'; echo data|python3 ./app.py', doc, loop, example+' && '+example,
                         'cd '+shlex.quote(str(root))+' && '+example,
                         "python3 -c 'import runpy; runpy.run_path(\"app.py\")'"):
             self.assertTrue(guide.sample(root, command, 'app.py'), command)
         for command in (doc+'\ntrue', doc.replace("'END'", 'END'), example+'; pwd',
+                        'echo; echo', example+'; echo hi', example+'; echo; echo',
+                        example+'; echo; '+example.replace('app.py', 'other.py'),
                         loop.replace('echo', 'rm'), loop.replace('app.py;', 'app.py; pwd;'),
                         loop.replace('app.py', 'other.py'), loop.replace('in 1', 'in $(ls)'),
                         'echo data | custom app.py', example+'; echo data | python3 other.py',
