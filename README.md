@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**v4.7.9** gives Claude Code, cc-haha, and Codex a verifiable way to finish multi-step work. Start with a deliverable and acceptance criteria. The plugin keeps the original request, records checks against the files they ran on, and lets you resume from the project ledger after an interruption.
+**v4.7.10** gives Claude Code, cc-haha, and Codex a verifiable way to finish multi-step work. Start with a deliverable and acceptance criteria. The plugin keeps the original request, records checks against the files they ran on, and lets you resume from the project ledger after an interruption.
 
 - **Keep execution tied to acceptance.** Goal Loop uses open issues and check results to guide the next action. It requests independent review when the original requirements need judgment.
 - **Carry progress between sessions.** The host runs `status`, `pause`, `resume`, and `clear` as commands. `resume --run` explicitly continues work from the saved goal.
@@ -22,6 +22,8 @@ Open the English interactive diagram locally after downloading or cloning the re
 | **Evolve** | Can reuse a verified source or group equivalent edits within an authorized checkpoint. The plugin uses actual tool actions and original checks to decide whether the trial was adopted, reused, or withdrawn. |
 
 The **original Gate** decides delivery. Ordinary goals must pass the original audit and Gate on the current revision. Registered desktop goals also require the host turn to reach its native terminal state. The offline history and scoring tools help maintainers review delivery quality, handovers, and time to close.
+
+**New in 4.7.10** · A passing check now surfaces any unresolved independent review. Pinned writers keep their assignment during drafting. The isolated [self-improvement experiment](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/objective-improvement-panel.md) compared deliveries and retained the parent when there was no measured gain.
 
 **New in 4.7.9** · Ordinary goals keep requested checks tied to the right revision and offer the next review command after verification. Status queries preserve the active goal. Codex reviewers can read a single in-scope file with line numbers and receive guidance if a reviewer fails to start. The focused cc-haha retest delivered two of four previously interrupted tasks without intervention. See the [autonomy validation](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-execution-autonomy.md) and [review and permission retest](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md).
 

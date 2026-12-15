@@ -2,7 +2,9 @@
 
 [English](README.md) · **简体中文**
 
-**v4.7.9** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
+**v4.7.10** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
+
+**4.7.10 更新** · 整组检查通过时仍会提示未解决的独立审阅意见。指定执行角色的文件在草拟阶段就为它保留。新增[隔离自我改进试验](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/objective-improvement-panel.md)，实际交付没有改善时保留原版。
 
 **4.7.9 更新** · 普通目标把用户指定的检查绑定到对应版本，全检后直接提示下一步审阅命令。查询进度保留当前目标。Codex 审阅者可以带行号读取票据范围内的单个文件，启动失败后会收到处理提示。此前因权限中断的四笔普通目标中，两笔在 cc-haha 定向复测中实现零接手交付。[单目标执行验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-execution-autonomy.md) · [权限与审阅复测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md)
 
