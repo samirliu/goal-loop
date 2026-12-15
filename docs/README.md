@@ -1,6 +1,6 @@
 # 文档索引
 
-当前版本 **4.7.9**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[English README](../README.md) · [中文版 README](../README.zh-CN.md) · [根 SKILL](../SKILL.md)
+当前版本 **4.7.10**。从仓库 README 安装，按根 SKILL 和下列能力说明执行。插件入口由根 SKILL 生成。[English README](../README.md) · [中文版 README](../README.zh-CN.md) · [根 SKILL](../SKILL.md)
 
 ## 架构资料
 
@@ -8,7 +8,7 @@
 
 [4.7.9 普通目标权限与审阅复测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md) · [4.7.8 普通目标的授权中断与审阅交接](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-handoffs.md) · [目标执行设计](https://github.com/samirliu/goal-loop/blob/main/docs/architecture/goal-execution.md)
 
-## 4.7.9 使用手册
+## 4.7.10 使用手册
 
 | 范围 | 入口 |
 | --- | --- |
