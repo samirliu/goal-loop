@@ -18,6 +18,32 @@ DECIMAL = r'-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)'
 METRIC_REPORT = re.compile(rf'observed=({DECIMAL}) expect=(<=|>=|==|<|>)({DECIMAL})')
 
 
+def shadowed_file(root, name):
+    """A project input or declared output cannot be measured through a ledger copy."""
+    if (not name or name.startswith('.') or name in ('goal.md', 'work-plan.md', 'pre-reg.md')
+            or '/' in name or '\\' in name or '\0' in name):
+        return False
+    if (root/name).is_file():
+        return True
+    plan = root/'.goal/work-plan.md'
+    return (plan.is_file() and not plan.is_symlink()
+            and any(name == path.strip()
+                    for row in re.findall(r'^- \[[ x]\] T\d+\b[^\n]*?\bfiles[=:] *([^|\n]+)', plan.read_text(), re.M)
+                    for path in row.split(',')))
+
+
+def checker_shadow(root, diagnostic):
+    """A missing deliverable at project root is still a valid failing baseline."""
+    trace = diagnostic.rsplit('Traceback (most recent call last):', 1)
+    if len(trace) != 2 or 'File "' + str(root/'.goal/checks') + '/' not in trace[1]:
+        return False
+    matched = re.search(r"""^FileNotFoundError: .+?: (['"])(.+)\1\s*\Z""", trace[1], re.M)
+    if not matched:
+        return False
+    path = root/matched[2]
+    return path.parent == root/'.goal' and shadowed_file(root, path.name)
+
+
 BEFORE_FIELDS = ('id', 'at', 'source', 'controller', 'generation', 'iteration', 'artifact', 'files', 'measurement_issues',
                  'checks', 'selection', 'observation', 'evidence', 'details', 'external_pending', 'visual')
 
@@ -624,6 +650,9 @@ def visual_feedback(rows, artifact=None):
 if __name__ == '__main__':
     # The Gate and progress estimator must agree on the named case universe.
     import sys
+    if len(sys.argv) == 3 and sys.argv[1] == 'checker-shadow':
+        from pathlib import Path
+        raise SystemExit(0 if checker_shadow(Path(sys.argv[2]).resolve(), sys.stdin.read()) else 1)
     if len(sys.argv) != 3 or sys.argv[1] != 'check-cases':
         raise SystemExit(2)
     raise SystemExit(0 if case_report(sys.stdin.read(8193), sys.argv[2] != '0') else 1)

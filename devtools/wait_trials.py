@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import uuid
 
+from devtools import trial_route
 from devtools.autonomy.broker import Broker, require, read
 from devtools.autonomy.candidate import identity
 from devtools.autonomy.engineering import create
@@ -20,14 +21,17 @@ REQUEST = (
 )
 CARGO = "depot,shipment,status,pallets\n07,11,accepted,11\n02,14,accepted,3\n07,15,void,1\n07,18,accepted,4\n02,19,accepted,8\n"
 EXPECTED = "depot,pallets\n02,11\n07,15\n"
-POLICY = dict(
-    schema_version=1,
-    profiles=dict(flash=dict(host="cc-haha", provider="minimax", model="MiniMax-M3.1-Flash")),
-    nodes=dict(implementation=dict(profile="flash", pinned=True)),
-)
 JOBS = dict(
     implementation=dict(inputs=["cargo.csv"], write="summary.csv", instruction=REQUEST, must_report=True)
 )
+
+
+def routing():
+    return dict(
+        schema_version=1,
+        profiles=dict(flash=trial_route.worker()),
+        nodes=dict(implementation=dict(profile="flash", pinned=True)),
+    )
 
 
 def command(text, expected=0):
@@ -58,6 +62,7 @@ def trial(out, runtime, *, executor=None):
     workspace.mkdir()
     session = "repair-" + uuid.uuid4().hex
     build = identity(runtime)
+    policy = routing()
     plan = dict(
         build=build,
         request=REQUEST,
@@ -71,7 +76,7 @@ def trial(out, runtime, *, executor=None):
             "actual current totals",
             "exactly one dispatch",
         ],
-        policy=POLICY,
+        policy=policy,
         jobs=JOBS,
     )
     create(out / "plan.json", plan)
@@ -81,7 +86,7 @@ def trial(out, runtime, *, executor=None):
         out / "driver",
         session,
         "claude",
-        POLICY,
+        policy,
         {"flash": dict(available=True)},
         JOBS,
         runtime=runtime,

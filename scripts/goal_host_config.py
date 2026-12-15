@@ -7,7 +7,7 @@ from pathlib import Path
 import shlex
 
 
-def mapped_shell(project, request, *, reads=False):
+def mapped_shell(project, request, *, reads=False, writes=False):
     """An optional, per-project guidance policy. It cannot grant a host permission."""
     config = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home()/'.claude')
     path = config/'goal-loop-shell.json'
@@ -22,6 +22,10 @@ def mapped_shell(project, request, *, reads=False):
         raise ValueError('invalid mapped shell profile')
     if type(value.get('project_reads_only', False)) is not bool:
         raise ValueError('invalid input boundary')
+    if type(value.get('project_writes_only', False)) is not bool:
+        raise ValueError('invalid output boundary')
+    if writes:
+        return value.get('project_writes_only', False)
     return value.get('project_reads_only', False) if reads else commands
 
 

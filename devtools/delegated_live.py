@@ -9,18 +9,21 @@ import shlex
 import sys
 import time
 
+from devtools import trial_route
 from devtools.autonomy.attach import configured
 from devtools.autonomy.engineering import create
 from devtools.autonomy.workers import cc
 from devtools.wait_trials import EXPECTED, JOBS, REQUEST, CARGO, prepare_depot, require
 
-MODEL = "MiniMax-M4"
-POLICY = dict(
-    schema_version=1,
-    profiles=dict(worker=dict(host="cc-haha", provider="minimax", model=MODEL)),
-    nodes=dict(implementation=dict(profile="worker", pinned=True)),
-)
 CAPS = dict(worker=dict(available=True))
+
+
+def routing():
+    return dict(
+        schema_version=1,
+        profiles=dict(worker=trial_route.worker(default="MiniMax-M4")),
+        nodes=dict(implementation=dict(profile="worker", pinned=True)),
+    )
 
 
 def prepare(case):
@@ -42,8 +45,8 @@ def prepare(case):
     )
 
 
-def authorize(config, project, frozen):
-    create(config / "goal-loop-routing.json", dict(routing=POLICY, capabilities=CAPS))
+def authorize(config, project, frozen, routes):
+    create(config / "goal-loop-routing.json", dict(routing=routes, capabilities=CAPS))
     settings = config / "settings.json"
     policy = cc.ev.read(settings)
     for path in (frozen["package"], frozen["installed"]):
@@ -66,19 +69,20 @@ def run(out):
     prepare(case)
     private.mkdir()
     controller.mkdir()
-    create(private / "plan.json", dict(task=cc.ev.tree(case), jobs=JOBS, routing=POLICY, capabilities=CAPS))
+    routes = routing()
+    create(private / "plan.json", dict(task=cc.ev.tree(case), jobs=JOBS, routing=routes, capabilities=CAPS))
     try:
         state = cc.stage(
             case,
             controller,
-            Path.home() / ".claude",
+            trial_route.profile(),
             Path("/Applications/Claude Code Haha.app"),
-            cc.MODEL,
+            trial_route.model(),
             ordinary=True,
             mapped_shell=True,
         )
         project, config, _, _, _, frozen = state
-        authorize(config, project, frozen)
+        authorize(config, project, frozen, routes)
         with ExitStack() as stack:
 
             def attach(sid):
@@ -99,7 +103,7 @@ def run(out):
                             session=sid,
                             backend="claude",
                             run=session["run"],
-                            routing=POLICY,
+                            routing=routes,
                             capabilities=CAPS,
                             jobs=JOBS,
                         ),
@@ -115,18 +119,27 @@ def run(out):
     cc.ev.save(controller / "observation-ended.json", dict(session=sid, observed=time.time()))
     result = cc.collect(controller, sid)
     records = [cc.ev.read(p) for p in (private / "driver").glob("*/*-receipt.json")]
+    verdict = assess(project, frozen["build"], routes, result, records)
+    create(out / "result.json", verdict)
+    return verdict
+
+
+def assess(project, build, routes, result, records):
+    # A native return precedes validation of its changed bytes. A rejected
+    # proposal may have a receipt without an attribution or contribution.
     accepted = bool(
         len(records) == 1
-        and records[0]["attribution"] == "reported"
-        and records[0]["reported_models"] == [MODEL]
-        and records[0]["execution_status"] == "completed"
-        and records[0]["node"] == "implementation"
+        and records[0].get("attribution") == "reported"
+        and records[0].get("reported_models") == [routes["profiles"]["worker"]["model"]]
+        and records[0].get("execution_status") == "completed"
+        and records[0].get("node") == "implementation"
+        and (project / "summary.csv").is_file()
         and records[0].get("contribution")
         == dict(kind="proposed-file", file="summary.csv", sha=cc.ev.sha(project / "summary.csv"))
         and result["extra_interventions"] == 0
     )
-    verdict = dict(
-        build=frozen["build"],
+    return dict(
+        build=build,
         main=result["main_models"],
         run=result["control_run"],
         worker=records,
@@ -137,8 +150,6 @@ def run(out):
         delegated=accepted,
         qualified=bool(result["qualified"] and accepted and result["user_submissions"] == 1),
     )
-    create(out / "result.json", verdict)
-    return verdict
 
 
 if __name__ == "__main__":

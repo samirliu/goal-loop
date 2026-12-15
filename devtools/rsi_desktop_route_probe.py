@@ -509,11 +509,13 @@ def close_original_gate(root, checkout, env, plugin, contract_text, check, *, ta
         .replace('<yes/no statement>', 'The executable satisfies the frozen public check')
         .replace('<command>', shlex.join(check)))
     plan = checkout/'.goal/work-plan.md'
-    plan.write_text('- [ ] '+task+'\n')
+    # The pilot has already measured the delivered bytes against the original
+    # public check above. They are final inputs to settlement, never a pending
+    # edit. The Gate must still freeze and re-run that exact command on failure.
+    plan.write_text('- [x] '+task+'\n')
     stamp = shlex.split(run_json(show, checkout, env)['submissions']['stamp']['command'])
     applied = subprocess.run(stamp, cwd=checkout, env=env, capture_output=True, text=True, timeout=12, check=True)
     (root/'gate-stamp.txt').write_text(applied.stdout+applied.stderr)
-    plan.write_text('- [x] '+task+'\n')
     close = shlex.split(run_json(show, checkout, env)['submissions']['close']['command'])
     verdict = dict(progress='yes', exit_signal='yes', adversarial='clear', adversarial_note=note)
     closed = subprocess.run(close, cwd=checkout, env=env, input=json.dumps(verdict),

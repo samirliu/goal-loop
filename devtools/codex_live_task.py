@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -101,6 +102,21 @@ def bridge_instructions(package, project):
     )
 
 
+def review_instructions(entry, objective, model):
+    """Opt in only for an owner-authored trial with affirmative review authority."""
+    if not model:
+        return ""
+    from devtools.autonomy.return_event import INSTRUCTIONS
+
+    declaration = (
+        r"(?:^|[.!?]\s+)(?:automatic (?:contract )?approval and independent review "
+        r"(?:of this repair )?are|independent review is) authorized(?: within this scope)?[.]?(?=\s|$)"
+    )
+    if entry != "bridge" or not re.search(declaration, objective.strip(), re.IGNORECASE):
+        raise ValueError("external review requires an explicitly authorized bridge experiment")
+    return INSTRUCTIONS
+
+
 def isolation(case, package, project, profile, temp):
     """Use one native sandbox. An enclosing Seatbelt denies Codex's own sandbox_apply."""
     access = {
@@ -151,10 +167,13 @@ def preflight(driver, project, package, case):
         raise ValueError("missing grader/runtime isolation: " + result.get("stderr", "")[-220:])
 
 
-def run(case, out, package, profile, model, entry, review_model=None):
+def run(case, out, package, profile, model, entry, review_model=None, review_host=None, review_profile=None):
+    from devtools.autonomy import return_event
+
+    route = return_event.reviewer(review_model, review_host, review_profile, profile)
     if (
         not profile.is_dir()
-        or profile == Path.home() / ".codex"
+        or profile.resolve() == (Path.home() / ".codex").resolve()
         or not case.is_dir()
         or out.is_relative_to(case.parent)
         or out.is_relative_to(package)
@@ -174,8 +193,7 @@ def run(case, out, package, profile, model, entry, review_model=None):
     bridge = package / "scripts/goal_codex_darwin_boot.py"
     boot = ev.sha(bridge) if sys.platform == "darwin" else None
     raw = task["objective"]
-    if review_model and (entry != "bridge" or "independent review" not in raw.lower()):
-        raise ValueError("external review requires an explicitly authorized bridge experiment")
+    review = review_instructions(entry, raw, review_model)
     prompt = "$goal-loop " + raw if entry == "native" else raw
     frozen = dict(
         case=ev.tree(case),
@@ -184,6 +202,7 @@ def run(case, out, package, profile, model, entry, review_model=None):
         entry=entry,
         darwin_boot=boot,
         review_model=review_model,
+        review_route=route,
         prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
     )
     ev.save(out / "freeze.json", frozen)
@@ -209,11 +228,7 @@ def run(case, out, package, profile, model, entry, review_model=None):
             elif hooks:
                 raise ValueError("explicit bridge requires an isolated hook-free test profile")
             preflight(driver, project, package, case)
-            instructions = bridge_instructions(package, project) if entry == "bridge" else None
-            if review_model:
-                from devtools.autonomy import return_event
-
-                instructions += return_event.INSTRUCTIONS
+            instructions = bridge_instructions(package, project) + review if entry == "bridge" else None
             info = driver.start(model, instructions=instructions, writable=None, persistent=True)
             ev.save(out / "session.json", info)
             if info["selected"] != model:
@@ -238,9 +253,11 @@ def run(case, out, package, profile, model, entry, review_model=None):
                 )
                 (out / "binding.json").write_text(binding.stdout)
             channel = nullcontext()
-            if review_model:
+            if route:
                 names = sorted(set(ev.tree(case / "project")) | set(files))
-                channel = return_event.review_broker(out, project, package, case, info, names, review_model)
+                channel = return_event.review_broker(
+                    out, project, package, case, info, names, route, review_profile
+                )
             with channel as broker:
                 turn = driver.dispatch(prompt, model, effort="medium")
                 observed = driver.observe(turn)
@@ -342,7 +359,8 @@ if __name__ == "__main__":
         parser.add_argument(name, type=lambda arg: Path(arg).resolve())
     parser.add_argument("--entry", required=True, choices=("bridge", "native"))
     parser.add_argument("--model", required=True)
-    parser.add_argument(
-        "--review-model", help="opt in to a separate cc-haha judged review and one bound return"
-    )
+    parser.add_argument("--review-model", help="opt in to a separate judged review and one bound return")
+    parser.add_argument("--review-host", choices=("cc-haha", "codex"), help="pinned reviewer (default cc-haha)")
+    parser.add_argument("--review-profile", type=lambda arg: Path(arg).resolve(),
+                        help="separate hook-free profile for --review-host codex")
     sys.exit(0 if run(**vars(parser.parse_args())) else 1)

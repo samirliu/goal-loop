@@ -996,6 +996,27 @@ class ContextEntry(unittest.TestCase):
         checker.write_bytes(stamped)
         self.assertIn('frozen',edit(checker)['hookSpecificOutput']['permissionDecisionReason'])
 
+    def test_native_isolated_typo_is_returned_to_controller_before_permission(self):
+        root = self.f.project.resolve()
+        with tempfile.TemporaryDirectory() as config, patch.dict(os.environ, CLAUDE_CONFIG_DIR=config):
+            (Path(config)/'goal-loop-shell.json').write_text(json.dumps(
+                dict(version=1, mode='mapped', project=str(root), project_writes_only=True)))
+            self.begin_review_session('Write the index. Automatic approval authorized.')
+            self.author(dict(context=self.f.view()))
+            self.assertEqual(self.stamp(self.f.view()).returncode,0)
+            folder = root/'.goal/evidence/host'
+            transcript = json.loads(next(folder.glob('session-*.json')).read_text())['payload']['review_transcript']
+            def write(target):
+                return self.native_hook('PreToolUse', tool_name='Write', tool_use_id=uuid.uuid4().hex,
+                                        transcript_path=transcript, tool_input=dict(file_path=str(target),content='ok'))
+            wrong = root.parent.parent / (root.parent.name+'-typo') / root.name / 'answer'
+            refusal = write(wrong)['hookSpecificOutput']
+            self.assertEqual(refusal['permissionDecision'],'deny')
+            self.assertIn(str(root),refusal['permissionDecisionReason'])
+            self.assertNotIn('updatedInput',refusal)
+            self.assertEqual(write(root/'answer'),{})
+            self.assertFalse(wrong.exists())
+
     def test_native_cd_keeps_only_the_bound_session_and_actual_relative_write_target(self):
         root = self.f.project.resolve()
         self.begin_review_session('Deliver answer. Automatic approval authorized.')
@@ -2229,6 +2250,30 @@ class ContextEntry(unittest.TestCase):
         self.assertRegex((self.f.state/'goal.md').read_text(), r'approved: [0-9a-f]+')
         self.assertTrue(self.f.view()['stamped'])
 
+    def test_judged_rubric_after_expected_is_repairable_and_never_measured_as_exit_zero(self):
+        self.author(self.entry())
+        goal = self.f.state/'goal.md'
+        original = goal.read_text()
+        marker = self.f.project/'unexpected-check'
+        line = ('- AC-2 | match the source | check: `touch unexpected-check` '
+                '| expected: judged | rubric: every line cites the dated source')
+        draft = original.replace('## Approval', line+'\n\n## Approval')
+        goal.write_text(draft)
+        reported = self.stamp(self.f.view())
+        self.assertEqual(reported.returncode, 2, reported.stdout+reported.stderr)
+        self.assertIn('AC-2|BROKEN|', reported.stdout)
+        self.assertIn('last field', reported.stdout)
+        self.assertIn('rubric', reported.stdout)
+        self.assertFalse(marker.exists())
+        self.assertEqual(goal.read_text(), draft)
+        self.assertFalse(self.f.view()['stamped'])
+        fixed = ('- AC-2 | every line cites the dated source | check: `cat answer | head` | expected: judged')
+        goal.write_text(draft.replace(line, fixed))
+        result = self.stamp(self.f.view())
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('AC-2|SKIP|judged', result.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+
     def test_failing_business_criterion_can_be_stamped_before_its_repair(self):
         self.author(self.entry()); (self.f.project/'answer').write_bytes(b'wrong')
         result=self.stamp(self.f.view())
@@ -2301,6 +2346,188 @@ class ContextEntry(unittest.TestCase):
         result = self.stamp(self.f.view())
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('AC-1|PASS|', result.stdout)
+
+    def test_named_new_delivery_in_mixed_plan_still_requires_checker_calibration(self):
+        root = self.f.project
+        self.begin_review_session('Deliver report.json from events.csv. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/rows.py')
+        helper = self.f.state/'checks/rows.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nassert Path("report.json").read_text() != "[1]"\n')
+        (root/'report.json').write_text('[1]')
+        # No request for a complete inventory. Only report.json was observed missing at entry.
+        for files in ('report.json', 'report.json, .goal/checks/rows.py'):
+            (self.f.state/'work-plan.md').write_text('- [ ] T1 report | owner=controller | files='+files+'\n')
+            result = self.stamp(self.f.view())
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn('calibrate', result.stdout+result.stderr)
+            self.assertFalse((self.f.state/'check_freeze').exists())
+        helper.write_text(helper.read_text().replace(' != ', ' == '))
+        accepted = self.stamp(self.f.view())
+        self.assertEqual(accepted.returncode, 0, accepted.stdout+accepted.stderr)
+        self.assertIn('.goal/checks/rows.py=', (self.f.state/'check_freeze').read_text())
+
+    def test_existing_named_delivery_has_a_legitimate_red_baseline(self):
+        root = self.f.project
+        (root/'report.json').write_text('[0]')
+        self.begin_review_session('Repair report.json using the records. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/rows.py')
+        helper = self.f.state/'checks/rows.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nassert Path("report.json").read_text() == "[1]"\n')
+        (self.f.state/'work-plan.md').write_text(
+            '- [ ] T1 report | owner=controller | files=report.json, .goal/checks/rows.py\n')
+        stamped = self.stamp(self.f.view())
+        self.assertEqual(stamped.returncode, 0, stamped.stdout+stamped.stderr)
+        self.assertIn('AC-1|FAIL|', stamped.stdout)
+        (root/'report.json').write_text('[1]')
+        self.assertEqual(self.f.execute(self.f.view(), 'verify').returncode, 0)
+
+    def test_missing_new_file_does_not_calibrate_a_broken_present_file_branch(self):
+        root = self.f.project
+        self.begin_review_session('Create output.json from data. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/rows.py')
+        (self.f.state/'work-plan.md').write_text('- [ ] T1 results | owner=controller | files=output.json\n')
+        helper = self.f.state/'checks/rows.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nimport json,sys\n'
+                          'if not Path("output.json").is_file():\n'
+                          '    print("missing output.json", file=sys.stderr)\n'
+                          '    print("GOAL_CASES all=seen failed=seen")\n    sys.exit(1)\n'
+                          'value = json.loads(Path("output.json").read_text())\n'
+                          'name, ok, detail = ("valid", value == [1])\nassert ok\n')
+        result = self.stamp(self.f.view())
+        self.assertNotEqual(result.returncode,0,result.stdout)
+        self.assertIn('output.json',result.stderr)
+        self.assertIn('initial: fail',result.stderr)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        (root/'output.json').write_text('[1]')
+        crashed = self.stamp(self.f.view())
+        self.assertIn('AC-1|BROKEN|',crashed.stdout)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        helper.write_text(helper.read_text().replace('name, ok, detail', 'name, ok'))
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+
+    def test_original_negative_baseline_can_require_a_missing_file(self):
+        self.begin_review_session('Check first, then create output.json. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/expected.py')
+        (self.f.state/'work-plan.md').write_text('- [ ] T1 result | owner=controller | files=output.json\n')
+        helper = self.f.state/'checks/expected.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nassert Path("output.json").read_text()=="[]"\n')
+        path=self.f.state/'goal.md'
+        path.write_text(path.read_text().replace('| check:', '| initial: fail | check:'))
+        result = self.stamp(self.f.view())
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('AC-1|FAIL|',result.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+        (self.f.project/'output.json').write_text('[]')
+        self.assertEqual(self.f.execute(self.f.view(),'verify').returncode,0)
+
+    def test_mapped_stamp_smokes_the_checker_before_approving_and_keeps_red_baselines(self):
+        self.author(self.entry(), check='python3 -I .goal/checks/preflight.py')
+        helper = self.f.state/'checks/preflight.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('print("SELFTEST FAIL: broken control")\nraise SystemExit(1)\n')
+        draft = (self.f.state/'goal.md').read_bytes()
+        def mapped():
+            return subprocess.run(shlex.split(self.f.view()['actions']['stamp']['command']),
+                                  capture_output=True, text=True, timeout=20)
+        failed = mapped()
+        self.assertNotEqual(failed.returncode,0)
+        self.assertIn('AC-1|BROKEN|',failed.stdout)
+        self.assertEqual((self.f.state/'goal.md').read_bytes(),draft)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        helper.write_text('from pathlib import Path\nassert Path("answer").read_text()=="correct"\n')
+        (self.f.project/'answer').write_text('wrong')
+        result = mapped()
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertEqual(result.stdout.count('GATE: VERIFY AC-1|FAIL|'),1)
+        self.assertTrue(self.f.view()['stamped'])
+
+    def test_checker_unpack_crash_is_distinct_from_an_application_failure(self):
+        self.author(self.entry(), check='python3 -I .goal/checks/parse.py')
+        helper = self.f.state/'checks/parse.py'
+        helper.parent.mkdir(exist_ok=True)
+        for sample in (' ', 'one two three'):
+            helper.write_text(f'key, value = {sample!r}.split()\n')
+            result = self.stamp(self.f.view())
+            self.assertNotEqual(result.returncode,0,result.stdout)
+            self.assertIn('AC-1|BROKEN|',result.stdout)
+            self.assertIn('unpack',result.stdout)
+            self.assertFalse((self.f.state/'check_freeze').exists())
+        # The same exception from the product remains a valid red baseline.
+        (self.f.project/'app.py').write_text('key, value = " ".split()\n')
+        helper.write_text('import runpy\nrunpy.run_path("app.py")\n')
+        result = self.stamp(self.f.view())
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('AC-1|FAIL|',result.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+
+    def test_draft_cannot_freeze_the_pending_program_as_its_own_instrument(self):
+        root = self.f.project.resolve()
+        product = root/'a module.py'
+        product.write_text('value=0\n')
+        self.begin_review_session('Repair a module.py. Automatic approval authorized.')
+        inline = 'from pathlib import Path; import sys; assert "value=1" in Path(sys.argv[1]).read_text()'
+        command = shlex.join([sys.executable,'-I','-c',inline,str(product)])
+        self.author(dict(context=self.f.view()), check=command)
+        (self.f.state/'work-plan.md').write_text('- [ ] T1 repair | owner=controller | files=a module.py\n')
+        result = self.stamp(self.f.view())
+        self.assertNotEqual(result.returncode,0,result.stdout)
+        self.assertIn('pending deliverable',result.stdout+result.stderr)
+        self.assertIn('a module.py',result.stdout+result.stderr)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        helper = self.f.state/'checks/verify.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nassert "value=1" in Path("a module.py").read_text()\n')
+        goal = self.f.state/'goal.md'
+        goal.write_text(goal.read_text().replace(command,'python3 -I .goal/checks/verify.py'))
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        self.assertNotIn('a module.py=',(self.f.state/'check_freeze').read_text())
+        self.assertEqual(self.native_hook('PreToolUse', tool_name='Edit',
+                         tool_input=dict(file_path=str(product), old_string='0',new_string='1')),{})
+        product.write_text('value=1\n')
+        self.assertEqual(self.f.execute(self.f.view(),'verify',expected=0).returncode,0)
+        self.assertIn('frozen',str(self.native_hook('PreToolUse',tool_name='Edit',
+                      tool_input=dict(file_path=str(helper),old_string='1',new_string='0'))))
+
+    def test_checker_looking_for_project_input_inside_ledger_stays_repairable(self):
+        root = self.f.project.resolve()
+        (root/'notices.csv').write_text('hello\n')
+        self.begin_review_session('Use notices.csv to deliver answer. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/read.py')
+        helper = self.f.state/'checks/read.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nroot = Path(__file__).resolve().parent.parent\n'
+                          'assert (root/"notices.csv").read_text()=="hello\\n"\n')
+        result = self.stamp(self.f.view())
+        self.assertNotEqual(result.returncode,0,result.stdout)
+        self.assertIn('AC-1|BROKEN|',result.stdout)
+        self.assertIn('project root',result.stdout)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        helper.write_text(helper.read_text().replace('Path(__file__).resolve().parent.parent','Path.cwd()'))
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        for name in ('notices.csv','answer'):
+            action = self.native_hook('PreToolUse',tool_name='Write',
+                         tool_input=dict(file_path=str(self.f.state/name),content='fake'))
+            self.assertIn('project root',str(action))
+        self.assertEqual(self.native_hook('PreToolUse',tool_name='Write',
+                         tool_input=dict(file_path=str(self.f.state/'checks/other.py'),content='pass')),{})
+
+    def test_an_open_check_task_still_freezes_the_internal_checker(self):
+        self.begin_review_session('Prepare answer and check the records. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()),check='python3 -I .goal/checks/check_index.py')
+        helper = self.f.state/'checks/check_index.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nassert Path("answer").read_text()=="correct"\n')
+        plan = self.f.state/'work-plan.md'
+        plan.write_text(plan.read_text()+'- [ ] T2 Acceptance check | owner=controller | files=.goal/checks/check_index.py\n')
+        result = self.stamp(self.f.view())
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('.goal/checks/check_index.py=', (self.f.state/'check_freeze').read_text())
+        self.assertIn('frozen',str(self.native_hook('PreToolUse',tool_name='Edit',
+                      tool_input=dict(file_path=str(helper),old_string='correct',new_string='fake'))))
 
     def test_javascript_checker_crash_is_not_a_product_failure(self):
         import shutil

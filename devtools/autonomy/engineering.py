@@ -15,11 +15,16 @@ import subprocess
 import sys
 
 from scripts.goal_model_route import digest
+from devtools import trial_route
 from .artifacts import development_digest, freeze_sources, tree
 from .continuous import sha
 from .evaluate import select
 from .hosts import ROOT, cc_command
 from .supervisor import fingerprint, read
+
+
+class UnresolvedCall(ValueError):
+    """A previous call has no reliable return. Do not spend another request."""
 
 
 @dataclass(frozen=True)
@@ -125,11 +130,18 @@ def tests_passed(code, output, count):
     )
 
 
-def registered_test(root, name, folder):
+def replay_args(name):
+    """Dispatch only registered owner code. Observations may supply data, never commands."""
+    if match := re.fullmatch(r"channel\.(browser|recompute|source)\.([a-z][a-z0-9]{0,14})", name):
+        return ["-m", "devtools.self_cases.channel_loss", *match.groups()]
     if not re.fullmatch(r"tests\.test_\w+\.\w+\.test_\w+", name):
         raise ValueError("need a registered local test")
+    return ["-m", "unittest", name]
+
+
+def registered_test(root, name, folder):
     done = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", name],
+        [sys.executable, "-B", *replay_args(name)],
         cwd=root,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -171,7 +183,17 @@ def qualify(probes, folder, build, closed):
                     **result,
                 )
             )
-    chosen = select(rows, closed)
+    # Retain higher priority losses without a write scope for diagnosis.
+    # They must not starve a separately authorized repair on every wake-up.
+    writable = {
+        (p.kind, p.criterion, p.phase, build, p.defect) for p in probes if p.target and p.private and p.public
+    }
+    eligible = [
+        r
+        for r in rows
+        if tuple(r[k] for k in ("kind", "criterion", "phase", "condition", "defect")) in writable
+    ]
+    chosen = select(eligible, closed) or select(rows, closed)
     create(
         folder / "opportunities.json",
         dict(parent=build, observations=rows, selected=chosen),
@@ -182,14 +204,18 @@ def qualify(probes, folder, build, closed):
     )
 
 
-def develop(out, objective, probes, *, model="MiniMax-M3.1-Flash", closed=(), guards=()):
+def develop(
+    out, objective, probes, *, model=None, closed=(), guards=(), evaluation=None, private=()
+):
     os.umask(0o077)
+    if model is None:
+        model = trial_route.model()
     out = Path(out).resolve()
     if out.is_relative_to(ROOT) or not objective.strip():
         raise ValueError("independent development workspace and objective required")
     out.mkdir(parents=True, mode=0o700)
     build = fingerprint()
-    probe = qualify(probes, out, build, closed)
+    probe = qualify(tuple(probes), out, build, closed)
     if not probe or not probe.target or not probe.private or not probe.public:
         create(
             out / "decision.json",
@@ -253,7 +279,7 @@ def develop(out, objective, probes, *, model="MiniMax-M3.1-Flash", closed=(), gu
         + probe.criterion
         + ". "
         + probe.hypothesis
-        + " Use the registered check "
+        + " Verify with "
         + command
         + ". Only "
         + probe.target
@@ -297,6 +323,7 @@ def develop(out, objective, probes, *, model="MiniMax-M3.1-Flash", closed=(), gu
         hypothesis=probe.hypothesis,
         source_manifest=tree(case),
         model=model,
+        trial_route=trial_route.binding(model),
         authority=["develop-copy", "independent-evaluation"],
         primary="reproduced failure count",
         required=0,
@@ -311,6 +338,8 @@ def develop(out, objective, probes, *, model="MiniMax-M3.1-Flash", closed=(), gu
             "full compatibility",
         ],
     )
+    if evaluation is not None:
+        definition["evaluation"] = evaluation
     create(out / "freeze.json", definition)
     print("frozen", build, probe.check, flush=True)
     if fingerprint() != build or development_digest(ROOT) != validation["digest"]:
@@ -321,8 +350,19 @@ def develop(out, objective, probes, *, model="MiniMax-M3.1-Flash", closed=(), gu
             stdout=log,
             stderr=log,
             cwd=ROOT,
-            env=dict(os.environ, GOAL_DEVELOPMENT_SCOPE=str(out)),
+            env=dict(
+                os.environ,
+                GOAL_DEVELOPMENT_SCOPE=str(out),
+                GOAL_BLIND_INPUTS=json.dumps(list(map(str, private))),
+                **({"GOAL_IMPROVEMENT_CONTROL": str(out.parent)} if evaluation is not None else {}),
+            ),
         )
+    if evaluation is not None and (out / "run/cancelled.json").is_file():
+        raise InterruptedError("development stopped; retained original operation")
+    if evaluation is not None and (
+        result.returncode not in (0, 1) or not (out / "run/result.json").is_file()
+    ):
+        raise UnresolvedCall("unresolved development; no redispatch")
     receipt = read(out / "run/result.json")
     candidate = out / "run/project" / probe.target
     if (
@@ -353,7 +393,9 @@ def develop(out, objective, probes, *, model="MiniMax-M3.1-Flash", closed=(), gu
         and receipt["native_build_verified"]
         and receipt["files"][probe.target] == sha(candidate.read_bytes())
         and receipt["main_models"] == [model]
+        and receipt.get("trial_route") == definition["trial_route"]
         and receipt["extra_interventions"] == 0
+        and receipt["permission_requests"] == 0
         and receipt["user_submissions"] == 1
     )
     decision = dict(
@@ -370,6 +412,10 @@ def develop(out, objective, probes, *, model="MiniMax-M3.1-Flash", closed=(), gu
         control_run=receipt["control_run"],
         submission=receipt["submission"],
         interventions=receipt["extra_interventions"],
+        permission_requests=receipt["permission_requests"],
+        native_state=receipt["state"],
+        failure_kind=receipt.get("failure_kind"),
+        observed_seconds=receipt.get("observed_seconds"),
         seconds=receipt["seconds"],
         cost=None,
         after=after,

@@ -188,7 +188,7 @@ case "$cmd" in
       literal_expected=$(gp_ac_expected "$project" "$ac_id")
       exp=${literal_expected//[[:space:]]/}
       [ -n "$exp" ] \
-        || { echo "CTL: ERROR stamp-refused: $ac_id expected: token is empty after parse (single-line AC required)" >&2; exit 2; }
+        || { echo "CTL: ERROR stamp-refused: $ac_id $(gp_expected_hint)" >&2; exit 2; }
       if [[ "$exp" == exit=* ]] && [ "$(gp_classify_expected "$literal_expected")" = invalid-exit ]; then
         echo "CTL: ERROR stamp-refused: $ac_id requires expected: exit=N (0-255) alone. Print GOAL_CASES on checker stdout." >&2
         exit 2
@@ -265,7 +265,7 @@ case "$cmd" in
     fi
     quality_freeze=$(python3 -I "$here/goal_quality.py" freeze --stamp --project "$project") \
       || { echo 'CTL: ERROR stamp-refused: invalid acceptance contract (see QUALITY error)' >&2; exit 2; }
-    freeze=$(gp_script_freeze "$project") \
+    freeze=$(gp_script_freeze "$project" --stamp) \
       || { echo 'CTL: ERROR stamp-refused: invalid instrument command' >&2; exit 2; }
     h=$(gp_ac_body_hash "$project")
     mutation_id=$(python3 -I "$here/goal_store.py" mutation-journal "$sd" begin stamp "${_goal_ctl_args[@]}") || exit 4

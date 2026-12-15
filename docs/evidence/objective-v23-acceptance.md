@@ -1,5 +1,7 @@
 # 通用目标执行 v2.3 分阶段验收
 
+后续的[自主选题、隔离开发与业务配对复验](objective-improvement-panel.md)单列候选的实际效果与未采用原因。下文保留原构建和原始结论。
+
 2026-12-15 · [设计要求](../architecture/continuous-self-improvement.md#delivery) · [脱敏逐笔数据](objective-v23-acceptance.json) · [开发驱动与复现方法](../../devtools/autonomy/README.md) · [前期试点](autonomy-pilot.md)
 
 **结论**　普通交付、目标内方法复用、持续接续和单张跨模型交接均有实机通过记录。MiniMax 额度恢复后，登记退款与四角色协作均重新通过。Codex 修复版的 7 项原生 Hook 已获用户信任。收支核算经原件复算通过，交班简报在运行结束时直接通过。两笔各一次提交，均无额外接手。自我优化交付了一份可复核的历史候选，裁决为保留父版。[后续复验](#revalidation)按构建分列新结果，保留原始失败和评分修正。

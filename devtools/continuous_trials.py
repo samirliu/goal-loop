@@ -7,6 +7,7 @@ from pathlib import Path
 import os
 
 from scripts.goal_model_route import digest
+from devtools import trial_route
 from devtools.autonomy.artifacts import tree
 from devtools.autonomy.supervisor import fingerprint
 
@@ -48,7 +49,7 @@ def prepare(root, build=None, campaign="archive"):
         id=campaign,
         mode="continuous",
         objective=OBJECTIVE,
-        model="MiniMax-M3.1-Flash",
+        model=trial_route.model(),
         build=build or fingerprint(),
         inputs=[dict(kind="directory", ref="confirmed")],
         authorization_ref="local:archive",

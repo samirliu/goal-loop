@@ -1,4 +1,4 @@
-"""Run the optional paid three-route handoff on a new, isolated case.
+"""Run the optional paid four-role handoff on a new, isolated case.
 
 The fixture controls the original contract and invokes its real commands.
 It is not a native Codex user submission or a measurement of default routing.
@@ -14,6 +14,7 @@ import sys
 import uuid
 
 from scripts import goal_context as context
+from devtools import trial_route
 from devtools.autonomy.broker import Broker, read, require
 from devtools.autonomy.hosts import ROOT
 from devtools.autonomy.supervisor import fingerprint
@@ -37,21 +38,6 @@ INPUTS = {
     "response.tsv": "queue\tcase\trevision\nOLD\t300\t2\n",
 }
 EXPECTED = "queue\tcase\trevision\nR7\t008\t3\nR7\t021\t4\nM3\t007\t2\nM3\t105\t1\n"
-PROFILES = dict(
-    fast=dict(host="cc-haha", provider="minimax", model="MiniMax-M3.1-Flash"),
-    standard=dict(host="cc-haha", provider="minimax", model="MiniMax-M4"),
-    strong=dict(host="codex", provider="openai", model="gpt-6.3-astra", effort="medium"),
-)
-POLICY = dict(
-    schema_version=1,
-    profiles=PROFILES,
-    nodes=dict(
-        implementation=dict(profile="standard", pinned=True),
-        independent_review=dict(profile="fast", fresh_context=True, pinned=True),
-        triage=dict(profile="fast", pinned=True),
-        architecture=dict(profile="strong", pinned=True),
-    ),
-)
 JOBS = dict(
     implementation=dict(
         inputs=["brief.txt"],
@@ -81,7 +67,24 @@ JOBS = dict(
         instruction="Check response.tsv against the two originals. Cite the decisive examples in your observation.",
     ),
 )
-CAPS = {key: dict(available=True, features=["fresh_context"]) for key in PROFILES}
+
+
+def routing(profile):
+    """Choose Codex for the architecture role only with an explicit, isolated profile."""
+    standard = trial_route.worker(default="MiniMax-M4")
+    strong = dict(standard) if profile is None else dict(
+        host="codex", provider="openai", model="gpt-6.3-astra", effort="medium"
+    )
+    return dict(
+        schema_version=1,
+        profiles=dict(fast=trial_route.worker(), standard=standard, strong=strong),
+        nodes=dict(
+            implementation=dict(profile="standard", pinned=True),
+            independent_review=dict(profile="fast", fresh_context=True, pinned=True),
+            triage=dict(profile="fast", pinned=True),
+            architecture=dict(profile="strong", pinned=True),
+        ),
+    )
 
 
 def run(cmd, expected=0):
@@ -174,13 +177,15 @@ def exercise(out, profile):
     project = out / "project"
     session = "trial-" + uuid.uuid4().hex
     build = fingerprint()
+    policy = routing(profile)
+    caps = {key: dict(available=True, features=["fresh_context"]) for key in policy["profiles"]}
     commission(project, session)
 
     def precheck(staged, target, base):
         return target == "response.tsv" and (staged / target).read_bytes() == EXPECTED.encode()
 
     with Broker(
-        project, out / "driver", session, "codex", POLICY, CAPS, JOBS, profile=profile, precheck=precheck
+        project, out / "driver", session, "codex", policy, caps, JOBS, profile=profile, precheck=precheck
     ) as broker:
         implementation = collect(project, "implementation")
         require(precheck(project, "response.tsv", None), "independent exact comparison failed")
@@ -234,6 +239,7 @@ def exercise(out, profile):
             independent=precheck(project, "response.tsv", None),
             controller="fixture",
             native_plugin_entry=False,
+            distinct_reported_models=sorted({name for r in records for name in r["reported_models"]}),
             records=records,
             session=session,
             run=broker.run,
@@ -247,6 +253,6 @@ def exercise(out, profile):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--profile", type=Path, required=True)
+    parser.add_argument("--profile", type=Path, help="opt in to a separate Codex architecture call")
     args = parser.parse_args()
-    exercise(args.out.resolve(), args.profile.resolve(strict=True))
+    exercise(args.out.resolve(), args.profile.resolve(strict=True) if args.profile else None)

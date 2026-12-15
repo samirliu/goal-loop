@@ -130,6 +130,7 @@ draft_checker_fault(){
       if (jsline) { print jsline ". " js; exit }
       if (index(frame, ENVIRON["GOAL_CHECK_HOME"]) != 1 || frame !~ /\.py$/) exit
       if (last ~ /^(SyntaxError|IndentationError|TabError):/ ||
+          (trace && last ~ /^ValueError: (not enough|too many) values to unpack([ (]|$)/) ||
           (trace && last ~ /^(KeyError|IndexError|AttributeError|TypeError|NameError|UnboundLocalError|ImportError|ModuleNotFoundError|ZeroDivisionError|RecursionError):/))
         print lineno
     }' "$1"
@@ -353,6 +354,10 @@ run_one_check(){                                       # $1 id $2 class $3 op $4
     printf '%s|BROKEN|no check command in AC line: put check: `<command>` on the same line as %s in .goal/goal.md. For multiline Python, save the original assertions in .goal/checks/%s.py and use check: `python3 .goal/checks/%s.py`.\n' "$id" "$id" "$id" "$id"
     return
   fi
+  if [ "$cls" = missing-expected ]; then
+    printf '%s|BROKEN|%s\n' "$id" "$(gp_expected_hint)"
+    return
+  fi
   # R9 verifier-of-the-verifier: metric/maximize numbers are untrustworthy
   # unless their probe (instrument alive) passes first.
   line=""
@@ -380,6 +385,10 @@ run_one_check(){                                       # $1 id $2 class $3 op $4
     fault=
     if [ "$rc" = 1 ]; then fault=$(draft_checker_fault "$gate_err"); fi
     problem=$(printf '%s\n' "$out" | gawk '/^(SELFTEST FAIL|GOAL_EVIDENCE_MISSING|GOAL_PERMISSION_REQUIRED):/ { print substr($0,1,160); exit }' - "$gate_err")
+    if [ "$rc" = 1 ] && grep -q '^FileNotFoundError: .*\.goal/' "$gate_err" &&
+        python3 -I "$here/goal_feedback.py" checker-shadow "$project" < "$gate_err"; then
+      problem="Checker resolved a project file inside .goal. Read the original at the project root (Path.cwd()), never a copy under .goal. $err_tail"
+    fi
     if [ -z "$problem$fault" ]; then
       local report="${out##*$'\n'}"
       report="${report%$'\r'}"
@@ -554,7 +563,14 @@ if [ "$mode" = verify ]; then
   nfail=0; nbroken=0; nchecked=0; npending=0
   for id in $(all_ac_ids); do
     if [ -n "${want// /}" ]; then case "$want" in *" $id "*) ;; *) continue ;; esac; fi
-    cls=$(classify_expected "$(ac_expected "$id")")
+    # A broken multiline command can also hide expected:. Diagnose the
+    # command first, but never execute a complete command with a missing tail.
+    literal_expected=$(ac_expected "$id")
+    if [ -z "${literal_expected//[[:space:]]/}" ]; then
+      cls=missing-expected
+    else
+      cls=$(classify_expected "$literal_expected")
+    fi
     if [ "$cls" = judged ]; then
       echo "GATE: VERIFY $id|SKIP|judged"
       if [ -n "$(ac_external_cmd "$id")" ]; then

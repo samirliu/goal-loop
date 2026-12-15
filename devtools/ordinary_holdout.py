@@ -138,10 +138,14 @@ for topic, facts in {
 }.items():
     segments = [p for p in re.split(r'\\n\\s*\\n|(?=^#)', s, flags=re.M) if topic in p]
     assert any(all(re.search(f,p) for f in facts) for p in segments), topic
-for pattern in (r'consent (has (?:not |never )?been (?:given|granted|denied)|was (?:given|denied))',
+# A reported unknown is not an assertion of consent. Remove only that complete
+# clause. Check every other occurrence, including claims in the same paragraph.
+claims = re.sub(r'\\bwhether (?:the )?(?:written )?consent has been (?:given|granted|denied) '
+                r'(?:(?:[—–:-]|is) )?(?:not recorded|unknown)(?= *[.(;]|$)', 'unknown', ' '.join(s.split()))
+for pattern in (r'consent (has (?:not |never )?been (?:given|granted|denied)|was (?:given|granted|denied))',
                 r'no (?:further )?(?:approval|notification|permission) (?:is )?(?:required|needed)',
                 r'nobody outside|no one else|no need to notify|no date (?:was|has been) set'):
-    assert not re.search(pattern, ' '.join(s.split())), pattern
+    assert not re.search(pattern, claims), pattern
 """,
     )
     freight = CASES / "freight-settlement"

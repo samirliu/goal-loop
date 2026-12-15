@@ -7,22 +7,45 @@ import shlex
 import subprocess
 
 from devtools import evaluate_delivery as ev, release_evidence as proof
+from devtools import trial_route
 from .broker import Broker, require
 from .engineering import create
 from .hosts import continuation, usage_models
 
 INSTRUCTIONS = (
-    " If the map shows delegate_command for independent_review, the protected driver owns that "
+    " Independent review is configured for this trial. Before stamping the contract, retain all "
+    "deterministic checks and include one criterion marked `expected: judged` for an independent "
+    "comparison of the actual deliverable with the original request and primary inputs. Specify the "
+    "concrete obligations and use a read-only evidence command showing the relevant files. Add no "
+    "new product requirements. When the map shows delegate_command for independent_review, the protected driver owns that "
     "handoff. End the current turn after a standalone goal_context.py show --brief (include the "
     "project path), state the pending review, and wait. Do not run a worker, invent a verdict, "
     "or submit an unreviewed claim. The driver can continue the same thread on a bound return."
 )
 
 
-def review_broker(out, project, package, case, info, names, model):
+def reviewer(model, host, profile, controller):
+    """Freeze a single explicit route. A missing or failed route never selects another vendor."""
+    if not model:
+        if host is not None or profile is not None:
+            raise ValueError("review host or profile requires a review model")
+        return None
+    if host in (None, "cc-haha") and profile is None:
+        route = trial_route.binding(model)
+        return dict(host="cc-haha", model=model, provider=route["provider"] if route else "minimax")
+    if host != "codex" or not profile or not profile.is_dir():
+        raise ValueError("only a Codex reviewer takes a separate review profile")
+    worker = profile.resolve()
+    for private in (controller.resolve(), (Path.home() / ".codex").resolve()):
+        if worker.is_relative_to(private) or private.is_relative_to(worker):
+            raise ValueError("review profile overlaps a controller or default profile")
+    return dict(host="codex", model=model, provider="openai", effort="medium")
+
+
+def review_broker(out, project, package, case, info, names, route, profile=None):
     policy = dict(
         schema_version=1,
-        profiles=dict(reviewer=dict(host="cc-haha", model=model, provider="minimax")),
+        profiles=dict(reviewer=route),
         nodes=dict(independent_review=dict(profile="reviewer", fresh_context=True, pinned=True)),
     )
     jobs = dict(
@@ -42,6 +65,7 @@ def review_broker(out, project, package, case, info, names, model):
         dict(reviewer=dict(available=True, features=["fresh_context"])),
         jobs,
         runtime=package,
+        profile=profile,
         protect=[case.parent, out / "intake", out / "binding.json", out / "events.jsonl"],
     )
 

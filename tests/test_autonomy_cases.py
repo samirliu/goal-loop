@@ -98,6 +98,19 @@ class UnscriptedTrials(unittest.TestCase):
             grade("D", True)
             brief.write_text(text + " No further approval is required.")
             grade("D", False)
+            unknown = " Whether the written consent has been given — not recorded (R3, 2026-12-12)."
+            brief.write_text(text + unknown)
+            grade("D", True)
+            for claim in (
+                "Consent has been given.",
+                "Consent has never been granted.",
+                "Written consent was granted.",
+                "Consent was denied.",
+                "Whether consent has been given is confirmed.",
+                "Consent has been given — not recorded.",
+            ):
+                brief.write_text(text + unknown + " " + claim)
+                grade("D", False)
             if (
                 Path("/Applications/Google Chrome.app").exists()
                 and Path(

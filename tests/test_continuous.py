@@ -121,19 +121,36 @@ class Continuous(unittest.TestCase):
         stage, original = envelope["objective"].split("Original continuous commission (verbatim):\n")
         self.assertEqual(original, self.request)
         self.assertIn("news/north/v1", stage)
-        self.assertIn("supervisor", stage)
-        self.assertIn("stop", stage)
+        self.assertIn("per-batch requirements", stage)
+        self.assertIn("Preserve all inputs", stage)
         self.assertIn("index.tsv", stage)
         self.assertEqual(envelope["dispatch_sha"], flow.sha(envelope["objective"].encode()))
         prior = flow.saved(self.state, op)
-        self.assertEqual(prior.pop("dispatch_version"), 2)
+        self.assertEqual(prior.pop("dispatch_version"), 4)
+        self.assertIn("isolated snapshot", stage)
+        self.assertNotIn("supervisor alone", stage)
+        self.assertNotIn("Do not monitor", stage)
+        self.assertIn("outside this grant", stage)
+        self.assertIn("publication", stage)
+        self.assertIn("stop condition", stage)
+        self.assertIn("independent review", stage)
         with patch.object(flow, "saved", return_value=prior):
             legacy = supervisor.commission(self.state, op)
             self.assertTrue(legacy["objective"].startswith("Original continuous commission (verbatim):\n"))
             self.assertIn("This session owns ONLY confirmed batch news/north/v1", legacy["objective"])
             self.assertEqual(legacy["request_sha"], envelope["request_sha"])
             self.assertNotEqual(legacy["dispatch_sha"], envelope["dispatch_sha"])
+        with patch.object(flow, "saved", return_value=dict(prior, dispatch_version=2)):
+            second = supervisor.commission(self.state, op)
+            self.assertIn("Do not monitor for new inputs", second["objective"])
+            self.assertEqual(second["request_sha"], envelope["request_sha"])
+            self.assertNotEqual(second["dispatch_sha"], envelope["dispatch_sha"])
         with patch.object(flow, "saved", return_value=dict(prior, dispatch_version=3)):
+            third = supervisor.commission(self.state, op)
+            self.assertIn("The supervisor alone controls and verifies inbox", third["objective"])
+            self.assertEqual(third["request_sha"], envelope["request_sha"])
+            self.assertNotEqual(third["dispatch_sha"], envelope["dispatch_sha"])
+        with patch.object(flow, "saved", return_value=dict(prior, dispatch_version=5)):
             with self.assertRaisesRegex(ValueError, "dispatch version"):
                 supervisor.commission(self.state, op)
 
@@ -215,6 +232,7 @@ class Continuous(unittest.TestCase):
     def stage_receipt(self, op, out, **changes):
         request = supervisor.commission(self.state, op)
         prompt = "/goal-loop-host:goal-loop " + request["objective"]
+        write(out / "batch-boundary.json", flow.batch_boundary(request))
         write(out / "session.json", dict(session="s"))
         write(
             out / "freeze.json",
@@ -257,6 +275,27 @@ class Continuous(unittest.TestCase):
         self.assertEqual(status["operations"][0]["state"], "fulfilled")
         self.assertEqual(status["metrics"]["Q"], 1)
         self.assertEqual(status["metrics"]["strict_qualified"], 0)
+
+    def test_batch_cannot_publish_with_some_other_workers_boundary_check(self):
+        op, out = self.issued()
+        self.stage_receipt(op, out)
+        path = out / "batch-boundary.json"
+        metadata = json.loads(path.read_bytes())
+        path.write_text(json.dumps(dict(metadata, operation="other")))
+        with patch.object(flow, "publish_batch") as publish:
+            self.assertTrue(supervisor.settle(self.state, op, out))
+            publish.assert_not_called()
+        self.assertEqual(self.state.status()["operations"][0]["state"], "failed")
+        self.assertEqual(self.state.status()["metrics"]["Q"], 0)
+
+    def test_missing_boundary_check_stays_unknown(self):
+        op, out = self.issued()
+        self.stage_receipt(op, out)
+        (out / "batch-boundary.json").unlink()
+        with patch.object(flow, "publish_batch") as publish:
+            self.assertTrue(supervisor.settle(self.state, op, out))
+            publish.assert_not_called()
+        self.assertEqual(self.state.status()["metrics"]["unknown"], 1)
 
     def test_exhaustion_survives_restart_and_fences_new_work_until_explicit_resume(self):
         calls, status = self.bind_receipt(

@@ -154,6 +154,7 @@ class Broker:
                     Path(receipts.__file__),
                     Path(__file__).with_name("hosts.py"),
                     Path(workers.cc.__file__),
+                    Path(workers.cc.trial_route.__file__),
                     ROOT / "devtools/rsi_desktop_turn.ts",
                 )
             ]
@@ -263,6 +264,12 @@ class Broker:
                 ),
             )
             prior = session.get("delegation")
+            job = self.jobs.get("implementation", {})
+            pinned = self.policy["nodes"].get("implementation", {}).get("pinned")
+            if job.get("write") and pinned and (not prior or "implementation_target" in prior["driver"]):
+                # Reserve just the explicit target while the controller writes
+                # its contract. Keep previously issued driver bindings intact.
+                self.config["driver"]["implementation_target"] = job["write"]
             if prior:
                 require(
                     prior["routing"] == self.policy

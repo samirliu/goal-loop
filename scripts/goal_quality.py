@@ -187,11 +187,16 @@ def native_review_supported(origin, info, text):
             and not re.search(r'^(?:exit: *forge|objective: *(?:maximize|minimize)\b)', text, re.M))
 
 
-def uncovered_phrases(request, excerpts):
+def uncovered_phrases(request, excerpts, *, fold_quotes=False):
     """Return the original wording outside the explicitly covered spans."""
     covered = [False] * len(request)
+    # QUOTES is a one-for-one translation. Match normalized quotations but
+    # ask the reader for the exact characters in the original request.
+    source = request.translate(QUOTES) if fold_quotes else request
     for excerpt in excerpts:
-        for match in re.finditer(re.escape(excerpt), request):
+        if fold_quotes:
+            excerpt = excerpt.translate(QUOTES)
+        for match in re.finditer(re.escape(excerpt), source):
             covered[match.start():match.end()] = [True] * len(excerpt)
     pieces = ''.join('\0' if marked else char for char, marked in zip(request, covered)).split('\0')
     return [part.strip() for part in pieces if any(char.isalnum() for char in part)]
@@ -361,12 +366,19 @@ def supplement_items(scope, report, *, root=None):
             items[f'R{index+1}'] = dict(replace=row, as_written=reading)
     # Keep the accepted rows. A missing clause cannot be repaired by supplying
     # a counterexample field on a different, already quoted obligation.
-    excerpts = [row['requirement'].strip().translate(QUOTES) for row in rows
+    excerpts = [row['requirement'].strip() for row in rows
                 if isinstance(row, dict) and isinstance(row.get('requirement'), str)]
-    for index, phrase in enumerate(scope.get('review_phrases', []), 1):
-        folded = phrase.translate(QUOTES)
-        if not any(folded in excerpt for excerpt in excerpts) and uncovered_phrases(folded, excerpts):
-            items[f'C{index}'] = dict(requirement=phrase)
+    phrases = scope.get('review_phrases', [])
+    extra = len(phrases)
+    for index, phrase in enumerate(phrases, 1):
+        if any(phrase.translate(QUOTES) in excerpt.translate(QUOTES) for excerpt in excerpts):
+            continue
+        for position, missing in enumerate(uncovered_phrases(phrase, excerpts, fold_quotes=True)):
+            # A fragment may have several holes. Preserve the original C IDs
+            # and allocate additional ones after all the reserved positions.
+            if position:
+                extra += 1
+            items[f'C{extra if position else index}'] = dict(requirement=missing)
     for section in ('findings', 'discoveries'):
         notes = report.get(section, [])
         require(isinstance(notes, list), 'review-report: invalid '+section)

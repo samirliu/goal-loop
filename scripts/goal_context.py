@@ -47,6 +47,7 @@ def planned_files(state):
 
 
 FROM_DISK = object()
+DERIVED_CLOSE_FIELDS = frozenset(('operation_id', 'checks_source', 'receipt', 'expect_artifact'))
 VERIFICATION_FEEDBACK = 'evidence/verification-feedback.json'
 PLAN_SCOPE = re.compile(r'^- \[[ x]\] (T[0-9]+)\b[^\n]*?\bfiles[=:] *([^|\n]+)', re.M)
 
@@ -893,16 +894,23 @@ def author_contract(state):
                            'If no check was supplied, use project Read and derive observable criteria from the '
                            'original materials. Skip optional shell probes, system inventory and temporary files. '
                            'Put authorized read-only checks on AC lines. The stamp command runs all of them. '
+                           'Checks start at the project root. In .goal/checks use Path.cwd() for project files. '
+                           'The Gate freezes script paths named on a check command line. Read unfinished '
+                           'script outputs as data inside a separate checker. '
                            'Use verify_current after editing. Skip standalone reruns of those checks. '
                            'Calibrate against a known good result and a plausible near miss in memory. '
+                           'Exercise the full output path, including parsing and case reporting. '
+                           'For an authorized new file, use its first draft before stamping when permitted. '
+                           'Preserve required before-edit checks with an explicit initial: fail on a red baseline. '
                            'If calibration itself fails in .goal/checks/, print SELFTEST FAIL: with the cause and '
                            'exit 1. Report an unavailable observation with GOAL_EVIDENCE_MISSING: or '
                            'GOAL_PERMISSION_REQUIRED: and its cause. A normal business mismatch should fail without these markers. '
                            'Check individual facts and protected behavior, not just totals or existence. '
                            'For repeatable cases end the AC with expected: exit=0 alone. Print '
                            'GOAL_CASES all=id1,id2 failed=id2 (failed=- on success) on checker stdout only. '
-                           'For qualitative criteria use expected: judged with an evidence command and a concrete '
-                           'rubric for independent review. Report missing evidence as unknown. '
+                           'For qualitative criteria put the independent review rubric in the statement before '
+                           'check: `<evidence command>`. The last field must be expected: judged. '
+                           'Report missing evidence as unknown. '
                            'Write approved: PENDING in the draft. The edit receipt '
                            'supplies the stamp command. With explicit user authorization for automatic approval, '
                            'append --auto to that command. Consult '
@@ -1222,6 +1230,8 @@ def compile_view(root, state, fd, auto=False, *, driver_basis=False):
             template={name: None for name, value in template.items() if value is None},
             source='Actual controller judgments; original checks, approval, recovery and Gate still apply.')
         if action == 'close':
+            submissions[action]['source'] += (' Supply only the missing judgments in submissions.close.template. '
+                                              'Do not copy the separate close_input file template.')
             submissions[action]['fields'] = {name: close['sources'][name] for name in submissions[action]['template']}
             if bound:
                 submissions[action]['bound_verdicts'] = bound
@@ -1616,6 +1626,10 @@ def verify_with_feedback(root, state, fd, command, value):
 
 
 def run(project, revision, action, auto=False, *, current_check=False):
+    if action == 'stamp' and not current_check:
+        # Both commands advertised in the action map must run the same draft
+        # checks, under the same lock and revision, before approval.
+        return submit(project, revision, action, {}, auto=auto)
     if action != 'verify':
         return run_bound_action(project, revision, action, auto, current_check=current_check)
     # The ordinary Gate checks the entire current contract. All concurrent requests
@@ -1760,12 +1774,39 @@ def check_new_output_baseline(root, state, acceptance, output):
     if len(active) != 1:
         return
     path = host.history.record_path(root, active[0]['run'])
-    initial = host.load(path).get('initial_inventory') if path.exists() else None
-    if initial is None:
+    record = host.load(path) if path.exists() else {}
+    # Internal instruments may be listed alongside their products in the
+    # same task. They are frozen separately and are never project outputs.
+    targets = {name for name in planned_files(state)
+               if not Path(name).is_relative_to('.goal/checks')}
+    if not targets:
         return
-    targets = planned_files(state)
-    current = host.history.project_files(root)
-    if targets and current is not None and targets <= set(current) - set(initial):
+    missing = {name for name, observed in record.get('initial_files', {}).items()
+               if observed == 'missing' and name in targets and host.history.local_name(name)}
+    # A check can handle a missing file yet crash as soon as there is a
+    # product. Only act on an explicit missing-file diagnostic for a named
+    # new output. A requested red baseline can still be frozen deliberately.
+    for name in sorted(missing):
+        if (root/name).exists():
+            continue
+        for key in local:
+            line = next((row for row in output.splitlines() if row.startswith('GATE: VERIFY '+key+'|FAIL|')), '')
+            if (re.search(r'(?<![\w.-])'+re.escape(name)+r'(?![\w.-])', line)
+                    and re.search(r'\b(missing|not found|no such file|does not exist)\b', line, re.I)):
+                raise ValueError(key+' observed only a missing '+name+'. Approval remains PENDING. '
+                                 'When permitted, save the authorized draft and submit again to test the actual '
+                                 'output. If a failing baseline is intentional, calibrate the full checker '
+                                 'including input parsing and case reporting, then add | initial: fail | before '
+                                 'check: on that AC. Keep all final requirements.')
+    initial = record.get('initial_inventory')
+    # An ordinary request need not ask for an exhaustive inventory. The
+    # entry hook already observed the named files without walking the tree.
+    fresh = targets <= missing and all(
+        (root/name).is_file() and (root/name).resolve() == root/name for name in targets)
+    if not fresh and initial is not None:
+        current = host.history.project_files(root)
+        fresh = current is not None and targets <= set(current) - set(initial)
+    if fresh:
         raise ValueError(', '.join(local) + ' failed on newly created deliverables. Approval remains PENDING. '
                          'Check the exact mismatch against the source and calibrate the draft checker on a '
                          'known good and a near miss. Repair the deliverable or checker while preserving every '
@@ -1828,7 +1869,7 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
                               expect_artifact=value['binding']['artifact'],
                               adversarial='clear', adversarial_note=review_note.strip())
             else:
-                crew.require(not {'operation_id', 'checks_source', 'receipt', 'expect_artifact'}.intersection(request),
+                crew.require(not DERIVED_CLOSE_FIELDS.intersection(request),
                              'submission operation_id/checks_source/receipt/expect_artifact are derived; use retry-close for historical requests')
                 intent.update(request)
             if intent.get('exit_signal') == 'yes':

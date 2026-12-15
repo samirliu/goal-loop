@@ -311,6 +311,9 @@ gp_ac_field(){
 # contain pipes). The expectation is the line tail after "expected:".
 gp_ac_check_cmd(){ gp_ac_field "$1" "$2" '^.*check: *`([^`]*)`.*$'; }
 gp_ac_expected(){ gp_ac_field "$1" "$2" '^.*expected: *([^|]*)[[:space:]]*$'; }
+gp_expected_hint(){
+  printf '%s' 'In .goal/goal.md make expected: the last field of this single-line AC. Keep the full rubric in the criterion before check: and end a qualitative AC with expected: judged. No check ran for this criterion.'
+}
 gp_ac_baseline_marker(){ gp_ac_field "$1" "$2" '^.*baseline: *(delta|abs).*$'; }
 gp_ac_probe_cmd(){ gp_ac_field "$1" "$2" '^.*probe: *`([^`]*)`.*$'; }
 gp_ac_metric_re(){ gp_ac_field "$1" "$2" '^.*metric: *`([^`]*)`.*$'; }
@@ -391,15 +394,33 @@ gp_script_freeze(){
     gp_goal_r "$1" | sed -nE 's/.*probe: *`([^`]*)`.*/\1/p'
     gp_goal_r "$1" | sed -nE 's/.*external: *`([^`]*)`.*/\1/p'
   } | python3 -I -c '
-import shlex, sys
+from pathlib import Path
+import re, shlex, sys
 paths = set()
 for line in sys.stdin:
     for token in shlex.split(line):
         if token.endswith((".sh", ".py", ".rb", ".js", ".mjs", ".cjs")):
             paths.add(token)
+# Never freeze an unfinished output as an instrument. This includes missing
+# outputs: creating the named file would also change the freeze. Read existing
+# contracts with the original rules, independent of subsequent plan edits.
+root = Path(sys.argv[1])
+plan = root/".goal/work-plan.md"
+if paths and sys.argv[2] == "--stamp" and plan.is_file() and not plan.is_symlink():
+    pending = re.findall(r"^- \[ \] T[0-9]+\b[^\n]*?\bfiles[=:] *([^|\n]+)", plan.read_text(), re.M)
+    instruments = (root/".goal/checks").resolve()
+    products = {(root/p.strip()).resolve() for row in pending for p in row.split(",") if p.strip()}
+    for path in sorted(paths):
+        target = (root/path).resolve()
+        # Preparing an internal checker may itself be a work-plan task.
+        if target in products and not target.is_relative_to(instruments):
+            sys.exit("A pending deliverable would be frozen as a checker: " + path
+                     + ". Approval remains PENDING. Keep original requirements and user-supplied commands. "
+                     "For authored checks read the deliverable as data from a separate .goal/checks/ script "
+                     "using the project root as working directory. Submit the corrected draft.")
 for path in sorted(paths):
     sys.stdout.buffer.write(path.encode("utf-8")+b"\0")
-' | while IFS= read -r -d '' scr; do
+' "$1" "${2:-}" | while IFS= read -r -d '' scr; do
     [ -n "$scr" ] || continue
     f="$1/$scr"
     [ "${scr#/}" != "$scr" ] && f="$scr"

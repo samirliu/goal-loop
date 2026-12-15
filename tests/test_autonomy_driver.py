@@ -181,6 +181,75 @@ class Driver(unittest.TestCase):
         with self.assertRaises(ValueError):
             continuation(origin, [dict(link, session="foreign")], terminal, {"op": link})
 
+    def test_explicit_review_applies_before_stamp_only_to_authorized_bridge_trials(self):
+        from devtools.codex_live_task import review_instructions
+        from devtools.objective_trials import AUTHORITY
+
+        task = "Preserve the source." + AUTHORITY
+        self.assertEqual(review_instructions("bridge", task, None), "")
+        for objective in (task, "Automatic approval and independent review are authorized within this scope."):
+            text = review_instructions("bridge", objective, "reviewer")
+            self.assertIn("expected: judged", text)
+            self.assertIn("retain all deterministic checks", text)
+        for entry, text in (
+            ("native", task),
+            ("bridge", "No independent review is authorized."),
+            ("bridge", "Do not request independent review."),
+        ):
+            with self.assertRaisesRegex(ValueError, "authorized"):
+                review_instructions(entry, text, "reviewer")
+
+    def test_bridge_review_pins_one_host_and_separate_worker_profile(self):
+        from devtools.autonomy.return_event import reviewer
+
+        author, worker = self.root / "author", self.root / "review"
+        author.mkdir()
+        worker.mkdir()
+        self.assertIsNone(reviewer(None, None, None, author))
+        self.assertEqual(reviewer("fast", None, None, author),
+                         dict(host="cc-haha", model="fast", provider="minimax"))
+        self.assertEqual(reviewer("strong", "codex", worker, author),
+                         dict(host="codex", model="strong", provider="openai", effort="medium"))
+        for args in (
+            (None, "codex", worker), ("strong", "codex", None), ("strong", None, worker),
+            ("strong", "cc-haha", worker), ("x", "unsupported", None),
+            ("x", "codex", author), ("x", "codex", author / ".." / "author"),
+            ("x", "codex", self.root), ("x", "codex", Path.home() / ".codex"),
+            ("x", "codex", self.root / "absent"),
+        ):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                reviewer(*args, author)
+
+    def test_worker_can_only_attribute_a_pinned_alias_to_the_selected_provider(self):
+        from devtools.autonomy.workers import cc_observation
+
+        out = self.root / "test-worker"
+        folder = out / "home/.claude/projects/test-worker"
+        folder.mkdir(parents=True)
+        events = [
+            dict(direction="sent", event=dict(type="user_message", content="check")),
+            dict(direction="received", event=dict(type="connected", sessionId="session")),
+            dict(direction="received", event=dict(type="runtime_config_applied",
+                                                  providerId="local", modelId="group/flash")),
+            dict(direction="received", event=dict(type="message_complete")),
+        ]
+        (out / "native-ws.jsonl").write_text("".join(json.dumps(row) + "\n" for row in events))
+        (out / "native-turn.json").write_text(json.dumps(dict(
+            session="session", sawTerminal=True, taskSent=True, reason="native-message-complete"
+        )))
+        message = dict(type="assistant", sessionId="session", cwd=str(out / "project"),
+                       message=dict(model="flash", id="returned", content=[dict(type="text", text="done")]))
+        (folder / "session.jsonl").write_text(json.dumps(message) + "\n")
+        args = out, "session", "local", "check"
+        route = dict(provider="local", model="group/flash", reported="flash")
+        received = cc_observation(*args, route)
+        self.assertEqual(received["observed"], ["group/flash"])
+        self.assertEqual(received["native"]["raw_models"], ["flash"])
+        self.assertEqual(cc_observation(*args)["observed"], ["flash"])
+        for bad in (dict(provider="other"), dict(model="other"), dict(reported="other")):
+            with self.assertRaises(ValueError):
+                cc_observation(*args, {**route, **bad})
+
     def test_failed_review_keeps_classified_cause_and_never_releases_the_turn(self):
         from devtools.autonomy.return_event import require_review
 

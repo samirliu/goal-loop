@@ -13,6 +13,43 @@ selected profile. Browser exercises also need local Chrome and Playwright.
 Run the examples from the top of the repository. Use a new output path for each
 new submission. For recovery, keep the original operation and directory.
 
+### Choose a cc-haha test route
+
+The ordinary launcher, raw desktop turns, archive, worker and self-improvement
+experiments share a local default. Use names from an existing cc-haha provider in
+`~/.config/goal-loop/trials.json`. Keep the file private. It contains no
+credentials or network address. A minimal configuration has `provider` and
+`model`. This example also declares how the provider reports the raw model ID.
+
+```json
+{
+  "provider": "Local_Custom",
+  "model": "go/deepseek-v4.1-flash",
+  "reported": "deepseek-v4.1-flash",
+  "fallback_429": "Inkling-2-Mini"
+}
+```
+
+The default without a file is `MiniMax-M3.1-Flash`. The optional `reported`
+value must be the requested name or that same name without its prefix. The
+driver binds the selected provider, a digest of its endpoint and the exact
+request and response names. Keep the raw names when checking attribution.
+The trial pins roles in a private copy of the profile so a version experiment
+can hold the model constant. This does not edit daily role mappings.
+For a direct Bun turn, a complete `turn-request.json` model and provider pair
+takes precedence. Otherwise the driver resolves defaults against the desktop's
+`CLAUDE_CONFIG_DIR` before connecting. Check the selected model and provider ID
+offline with `echo '{}' | python3 -I devtools/trial_route.py`.
+
+For a new, independent trial use `--model` on the ordinary or panel command.
+After a 429, `--model Inkling-2-Mini` selects the example's named backup.
+No running comparison silently switches models. A fallback uses a new output
+directory and a separate comparison with fresh inputs, preserving the original
+denominator. The environment variables `GOAL_TRIAL_PROFILE` (the directory
+containing `cc-haha/`), `GOAL_TRIAL_PROVIDER`, `GOAL_TRIAL_MODEL` and
+`GOAL_TRIAL_REPORTED_MODEL` replace the entire local selection when any one
+is set. Supply a consistent set when overriding the profile.
+
 ## Exercise an ordinary objective
 
 ```sh
@@ -36,12 +73,18 @@ separate installation and trusted hooks for that actual package. A bridge
 receipt earns only `bridge_qualified`. The controller check also verifies
 the original project, thread, prompt, final tool result, final response and
 current bytes. A review continuation has exactly one bound return link.
+The default external reviewer runs through cc-haha when `--review-model`
+is given. To use an independent, read-only Codex review, also supply
+`--review-host codex --review-profile "$CODEX_REVIEW_PROFILE"` with a separate
+hook-free profile and choose an available Codex review model. The original
+commission must authorize that review. No reviewer is added by default.
 
 ```sh
 python3 -BI adapters/codex/build.py --output "$lab/market"
 python3 -B -m devtools.codex_live_task "$lab/materials/D" "$lab/writing" \
   "$lab/market/plugins/goal-loop/runtime" "$CODEX_EXPERIMENT_PROFILE" \
-  --entry bridge --model gpt-6.3-astra --review-model MiniMax-M3.1-Flash
+  --entry bridge --model "${CODEX_EXPERIMENT_MODEL:?select a Responses-compatible model}" \
+  --review-model "$(python3 -B -c 'from devtools import trial_route; print(trial_route.model())')"
 ```
 
 ## Run one case
@@ -54,12 +97,14 @@ repository. The following commands generate a configuration without starting a t
 python3 -B - <<'PY'
 import json
 from pathlib import Path
+from devtools import trial_route
 from devtools.autonomy.supervisor import ROOT, fingerprint, tree
 case = ROOT/'devtools/live_cases/refunds'
+model = trial_route.model()
 config = dict(schema_version=1, id='refund-pilot', mode='continuous',
               objective=json.loads((case/'task.json').read_text())['objective'],
               authorization_ref='local:refund-pilot', evaluation_ref='local:refund-grade',
-              build=fingerprint(), model='MiniMax-M3.1-Flash', review_model='MiniMax-M4',
+              build=fingerprint(), model=model, review_model=model,
               continuation=dict(trigger='approved-case', max_inputs=1),
               inputs=[dict(key='refunds', ref=str(case), sha=tree(case))])
 with Path('/tmp/refund-pilot.json').open('x') as f:
@@ -148,6 +193,16 @@ The v2 archive driver supports an authorized file batch with a fixed rubric.
 A new domain needs an input and evaluation contract. Free-form text cannot
 authorize an arbitrary background service.
 
+New batch dispatches use version 4. The supervisor verifies inbox isolation,
+scheduling restrictions and publication authority. The worker and reviewer
+check only the current snapshot against the original business requirements.
+They cannot certify future publication, deduplication or continued monitoring.
+Before native work, the launcher probes the actual macOS sandbox and checks
+the isolated scheduling policy. The supervisor checks `batch-boundary.json`
+against this operation, snapshot, request and policy before publishing.
+Missing proof withholds publication. Earlier dispatches retain their original
+prompt and receipt rules during recovery.
+
 The complete restart and cancellation rehearsals use new workspaces.
 
 ```sh
@@ -185,7 +240,7 @@ and run. Use the same routing and capabilities as the frozen host policy.
   "run": "active-run",
   "routing": {
     "schema_version": 1,
-    "profiles": {"worker": {"host": "cc-haha", "provider": "minimax", "model": "MiniMax-M4"}},
+    "profiles": {"worker": {"host": "cc-haha", "provider": "configured-provider-id", "model": "configured-model"}},
     "nodes": {"implementation": {"profile": "worker", "pinned": true}}
   },
   "capabilities": {"worker": {"available": true}},
@@ -211,7 +266,11 @@ confirmed dispatch needs reconciliation. A collector cannot launch new work.
 Unknown terminal status, mismatched scope and unapproved routes never grant
 adoption. Stop the foreground driver after the operation settles.
 
-A job may register one write target. Preparatory triage, diagnosis, architecture
+A job may register one write target. With an attached driver and a pinned
+implementation node, that file is reserved for the assigned worker during
+drafting. The controller can prepare and stamp the contract, preserve the
+required baseline, then follow the current delegation command.
+Preparatory triage, diagnosis, architecture
 and test design may run on independent read-only copies. Independent judged
 review receives scoped inputs and a fresh context. Native coverage and visual
 review still follow their dedicated entry. The per-node routing vocabulary is
@@ -221,13 +280,19 @@ aliases in its isolated cc-haha profile.
 
 ```sh
 python3 -B -m devtools.delegated_live "$lab/real-controller"
-python3 -B -m devtools.node_trials "$lab/roles" --profile "$CODEX_EXPERIMENT_PROFILE"
+python3 -B -m devtools.node_trials "$lab/roles"
 python3 -B -m devtools.wait_trials "$lab/wait" "$PWD"
 ```
 
 The first exercise uses a real ordinary controller and a separate writer.
-The second uses a fixture controller and independent role sessions. The third
-injects a Stop during real native work. Keep these evidence classes separate.
+The second uses a fixture controller and four independent role sessions.
+The selected cc-haha trial model handles all four when a local default is set.
+Check `distinct_reported_models` before interpreting a run as a multi-model
+experiment. For an explicitly authorized Codex architecture call, append
+`--profile "$CODEX_EXPERIMENT_PROFILE"` to the second command. Without a local
+selection, the legacy cc-haha role defaults are Flash and M4. The third
+exercise injects a Stop during real native work. Keep these evidence classes
+separate.
 
 ## Develop and assess a candidate
 
@@ -239,7 +304,14 @@ Only pass trusted, explicitly approved experiment exports. Supply earlier
 decision directories with `--previous` to exclude already consumed evidence.
 The finite catalog reproduces registered failures before selecting work.
 A fixed parent with no reproduced loss waits. The current writable repair
-exercise targets the pending-work predicate. The developer sees a narrow copy,
+exercise in history mode targets the pending-work predicate. The catalog
+also checks for an output accidentally frozen as a checker, attempts to repair
+a frozen failing checker, and a checker reading a ledger copy of the input.
+For a settled registered run it also pairs each failed review with the actual
+group check and native reply. A green check that omits the outstanding review
+is a latency signal. Repeated calls in one submission count as one independent
+opportunity, even when the final delivery passed. These diagnoses cannot authorize changes
+to the approval or delivery rules. The developer sees a narrow copy,
 a public reproducer, and the allowed inputs. The independent grader stays
 outside. The grader checks the change boundary and positive and negative
 behavior. The external validator uses a macOS sandbox and GNU awk.
@@ -260,10 +332,84 @@ automatically switches versions. A manually triggered Stop only proves that
 specific recovery path. A candidate passing the replay alone has no adoption
 authority.
 
+### Run a panel until the supported work is exhausted
+
+Use a private directory and a stable checkout. This foreground experiment
+uses real cc-haha sessions on the [selected route](#choose-a-cc-haha-test-route).
+With the supplied panel
+it can launch two discovery jobs and, per distinct repair, one development
+job and four business jobs. Each job can include its own reviews.
+
+```sh
+umask 077
+lab="$(mktemp -d /private/tmp/goal-improve.XXXXXX)"
+python3 -B -m devtools.evidence_holdout "$lab/panel"
+python3 -B -m devtools.self_improvement_trials "$lab/run" --panel "$lab/panel" --until-idle
+```
+
+Omit `--until-idle` for one repair or use `--max-changes N` for a smaller
+explicit allowance. Each distinct opportunity can be tried once on the frozen
+parent. The process exits after draining the panel, a blocking condition,
+rejection or an eligible proposal. It never watches unrelated user projects.
+Generate the alternate reconciliation pair with `--reserve` only when preparing
+a **new** panel. Preserve every original result. Never substitute a new task
+into a failed comparison.
+
+* The owner provides trusted `task.json`, `project/` and `grade.py` files per
+  case. A grader runs as owner code. Never accept one from a developer session.
+  `panel.json` specifies the input, family, expected form of evidence, and role
+  (`discover`, `affected` or `neighbor`). A case has one input, named outputs,
+  and no supplied check. Only the original request and input go to the worker.
+* `--observations DIR` can supply complete owner-approved ordinary sessions at
+  `DIR/<discovery key>` or `DIR/baseline-<discovery key>`, never both.
+  The original prompt, inputs, grader, model, installed
+  version, transcript, native events, Gate, and current bytes are checked again.
+  Older observations can nominate a loss. A fresh reproduction on the current
+  parent is required before development.
+* Supply `--prior-panel RUN1 RUN2` with earlier experiment directories to retire
+  a frozen pair, even when a previous comparison stopped before the last call.
+  A matching request, source or family disqualifies the affected group.
+  The driver does not scan other workspaces for prior exposure.
+* The native transcript can establish delivery of an evidence hint by a
+  verified tool return. For hosts that inject the hint before the first tool,
+  the driver can also verify the initial request and response against the
+  session and tool receipts. Missing evidence stays unknown. Receiving advice
+  alone cannot prove the model followed it or improved delivery.
+* A discrepancy between a received generic hint and the registered evidence
+  method can authorize one literal extension in `scripts/goal_evidence.py`.
+  The independent verifier reconstructs allowed bytes. A changed checker,
+  driver, control, sibling file or executable expression fails closed. Other
+  changes still need their own authority and independent tests.
+* Read `diagnosis.json`, `development-N/decision.json`, `check-N/verdict.json`
+  and `assessment-N.json` in that order. The latter joins fresh parent and
+  candidate runs on identical held-out inputs, with the call order reversed
+  on the neighbor. A changed hint can pass E2 while the preselected delivery
+  gain remains unproven. Missing receipts never establish a gain.
+* Use `touch "$lab/run/STOP"` from another terminal to withdraw the commission.
+  Keep the marker. A cancelled native session leaves a cancellation receipt
+  and earns no delivery credit. A permission request, quota failure or uncertain
+  return holds further dispatch. Inspect the intent, hold or cancellation and
+  the original session before authorizing any new work.
+* Panel mode writes progress to standard error. Read the single JSON result
+  on standard output. Exit 2 with `stopped`, `pending-reconciliation` or
+  `waiting_quota` means the experiment did not settle. A confirmed spending
+  limit holds the operation. An ordinary transient overload is insufficient
+  to establish a spending limit. An invalid invocation can also exit 2
+  without a result. Inspect each decision even on exit 0.
+* Reopen a completed or interrupted experiment with the exact original command
+  and unchanged inputs. A single owner holds the lock. Paid calls with an
+  existing intent require their receipt. Lost returns do not trigger retries.
+  A cached protected replay still requires the original development result,
+  source, patch, tests and grader. An abnormal exit leaves a hold even if a
+  result file appeared. Keep the original evidence for reconciliation.
+  No result changes the checkout, default installation, trust or active engine.
+
+[Live panel results](../../docs/evidence/objective-improvement-panel.md) ·
 [Evidence and limits](../../docs/evidence/objective-v23-acceptance.md) ·
 [Design and acceptance](../../docs/architecture/continuous-self-improvement.md)
 
 ```sh
 python3 -B -m unittest tests.test_objective_execution tests.test_worker_handoff \
-  tests.test_continuous tests.test_autonomy_driver tests.test_autonomy_evidence tests.test_autonomy_cases
+  tests.test_continuous tests.test_autonomy_driver tests.test_autonomy_evidence tests.test_autonomy_cases \
+  tests.test_improvement_cycle
 ```

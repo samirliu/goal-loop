@@ -1,0 +1,11 @@
+--- a/scripts/goal_evidence.py
++++ b/scripts/goal_evidence.py
+@@ -94,7 +94,7 @@
+                 "Calibrate with one altered mapping that preserves the aggregate."
+             ),
+         )
+-    if suffixes & {".txt", ".md", ".rst"}:
++    if suffixes & {".txt", ".md", ".rst", ".markdown"}:
+         return dict(
+             channel="source",
+             instruction=(

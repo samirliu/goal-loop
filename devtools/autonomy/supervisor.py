@@ -157,8 +157,16 @@ def settle(state, op, output):
     if state.config.get("schema_version", 1) == 2:
         # Earlier tickets had only the strict host score. Newly issued
         # tickets cannot fall back to it when a required fact is missing.
-        if "delivery_evidence" in result or continuous.saved(state, op).get("dispatch_version") == 2:
+        version = continuous.saved(state, op).get("dispatch_version", 1)
+        if "delivery_evidence" in result or version >= 2:
             evidence = dict(result.get("delivery_evidence") or {})
+            if version >= 3:
+                boundary = output / "batch-boundary.json"
+                if not boundary.exists():
+                    if evidence.get("authorization") is not False:
+                        evidence["authorization"] = None
+                elif continuous.file(boundary) != continuous.batch_boundary(request):
+                    evidence["authorization"] = False
             model = freeze["model"]
             if (
                 result.get("requested_model") not in (None, model)

@@ -57,7 +57,8 @@ class HandoffBase(unittest.TestCase):
             .replace("<command>", "python3 check.py")
         )
         (self.state / "work-plan.md").write_text("- [ ] T1 answer | owner=controller | files=answer\n")
-        self.command(self.view()["submissions"]["stamp"]["command"])
+        if not getattr(self, "start_unstamped", False):
+            self.command(self.view()["submissions"]["stamp"]["command"])
         self.policy = dict(
             schema_version=1,
             profiles={k: dict(host="cc-haha", model=k, provider="demo") for k in ("first", "next")},
@@ -120,6 +121,27 @@ class HandoffBase(unittest.TestCase):
         if result["status"] == "pending":
             result = json.loads(self.command(self.view()["collect_command"]))
         return result
+
+
+class DraftAssignment(HandoffBase):
+    start_unstamped = True
+
+    def test_pinned_implementation_file_waits_for_delegation_even_during_drafting(self):
+        self.policy["nodes"]["implementation"]["pinned"] = True
+        with self.broker():
+            session = host.active(self.state / "evidence/host", self.project)
+            view = self.view()
+            self.assertFalse(view["stamped"])
+            self.assertIsNone(host.before_checkpoint_edit(self.project, session, [self.state / "goal.md"]))
+            self.assertIsNone(host.before_checkpoint_edit(self.project, session, [self.project / "other"]))
+            result = host.before_checkpoint_edit(self.project, session, [self.project / "answer"])
+            self.assertIsNotNone(result)
+            reason = result["hookSpecificOutput"]["permissionDecisionReason"]
+            self.assertIn("delegate_command", reason)
+            self.assertIn("stamp", reason)
+            self.command(self.view()["submissions"]["stamp"]["command"])
+            self.assertIn("delegate_command", self.view())
+            self.assertEqual(self.calls, [])
 
 
 class FirstAssignment(HandoffBase):

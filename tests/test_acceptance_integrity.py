@@ -256,6 +256,23 @@ class AcceptanceIntegrity(unittest.TestCase):
         self.ctl('stamp','--auto');(self.root/'check script.sh').write_text('exit 0\n')
         self.assertIn('check-script-tampered',self.close(expected=2).stderr)
 
+    def test_uncreated_script_output_cannot_later_appear_in_the_frozen_set(self):
+        (self.state/'work-plan.md').write_text('- [ ] T1 | deliver | files: docs.md, src/app.mjs\n')
+        self.author(['- AC-1 | output | check: `test -f ./src/app.mjs` | expected: exit=0'])
+        head=(self.state/'store/commits/current').read_bytes()
+        self.assertIn('pending deliverable', self.ctl('stamp','--auto',expected=2).stderr)
+        self.assertEqual(head,(self.state/'store/commits/current').read_bytes())
+        self.assertFalse((self.state/'check_freeze').exists())
+
+    def test_plan_changes_cannot_unfreeze_a_previously_stamped_script(self):
+        (self.root/'check.py').write_text('raise SystemExit(0)\n')
+        self.author(['- AC-1 | check | check: `python3 check.py` | expected: exit=0'])
+        self.ctl('stamp','--auto')
+        (self.state/'work-plan.md').write_text('- [ ] T1 | repair | files=check.py\n')
+        self.assertNotIn('check-script-tampered',self.gate('--verify').stderr)
+        (self.root/'check.py').write_text('raise SystemExit(1)\n')
+        self.assertIn('check-script-tampered',self.close(expected=2).stderr)
+
     def test_bad_shell_quoting_refuses_stamp_before_mutation(self):
         self.author(['- AC-1 | floor | check: `bash "broken.sh` | expected: exit=0'])
         head=(self.state/'store/commits/current').read_bytes()

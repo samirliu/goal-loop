@@ -10,7 +10,7 @@ import tempfile
 from scripts.goal_model_route import digest
 from .artifacts import copy_sources, development_digest, tree
 from .continuous import sha
-from .engineering import counterexample, create, difference, tests_passed
+from .engineering import counterexample, create, difference, replay_args, tests_passed
 from .supervisor import read
 
 
@@ -25,7 +25,12 @@ def identity(root):
         or not inventory
         or len(set(inventory)) != len(inventory)
         or any(
-            Path(name).is_absolute() or (root / name).resolve() != root / name or not (root / name).is_file()
+            not isinstance(name, str)
+            or Path(name).is_absolute()
+            or Path(name).as_posix() != name
+            or ".." in Path(name).parts
+            or (root / name).resolve() != root / name
+            or not (root / name).is_file()
             for name in inventory
         )
     ):
@@ -151,13 +156,8 @@ def preflight(root, work):
         raise ValueError("isolation not verified " + check.stderr[-300:])
 
 
-def validate(parent, trial, out, guards):
-    """E0/E1 only. No E2/E3 evidence means the parent remains selected."""
-    parent = parent.resolve(strict=True)
-    trial = trial.resolve(strict=True)
-    out = out.resolve()
-    if out.is_relative_to(parent) or out.is_relative_to(trial) or trial.is_relative_to(parent):
-        raise ValueError("independent workspace required")
+def development_inputs(parent, trial, guards):
+    """Check original authority and delivery even when resuming from a cached replay."""
     plan = read(trial / "freeze.json")
     result = read(trial / "decision.json")
     evidence = read(trial / "opportunities.json")
@@ -171,17 +171,8 @@ def validate(parent, trial, out, guards):
         or tree(trial / "development") != plan["source_manifest"]
     ):
         raise ValueError("invalid or changed parent, authority or grader")
-    out.mkdir(parents=True, mode=0o700)
     if not result["qualified"]:
-        create(
-            out / "verdict.json",
-            dict(
-                status="retain-parent",
-                activated=False,
-                reason="development not qualified",
-            ),
-        )
-        return
+        return plan, result, None
     (test,) = {
         r["test"] for r in evidence["observations"] if r["reproduced"] and r["criterion"] == plan["criterion"]
     }
@@ -189,7 +180,10 @@ def validate(parent, trial, out, guards):
     source = parent / target
     original = trial / "development/project" / target
     proposal = trial / "run/project" / target
-    receipt = read(trial / "run/result.json")
+    raw = trial / "run/result.json"
+    if not raw.is_file() or raw.resolve() != raw:
+        raise ValueError("missing developer return")
+    receipt = read(raw)
     change = trial / "proposal.diff"
     check = plan["check"]
     control = trial / "development/project" / check
@@ -223,6 +217,7 @@ def validate(parent, trial, out, guards):
         or receipt.get("permission_requests") != 0
         or receipt.get("state") != "completed"
         or receipt.get("main_models") != [plan["model"]]
+        or receipt.get("trial_route") != plan.get("trial_route")
         or result["after"].get("exit") != 0
         or result["after"].get("input_sha") != receipt["files"][target]
         or not all(
@@ -237,7 +232,26 @@ def validate(parent, trial, out, guards):
         )
     ):
         raise ValueError("developer evidence unavailable or changed")
-    archive = validation_source(parent, trial, plan, guards)
+    return plan, result, validation_source(parent, trial, plan, guards)
+
+
+def validate(parent, trial, out, guards):
+    """E0/E1 only. No E2/E3 evidence means the parent remains selected."""
+    parent = parent.resolve(strict=True)
+    trial = trial.resolve(strict=True)
+    out = out.resolve()
+    if out.is_relative_to(parent) or out.is_relative_to(trial) or trial.is_relative_to(parent):
+        raise ValueError("independent workspace required")
+    plan, result, archive = development_inputs(parent, trial, guards)
+    out.mkdir(parents=True, mode=0o700)
+    if archive is None:
+        create(
+            out / "verdict.json",
+            dict(status="retain-parent", activated=False, reason="development not qualified"),
+        )
+        return
+    target, test = plan["target"], plan["test"]
+    proposal = trial / "run/project" / target
     fixed = out / "parent"
     copy_sources(archive, fixed, development_digest(archive))
     if identity(fixed) != result["parent"]:
@@ -294,7 +308,7 @@ def validate(parent, trial, out, guards):
         )
         return run.returncode, raw
 
-    old, log = check(fixed, "counterexample", ["-m", "unittest", test])
+    old, log = check(fixed, "counterexample", replay_args(test))
     if not counterexample(old, log, plan["failure_signal"]):
         raise ValueError("original failure not reproduced independently: " + log[-250:])
     valid = True
@@ -309,7 +323,7 @@ def validate(parent, trial, out, guards):
                 "{private-tmp}/package",
             ],
         ),
-        ("counterexample", ["-m", "unittest", test]),
+        ("counterexample", replay_args(test)),
         ("neighbors", ["-m", "unittest", *guards]),
     ]:
         rc, raw = check(candidate, case, args)

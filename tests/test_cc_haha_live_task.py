@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,6 +16,231 @@ import release_evidence as evidence
 
 
 class DesktopTask(unittest.TestCase):
+    def test_rejected_unchanged_worker_return_never_counts_as_a_delivery(self):
+        from devtools import delegated_live
+
+        controller = dict(original_gate=True, independent_pass=True, qualified=True,
+                          extra_interventions=0, user_submissions=1, main_models=['named'], control_run='job')
+        routes = dict(profiles=dict(worker=dict(model='named')))
+        partial = dict(execution_status='completed', reported_models=['named'], node='implementation')
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project/'summary.csv').write_text('already correct')
+            verdict = delegated_live.assess(project, 'build', routes, controller, [partial])
+            self.assertFalse(verdict['delegated'])
+            self.assertFalse(verdict['qualified'])
+            self.assertEqual(verdict['worker'], [partial])
+
+    def test_worker_experiments_share_the_owner_route_without_implying_model_diversity(self):
+        from devtools import delegated_live, node_trials, wait_trials
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            home = Path(tmp)
+            with patch.object(Path, 'home', return_value=home):
+                self.assertEqual(wait_trials.routing()['profiles']['flash']['model'], 'MiniMax-M3.1-Flash')
+                self.assertEqual(delegated_live.routing()['profiles']['worker']['model'], 'MiniMax-M4')
+                self.assertEqual(node_trials.routing(home)['profiles']['strong']['host'], 'codex')
+                prefs = home / '.config/goal-loop'
+                prefs.mkdir(parents=True)
+                (prefs / 'trials.json').write_text(json.dumps(dict(
+                    provider='local', model='group/m', reported='m', fallback_429='backup')))
+                registry = home / '.claude/cc-haha'
+                registry.mkdir(parents=True)
+                path = registry / 'providers.json'
+                path.write_text(json.dumps(dict(providers=[dict(
+                    id='test-id', name='local', baseUrl='https://example.invalid',
+                    models=dict(main='group/m', haiku='backup'))])))
+                expected = dict(host='cc-haha', provider='test-id', model='group/m')
+                self.assertEqual(wait_trials.routing()['profiles']['flash'], expected)
+                self.assertEqual(delegated_live.routing()['profiles']['worker'], expected)
+                roles = node_trials.routing(None)
+                self.assertEqual(len(roles['nodes']), 4)
+                self.assertEqual(list(roles['profiles'].values()), [expected] * 3)
+                self.assertTrue(roles['nodes']['independent_review']['fresh_context'])
+                self.assertEqual(node_trials.routing(home)['profiles']['strong']['host'], 'codex')
+                self.assertEqual(node_trials.routing(home)['profiles']['standard'], expected)
+                path.write_text('{"providers":[]}')
+                with self.assertRaises(ValueError):
+                    node_trials.routing(None)
+
+    def test_user_trial_settings_only_select_the_two_named_routes(self):
+        from devtools import trial_route
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            with patch.object(Path, 'home', return_value=Path(tmp)):
+                home = Path(tmp)
+                self.assertEqual(trial_route.model(), "MiniMax-M3.1-Flash")
+                folder = home/'.config/goal-loop'
+                folder.mkdir(parents=True)
+                settings = folder/'trials.json'
+                settings.write_text(json.dumps(dict(provider="Trial", model="group/flash",
+                                                    reported="flash", fallback_429="spare")))
+                registry = home/'.claude/cc-haha'
+                registry.mkdir(parents=True)
+                (registry/'providers.json').write_text(json.dumps(dict(providers=[
+                    dict(id='a', name='Trial', models=dict(main='group/flash',haiku='spare'),
+                         baseUrl='https://test.invalid'),
+                    dict(id='b', name='Other', models=dict(main='spare'), baseUrl='https://other.invalid'),
+                ])))
+                self.assertEqual(trial_route.model(), "group/flash")
+                self.assertEqual(trial_route.binding("group/flash")["reported"], "flash")
+                self.assertEqual(trial_route.binding("spare")["provider"], "a")
+                self.assertEqual(trial_route.binding("spare")["reported"], "spare")
+                self.assertIsNone(trial_route.binding("explicit-other-model"))
+                self.assertEqual(trial_route.model(), "group/flash")
+                with patch.dict(os.environ, CLAUDE_CONFIG_DIR=str(registry.parent)):
+                    self.assertEqual(trial_route.desktop_defaults(), dict(provider="a", model="group/flash"))
+                    with self.assertRaisesRegex(ValueError, "conflicts"):
+                        trial_route.desktop_defaults(provider="b")
+                settings.write_text(json.dumps(dict(model="bad",provider="x",apiKey="private-value")))
+                with self.assertRaisesRegex(ValueError, "trial settings"):
+                    trial_route.model()
+
+    def test_namespaced_response_requires_exact_opt_in_and_real_provider(self):
+        from devtools import trial_route
+
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp)
+            (profile/'cc-haha').mkdir()
+            provider = dict(id='local', name='Trial', models=dict(main='group/flash'),
+                            apiKey='private-value', baseUrl='https://gateway.invalid')
+            (profile/'cc-haha/providers.json').write_text(json.dumps(dict(providers=[provider])))
+            with patch.dict(os.environ, GOAL_TRIAL_MODEL='group/flash', GOAL_TRIAL_PROVIDER='Trial',
+                            GOAL_TRIAL_PROFILE=tmp, GOAL_TRIAL_REPORTED_MODEL='flash'):
+                route = trial_route.binding('group/flash')
+                self.assertNotIn('private-value', json.dumps(route))
+                self.assertNotIn('gateway.invalid', json.dumps(route))
+                self.assertEqual(trial_route.canonical(['flash'], route), ['group/flash'])
+                self.assertEqual(trial_route.canonical([], route), [])
+                for conflict in (['other'], ['flash', 'other'], ['group/flash']):
+                    with self.assertRaises(ValueError):
+                        trial_route.canonical(conflict, route)
+                self.assertEqual(trial_route.canonical(['flash'], None), ['flash'])
+                with self.assertRaises(ValueError):
+                    trial_route.binding('unrequested')
+                with patch.dict(os.environ, GOAL_TRIAL_REPORTED_MODEL='other'):
+                    with self.assertRaises(ValueError):
+                        trial_route.binding('group/flash')
+                with patch.dict(os.environ, GOAL_TRIAL_PROVIDER='other'):
+                    with self.assertRaises(ValueError):
+                        trial_route.binding('group/flash')
+
+    def test_improvement_stop_cannot_follow_an_unrelated_controller(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'commission.json').write_text('{}')
+            with patch.dict(os.environ, GOAL_IMPROVEMENT_CONTROL=str(root), GOAL_FIELD_SCOPE=str(root)):
+                self.assertEqual(live.improvement_stop(root/'observed'), root/'STOP')
+                with self.assertRaises(ValueError):
+                    live.improvement_stop(root/'nested'/'observed')
+            with patch.dict(os.environ, GOAL_IMPROVEMENT_CONTROL=str(root),
+                            GOAL_DEVELOPMENT_SCOPE=str(root/'change')):
+                self.assertEqual(live.improvement_stop(root/'change'/'run'), root/'STOP')
+                with self.assertRaises(ValueError):
+                    live.improvement_stop(root/'other'/'run')
+            with patch.dict(os.environ, GOAL_IMPROVEMENT_CONTROL=''):
+                self.assertIsNone(live.improvement_stop(root/'unrelated'))
+
+    def test_stopped_improvement_never_launches_or_creates_a_delivery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'commission.json').write_text('{}')
+            (root/'STOP').touch()
+            out = root/'run'
+            case = root/'case'
+            case.mkdir()
+            with (patch.dict(os.environ, GOAL_IMPROVEMENT_CONTROL=str(root), GOAL_FIELD_SCOPE=str(root)),
+                  patch.object(sys, 'argv', ['driver', 'run', str(case), str(out), '--ordinary', '--mapped-shell']),
+                  patch.object(live, 'stage') as stage, patch.object(live, 'collect') as collect,
+                  patch.object(live, 'fingerprint', return_value='test')):
+                self.assertEqual(live.main(), 1)
+                stage.assert_not_called()
+                collect.assert_not_called()
+            receipt = json.loads((out/'cancelled.json').read_bytes())
+            self.assertIsNone(receipt['session'])
+            self.assertIs(receipt['qualified'], False)
+            self.assertFalse((out/'result.json').exists())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires the native desktop sandbox')
+    def test_field_scope_resolves_the_project_without_exposing_siblings_or_grades(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            case, work = root/'panel'/'case', root/'private'
+            out = work/'ordinary'
+            project, package, install = out/'project', out/'package', out/'home'/'plugin'
+            for folder in [case, project, package, install]:
+                folder.mkdir(parents=True)
+            for filename in (case/'grade.py', out/'grade.py', work/'answer', project/'input'):
+                filename.write_text('only input may be read')
+            frozen = dict(protected=[], installed=str(install), shell='mapped', entry_mode='ordinary')
+            state = project, out/'home', {}, None, None, frozen
+            probe = """
+from pathlib import Path
+import sys
+project, work, *hidden = map(Path, sys.argv[1:])
+assert project.resolve(strict=True) == project and (project/'input').read_bytes()
+with (project/'trial').open('x') as stream:
+    stream.write('ok')
+for op in [lambda: list(work.iterdir()), *[f.read_bytes for f in hidden],
+           lambda: (work/'answer').open('r+'), lambda: (work/'rogue').open('x')]:
+    try:
+        op()
+    except PermissionError:
+        continue
+    raise AssertionError('sandbox exposed private files')
+"""
+            with (patch.dict(os.environ, GOAL_FIELD_SCOPE=str(work)),
+                  patch.object(live, 'native_turn') as start):
+                live.run_turn(case, out, state)
+                policy = start.call_args.args[2]
+                result = subprocess.run(['/usr/bin/sandbox-exec', '-p', policy, sys.executable, '-BI',
+                                         '-c', probe, project, work, work/'answer', out/'grade.py',
+                                         case/'grade.py'], cwd=project, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires the native desktop sandbox')
+    def test_batch_authority_is_checked_before_dispatch_and_held_outside_worker_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            ctrl, station = root/'control'/'owner', root/'station'
+            case, out = ctrl/'snapshots'/'one', ctrl/'work'/'first'
+            project, config = out/'project', out/'home'
+            for path in [case, station, project, config/'plugin', out/'package']:
+                path.mkdir(parents=True)
+            for path in (case/'grade.py', out/'grade.py', station/'inbox'):
+                path.write_text('private')
+            commission = dict(snapshot='one', operation='batch', policy_sha='policy', dispatch_sha='dispatch')
+            frozen = dict(protected=[], installed=str(config/'plugin'), shell='mapped',
+                          entry_mode='ordinary', commission=commission)
+            context = project, config, {}, None, None, frozen
+            settings = config/'settings.json'
+            settings.write_text('{"permissions": {}}')
+            with (patch.dict(os.environ, GOAL_CAMPAIGN_CONTROL=str(ctrl), GOAL_CAMPAIGN_PROJECT=str(station)),
+                  patch.object(live, 'native_turn') as start):
+                with self.assertRaisesRegex(ValueError, 'scheduling'):
+                    live.run_turn(case, out, context)
+                start.assert_not_called()
+                receipt = out/'batch-boundary.json'
+                self.assertFalse(receipt.exists())
+                settings.write_text('{"permissions": {"deny": ["ScheduledTask"]}}')
+                live.run_turn(case, out, context)
+                start.assert_called_once()
+                self.assertEqual(json.loads(receipt.read_bytes())['operation'], 'batch')
+                policy = start.call_args.args[2]
+                probe = """
+from pathlib import Path
+import sys
+inbox, receipt = map(Path, sys.argv[1:])
+for op in (inbox.read_bytes, lambda: inbox.write_text('changed'), lambda: receipt.write_text('other')):
+    try:
+        op()
+    except PermissionError:
+        continue
+    raise AssertionError('batch authority leaked')
+"""
+                subprocess.run(['/usr/bin/sandbox-exec', '-p', policy, sys.executable, '-BI', '-c', probe,
+                                station/'inbox', receipt], check=True, cwd=project)
+
     def test_ephemeral_provider_cleanup_includes_migration_copies_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp).resolve()
@@ -233,6 +459,22 @@ class DesktopTask(unittest.TestCase):
             path.write_text(path.read_text().replace('API Error: 429', 'API Error: 429 已达到 Token Plan 用量上限。 (2056)'))
             with patch.object(live, 'fingerprint', return_value=freeze['build']):
                 self.assertEqual(live.collect(out, 'session')['failure_kind'], 'quota')
+            # An explicit plan limit can stop our own driver without a terminal model answer.
+            rows = live.journal(path)[:2]
+            rows.append(dict(at=13, direction='received', event=dict(type='api_retry', attempt=1,
+                             errorStatus=429, errorType='rate_limit', errorMessage='已达到 Token Plan 用量上限。 (2056)')))
+            path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+            early = dict(turn, reason='native-quota-hold', sawTerminal=False)
+            live.ev.save(out/'native-turn.json', early)
+            with patch.object(live, 'fingerprint', return_value=freeze['build']):
+                held = live.collect(out, 'session')
+            self.assertEqual((held['state'], held['failure_kind']), ('native-error', 'quota'))
+            self.assertFalse(held['qualified'])
+            self.assertEqual(held['extra_interventions'], 1)
+            self.assertIsNone(held['native_message_complete_at'])
+            self.assertFalse(live.failed_native_turn(early, 'session'))
+            self.assertFalse(live.plan_hold(early, 'different', [rows[-1]['event']]))
+            self.assertFalse(live.plan_hold(early, 'session', []))
 
     def test_only_native_errors_classify_resource_exhaustion(self):
         message = 'API Error: 429 已达到 Token Plan 用量上限。 (2056)'
@@ -242,6 +484,84 @@ class DesktopTask(unittest.TestCase):
         self.assertEqual(live.native_failure([dict(type='error', code='insufficient_quota')]), 'quota')
         self.assertEqual(live.native_failure([dict(type='error', message='model_not_found')]), 'unsupported')
         self.assertEqual(live.native_failure([dict(type='error', message='unexpected', id='429')]), 'unknown')
+
+    @unittest.skipUnless(shutil.which('bun'), 'desktop wire driver requires Bun')
+    def test_direct_turn_uses_the_same_local_default_and_preserves_frozen_routes(self):
+        peer = """
+const root=process.argv[2]
+const server=Bun.serve({hostname:'127.0.0.1',port:0,fetch(req,s){if(s.upgrade(req))return;return new Response('')},
+websocket:{open(ws){ws.send(JSON.stringify({type:'connected',sessionId:'s'}))},
+message(ws,data){const m=JSON.parse(String(data))
+if(m.type==='set_runtime_config'){
+  console.log(JSON.stringify([m.providerId,m.modelId]))
+  ws.send(JSON.stringify({...m,type:'runtime_config_applied'}))}
+if(m.type==='user_message')ws.send(JSON.stringify({type:'message_complete'}))}}})
+const task=Bun.spawn(['bun',process.argv[3],'ws://127.0.0.1:'+server.port,'s',root,'5'])
+const code=await task.exited
+server.stop(true)
+process.exit(code)
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home/'peer.ts').write_text(peer)
+            prefs = home/'.config/goal-loop'
+            registry = home/'profile/cc-haha'
+            prefs.mkdir(parents=True)
+            registry.mkdir(parents=True)
+            live.ev.save(prefs/'trials.json', dict(provider='preferred', model='group/m', reported='m',
+                                                   fallback_429='spare'))
+            live.ev.save(registry/'providers.json', dict(providers=[
+                dict(name='preferred', id='local', baseUrl='https://example.invalid',
+                     models=dict(main='group/m', haiku='spare')),
+                dict(name='other', id='other', baseUrl='https://other.invalid',
+                     models=dict(main='group/m', haiku='spare', opus='MiniMax-M3.1-Flash'))]))
+            env = {k: v for k, v in os.environ.items() if not k.startswith('GOAL_TRIAL_')}
+            env.update(HOME=folder, CLAUDE_CONFIG_DIR=str(registry.parent))
+            for route, expected in [({}, ['local', 'group/m']), (dict(model='spare'), ['local', 'spare']),
+                                    (dict(provider='old', model='archived'), ['old', 'archived'])]:
+                with self.subTest(route=route):
+                    live.ev.save(home/'turn-request.json', dict(prompt='one', permissions='native', **route))
+                    wire = subprocess.check_output(['bun', home/'peer.ts', home, ROOT/'devtools/rsi_desktop_turn.ts'],
+                                                   env=env, text=True, timeout=15)
+                    self.assertEqual(json.loads(wire), expected)
+                    self.assertTrue(live.ev.read(home/'native-turn.json')['sawTerminal'])
+
+    @unittest.skipUnless(shutil.which('bun'), 'desktop wire driver requires Bun')
+    def test_confirmed_spending_limit_stops_the_isolated_driver_before_retry(self):
+        server = """
+import {readFileSync} from 'node:fs'
+const root=process.argv[2], frame=JSON.parse(readFileSync(root+'/frame.json','utf8'))
+const peer=Bun.serve({hostname:'127.0.0.1',port:0,fetch(req,s){if(s.upgrade(req))return;return new Response('')},
+websocket:{open(ws){ws.send(JSON.stringify({type:'connected',sessionId:'s'}))},
+message(ws,data){const m=JSON.parse(String(data))
+if(m.type==='set_runtime_config')ws.send(JSON.stringify({type:'runtime_config_applied',providerId:'p',modelId:'M'}))
+if(m.type==='user_message'){ws.send(JSON.stringify(frame))
+setTimeout(()=>{if(ws.readyState===1)ws.send(JSON.stringify({type:'message_complete'}))},100)}}}})
+const task=Bun.spawn(['bun',process.argv[3],'ws://127.0.0.1:'+peer.port,'s',root,'unlimited'])
+await task.exited;peer.stop(true)
+"""
+        frame = dict(type='api_retry', attempt=1, errorStatus=429, errorType='rate_limit',
+                     errorMessage='已达到 Token Plan 用量上限。 (2056)')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/'peer.ts').write_text(server)
+            for data, enabled, should_stop in (
+                (frame, True, True), (frame, False, False),
+                (dict(frame, errorMessage='Too many requests'), True, False),
+                (dict(frame, errorMessage='已达到 Token Plan 用量上限。 (9999)'), True, False),
+                (dict(frame, type='tool_result'), True, False),
+                (dict(frame, errorStatus=503), True, False),
+            ):
+                with self.subTest(data=data, enabled=enabled):
+                    live.ev.save(root/'frame.json', data)
+                    live.ev.save(root/'turn-request.json', dict(prompt='one', model='M', provider='p',
+                                  permissions='native', haltOnPlanLimit=enabled))
+                    subprocess.run(['bun', root/'peer.ts', root, ROOT/'devtools/rsi_desktop_turn.ts'],
+                                   timeout=15, check=True)
+                    run = live.ev.read(root/'native-turn.json')
+                    self.assertEqual(run['reason'], 'native-quota-hold' if should_stop else 'native-message-complete')
+                    self.assertEqual(run['sawTerminal'], not should_stop)
+                    self.assertEqual(live.plan_hold(run, 's', [data]), should_stop)
 
     @unittest.skipUnless(shutil.which('bun'), 'desktop wire driver requires Bun')
     def test_live_operator_answers_on_original_socket_once_per_request(self):

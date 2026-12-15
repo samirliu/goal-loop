@@ -10,7 +10,7 @@
 
 `python3 -B devtools/business_panel.py report 已准备的目录` 按入口列出独立通过的产物数、通过独立检查却缺少原 Gate 的笔数、权限请求及实际介入。每次请求授权都影响零接手判定。即便没有人替模型作答，该任务仍保留在分母中。实验未结束时，整批目标达成情况保持未知。
 
-在装有 cc-haha、Bun 且已配置 MiniMax-M3.1-Flash 的 macOS 上运行 `python3 -B devtools/cc_haha_live_task.py run 题目目录 新的输出目录`。题目目录含 `project/` 原始材料、`task.json` 的委托 `objective`、交付文件 `files` 与登记检查 `checks`，以及独立的 `grade.py`。检查的 `argv` 首项可用 `PYTHON` 指代本次解释器，`inputs` 列出要冻结的检查材料。验收器接收交付项目目录为唯一参数，退出码 0 表示通过。输出目录放在仓库和题目目录之外。每次执行安装当前源码构建，通过原生桌面会话提交一笔试验。可用 `status` 查看运行中的会话，`collect` 复核已结束的交付。收尾工具数通过登记工具 ID 与原生返回对账。[可运行题目与复验](../docs/evidence/v23-desktop-settlement.md)
+在装有 cc-haha、Bun 且已[配置测试模型](autonomy/README.md#choose-a-cc-haha-test-route)的 macOS 上运行 `python3 -B devtools/cc_haha_live_task.py run 题目目录 新的输出目录`。题目目录含 `project/` 原始材料、`task.json` 的委托 `objective`、交付文件 `files` 与登记检查 `checks`，以及独立的 `grade.py`。检查的 `argv` 首项可用 `PYTHON` 指代本次解释器，`inputs` 列出要冻结的检查材料。验收器接收交付项目目录为唯一参数，退出码 0 表示通过。输出目录放在仓库和题目目录之外。每次执行安装当前源码构建，通过原生桌面会话提交一笔试验。可用 `status` 查看运行中的会话，`collect` 复核已结束的交付。收尾工具数通过登记工具 ID 与原生返回对账。[可运行题目与复验](../docs/evidence/v23-desktop-settlement.md)
 
 实测结果中的 `final_check_to_gate.seconds` 表示最终交付版本首次完整通过原工具检查至原 Gate 确认的时间。发生退化或更换版本会重置起点，缓存返回不能作为起点。缺少原 Gate 时该值为空。原生错误回合记录为 `native-error`；`native_message_complete_at` 可有值，同时 `native_answer_at` 仍为空。
 
@@ -131,7 +131,7 @@ python3 -B devtools/evaluate_delivery.py loop-score /ABS/release-window.json --i
 
 ## cc-haha 真实模型测试
 
-新业务测试的主模型是 `MiniMax-M3.1-Flash`。在桌面测试会话中选择 MiniMax 供应商及该模型。自动化测试沿用桌面的原生权限，在回合目录的 `turn-request.json` 填入原始 `prompt` 和 `"permissions": "native"`。驱动使用与测试桌面相同的 `CLAUDE_CONFIG_DIR`，从供应商配置的模型中查找。已有归档回放可显式传入原 `provider` 和 `model`。[会话驱动](rsi_desktop_turn.ts)
+新业务默认读取本机的 [cc-haha 测试配置](autonomy/README.md#choose-a-cc-haha-test-route)。配置只需引用已有供应商和模型，不写入密钥或服务地址。没有本机选择时沿用 `MiniMax-M3.1-Flash`。自动化测试沿用桌面的原生权限，在回合目录的 `turn-request.json` 填入原始 `prompt` 和 `"permissions": "native"`。直接使用 Bun 启动时，驱动会在建立连接前通过 Python 读取同一配置，并在当前 `CLAUDE_CONFIG_DIR` 核对供应商。回放时显式传入原 `provider` 和 `model`，两者齐全时直接采用已冻结的选择。[会话驱动](rsi_desktop_turn.ts)
 
 ```bash
 bun devtools/rsi_desktop_turn.ts "ws://127.0.0.1:$port" "$session" "$turn_dir" "$seconds"

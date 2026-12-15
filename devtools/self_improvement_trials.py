@@ -1,12 +1,16 @@
-"""Bounded self-development pilot. Requires an approved history export, never the user's general history."""
+"""Isolated self-development on an approved experiment export or an owner-controlled live panel."""
 
 import argparse
+from contextlib import redirect_stdout
 import json
 from pathlib import Path
+import sys
 
+from devtools import trial_route
 from devtools.autonomy.engineering import Probe, consumed, develop
 from devtools.autonomy.candidate import validate
 from devtools.autonomy.continuous import sha
+from devtools.autonomy.field import contract_incidents, registered_review_losses
 from devtools.autonomy.hosts import ROOT
 from devtools.self_cases.grade_wait import normalized
 from devtools.autonomy.supervisor import read
@@ -28,7 +32,8 @@ GUARDS = (
 def catalog(histories):
     # These are observed opportunities to run regressions, not automatic claims
     # that every pending worker caused another native call.
-    workers, freeze, empty = [], [], []
+    workers, freeze, empty, locked, copies, red = [], [], [], [], [], []
+    silent = set()
     for history in histories:
         if history.is_symlink() or not history.is_dir():
             raise ValueError("expected explicit history directories")
@@ -64,12 +69,28 @@ def catalog(histories):
         if not result.is_file():
             continue
         row = read(result)
-        if not row.get("native_build_verified") or not row.get("permission_requests"):
+        if not row.get("native_build_verified"):
             continue
         raw = history / "native-ws.jsonl"
-        signals = [json.loads(line)["event"] for line in raw.read_bytes().splitlines()]
+        if not raw.is_file() or raw.is_symlink():
+            continue
+        content = raw.read_bytes()
+        raw_sha = sha(content)
+        events = [json.loads(line) for line in content.splitlines()]
+        signals = [entry["event"] for entry in events if entry.get("direction") == "received"]
+        key = (row["submission"], raw_sha)
+        for decision in registered_review_losses(history, row, signals):
+            silent.add((row["submission"], sha((raw_sha + decision).encode())))
+        incidents = contract_incidents(history, row, signals)
+        if "locked-output" in incidents:
+            locked.append(key)
+        if "ledger-copy" in incidents:
+            copies.append(key)
+        if "frozen-red-check" in incidents:
+            red.append(key)
+        if not row.get("permission_requests"):
+            continue
         text = str([e.get("input") for e in signals if e["type"] == "permission_request"])
-        key = (row["submission"], sha(raw.read_bytes()))
         if "frozen" in text and "unsatisfiable" in text:
             freeze.append(key)
         if "GOAL_CASES" in text or any(
@@ -88,6 +109,15 @@ def catalog(histories):
     )
     return [
         Probe(
+            "latency",
+            "A green group check must report an outstanding independent review",
+            "group-check",
+            "silent-review",
+            "tests.test_desktop_delivery.DesktopDelivery.test_uncovered_request_uses_native_review_then_repairs_before_settlement",
+            "'devtools/release_evidence.py' not found",
+            tuple(sorted(silent)),
+        ),
+        Probe(
             "false-complete",
             "No approval of empty named controls",
             "initial-check",
@@ -104,6 +134,33 @@ def catalog(histories):
             "tests.test_context_submit.ContextEntry.test_fresh_output_does_not_silently_freeze_a_contradictory_local_check",
             "0 == 0",
             tuple(freeze),
+        ),
+        Probe(
+            "delivery",
+            "A pending output must remain editable after approval",
+            "stamp",
+            "locked-output",
+            "tests.test_context_submit.ContextEntry.test_draft_cannot_freeze_the_pending_program_as_its_own_instrument",
+            "0 == 0",
+            tuple(locked),
+        ),
+        Probe(
+            "delivery",
+            "Calibrate failing local checks on named fresh outputs before freezing",
+            "stamp",
+            "frozen-red-check",
+            "tests.test_context_submit.ContextEntry.test_named_new_delivery_in_mixed_plan_still_requires_checker_calibration",
+            "0 == 0",
+            tuple(red),
+        ),
+        Probe(
+            "false-complete",
+            "Check actual project inputs and deliverables rather than ledger copies",
+            "stamp",
+            "ledger-copy",
+            "tests.test_context_submit.ContextEntry.test_checker_looking_for_project_input_inside_ledger_stays_repairable",
+            "0 == 0",
+            tuple(copies),
         ),
         Probe(
             "intervention",
@@ -133,7 +190,22 @@ def catalog(histories):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--history", type=Path, nargs="+", required=True)
+    parser.add_argument("--model", default=trial_route.model(), help="pin one cc-haha model for every stage")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--history", type=Path, nargs="+")
+    inputs.add_argument(
+        "--panel", type=Path, help="trusted operator cases and graders for a live advisory trial"
+    )
+    parser.add_argument("--observations", type=Path, help="existing discovery runs named by the panel")
+    parser.add_argument("--prior-panel", type=Path, nargs="+", default=[],
+                        help="retire protected pairs frozen in these previous experiment directories")
+    bounds = parser.add_mutually_exclusive_group()
+    bounds.add_argument("--max-changes", type=int, default=1, help="maximum different repairs for this panel")
+    bounds.add_argument(
+        "--until-idle",
+        action="store_true",
+        help="consume distinct, supported panel opportunities or stop on a decision requiring the owner",
+    )
     parser.add_argument(
         "--previous",
         type=Path,
@@ -142,8 +214,39 @@ if __name__ == "__main__":
         help="prior decision folders in this commission",
     )
     args = parser.parse_args()
+    if args.panel:
+        if args.previous:
+            parser.error("panel trials use the original work directory for recovery")
+        from devtools.autonomy.improve import execute, UnresolvedCall, WaitingQuota
+
+        try:
+            # A supervising process must be able to parse one final status
+            # even when a paid call stops before its terminal receipt.
+            with redirect_stdout(sys.stderr):
+                report = execute(
+                    args.out,
+                    args.panel,
+                    OBJECTIVE,
+                    args.model,
+                    None if args.until_idle else args.max_changes,
+                    args.observations.resolve() if args.observations else None,
+                    prior=args.prior_panel,
+                )
+        except (InterruptedError, UnresolvedCall) as error:
+            if isinstance(error, InterruptedError):
+                status = "stopped"
+            elif isinstance(error, WaitingQuota):
+                status = "waiting_quota"
+            else:
+                status = "pending-reconciliation"
+            print(json.dumps(dict(status=status, reason=str(error), activated=False)))
+            raise SystemExit(2)
+        print(json.dumps(report))
+        raise SystemExit(0)
+    if args.observations or args.prior_panel or args.max_changes != 1 or args.until_idle:
+        parser.error("observations and change bounds require a panel")
     decision = develop(
-        args.out, OBJECTIVE, catalog(args.history), closed=consumed(args.previous), guards=GUARDS
+        args.out, OBJECTIVE, catalog(args.history), closed=consumed(args.previous), guards=GUARDS, model=args.model
     )
     if decision and decision["qualified"]:
         verdict = validate(ROOT, args.out, args.out.with_name(args.out.name + "-validation"), GUARDS)

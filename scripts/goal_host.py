@@ -873,6 +873,15 @@ def response(row):
                       '\nAssigned questions: '+json.dumps(questions, ensure_ascii=False))
             if rejection := row.get('supplement_feedback'):
                 prompt += '\nPrevious answer to these same questions was rejected by the validator: '+json.dumps(rejection, ensure_ascii=False)
+        if scope.get('coverage') and row.get('review_index'):
+            # Both an initial assignment and a targeted supplement must apply
+            # the same standard to the saved product and the supplied checks.
+            prompt += ('\nJudge the saved deliverable against the original requirement. '
+                       'An omission in a supplied test is a test limitation. Check the actual behavior '
+                       'on the omitted case and cite the evidence. FAIL needs a violation by the '
+                       'current delivery, unless test coverage itself was requested. If evidence '
+                       'cannot settle the requirement, use UNVERIFIABLE. A permission statement '
+                       'authorizes an action and adds no new product obligation.')
         prompt += ('\nUse project originals. Inside .goal read only goal.md and the frozen process or dispatch '
                    'file assigned to this ticket. Never read other reports, attempts or logs. '
                    'Target text searches at specific business files or subdirectories.')
@@ -1402,6 +1411,8 @@ def ordinary_author(root, request, initial):
             'Inspect the original checker and preserve it verbatim. Use one mechanical AC for this command. '
             'Preserve the full objective. Check every other obligation against the saved files and the '
             'independent coverage review. Add extra commands only where necessary and authorized. '
+            'A script path on any check command line is frozen. Read pending script outputs as data '
+            'inside the checker, relative to the project root. '
             'Verify new expectations before freezing them. Keep approval PENDING until the plan is ready.')
     else:
         evidence = module('goal_evidence')
@@ -1547,13 +1558,21 @@ def mapped_shell_hint(root, current, payload):
     allow. The actual tool rules and the independent Gate remain authoritative.
     """
     name = payload.get('tool_name')
-    if (name not in ('Bash','Grep','Glob','Read') or not current.get('review_transcript')
+    writing = name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+    if ((not writing and name not in ('Bash','Grep','Glob','Read')) or not current.get('review_transcript')
             or current['review_transcript'] != payload.get('transcript_path')
             or payload.get('permission_mode') == 'plan' or payload.get('agent_id')):
         return
     request = current.get('request') or ''
     if name != 'Bash':
         inputs = payload.get('tool_input') or {}
+        if writing:
+            path = inputs.get('file_path') or inputs.get('notebook_path') or inputs.get('path')
+            if (path and isinstance(path,str) and not (root/path).resolve().is_relative_to(root)
+                    and module('goal_host_config').mapped_shell(root, request, writes=True)):
+                return deny('No change made. That path is outside the authorized project. '
+                            'Check the approved output name and use this exact project root: '+str(root))
+            return
         path = inputs.get('file_path' if name=='Read' else 'path')
         if (path and isinstance(path,str) and not (root/path).resolve().is_relative_to(root)
                 and module('goal_host_config').mapped_shell(root,request,reads=True)):
@@ -1594,6 +1613,14 @@ def mapped_shell_hint(root, current, payload):
             if args[3]=='receipt' and len(args)==5:
                 return
             if len(args)>=7 and args[3] in ('run','submit'):
+                if (args[3]=='submit' and args[6]=='close' and args[-2:]==['--input','-']
+                        and '\n' in literal.strip()):
+                    # standalone_words has already validated one quoted JSON heredoc.
+                    body = json.loads(literal.strip().partition('\n')[2].rpartition('\n')[0])
+                    if module('goal_context').DERIVED_CLOSE_FIELDS.intersection(body):
+                        return deny('No command ran. This submission would be rejected. Supply only the '
+                                    'judgments in submissions.close.template, not the close_input file fields. '
+                                    'Follow the current map first. An open review or check still blocks delivery.')
                 if args[6]=='stamp' or args[3]=='submit' and (
                         args[6]=='deliver' and '--review-note' in args or args[6]=='close' and args[-2:]==['--input','-']):
                     return
@@ -2139,6 +2166,11 @@ def entry_checkpoint(root, current):
 def before_checkpoint_edit(root, current, targets):
     if targets and (current.get('delegation') or (current.get('routing_profile') or {}).get('routing')):
         view = module('goal_context').show(root)
+        assigned = (current.get('delegation') or {}).get('driver', {}).get('implementation_target')
+        if assigned and not view.get('stamped') and (root/assigned).resolve() in targets:
+            return deny('No file was edited. A registered worker owns the first change to '+assigned+
+                        '. Prepare the contract and run its stamp command first. Preserve any required '
+                        'before-edit check. Then follow the current map and use delegate_command.')
         if view.get('delegate_command') or view.get('collect_command'):
             return deny('The current action belongs to the registered worker. No file was edited. '+
                         module('goal_ordinary').next_action(view))
@@ -3262,6 +3294,12 @@ def managed_write(root, payload):
         return None
     target = (root/name).resolve()
     state = root/'.goal'
+    if (target.parent == state and not store._is_view(target.name)
+            and module('goal_feedback').shadowed_file(root, target.name)
+            and not intact_checker(root, root/target.name)):
+        return deny('A ledger copy cannot stand in for a project file. Use the project root for '
+                    +target.name+'. Repair the checker path before approval. If already frozen, '
+                    'preserve the original check and report the faulty path.')
     if intact_checker(root, target):
         return deny('The approved checker is frozen. This edit did not run. Preserve the checker and '
                     'correct deliverables. If the check is wrong, report the failing input, expected and '

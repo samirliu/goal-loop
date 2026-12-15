@@ -111,6 +111,26 @@ class ReviewSupplement(unittest.TestCase):
         self.source = dict(self.row, requirement='Confirm its source.', verdict='UNVERIFIABLE',
                            observation='No attributable source is available.')
 
+    def test_partial_coverage_only_reopens_the_exact_missing_clauses(self):
+        text = 'Keep “Case”. Verify duplicates. Keep order. Preserve IDs. Review is authorized.'
+        scope = dict(self.scope, request=text, review_phrases=[text])
+        rows = [dict(self.row, requirement=part) for part in
+                ('Keep "Case".', 'Keep order.', 'Preserve IDs.')]
+        rows[1].update(verdict='FAIL', counterexample=dict(subject='order', expected='AB', actual='BA'))
+        report = dict(coverage=rows)
+        items = quality.supplement_items(scope, report)
+        self.assertEqual(items, {'C1': dict(requirement='Verify duplicates.'),
+                                 'C2': dict(requirement='Review is authorized.')})
+        answers = {key: dict(self.row, **question) for key, question in items.items()}
+        with self.assertRaisesRegex(ValueError, 'every assigned ID'):
+            quality.apply_supplement(scope, report, items, {'C1': answers['C1']})
+        merged, _ = quality.apply_supplement(scope, report, items, answers)
+        self.assertEqual(merged['coverage'][:3], rows)
+        self.assertEqual(merged['coverage'][1]['verdict'], 'FAIL')
+        self.assertFalse(quality.supplement_items(scope, merged))
+        self.assertEqual(quality.supplement_items(scope, dict(coverage=[rows[1]]))['C1']['requirement'],
+                         'Keep “Case”. Verify duplicates.')
+
     def test_replacement_that_could_change_the_verdict_cannot_strand_a_source_question(self):
         gap = dict(id='opening',source='source',quote='open at ten')
         rejected = dict(self.source,unexpected='malformed field')

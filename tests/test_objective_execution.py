@@ -152,6 +152,39 @@ class ObjectiveExecution(unittest.TestCase):
         for name in ["team/answer.md", ".goal/work-plan.md", ".goal/checks/read.py"]:
             self.assertIsNone(goal_host.before_checkpoint_edit(self.root, owner, [self.root / name]))
 
+    def test_scoped_controller_rejects_outside_writes_without_retargeting_them(self):
+        import os
+
+        config = self.root / "config"
+        config.mkdir()
+        project = self.root / "work" / "project"
+        project.mkdir(parents=True)
+        (project / "external").symlink_to(config)
+        owner = dict(request="Deliver an index.", review_transcript="receipt")
+
+        def probe(name, path, receipt="receipt"):
+            key = "notebook_path" if name == "NotebookEdit" else "file_path"
+            call = dict(tool_name=name, tool_input={key: str(path)}, transcript_path=receipt)
+            return goal_host.mapped_shell_hint(project, owner, call)
+
+        with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(config)}):
+            policy = config / "goal-loop-shell.json"
+            typo = self.root / "wrk" / "project" / "index.tsv"
+            self.assertIsNone(probe("Write", typo))
+            data = dict(mode="mapped", version=1, project=str(project), project_reads_only=True)
+            policy.write_text(json.dumps(data))
+            self.assertIsNone(probe("Write", typo))
+            policy.write_text(json.dumps(dict(data, project_writes_only=True)))
+            for name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+                for path in (typo, "external/name", "../another/file"):
+                    answer = probe(name, path)["hookSpecificOutput"]
+                    self.assertEqual(answer["permissionDecision"], "deny")
+                    self.assertIn(str(project), answer["permissionDecisionReason"])
+                    self.assertNotIn("updatedInput", answer)
+                self.assertIsNone(probe(name, typo, "foreign"))
+                self.assertIsNone(probe(name, project / "index.tsv"))
+            self.assertFalse(typo.exists())
+
     def test_mapped_shell_scoped_to_controller_never_grants(self):
         import os
         import shlex
@@ -232,6 +265,12 @@ class ObjectiveExecution(unittest.TestCase):
                 ]
             )
             self.assertIsNone(command(close + ' <<\'JSON\'\n{"note":"a | b"}\nJSON'))
+            for key in ("operation_id", "receipt", "checks_source", "expect_artifact"):
+                response = command(close + " <<'JSON'\n" + json.dumps({key: "value"}) + "\nJSON")
+                decision = response["hookSpecificOutput"]
+                self.assertEqual(decision["permissionDecision"], "deny")
+                self.assertIn("submissions.close.template", decision["permissionDecisionReason"])
+                self.assertNotIn("updatedInput", decision)
             self.assertEqual(
                 command(close + " <<'JSON'\n{}\nJSON\nother")["hookSpecificOutput"]["permissionDecision"],
                 "deny",

@@ -26,7 +26,7 @@ def register(demo, config):
     registration = cc.stage(
         case,
         out,
-        Path.home() / ".claude",
+        cc.trial_route.profile(),
         Path("/Applications/Claude Code Haha.app"),
         config["model"],
         ordinary=True,

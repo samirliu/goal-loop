@@ -280,7 +280,10 @@ class DesktopDelivery(unittest.TestCase):
         self.assertEqual(prepared.returncode, 0, prepared.stderr)
         ticket = json.loads(prepared.stdout)
         agent = dict(prompt=ticket['header'], subagent_type=ticket['role'])
-        self.hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call)
+        invitation = self.hook('PreToolUse', tool_name='Agent', tool_input=agent, tool_use_id=call)
+        prompt = invitation['hookSpecificOutput']['updatedInput']['prompt']
+        self.assertIn('An omission in a supplied test is a test limitation', prompt)
+        self.assertIn('unless test coverage itself was requested', prompt)
         ready = dict(command=ticket['ready_command'])
         self.hook('PreToolUse', tool_name='Bash', tool_input=ready, agent_id=call)
         subprocess.run(shlex.split(ready['command']), env=self.env, check=True, capture_output=True)
@@ -652,7 +655,13 @@ class DesktopDelivery(unittest.TestCase):
             self.assertIn('foreground Agent', stop()['reason'])
             bad = review('bad', 'FAIL', dict(subject='expected_action', expected='prior facts only',
                                              actual='names the subsequent read of devtools/release_evidence.py'))
-            self.assertNotIn('Finish this turn', self.run_check_tool(group).stdout)
+            blocked = self.run_check_tool(group).stdout
+            self.assertNotIn('Finish this turn', blocked)
+            self.assertIn('devtools/release_evidence.py', blocked)
+            self.assertIn('same files', blocked)
+            current = delivery.current(self.root)
+            self.assertEqual(current['decisions'][-1]['execution_route']['action'], 'repair-review')
+            self.assertNotIn('prepare_review', delivery.review_request(current))
             reason = stop()['reason']
             self.assertIn(bad, reason)
             self.assertIn('devtools/release_evidence.py', reason)

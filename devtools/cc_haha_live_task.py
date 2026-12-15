@@ -19,10 +19,11 @@ import time
 import evaluate_delivery as ev
 from delivery_metrics import final_check_to_gate
 import rsi_desktop_route_probe as desktop
+import trial_route
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = 'goal-loop-host@goal-loop'
-MODEL = 'MiniMax-M3.1-Flash'
+MODEL = trial_route.model()
 
 
 def python_json(script, *args, env=None):
@@ -95,14 +96,7 @@ def isolated_provider(provider, model, review_model=None):
     return dict(provider, models=models)
 
 
-def selected_provider(registry, model, reference=None):
-    matches = [p for p in registry['providers'] if model in p.get('models', {}).values()]
-    if reference is not None:
-        matches = [p for p in matches if any(isinstance(p.get(key), str)
-                   and reference.casefold()==p[key].casefold() for key in ('id','name','presetId'))]
-    if len(matches) != 1:
-        raise ValueError(f'expected one configured cc-haha provider for {model}; found {len(matches)}')
-    return matches[0]
+selected_provider = trial_route.selected_provider
 
 
 def provider_environment(config, profile, app, model, review_model=None, *, reference=None):
@@ -141,13 +135,22 @@ def remove_private_provider(out):
                 path.unlink(missing_ok=True)
 
 
+def verify_provider(route, pid, env):
+    if route and (pid != route['provider'] or
+                  hashlib.sha256(env['ANTHROPIC_BASE_URL'].encode()).hexdigest() != route['endpoint_sha256']):
+        raise ValueError('trial provider changed before launch')
+
+
 def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=False, review_model=None,
           commission=None, mapped_shell=False):
     if await_permissions and not ordinary:
         raise ValueError('awaiting operator permissions requires ordinary entry')
     project, config = out/'project', out/'home/.claude'
     shutil.copytree(case/'project', project)
-    env, binaries, sidecar, pid = provider_environment(config, profile, app, model, review_model)
+    route = trial_route.binding(model, profile)
+    env, binaries, sidecar, pid = provider_environment(
+        config, profile, app, model, review_model, reference=route['provider'] if route else None)
+    verify_provider(route, pid, env)
     package = out/'package'
     build = fingerprint(ROOT)
     python_json(ROOT/'scripts/goal_install.py', 'plugin', '--output', str(package))
@@ -184,6 +187,8 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
             for interpreter in ('python3', sys.executable):
                 allow.append(f'Bash({shlex.join([interpreter, *argv[1:]])})')
     settings_value['permissions'] = dict(defaultMode='acceptEdits', allow=sorted(set(allow)))
+    if commission and commission.get('snapshot'):
+        settings_value['permissions']['deny'] = ['ScheduledTask']
     ev.save(settings, settings_value)
     if mapped_shell:
         if not ordinary:
@@ -194,7 +199,10 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
             if check['argv'][0] == sys.executable and command in task['objective']:
                 commands.append(command)
         ev.save(config/'goal-loop-shell.json', dict(version=1, mode='mapped', project=str(project), commands=commands,
-                                                    project_reads_only=bool(os.environ.get('GOAL_DEVELOPMENT_SCOPE'))))
+                                                    project_writes_only=True,
+                                                    project_reads_only=bool(os.environ.get('GOAL_DEVELOPMENT_SCOPE')
+                                                                            or os.environ.get('GOAL_FIELD_SCOPE')
+                                                                            or commission and commission.get('snapshot'))))
     (out/'intake').mkdir()
     ev.save(config/'goal-loop-release-intake.json', dict(version=1, intake=str(out/'intake')))
     ev.save(out/'authorization.json', task)
@@ -202,7 +210,8 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
         ev.save(out/'authorization-proof.json', python_json(installed/'scripts/goal_delivery.py', 'authorize',
                                                            str(project), str(out/'authorization.json'), env=env))
     prompt = '/goal-loop-host:goal-loop ' + task['objective']
-    ev.save(out/'turn-request.json', dict(prompt=prompt, model=model, provider=pid, permissions='native', awaitPermissions=await_permissions,
+    ev.save(out/'turn-request.json', dict(prompt=prompt, model=model, provider=pid, permissions='native',
+             awaitPermissions=await_permissions, haltOnPlanLimit=True,
              cwd=str(project), pluginCheck=dict(python=sys.executable, source=str(ROOT), marketplace=str(package),
                                                 installed=str(installed), expected=build)))
     shutil.copyfile(case/'grade.py', out/'grade.py')
@@ -211,8 +220,11 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
                   initial_files=ev.tree(project), protected={str(p):ev.sha(p) for p in protected},
                   grader=ev.sha(out/'grade.py'), authorization=ev.sha(out/'authorization.json'),
                   devtools={p.name: ev.sha(p) for p in (Path(__file__), ROOT/'devtools/rsi_desktop_turn.ts',
-                                                        ROOT/'devtools/delivery_metrics.py')},
+                                                        ROOT/'devtools/delivery_metrics.py',
+                                                        ROOT/'devtools/trial_route.py')},
                   prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(), files=task['files'])
+    if route:
+        frozen['trial_route'] = route
     if commission is not None:
         frozen['commission'] = commission
     if review_model:
@@ -226,6 +238,31 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
     ev.save(out/'freeze.json', frozen)
     register_experiment(out, project, prompt, task['objective'], build)
     return project, config, env, binaries, sidecar, frozen
+
+
+def field_preflight(policy, project, installed, case, out, *, station=None):
+    """Test the effective Seatbelt profile before spending a native submission."""
+    probe = """
+from pathlib import Path
+import sys, tempfile
+project, installed, package, work, grader, original = map(Path, sys.argv[1:])
+for path in (project, installed, package):
+    if path.resolve(strict=True) != path or not path.is_dir():
+        raise ValueError('unreachable runtime')
+with tempfile.TemporaryFile(dir=project) as check:
+    check.write(b'field')
+for op in (lambda: list(work.iterdir()), grader.read_bytes, original.read_bytes):
+    try:
+        op()
+    except PermissionError:
+        continue
+    raise ValueError('exposed private area')
+"""
+    result = subprocess.run(['/usr/bin/sandbox-exec', '-p', policy, sys.executable, '-BI', '-c', probe,
+                             project, installed, out/'package', station or out.parent, out/'grade.py', case/'grade.py'],
+                            cwd=project, capture_output=True)
+    if result.returncode:
+        raise ValueError('independent field sandbox failed preflight')
 
 
 def run_turn(case, out, state, *, cancelled=None, on_session=None, private=()):
@@ -256,24 +293,50 @@ def run_turn(case, out, state, *, cancelled=None, on_session=None, private=()):
         # The untrusted project gets a copy of the public inputs. The fixed
         # parent, the decision, the private tests and sibling runs stay outside.
         hidden = [ROOT, *[p for p in work.iterdir() if p != out],
-                  *[p for p in work.parent.iterdir() if p != work and p.is_dir()]]
+                  *[p for p in work.parent.iterdir() if p != work],
+                  *[Path(p).resolve(strict=True) for p in json.loads(os.environ.get('GOAL_BLIND_INPUTS','[]'))]]
         policy += restrict('file-read*', 'subpath', hidden)
-        policy += restrict('file-write*', 'subpath', [work, Path.home()])
+        if os.environ.get('GOAL_IMPROVEMENT_CONTROL'):
+            policy += restrict('file-write*', 'subpath', [work.parent])
+        policy += restrict('file-write*', 'subpath', [*hidden,work, Path.home()])
         policy += '(allow file-write* (subpath '+json.dumps(str(out))+')) '
         policy += restrict('file-write*', 'subpath', protected)
         policy += restrict('file-write*', 'literal', literals)
+    if scope := os.environ.get('GOAL_FIELD_SCOPE'):
+        work = Path(scope).resolve(strict=True)
+        if (out.parent != work or not frozen.get('shell') == 'mapped'
+                or work.is_relative_to(ROOT) or case.is_relative_to(out)
+                or frozen.get('entry_mode') != 'ordinary' or os.environ.get('GOAL_DEVELOPMENT_SCOPE')):
+            raise ValueError('invalid independent field scope')
+        # The broker runs a verified data-only build. Only the single task's
+        # fresh profile, project and receipts are visible from this experiment.
+        policy += restrict('file-read*', 'subpath', [work,ROOT,case.parent])
+        policy += restrict('file-write*', 'subpath', [work,ROOT,case.parent,Path.home()])
+        # realpath() must lstat the exact parent. This permits neither
+        # directory enumeration nor access to another trial's receipts.
+        policy += '(allow file-read-metadata (literal '+json.dumps(str(work))+')) '
+        policy += '(allow file-read* file-write* (subpath '+json.dumps(str(out))+')) '
+        policy += restrict('file-read*','literal',[out/'grade.py'])
+        policy += restrict('file-write*', 'subpath', protected)
+        policy += restrict('file-write*', 'literal', literals + [out/'turn-request.json',config/'settings.json',
+                           config/'goal-loop-shell.json',out/'native-ws.jsonl',out/'session.json',out/'result.json'])
+    if os.environ.get('GOAL_IMPROVEMENT_CONTROL'):
+        policy += restrict('file-write*', 'literal', [out/'interrupt.json', out/'cancelled.json',
+                                                       out/'.result.pending', out/'result.json'])
+    station = None
     if control := os.environ.get('GOAL_CAMPAIGN_CONTROL'):
         root = Path(control).resolve(strict=True)
         if out.parent != root/'work':
             raise ValueError('unexpected campaign workspace')
         policy += restrict('file-write*', 'subpath', [root/'builds', root/'snapshots'])
         if frozen.get('commission', {}).get('snapshot'):
-            auth = Path(os.environ['GOAL_CAMPAIGN_PROJECT']).resolve(strict=True)
+            station = Path(os.environ['GOAL_CAMPAIGN_PROJECT']).resolve(strict=True)
             private = [root.parent/'authorizations', root.parent/'evaluations', root.parent/'bindings',
-                       root/'snapshots', auth]
+                       root/'snapshots', station]
             policy += restrict('file-write*', 'subpath', private)
             policy += restrict('file-read*', 'subpath', private)
-            policy += restrict('file-write*', 'literal', [out/'turn-request.json',
+            policy += restrict('file-write*', 'literal', [out/'turn-request.json', out/'batch-boundary.json',
+                               out/'native-ws.jsonl',
                                config/'goal-loop-shell.json',config/'settings.json'])
         policy += restrict('file-write*', 'literal', [root/name for name in (
             'history.sqlite','history.sqlite-journal','history.sqlite-wal','history.sqlite-shm',
@@ -297,6 +360,14 @@ def run_turn(case, out, state, *, cancelled=None, on_session=None, private=()):
         policy += restrict('file-write*', 'literal', [out/name for name in (
             'native-ws.jsonl','interventions.jsonl','session.json','turn-request.json','pending-request.json')])
     try:
+        if os.environ.get('GOAL_FIELD_SCOPE'):
+            field_preflight(policy, project, Path(frozen['installed']), case, out)
+        if station is not None:
+            from devtools.autonomy.continuous import batch_boundary
+            if 'ScheduledTask' not in ev.read(config/'settings.json')['permissions'].get('deny', []):
+                raise ValueError('batch worker must not control scheduling')
+            field_preflight(policy, project, Path(frozen['installed']), case, out, station=station)
+            save_result(out, batch_boundary(frozen['commission']), 'batch-boundary.json')
         return native_turn(out, state, policy, cancelled=cancelled, on_session=on_session)
     finally:
         remove_private_provider(out)
@@ -388,6 +459,17 @@ def failed_native_turn(turn, session):
     """The native driver saw an error followed by completion on this task's socket."""
     return (turn.get('session') == session and turn.get('taskSent') is True
             and turn.get('sawTerminal') is True and turn.get('reason') == 'native-error-complete')
+
+
+def plan_hold(turn, session, events):
+    """Only corroborate a stop. A retry can never authorize a fresh request."""
+    return (turn.get('session') == session and turn.get('taskSent') is True
+            and turn.get('sawTerminal') is False and turn.get('reason') == 'native-quota-hold'
+            and any(event.get('type') == 'api_retry' and event.get('errorStatus') == 429
+                    and event.get('errorType') == 'rate_limit'
+                    and isinstance(event.get('errorMessage'), str)
+                    and re.search(r'Token Plan\s*用量上限.*\(2056\)\s*$', event['errorMessage'])
+                    for event in events))
 
 
 def provider_failure(text):
@@ -699,7 +781,9 @@ def collect(out, sid):
     finished = [r['at'] for r in events if r['direction']=='received' and r['event']['type']=='message_complete']
     message_complete_at = finished[-1] if finished else None
     turn_file = out/'native-turn.json'
-    failed = turn_file.is_file() and failed_native_turn(ev.read(turn_file), sid)
+    turn = ev.read(turn_file) if turn_file.is_file() else {}
+    held = plan_hold(turn, sid, (row['event'] for row in events if row['direction']=='received'))
+    failed = held or failed_native_turn(turn, sid)
     interactions = interaction(events, out)
     waiting = bool(interactions['pending_permissions'])
     terminal = None
@@ -737,6 +821,17 @@ def collect(out, sid):
     group_calls = {row['tool_use_id'] for row in core.get('decisions', ())
                    if row.get('source') == 'tool' and row.get('selection') == 'all' and row.get('code') == 0
                    and native.context.feedback.passed_checks(row.get('observation')) == row['checks']}
+    raw_models, raw_children = models, child_models
+    route = frozen.get('trial_route')
+    report_ok = True
+    if route:
+        try:
+            models = trial_route.canonical(raw_models, route)
+            child_models = {name: (values if frozen.get('review_model') and values == [frozen['review_model']]
+                                   and frozen['review_model'] != frozen['model']
+                                   else trial_route.canonical(values, route)) for name,values in raw_children.items()}
+        except ValueError:
+            report_ok = False
     role_ok = all(not group or group == [frozen['model']] for group in child_models.values())
     if frozen.get('review_model'):
         reviews = [a for a in host.attempts(receipt.parent) if a.get('review')
@@ -747,9 +842,11 @@ def collect(out, sid):
     applied = [r['event'] for r in events if r['direction']=='received'
                and r['event']['type']=='runtime_config_applied']
     selection = applied[0].get('modelId') if len(applied)==1 else None
-    model_constraint = (False if not role_ok or models and models!=[frozen['model']]
+    model_constraint = (False if not report_ok or not role_ok or models and models!=[frozen['model']]
                         else None if not selection else selection==frozen['model']
-                        and applied[0].get('providerId')==ev.read(out/'turn-request.json')['provider'])
+                        and applied[0].get('providerId')==ev.read(out/'turn-request.json')['provider']
+                        and (not route or route['provider']==applied[0].get('providerId')
+                             and route['model']==selection))
     evidence = dict(authorization=verified, model_constraint=model_constraint,
                     host_completed=bool(terminal.get('artifact') and end is not None) if terminal else None)
     result = dict(session=sid, submission=admission.get('submission'), control_run=bound.get('control_run'), source='experiment',
@@ -760,14 +857,19 @@ def collect(out, sid):
                   graded_delivery_bytes=graded_delivery_bytes, independent_pass=grade.returncode==0,
                   after_registered_pass=after_registered_pass(events, end, group_calls, native.report_pass),
                   qualified=bool(verified and models==[frozen['model']] and delivered and grade.returncode==0
-                                 and role_ok),
+                                 and role_ok and model_constraint is True),
                   child_models=child_models, user_submissions=len(sent), **interactions,
                   native_answer_at=terminal.get('native_answer_at', None if failed else message_complete_at),
                   native_message_complete_at=message_complete_at,
                   seconds=(round(end-admission['origin']['epoch'],2) if end is not None else None),
                   terminal=terminal, files=files, transcript=str(raw) if raw else None)
+    if route:
+        result.update(trial_route=route, raw_main_models=raw_models, raw_child_models=raw_children)
     if state == 'native-error' and failed:
-        result['failure_kind'] = native_failure(r['event'] for r in events if r['direction']=='received')
+        result['failure_kind'] = 'quota' if held else native_failure(
+            r['event'] for r in events if r['direction']=='received')
+        if held:
+            result['quota_hold'] = True
     ended = out/'observation-ended.json'
     if not ordinary:
         required = ['AC-'+str(i) for i in range(1, len(ev.read(out/'authorization.json')['checks'])+1)]
@@ -801,15 +903,31 @@ def save_result(out, result, name='result.json'):
     pending.replace(out/name)
 
 
+def improvement_stop(out):
+    """The isolated trial owner may withdraw its own calls, never another session."""
+    control = os.environ.get('GOAL_IMPROVEMENT_CONTROL')
+    if not control:
+        return None
+    owner = Path(control).resolve(strict=True)
+    field = os.environ.get('GOAL_FIELD_SCOPE')
+    development = os.environ.get('GOAL_DEVELOPMENT_SCOPE')
+    if (bool(field) == bool(development) or not (owner/'commission.json').is_file()
+            or field and not (Path(field) == owner == out.parent)
+            or development and not (Path(development) == out.parent and owner == out.parent.parent
+                                      and out.name == 'run')):
+        raise ValueError('unbound improvement owner')
+    return owner/'STOP'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest='action', required=True)
     run = actions.add_parser('run', help='create and submit one new experimental task')
     run.add_argument('case', type=Path, help='directory with project/, task.json and independent grade.py')
     run.add_argument('output', type=Path, help='new local evidence directory outside the repository')
-    run.add_argument('--profile', type=Path, default=Path.home()/'.claude')
+    run.add_argument('--profile', type=Path, default=trial_route.profile())
     run.add_argument('--app', type=Path, default=Path('/Applications/Claude Code Haha.app'))
-    run.add_argument('--model', default=MODEL)
+    run.add_argument('--model', default=trial_route.model())
     run.add_argument('--review-model')
     run.add_argument('--commission', type=Path, help='frozen ordinary campaign submission')
     run.add_argument('--ordinary', action='store_true', help='use the ordinary goal hook and its original Gate')
@@ -888,10 +1006,14 @@ def main():
         if (not args.ordinary or not approved or not commission['objective'].strip()
                 or forbids_ledger(commission['objective'])):
             parser.error('campaign input mismatch or read-only request')
+    stop = improvement_stop(out)
+    if stop and commission:
+        parser.error('two controllers for one session')
     out.mkdir(parents=True)
     watcher = State(monitor) if monitor else None
     def cancelled():
-        return watcher is not None and not watcher.dispatch_current(commission['operation'])
+        return (stop is not None and (stop.exists() or stop.is_symlink())
+                or watcher is not None and not watcher.dispatch_current(commission['operation']))
     try:
         sid = None
         if not cancelled():
@@ -899,11 +1021,13 @@ def main():
                           await_permissions=args.await_permissions, review_model=args.review_model, commission=commission,
                           mapped_shell=args.mapped_shell)
             if not cancelled():
-                sid = run_turn(case, out, state, cancelled=cancelled if monitor else None)
-        if monitor and (sid is None or (out/'interrupt.json').exists()):
+                sid = run_turn(case, out, state, cancelled=cancelled if monitor or stop else None)
+        if (monitor or stop) and (sid is None or (out/'interrupt.json').exists()):
             # The native process group has exited. This receipt grants no delivery credit.
-            save_result(out, dict(operation=commission['operation'], session=sid, state='cancelled',
-                                  qualified=False, build=commission['build']), 'cancelled.json')
+            operation = commission['operation'] if monitor else str(out.relative_to(stop.parent))
+            build = commission['build'] if monitor else fingerprint(ROOT)
+            save_result(out, dict(operation=operation, session=sid, state='cancelled',
+                                  qualified=False, build=build), 'cancelled.json')
             return 1
     finally:
         if watcher is not None:

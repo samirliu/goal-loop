@@ -18,7 +18,7 @@ import cc_haha_live_task as cc
 classified = cc.provider_failure
 
 
-def cc_observation(out, sid, provider, prompt):
+def cc_observation(out, sid, provider, prompt, route=None):
     """Only successful calls and their matching returns establish reads and changes."""
     project = out / "project"
     rows = cc.journal(out / "native-ws.jsonl")
@@ -37,6 +37,8 @@ def cc_observation(out, sid, provider, prompt):
     ):
         raise ValueError("unbound desktop dispatch")
     model = applied[0]["modelId"]
+    if route and (route["model"] != model or route["provider"] != provider):
+        raise ValueError("unrequested worker provider or model")
     paths = list((out / "home/.claude/projects").glob("*/" + sid + ".jsonl"))
     transcript = cc.journal(paths[0]) if len(paths) == 1 else []
     messages = [
@@ -70,6 +72,8 @@ def cc_observation(out, sid, provider, prompt):
     status = (
         "cancelled"
         if (out / "interrupt.json").exists()
+        else "quota"
+        if cc.plan_hold(turn, sid, events)
         else "permission"
         if any(e["type"] in ("permission_request", "computer_use_permission_request") for e in events)
         else "completed"
@@ -88,7 +92,7 @@ def cc_observation(out, sid, provider, prompt):
     return dict(
         status=status,
         selected=model,
-        observed=models,
+        observed=cc.trial_route.canonical(models, route),
         reroutes=[],
         answer=replies[-1] if replies else "",
         tools=tools,
@@ -96,6 +100,7 @@ def cc_observation(out, sid, provider, prompt):
         writes=sorted(changes),
         usage=complete[-1].get("usage") if complete else None,
         native=dict(
+            **({"trial_route": route, "raw_models": models} if route else {}),
             instance=str(out.name),
             session=sid,
             turn=messages[-1].get("id") if messages else None,
@@ -108,13 +113,15 @@ def cc_observation(out, sid, provider, prompt):
 def desktop(out, spec, prompt, protected, writable, cancelled):
     project = out / "project"
     config = out / "home/.claude"
+    route = cc.trial_route.binding(spec["model"])
     env, binaries, sidecar, pid = cc.provider_environment(
         config,
-        Path.home() / ".claude",
+        cc.trial_route.profile(),
         Path("/Applications/Claude Code Haha.app"),
         spec["model"],
         reference=spec["provider"],
     )
+    cc.verify_provider(route, pid, env)
     # No slash command, parent plugin, prior discussion or sibling work is installed.
     deny = ["Bash", "Agent", "Task", "WebFetch", "WebSearch", "NotebookEdit"]
     if not writable:
@@ -124,7 +131,8 @@ def desktop(out, spec, prompt, protected, writable, cancelled):
     cc.ev.save(config / "settings.json", dict(permissions=permissions))
     cc.ev.save(
         out / "turn-request.json",
-        dict(cwd=str(project), prompt=prompt, model=spec["model"], provider=pid, permissions="native"),
+        dict(cwd=str(project), prompt=prompt, model=spec["model"], provider=pid, permissions="native", trial_route=route,
+             haltOnPlanLimit=True),
     )
     policy = (
         "(version 1) (allow default) "
@@ -140,7 +148,7 @@ def desktop(out, spec, prompt, protected, writable, cancelled):
         policy += "(deny file-write* (subpath " + json.dumps(str(project)) + ")) "
     policy += "(deny file-write* (literal " + json.dumps(str(config / "settings.json")) + ")) "
     sid = cc.native_turn(out, (project, config, env, binaries, sidecar, frozen), policy, cancelled=cancelled)
-    return cc_observation(out, sid, pid, prompt)
+    return cc_observation(out, sid, pid, prompt, route)
 
 
 def codex(out, spec, prompt, protected, writable, cancelled, profile):
