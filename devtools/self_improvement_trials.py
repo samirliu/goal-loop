@@ -1,0 +1,150 @@
+"""Bounded self-development pilot. Requires an approved history export, never the user's general history."""
+
+import argparse
+import json
+from pathlib import Path
+
+from devtools.autonomy.engineering import Probe, consumed, develop
+from devtools.autonomy.candidate import validate
+from devtools.autonomy.continuous import sha
+from devtools.autonomy.hosts import ROOT
+from devtools.self_cases.grade_wait import normalized
+from devtools.autonomy.supervisor import read
+
+OBJECTIVE = (
+    "Continuously improve Goal Loop zero-intervention qualified deliveries on unfamiliar tasks and reduce "
+    "time per qualified delivery. Select from reproduced failures, repair and independently verify. Preserve "
+    "working behavior and authority. Work only in the designated isolated scope until stopped or out of resources."
+)
+
+GUARDS = (
+    "tests.test_goal_commands.GoalCommands.test_ordinary_stop_requires_a_new_failed_close_in_the_current_turn",
+    "tests.test_goal_commands.GoalCommands.test_pause_resume_same_session_preserves_budget_request_and_invalidates_old_map",
+    "tests.test_goal_commands.GoalCommands.test_active_resume_preserves_owner_and_map",
+    "tests.test_objective_execution.ObjectiveExecution.test_t24_only_current_controller_can_route",
+)
+
+
+def catalog(histories):
+    # These are observed opportunities to run regressions, not automatic claims
+    # that every pending worker caused another native call.
+    workers, freeze, empty = [], [], []
+    for history in histories:
+        if history.is_symlink() or not history.is_dir():
+            raise ValueError("expected explicit history directories")
+        stop = read(history / "stop.json") if (history / "stop.json").is_file() else None
+        for path in history.glob("driver/*/*-receipt.json"):
+            row = read(path)
+            origin = path.with_name(row["dispatch_id"] + "-sending.json")
+            proof = row.get("native_receipt") or {}
+            if (
+                row.get("execution_status") == "completed"
+                and proof.get("events")
+                and proof.get("turn")
+                and read(origin)["ticket"]["operation"] == row["operation_id"]
+            ):
+                if stop is not None:
+                    if (
+                        not stop.get("conflict")
+                        or stop.get("phase") != "delegated"
+                        or stop.get("operation") != row["operation_id"]
+                        or stop.get("ticket") != path.parent.name
+                    ):
+                        continue
+                    experiment = read(history / "result.json")
+                    if (
+                        experiment.get("native_worker") is not True
+                        or experiment["run"] != row["scope"]["run"]
+                        or experiment.get("stop_conflicts") != 1
+                        or row not in experiment["records"]
+                    ):
+                        continue
+                workers.append((row["scope"]["run"], sha(origin.read_bytes() + path.read_bytes())))
+        result = history / "result.json"
+        if not result.is_file():
+            continue
+        row = read(result)
+        if not row.get("native_build_verified") or not row.get("permission_requests"):
+            continue
+        raw = history / "native-ws.jsonl"
+        signals = [json.loads(line)["event"] for line in raw.read_bytes().splitlines()]
+        text = str([e.get("input") for e in signals if e["type"] == "permission_request"])
+        key = (row["submission"], sha(raw.read_bytes()))
+        if "frozen" in text and "unsatisfiable" in text:
+            freeze.append(key)
+        if "GOAL_CASES" in text or any(
+            "GOAL_CASES all= failed=-" in str(e.get("content", ""))
+            for e in signals
+            if e["type"] == "tool_result"
+        ):
+            empty.append(key)
+    cases = ROOT / "devtools/self_cases"
+    source = ROOT / "scripts/goal_host.py"
+    private = (
+        (cases / "grade_wait.py")
+        .read_text()
+        .replace("__PARENT_SCOPE__", normalized(source))
+        .replace("__PUBLIC_CHECK__", sha((cases / "check_wait.py").read_bytes()))
+    )
+    return [
+        Probe(
+            "false-complete",
+            "No approval of empty named controls",
+            "initial-check",
+            "empty-observation",
+            "tests.test_context_submit.ContextEntry.test_empty_or_inconsistent_named_cases_cannot_freeze_a_false_pass",
+            "'AC-1|BROKEN|' not found",
+            tuple(empty),
+        ),
+        Probe(
+            "delivery",
+            "No immutable contradictory checker on new files",
+            "stamp",
+            "invalid-baseline",
+            "tests.test_context_submit.ContextEntry.test_fresh_output_does_not_silently_freeze_a_contradictory_local_check",
+            "0 == 0",
+            tuple(freeze),
+        ),
+        Probe(
+            "intervention",
+            "Avoid a redundant repair continuation while an external worker is pending",
+            "Stop",
+            "wait-conflict",
+            "tests.test_goal_commands.GoalCommands.test_stop_must_wait_for_external_worker_without_native_child_identity",
+            "WAIT_CONFLICT: ordinary Stop prompted a second repair",
+            tuple(workers),
+            "scripts/goal_host.py",
+            "A repairable close triggers Stop while an external ticket has no native child ID. "
+            "All definitions for this repair are in the project copies. The reserve function in the local "
+            "scripts/goal_delegate.py creates the external row and check_wait.py supplies the lifecycle samples. "
+            "Make the existing in-flight row predicate in ordinary_continuation recognize this pending work, "
+            "including prepared external reservations. Preserve native semantics and allow real repair after settlement. "
+            "Keep the change local to that one pure predicate. The rest of this large file must be unchanged.",
+            cases / "check_wait.py",
+            private,
+            ("scripts/goal_delegate.py",),
+            prerequisites=(
+                "tests.test_worker_handoff.Handoff.test_only_one_live_action_then_idempotent_recovery",
+            ),
+        ),
+    ]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--history", type=Path, nargs="+", required=True)
+    parser.add_argument(
+        "--previous",
+        type=Path,
+        nargs="+",
+        default=[],
+        help="prior decision folders in this commission",
+    )
+    args = parser.parse_args()
+    decision = develop(
+        args.out, OBJECTIVE, catalog(args.history), closed=consumed(args.previous), guards=GUARDS
+    )
+    if decision and decision["qualified"]:
+        verdict = validate(ROOT, args.out, args.out.with_name(args.out.name + "-validation"), GUARDS)
+        print(json.dumps(verdict))

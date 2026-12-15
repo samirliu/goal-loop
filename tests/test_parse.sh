@@ -43,6 +43,13 @@ t "classify minimize" minimize "$(gp_classify_expected 'minimize')"
 t "classify prose"   judged   "$(gp_classify_expected 'it looks pretty good')"
 t "classify >=5"     "metric >= 5" "$(gp_classify_expected '>= 5')"
 t "classify exit=2"  "rc 2"   "$(gp_classify_expected 'exit=2')"
+t "exit status reports belong in stdout" invalid-exit "$(gp_classify_expected 'exit=0 GOAL_CASES all=x failed=-')"
+t "missing exit code" invalid-exit "$(gp_classify_expected 'exit=')"
+t "invalid signed exit" invalid-exit "$(gp_classify_expected 'exit=-1')"
+t "out of range exit" invalid-exit "$(gp_classify_expected 'exit=256')"
+t "highest exit" "rc 255" "$(gp_classify_expected 'exit = 255')"
+t "normalize leading zero status" exit0 "$(gp_classify_expected 'exit=00')"
+t "do not fold two exit codes" invalid-exit "$(gp_classify_expected 'exit=1 2')"
 t "classify spaces"  judged   "$(gp_classify_expected ' judi \n sed ')"   # still not a token
 
 # --- contract extraction (CRLF + decoys) ------------------------------------

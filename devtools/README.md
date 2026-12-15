@@ -2,6 +2,10 @@
 
 目标执行、验收和方法试用见[现行架构](../docs/architecture/README.md)。离线评测按实际构建、原始委托、原 Gate 与独立验收计数。可查看[普通目标交接与独立验收](../docs/evidence/ordinary-handoffs.md)和[收尾时长的基线](../docs/evidence/cross-business-close.md)。
 
+## 持续执行和模型交接
+
+[开发驱动器](autonomy/README.md)列出如何生成无预置检查的任务、登记受信输入源、绑定一个外部工作节点，以及在隔离副本验证改动。启动实测会使用配置的模型额度。普通目标仍可独立执行。[阶段验收记录](../docs/evidence/objective-v23-acceptance.md)分别说明 cc-haha、Codex 显式接入和原生 Hook 的证据。
+
 ## 在 cc-haha 上实跑当前工作树
 
 `python3 -B devtools/business_panel.py report 已准备的目录` 按入口列出独立通过的产物数、通过独立检查却缺少原 Gate 的笔数、权限请求及实际介入。每次请求授权都影响零接手判定。即便没有人替模型作答，该任务仍保留在分母中。实验未结束时，整批目标达成情况保持未知。

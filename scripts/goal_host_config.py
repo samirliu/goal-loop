@@ -7,6 +7,24 @@ from pathlib import Path
 import shlex
 
 
+def mapped_shell(project, request, *, reads=False):
+    """An optional, per-project guidance policy. It cannot grant a host permission."""
+    config = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home()/'.claude')
+    path = config/'goal-loop-shell.json'
+    if not path.is_file() or path.is_symlink() or path.resolve().is_relative_to(project):
+        return
+    value = json.loads(path.read_bytes())
+    if value.get('project') != str(project) or value.get('mode') != 'mapped':
+        return
+    commands = value.get('commands', [])
+    if (value.get('version') != 1 or not isinstance(commands, list)
+            or not all(isinstance(c, str) and c and c in request for c in commands)):
+        raise ValueError('invalid mapped shell profile')
+    if type(value.get('project_reads_only', False)) is not bool:
+        raise ValueError('invalid input boundary')
+    return value.get('project_reads_only', False) if reads else commands
+
+
 def release_intake(override=None, *, backend='claude'):
     """Resolve the intake selected by the evaluator, environment, or opted-in host profile."""
     if selected := override or os.environ.get('GOAL_LOOP_RELEASE_INTAKE'):

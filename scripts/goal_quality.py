@@ -93,6 +93,36 @@ def requests(root):
     return rows
 
 
+def evaluation(acceptance, tracked, feedback, bound, outstanding):
+    """Describe evidence per obligation. Only the original Gate can authorize delivery."""
+    latest = feedback or {}
+    if latest.get('source') == 'review':
+        latest = latest.get('mechanical') or {}
+    current = latest.get('artifact_current') and latest.get('open_checks') is not None
+    review = {item['criterion'].split()[1]: item['status'] for item in outstanding}
+    result = dict(passed=[], failed=[], unknown=[], channels={},
+                  failing_cases=latest.get('failing_cases', {}) if current else {},
+                  regressed=latest.get('regressed_checks', []) if current else [])
+    for line in acceptance:
+        key = line.split()[1]
+        status = 'unknown'
+        if key in tracked:
+            channel = 'check'
+            if current:
+                status = 'failed' if key in latest['open_checks'] else 'passed'
+        elif re.search(r'\bexternal:', re.sub(r'`[^`]*`', '', line)):
+            channel = 'external'
+        else:
+            channel = 'review'
+            if key in bound:
+                status = 'passed'
+            elif review.get(key) == 'failed':
+                status = 'failed'
+        result['channels'][key] = channel
+        result[status].append(key)
+    return result
+
+
 def brief_sections(text):
     return re.findall(r'^## (?:Objective|Request|Goal)\s*\n([\s\S]*?)(?=^## |\Z)', text, re.M)
 
@@ -221,6 +251,59 @@ def coverage_fields(scope):
     return fields
 
 
+def needs_citations(request):
+    return bool(re.search(r'\b(?:cite|citing|citations?|references?)\b|引用|出处|引注|标注来源', request, re.I))
+
+
+def source_challenges(root, request, deliverables, originals):
+    """Focus the existing cold review on decision claims. Selection never decides truth."""
+    if not (needs_citations(request) or
+            re.search(r'\b(?:sources?|according to|based on)\b|据原文|依据|根据', request, re.I)):
+        return
+    def small_text(name):
+        path = root/name
+        return (path.suffix.lower() in ('.md', '.txt', '.rst') and not Path(name).is_absolute()
+                and all(not part.startswith('.') for part in Path(name).parts)
+                and path.resolve() == path and path.is_file() and path.stat().st_size <= 65536)
+    sources = {name: sha for name, sha in originals.items()
+               if name not in deliverables and isinstance(sha, str) and SHA.fullmatch(sha) and small_text(name)
+               and digest(read_file(root, name)) == sha}
+    if not sources or len(sources) > 8:
+        return
+    questions = []
+    for name in sorted(deliverables):
+        if not small_text(name):
+            continue
+        text = read_file(root, name).decode('utf-8', errors='replace')
+        for phrase in re.split(r'(?<=[.?!。！？])\s+|\n\s*\n|(?<=[。！？])', text.replace('**', '')):
+            phrase = ' '.join(phrase.split())
+            absolute = re.search(r'\b(?:nobody|everyone|always|never|no one|no longer|cannot|need not|no .{1,48} (?:required|needed|may|can|must))\b|任何人|无人|无需|不得|一律', phrase, re.I)
+            obligation = re.search(r'\b(?:must|may|need(?:s)?|require[sd]?|approved|authorized|prohibited)\b|批准|必须|需要|可以|允许|禁止', phrase, re.I)
+            if absolute or obligation or re.search(r'\b(?:the only|only if|only when)\b|唯一|只有', phrase, re.I):
+                questions.append((0 if absolute else 1 if obligation else 2, dict(artifact=name, text=phrase[:480])))
+    if questions:
+        top = sorted(questions, key=lambda row: row[0])[:3]
+        return dict(sources=sources, claims={f'S{i}': claim for i, (_, claim) in enumerate(top, 1)})
+
+
+def confirm_support(root, scope, report):
+    """Verify literal provenance only. An unsupported assertion is still a reviewer decision."""
+    challenge = scope.get('support')
+    if not challenge or any(r.get('verdict') != 'PASS' or r.get('counterexample') for r in report['coverage']):
+        return
+    support = report.get('support')
+    require(isinstance(support, dict) and support.keys() == challenge['claims'].keys(),
+            'review-support: missing original passages for decision claims')
+    for key, pair in support.items():
+        require(isinstance(pair, list) and len(pair) == 2 and all(isinstance(v, str) and v.strip() for v in pair)
+                and pair[0] in challenge['sources'], 'review-support: cite an assigned source and literal passage')
+        raw = read_file(root, pair[0])
+        require(digest(raw) == challenge['sources'][pair[0]] and
+                ' '.join(pair[1].split()) in ' '.join(raw.decode('utf-8').split()),
+                'review-support: stale or absent original passage for '+key)
+    return support
+
+
 def coverage_row(scope, row):
     """A signed PASS can omit the nullable counterexample; preserve every supplied finding."""
     if (scope.get('coverage_version') == 2 and isinstance(row, dict)
@@ -343,7 +426,7 @@ def supplement_questions(root, scope, original, parent):
 
 def review_binding(row):
     fields = ('id','run','project','session','backend','codex_hooks','review','review_kind','review_index',
-              'review_versions','review_revision','review_history','staged_checks','supplement',
+              'review_versions','review_revision','review_history','file_scope','staged_checks','supplement',
               'supplement_questions','supplement_feedback','format_feedback','revision_questions')
     return digest(encode({k:row[k] for k in fields if k in row}))
 

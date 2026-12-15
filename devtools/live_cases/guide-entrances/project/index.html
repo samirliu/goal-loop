@@ -1,0 +1,17 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Station entrances</title>
+<style>
+button {font:20px system-ui; padding:14px}
+#south {visibility:hidden}
+#east {position:absolute;left:1000px}
+</style>
+<button>North</button>
+<button id="south">South</button>
+<button id="east">East</button>
+<output></output>
+<script>
+document.querySelectorAll('button').forEach(button => button.onclick=()=>{
+ document.querySelector('output').value=button.textContent
+})
+</script>

@@ -347,13 +347,57 @@ class CodexGoal(unittest.TestCase):
     def test_named_collaboration_keeps_ticket_uuid_and_native_task_path_together(self):
         self.finish_review(named=True)
 
+    def test_named_private_message_needs_a_ticket_scoped_name_and_real_ready(self):
+        self.finish_review(named=True, private_message=True)
+
+    def test_native_trial_reads_exactly_one_checked_intake_for_this_turn(self):
+        from devtools import codex_live_task as trial
+        from devtools import release_evidence
+
+        intake = self.root/'intake'
+        intake.mkdir()
+        project = self.root/'project'
+        info = dict(thread='trial', transcript=str(self.root/'events.jsonl'))
+        frozen = dict(build='d'*64, prompt_sha256='7'*64)
+        data = dict(version=1, submission='e'*64, origin=dict(backend='codex', kind='prompt', session=info['thread']),
+                    project=str(project), native_transcript=info['transcript'], native_event=dict(turn_id='turn'),
+                    build_sha256=frozen['build'], request_sha256=frozen['prompt_sha256'])
+        path = intake/('submission-'+data['submission']+'.json')
+        native = host.module('goal_delivery')
+
+        def receipt():
+            return trial.native_receipt(self.root, project, info, 'turn', frozen, native, ['inventory'])
+
+        with mock.patch.object(release_evidence, 'codex_terminal', return_value=dict(artifact='bytes', head=7)) as end:
+            self.assertIsNone(receipt())
+            host.save(path, data)
+            self.assertEqual(receipt(), ('bytes', 7))
+            end.assert_called_once_with(data, native, ['inventory'])
+            end.reset_mock()
+            for conflict in (dict(origin=dict(backend='codex',kind='prompt',session='different')),
+                             dict(origin=dict(backend='claude',kind='prompt',session='trial')),
+                             dict(native_event=dict(turn_id='other')),
+                             dict(request_sha256='wrong'),dict(build_sha256='wrong'),dict(project='wrong'),
+                             dict(native_transcript='unrelated'),dict(submission='a'*64),dict(origin=None)):
+                host.save(path, data | conflict)
+                self.assertIsNone(receipt(), conflict)
+            host.save(path, data)
+            extra = intake/'submission-duplicate.json'
+            extra.write_bytes(path.read_bytes())
+            self.assertIsNone(receipt())
+            extra.unlink()
+            for invalid in (data,dict(payload=data,sha256='0'*64)):
+                path.write_text(json.dumps(invalid))
+                self.assertIsNone(receipt())
+            end.assert_not_called()
+
     def test_resumed_review_retains_original_files_and_new_controller_checks(self):
         self.finish_review(named=False, resume=True)
 
     def test_claimed_close_routes_to_the_receipt_and_preserves_user_controls(self):
         self.finish_review(named=False, close_then_receipt=True)
 
-    def finish_review(self, *, named, resume=False, close_then_receipt=False):
+    def finish_review(self, *, named, resume=False, close_then_receipt=False, private_message=False):
         basis = self.root/'basis.tsv'
         basis.write_text('expected\tcorrect\n')
         self.request += ' Consult basis.tsv.'
@@ -374,6 +418,10 @@ class CodexGoal(unittest.TestCase):
         plan = state/'work-plan.md'
         plan.write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
         self.run_map(context.show(project, True)['submissions']['stamp']['command'])
+        frozen = self.tool('PreToolUse','apply_patch','edit-checker',
+                           {'patch':'*** Begin Patch\n*** Update File: check.py\n@@\n-x\n+y\n*** End Patch'})
+        self.assertEqual(frozen['hookSpecificOutput']['permissionDecision'],'deny')
+        self.assertIn('frozen',frozen['hookSpecificOutput']['permissionDecisionReason'])
         verify = context.show(project, True)['verify_current']
         failed = subprocess.run(shlex.split(verify), cwd=project, capture_output=True, text=True)
         self.assertNotEqual(failed.returncode,0,failed.stdout)
@@ -397,15 +445,32 @@ class CodexGoal(unittest.TestCase):
         spawn = dict(message=ticket['spawn_message'])
         if named:
             tool_name = 'collaborationspawn_agent'
-            spawn['task_name'] = 'review'
+            spawn['task_name'] = ticket['task_name'] if private_message else 'review'
+            if private_message:
+                self.assertRegex(ticket['task_name'], r'^glr_[0-9a-f]{28}$')
+                self.assertIn('task_name', review['dispatch'])
+                spawn['message'] = 'gAAAAA'+'a'*1028+'=='
             blocked = self.tool('PreToolUse',tool_name,'dispatch',spawn)
             self.assertEqual(blocked['hookSpecificOutput']['permissionDecision'], 'deny')
             spawn['fork_turns'] = 'none'
-            ack = {'task_name':'/root/review'}
+            if private_message:
+                for delta in (dict(task_name='glr_'+'0'*28), dict(message='Do something else.'),
+                              dict(fork_turns='all'),dict(fork_context=True),dict(prompt='different'),
+                              dict(message=''), dict(model='arbitrary')):
+                    denial = self.tool('PreToolUse',tool_name,'invalid',spawn | delta)
+                    self.assertEqual(denial['hookSpecificOutput']['permissionDecision'], 'deny')
+                self.assertIsNone(host.attempts(host.folder(project)[1])[0]['call_id'])
+            ack = {'task_name':'/root/'+spawn['task_name']}
         else:
             tool_name = 'spawn_agent'
             ack = {'agent_id':'reader'}
         self.assertEqual(self.tool('PreToolUse',tool_name,'dispatch',spawn),{})
+        if private_message:
+            self.assertEqual(self.tool('PreToolUse',tool_name,'again',spawn)
+                             ['hookSpecificOutput']['permissionDecision'],'deny')
+            with self.assertRaisesRegex(ValueError, 'task name'):
+                self.tool('PostToolUse',tool_name,'dispatch',spawn,tool_response={'task_name':'/root/wrong'})
+            self.assertNotIn('deliver', context.show(project,True)['submissions'])
         self.tool('PostToolUse',tool_name,'dispatch',spawn,tool_response=json.dumps(ack))
         if named:
             # The named host can deliver the task path to the parent and a
@@ -415,8 +480,8 @@ class CodexGoal(unittest.TestCase):
             profile = Path(external.name).resolve()
             header = profile/'sessions/rollout-example-reader.jsonl'
             header.parent.mkdir(parents=True)
-            metadata = dict(id='reader', cwd=str(project), agent_path='/root/review', source={
-                'subagent': {'thread_spawn': {'agent_path':'/root/review','parent_thread_id':'other'}}})
+            metadata = dict(id='reader', cwd=str(project), agent_path=ack['task_name'], source={
+                'subagent': {'thread_spawn': {'agent_path':ack['task_name'],'parent_thread_id':'other'}}})
             with mock.patch.dict(os.environ, CODEX_HOME=str(profile)):
                 header.write_text(json.dumps({'type':'session_meta','payload':metadata})+'\n')
                 first = self.tool('PreToolUse','Bash','unknown',{'command':'ls'},agent_id='reader',transcript_path=str(header))
@@ -470,13 +535,15 @@ class CodexGoal(unittest.TestCase):
             self.assertNotIn('deliver', context.show(project,True)['submissions'])
             ret = self.tool('PostToolUse','collaborationlist_agents','list',{},tool_response=json.dumps({'agents':[
                 {'agent_name':'/root','agent_status':'running'},
-                {'agent_name':'/root/review','agent_status':{'completed':report}}]}))
+                {'agent_name':ack['task_name'],'agent_status':{'completed':report}}]}))
         else:
             ret = self.tool('PostToolUse','multi_agent_v1wait_agent','wait',{'targets':['reader']},
                             tool_response=json.dumps({'status':{'reader':{'completed':report}},'timed_out':False}))
         self.assertIn('CONTEXT: REVIEW',ret['hookSpecificOutput']['additionalContext'])
+        patch = {'patch':'*** Begin Patch\n*** Update File: answer.txt\n@@\n-correct\n+edited\n*** End Patch'}
         basis.write_text('expected\tincomplete\n')
         self.assertNotIn('deliver', context.show(project, True)['submissions'])
+        self.assertEqual(self.tool('PreToolUse','apply_patch','changed-source',patch), {})
         basis.write_text('expected\tcorrect\n')
         view = context.show(project, True)
         if close_then_receipt:
@@ -505,6 +572,14 @@ class CodexGoal(unittest.TestCase):
             self.assertEqual(commands.status(project)['state'], 'paused')
             return
         deliver = view['submissions']['deliver']['ready_command']
+        if named:
+            hint = self.tool('PreToolUse','apply_patch','revise',patch)['hookSpecificOutput']
+            self.assertEqual(hint['permissionDecision'], 'deny')
+            self.assertIn(deliver,hint['permissionDecisionReason'])
+            self.assertEqual(self.tool('PreToolUse','apply_patch','repair',patch), {})
+        else:
+            self.hook('UserPromptSubmit',prompt='Revise the output again.')
+            self.assertEqual(self.tool('PreToolUse','apply_patch','new-request',patch), {})
         self.run_map(deliver)
         self.assertTrue(commands.check(project)['completion_verified'])
         self.assertEqual(dispatch_record.read_bytes(), dispatch_bytes)

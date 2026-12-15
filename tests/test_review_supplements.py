@@ -10,6 +10,29 @@ spec.loader.exec_module(quality)
 
 
 class PreservationEvidence(unittest.TestCase):
+    def test_unique_shifted_lines_survive_a_local_edit_without_disclosing_the_original(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root/'schedule.txt'
+            source.write_bytes(b'head\nold formatting\nunchanged row\nduplicate\nduplicate\nfooter\n')
+            receipt = history.entry(root, 'Preserve the entries of schedule.txt.')
+            source.write_bytes(b'head\nunchanged row\nduplicate\nfooter\r\n')
+            header = {}
+            history.bind_review_files(root, header, receipt, [source.name])
+            self.assertEqual(header['same_lines'], {source.name:[1]})
+            self.assertEqual(header.get('shifted_lines'), {source.name:[[3,2]]})
+            self.assertNotIn('unchanged row', str(header))
+            self.assertNotIn('old formatting', str(receipt))
+            source.write_bytes(b'head\nunchanged row\nunchanged row\n')
+            header = {}
+            history.bind_review_files(root, header, receipt, [source.name])
+            self.assertNotIn('shifted_lines', header)
+            header = {}
+            history.bind_review_files(root, header, dict(initial_files=receipt['initial_files']), [source.name])
+            self.assertNotIn('shifted_lines', header)
+
     def test_comparison_is_bounded_and_cannot_follow_a_symlink_or_moved_file(self):
         spec = importlib.util.spec_from_file_location('review_history', SCRIPT.with_name('goal_review_history.py'))
         history = importlib.util.module_from_spec(spec)

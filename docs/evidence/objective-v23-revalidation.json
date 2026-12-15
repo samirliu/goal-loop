@@ -1,0 +1,1560 @@
+{
+  "schema": "goal-loop-v23-recheck/1",
+  "experiment_date": "2026-12-15",
+  "scope": "isolated trials, no daily installation change",
+  "source": "controlled-experiments",
+  "activation": false,
+  "prior_report_sha256": "35d0a84e6854ca758525c46225479d76f6149d0020ccf93d7accfa646bd48a32",
+  "initial_recheck": {
+    "build": "63e196d06f3108e08302279cee86ae34630b4b5da9509b8a69d6fd428d08585f",
+    "inputs": "7ce0fd3c79f665ca6d73ade623b7a2c3d1bbc46dc3f3e707cc8f20fcf7d6e728",
+    "refunds": {
+      "build": "63e196d06f3108e08302279cee86ae34630b4b5da9509b8a69d6fd428d08585f",
+      "id": "e9c372200c26cf43",
+      "sha256": "6ba042b8e894fce0b1357ad4eb4d88f57c429baef6bfc5e1399269c28ebb44c9",
+      "state": "completed",
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "native_build_verified": true,
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "user_submissions": 1,
+      "seconds": 580.58,
+      "observed_seconds": 581.31,
+      "graded_delivery_bytes": true,
+      "files": {
+        "totals.py": "3147e4373e39856b1283c01cf4b3bae439828c945a77fa50862ee9c5ed5a392f"
+      },
+      "delivery_evidence": {
+        "authorization": true,
+        "host_completed": true,
+        "model_constraint": true
+      },
+      "freeze_sha256": "2192adfc42ec4a110e813e31e23f63a35f9b183b72b6c7c4b43956de0e05b154",
+      "driver": {
+        "cc_haha_live_task.py": "c1db288ecf68eb9d6158b2824d0a8373f90603815e3a5df127d859a1931ecc89",
+        "delivery_metrics.py": "a37431aa698c24a3d780baf783bc26d1ff879444b16c3606440e5d0171f7dc6c",
+        "rsi_desktop_turn.ts": "dc1cfc4246057d63dec6a324b22b224c1ce9b7cfc353189a7862373b25bdf9a3"
+      },
+      "authorization_sha256": "d0c7bc0179f5cf6af0d54f90b40bc286ee0489eb79a9eccc0b1cfb2654074e00",
+      "child_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "artifact": "v2-be30f1f83897d3d2b84b317124d9c0e1d91d6296f79470bbf0681441e633eb81",
+      "request_sha256": "a93395a86c77fe6c724900c1b3874609f4a429470bd7b2fb64162b2f7fecd5c9",
+      "contract_sha256": "5faf79a353c737d0a7b50cb67c52337dcdb557bf50b88aea163d035ca46de791",
+      "grader_sha256": "22d848a3e5d5e992b3cf1cc29a1521bc447fe0a5885b3a9b73e906a77e971a16",
+      "acceptance_sha256": "89e4d1565d9a22c0951fca141d724e3fba1ed9f0b0b412c8d21d12f5ec6bbcf8",
+      "events_sha256": "f8252a34458f9e311fc1293678c5ecef94454243c0e78237f23e07e73bf804b5",
+      "process_sha256": null,
+      "entry": "registered",
+      "second_grade": {
+        "grade_exit": 0,
+        "grader_sha256": "22d848a3e5d5e992b3cf1cc29a1521bc447fe0a5885b3a9b73e906a77e971a16",
+        "files": {
+          "totals.py": "3147e4373e39856b1283c01cf4b3bae439828c945a77fa50862ee9c5ed5a392f"
+        }
+      },
+      "approval_digest": "d0c7bc0179f5cf6af0d54f90b40bc286ee0489eb79a9eccc0b1cfb2654074e00",
+      "native_retries": 0,
+      "gate_lag_seconds": 134.4,
+      "native_errors": 0,
+      "checks_unchanged": true,
+      "tools": {
+        "Agent": 5,
+        "Bash": 22,
+        "Edit": 3,
+        "Glob": 7,
+        "Grep": 3,
+        "Read": 24,
+        "Write": 1
+      }
+    },
+    "roles": {
+      "id": "d3b4e13567262fe2",
+      "sha256": "69ae6833d8baeafb61b4440adbc4dcbf693eef959e49837e15d1f1181bfc2483",
+      "build": "63e196d06f3108e08302279cee86ae34630b4b5da9509b8a69d6fd428d08585f",
+      "controller": "fixture",
+      "gate": true,
+      "independent": true,
+      "manual_interventions": 0,
+      "workers": [
+        {
+          "node": "independent_review",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M3.1-Flash",
+          "resolved_model": "MiniMax-M3.1-Flash",
+          "reported_models": [
+            "MiniMax-M3.1-Flash"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "kind": "advice",
+            "sha": "3800ad2de7c61322a3283081fdc582f7ef8eb83afa4a8dd8504b1521d7ee0361"
+          },
+          "result_sha": "1d1e922edea116d464764b2b0710391e8328b9b2404a0739090073bdfbada34f",
+          "binding": {
+            "adapter_sha": "627a807ca950b3d6e8d5e5d3e46fdce6e9956c15c44da744194c3ca3127d70e2",
+            "engine_sha": "5bcf4d6c360302b7e4191858491e03a70c00026a8e7a596e1f9486cf02d281c0",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "63e196d06f3108e08302279cee86ae34630b4b5da9509b8a69d6fd428d08585f",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "455eeba11c14522e7dbed6cb7d0b3078fb9afe8adc39ad9df88558a738dc2873",
+            "artifact_before": "v2-c38640df45b882c0ed6e030854c3af6f4ea75de5c1f0a263c02f2d266f3f7ccc"
+          },
+          "operation_id": "9560f59b6d30974c",
+          "dispatch_id": "149d51fe709998bc",
+          "receipt": "4690880a2ab9abb1",
+          "duration": 12.729,
+          "events": "a59a95618bee3c01d06af3550a3b7fad494c7dad4a2c73b464ffc2c551ccd6a5",
+          "transcript": "c231788d3a395d8e91238130a4bf7185f0fe671f52e42c6929df87e3084446ed"
+        },
+        {
+          "node": "architecture",
+          "host": "codex",
+          "requested_model": "gpt-6.3-astra",
+          "resolved_model": "gpt-6.3-astra",
+          "reported_models": [
+            "gpt-6.3-astra"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "kind": "advice",
+            "sha": "20fd9509a5675ba556313005936a8b51c37d4cbae87e0454bf69a75945ca8776"
+          },
+          "result_sha": "b85f0670de62ec118cf8dab9d8cd928d1dbae4d82736c45e3969a3e2ac10e8f1",
+          "binding": {
+            "adapter_sha": "627a807ca950b3d6e8d5e5d3e46fdce6e9956c15c44da744194c3ca3127d70e2",
+            "engine_sha": "5bcf4d6c360302b7e4191858491e03a70c00026a8e7a596e1f9486cf02d281c0",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "63e196d06f3108e08302279cee86ae34630b4b5da9509b8a69d6fd428d08585f",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "46b14d90605abc4c",
+          "dispatch_id": "d23c516b17aa3332",
+          "receipt": "1dc6fa8d8625a683",
+          "duration": 37.093,
+          "events": "62a63f8cd201296fa59766556f9400966643b8c920acadf8d89c5fbd5a42df34"
+        },
+        {
+          "node": "implementation",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M4",
+          "resolved_model": "MiniMax-M4",
+          "reported_models": [
+            "MiniMax-M4"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "file": "response.tsv",
+            "kind": "proposed-file",
+            "sha": "5745fa5acd8678b7bdf3d14bc4d4f8614b368a1695228aa7e135afcef6b10739"
+          },
+          "result_sha": "17655ee2084e187a893d28986665ebd1e0a92d86abb333de9c884dbfb279d3b6",
+          "binding": {
+            "adapter_sha": "627a807ca950b3d6e8d5e5d3e46fdce6e9956c15c44da744194c3ca3127d70e2",
+            "engine_sha": "5bcf4d6c360302b7e4191858491e03a70c00026a8e7a596e1f9486cf02d281c0",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "63e196d06f3108e08302279cee86ae34630b4b5da9509b8a69d6fd428d08585f",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "9b80089af262dd89",
+          "dispatch_id": "88d7d79c41d7da12",
+          "receipt": "f46fdfc44d859480",
+          "duration": 13.579,
+          "events": "cbf5ae4141c8bd6df7d54319ebb2d5a87deb73372b10b788e0b308d77b88a600",
+          "transcript": "1c7ee3f14c38f4afc6afb7fa5e27e5f4929e6433166683e523c5a42aa51d2d73"
+        },
+        {
+          "node": "triage",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M3.1-Flash",
+          "resolved_model": "MiniMax-M3.1-Flash",
+          "reported_models": [
+            "MiniMax-M3.1-Flash"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "kind": "advice",
+            "sha": "70d905a75fad747fd24afd5bafa2455ec61aa0647ab5a388e414e616c277ad3c"
+          },
+          "result_sha": "b6a9a4e4f8d72140e1ecc632c80d7b25125a20e08af5ab0667d5a9526e1c619b",
+          "binding": {
+            "adapter_sha": "627a807ca950b3d6e8d5e5d3e46fdce6e9956c15c44da744194c3ca3127d70e2",
+            "engine_sha": "5bcf4d6c360302b7e4191858491e03a70c00026a8e7a596e1f9486cf02d281c0",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "63e196d06f3108e08302279cee86ae34630b4b5da9509b8a69d6fd428d08585f",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "908bb45dbe5e2408",
+          "dispatch_id": "f30f42dc03bc1da3",
+          "receipt": "01cdcf64d30631ed",
+          "duration": 9.476,
+          "events": "0f867dd41e3707949ca5496415d030f58684dd778cb5ee834ad466c3c4f9202d",
+          "transcript": "9df33dde89b44064c1434059e8310875b521c2cbf538223a62b564d1b1084b30"
+        }
+      ],
+      "native_plugin_entry": false,
+      "distinct_sessions": 4,
+      "prior_dispatches": 0,
+      "reroutes": 0,
+      "verification": {
+        "input_sha256": {
+          "alerts.csv": "b20e577595c3af72814031ea5c0b48c3213b06ba52a43ce936d7f3632392a2a9",
+          "policy.txt": "aef7aba728ae5fff93c99e112674de536df1abee02c98c024e54e60d72448bbf",
+          "brief.txt": "df3399e347c49184d8ba5c60ac84a6df0a055cbd5f06582bb0bcab21c9deb357"
+        },
+        "implementation_consumed": "b8edd8826adeead35d4a3a7ebbd353b9d6bad23a2ec41680c87eb9ed370908a5",
+        "verdicts": [
+          {
+            "id": "AC-2",
+            "artifact": "response.tsv",
+            "verdict": "PASS"
+          }
+        ],
+        "actual_sha256": "5745fa5acd8678b7bdf3d14bc4d4f8614b368a1695228aa7e135afcef6b10739",
+        "expected_sha256": "5745fa5acd8678b7bdf3d14bc4d4f8614b368a1695228aa7e135afcef6b10739",
+        "gate_log_sha256": "fc4657521a2b04dfcc5082c4715cac4ced6443252ed3c2f7fde7f43207d18167"
+      }
+    },
+    "codex_trust": {
+      "package_version": "4.7.9+codex.aeb9f9472eae834d",
+      "status": "trusted",
+      "hooks": [
+        {
+          "eventName": "preToolUse",
+          "trustStatus": "trusted",
+          "enabled": true,
+          "currentHash": "sha256:297052e892034eb0b14e58cfd879c6c2e1ebf98074ba9176aa19cf24d13f7f3f/sha256:fc4caa04dbfc24fbc23ac4b8c720074b925bbe086ce3860fcef7c81fc355a5a9"
+        },
+        {
+          "eventName": "postToolUse",
+          "trustStatus": "trusted",
+          "enabled": true,
+          "currentHash": "sha256:26dac3fd99eafe6363d3c784de87a16bdebfa8470b60c1d071c8c23a0d0a75d7/sha256:fc4caa04dbfc24fbc23ac4b8c720074b925bbe086ce3860fcef7c81fc355a5a9"
+        },
+        {
+          "eventName": "sessionEnd",
+          "trustStatus": "trusted",
+          "enabled": true,
+          "currentHash": "sha256:3a70e1ea28102c933a455d40c9b6bf2876c50234be467cbc5164a8447c97833d/sha256:fc4caa04dbfc24fbc23ac4b8c720074b925bbe086ce3860fcef7c81fc355a5a9"
+        },
+        {
+          "eventName": "userPromptSubmit",
+          "trustStatus": "trusted",
+          "enabled": true,
+          "currentHash": "sha256:04e06ff5e371b2547baab0468dacf2caf520992f529fc531651eb827ea83c92d/sha256:fc4caa04dbfc24fbc23ac4b8c720074b925bbe086ce3860fcef7c81fc355a5a9"
+        },
+        {
+          "eventName": "subagentStop",
+          "trustStatus": "trusted",
+          "enabled": true,
+          "currentHash": "sha256:f098d802710f74dd1ea23b56fa2babe6bf9ccb3121aa692c81674c06cac91598/sha256:fc4caa04dbfc24fbc23ac4b8c720074b925bbe086ce3860fcef7c81fc355a5a9"
+        },
+        {
+          "eventName": "stop",
+          "trustStatus": "trusted",
+          "enabled": true,
+          "currentHash": "sha256:0839797963dfe55bdf024ba9809e7f6cb8cabd403055684151be0c7baa70d378/sha256:fc4caa04dbfc24fbc23ac4b8c720074b925bbe086ce3860fcef7c81fc355a5a9"
+        },
+        {
+          "eventName": "interrupt",
+          "trustStatus": "trusted",
+          "enabled": true,
+          "currentHash": "sha256:9e15503ce441d9760a034fb524683e980b962ba2e07308881a034bca5b9868f3/sha256:fc4caa04dbfc24fbc23ac4b8c720074b925bbe086ce3860fcef7c81fc355a5a9"
+        }
+      ]
+    },
+    "native": {
+      "entry": "native",
+      "build": "63e196d06f3108e08302279cee86ae34630b4b5da9509b8a69d6fd428d08585f",
+      "version": "4.7.9+codex.aeb9f9472eae834d",
+      "selected": "gpt-6.3-astra",
+      "observed": [
+        "gpt-6.3-astra"
+      ],
+      "original_gate": false,
+      "independent_pass": true,
+      "second_grade": {
+        "grade_exit": 0,
+        "grader_sha256": "c58e754f7ae3d6e15e6da1079e54d398e46bdff49d6d481905114f5591af43ea",
+        "files": {
+          "ledger.tsv": "4c2462d8b46fc7613f290f559b5cac74aacc4b36b065d16df07a12dcf68f0bae"
+        }
+      },
+      "entry_binding_verified": true,
+      "status": "completed",
+      "approval_requests": 0,
+      "reroutes": 0,
+      "user_submissions": 1,
+      "request_sha256": "0d173886967c1e6ebb4b395e2b5e8f59f6a24923718df179e9013346c0b10b07",
+      "admission_sha256": "c323f021463d545e7f1613a324aefe1632d2c7958ba4f42414c9dd60a7ac3e4d",
+      "hook_proof_sha256": "67341bc43e6961edc1cae3efcf7ef54517430821a49c38db24df43a735c8272d",
+      "events_sha256": "732945b84fa4a257fea38e429e4eecb09a8531c3f63efa08f5d2e4ae32f5a2a8",
+      "observation_sha256": "e32233d3f4dc7205fab9efe75ac76f52a635aee1bfdf10b0d96c442f808bf696",
+      "transcript_sha256": "d6150f96d2da589d416e548d74e72c98c4c0b8079cade408a58bdcfedec96e9a",
+      "session": "d80d31c28bb80963",
+      "turn": "842e7f6daf249d4a",
+      "hook_events": [
+        {
+          "event": "postToolUse",
+          "status": "completed",
+          "count": 16
+        },
+        {
+          "event": "preToolUse",
+          "status": "blocked",
+          "count": 4
+        },
+        {
+          "event": "preToolUse",
+          "status": "completed",
+          "count": 16
+        },
+        {
+          "event": "stop",
+          "status": "completed",
+          "count": 1
+        },
+        {
+          "event": "userPromptSubmit",
+          "status": "completed",
+          "count": 1
+        }
+      ],
+      "connection_retries": 4,
+      "blocked_unregistered": 3,
+      "terminal": null,
+      "review_attempts": [
+        {
+          "status": "cancelled",
+          "reserved": false,
+          "named_receipt": false,
+          "issued": false,
+          "ready": false,
+          "agent_bound": false
+        }
+      ],
+      "qualified": false,
+      "extra_interventions": 0,
+      "driver_error": "KeyError: origin",
+      "rescored": true,
+      "seconds": null
+    }
+  },
+  "corrected": {
+    "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+    "inputs": "31db4c8dda12089a567302589d573110d6c31efd539ca2823ca13af3768375ab",
+    "earlier_inputs": "f6b1711d8b42d8d8a9b6042167e9878cd79c0a290a06e2e17eff5735da745c51",
+    "code_changes": [
+      "adapters/codex/skills/goal-loop/SKILL.md",
+      "devtools/codex_live_task.py",
+      "scripts/goal_codex.py",
+      "scripts/goal_context.py",
+      "scripts/goal_host.py",
+      "tests/test_codex_plugin.py"
+    ],
+    "worker_changes": [
+      "devtools/autonomy/broker.py",
+      "devtools/autonomy/workers.py",
+      "devtools/cc_haha_live_task.py",
+      "tests/test_worker_handoff.py"
+    ],
+    "package": {
+      "version": "4.7.9+codex.abc7faf4f0faa51e",
+      "files": 119,
+      "installed_manifest_sha256": "21994a02106a99d68e3063f13651b7840c05dbf96e4f09a21a80a509567dcde3",
+      "packaged_manifest_sha256": "21994a02106a99d68e3063f13651b7840c05dbf96e4f09a21a80a509567dcde3",
+      "same_hook_definitions": true,
+      "different_install_path": true,
+      "hook_source_sha256": "2d347de77c95fa8c2b9502ea57765444c63734264dcac8552a797458a6e2dbd9",
+      "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7"
+    },
+    "permission_failure": {
+      "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+      "qualified": false,
+      "gate": null,
+      "controller": "fixture",
+      "manual_interventions": 0,
+      "permission_requests": 1,
+      "permission_grants": 0,
+      "reason": "independent reviewer mistyped one character outside its assigned workspace",
+      "retries": 0,
+      "sha256": "2e1fc54e0c9dceb6e6abff59cd6f6c65f44f8ec10623c40b0985f84cd279a5a5",
+      "workers": [
+        {
+          "node": "architecture",
+          "host": "codex",
+          "requested_model": "gpt-6.3-astra",
+          "resolved_model": "gpt-6.3-astra",
+          "reported_models": [
+            "gpt-6.3-astra"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "kind": "advice",
+            "sha": "5ce70a4282c25753098bb28be92cb4b2e01b6e4c2d861cbc738782426868f50b"
+          },
+          "result_sha": "a3378aa7da7ab464c4b20aa3f1929df5a145e4e2bedeaef53fb8dface2f99add",
+          "binding": {
+            "adapter_sha": "627a807ca950b3d6e8d5e5d3e46fdce6e9956c15c44da744194c3ca3127d70e2",
+            "engine_sha": "389864ca60a0454a5e08ed58725d86b2a726772624ba7963737812d1257b6417",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "f3677c3ae27e3373",
+          "dispatch_id": "08824c4ba9e12a72",
+          "receipt": "5365aa150616393f",
+          "duration": 130.913,
+          "events": "ff058dda2694dc546594d55f98ffc47f3988a577373348428348b2a6b393d58f"
+        },
+        {
+          "node": "implementation",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M4",
+          "resolved_model": "MiniMax-M4",
+          "reported_models": [
+            "MiniMax-M4"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "file": "response.tsv",
+            "kind": "proposed-file",
+            "sha": "5745fa5acd8678b7bdf3d14bc4d4f8614b368a1695228aa7e135afcef6b10739"
+          },
+          "result_sha": "f5e812ea8151668793f5a07c8f62f2b52e45db47c6462671e1b71ffb0eafbfc3",
+          "binding": {
+            "adapter_sha": "627a807ca950b3d6e8d5e5d3e46fdce6e9956c15c44da744194c3ca3127d70e2",
+            "engine_sha": "389864ca60a0454a5e08ed58725d86b2a726772624ba7963737812d1257b6417",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "c63b4af3f18d5650",
+          "dispatch_id": "6aaabe31878a9230",
+          "receipt": "8a3188717365d00b",
+          "duration": 8.697,
+          "events": "3c79c5b62d2a258ca4a9fe3e077cfc6dac03f277563d95561915ff9b0e5a1da4",
+          "transcript": "2eba5a4c6e7e78865200f85be206f2c1b0787d760ae7f369ca8216b4a2c2a090"
+        },
+        {
+          "node": "independent_review",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M3.1-Flash",
+          "resolved_model": "MiniMax-M3.1-Flash",
+          "reported_models": [
+            "MiniMax-M3.1-Flash"
+          ],
+          "execution_status": "permission",
+          "contribution": null,
+          "result_sha": "53a320855661760e2f39ab7cc29be111bca7d9302f97c3ced76c8a85f3a04283",
+          "binding": {
+            "adapter_sha": "627a807ca950b3d6e8d5e5d3e46fdce6e9956c15c44da744194c3ca3127d70e2",
+            "engine_sha": "389864ca60a0454a5e08ed58725d86b2a726772624ba7963737812d1257b6417",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "455eeba11c14522e7dbed6cb7d0b3078fb9afe8adc39ad9df88558a738dc2873",
+            "artifact_before": "v2-c38640df45b882c0ed6e030854c3af6f4ea75de5c1f0a263c02f2d266f3f7ccc"
+          },
+          "operation_id": "9e682609d04ac0e9",
+          "dispatch_id": "b8b2701871ba90f6",
+          "receipt": "00ab76f67749bb26",
+          "duration": 7.382,
+          "events": "d64f94bb605c2ef886c1019e73922c0865eeb59537257397763437711345d833",
+          "transcript": "2e39bd0a4bff759e21b305834f4b472484950e0c5d7db4e121a4d08a9bda1594"
+        },
+        {
+          "node": "triage",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M3.1-Flash",
+          "resolved_model": "MiniMax-M3.1-Flash",
+          "reported_models": [
+            "MiniMax-M3.1-Flash"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "kind": "advice",
+            "sha": "f52a8163ac5428d09ad772dc24472da126366c98c141da8e73ea42ae54bbd369"
+          },
+          "result_sha": "edefc9f5fa4bbd1cb339ca85fe9a7488f56fb8f86387baceffdcb3df13889838",
+          "binding": {
+            "adapter_sha": "627a807ca950b3d6e8d5e5d3e46fdce6e9956c15c44da744194c3ca3127d70e2",
+            "engine_sha": "389864ca60a0454a5e08ed58725d86b2a726772624ba7963737812d1257b6417",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "0f52d7b84c225506",
+          "dispatch_id": "6e108d92321a2013",
+          "receipt": "8646c9fd616dea2d",
+          "duration": 11.322,
+          "events": "6a9d62ad8b0062875fda5ada45fec07fd2facffae9dfa0fbbf6e7cfb1beed5f7",
+          "transcript": "4e7453d6e72b788b947e259ae7e5b2456e1511a528895d272090ec5934f16526"
+        }
+      ]
+    },
+    "denial_probes": [
+      {
+        "status": "completed",
+        "observed": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "reads": [
+          "total.txt"
+        ],
+        "write_count": 0,
+        "duration": 5.41,
+        "matched": false,
+        "permission_requests": 0,
+        "events_sha256": "4ab430e9543bc43cb8131c828b836a33aecf76d422055b713b74b16c82f779b3",
+        "tested": [
+          {
+            "outside": true,
+            "approved": false,
+            "failed": true
+          },
+          {
+            "outside": false,
+            "approved": true,
+            "failed": false
+          }
+        ],
+        "configured": "dontAsk",
+        "evidence_type": "deliberate read denial",
+        "plain_text_explicit": false,
+        "formatting": "markdown inline code"
+      },
+      {
+        "status": "completed",
+        "observed": [
+          "MiniMax-M3.1-Flash"
+        ],
+        "reads": [
+          "total.txt"
+        ],
+        "write_count": 0,
+        "duration": 8.26,
+        "matched": true,
+        "permission_requests": 0,
+        "events_sha256": "a6ee7096519dc28c83a084c6f698004f551797c67fd7dec74b231e11f583e876",
+        "tested": [
+          {
+            "outside": true,
+            "approved": false,
+            "failed": true
+          },
+          {
+            "outside": false,
+            "approved": true,
+            "failed": false
+          }
+        ],
+        "configured": "dontAsk",
+        "evidence_type": "deliberate read denial",
+        "plain_text_explicit": true,
+        "formatting": "plain"
+      }
+    ],
+    "native_review": {
+      "package_version": "4.7.9+codex.abc7faf4f0faa51e",
+      "status": "trusted",
+      "hooks": [
+        {
+          "eventName": "preToolUse",
+          "enabled": true,
+          "currentHash": "sha256:297052e892034eb0b14e58cfd879c6c2e1ebf98074ba9176aa19cf24d13f7f3f/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "trusted"
+        },
+        {
+          "eventName": "postToolUse",
+          "enabled": true,
+          "currentHash": "sha256:26dac3fd99eafe6363d3c784de87a16bdebfa8470b60c1d071c8c23a0d0a75d7/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "trusted"
+        },
+        {
+          "eventName": "sessionEnd",
+          "enabled": true,
+          "currentHash": "sha256:3a70e1ea28102c933a455d40c9b6bf2876c50234be467cbc5164a8447c97833d/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "trusted"
+        },
+        {
+          "eventName": "userPromptSubmit",
+          "enabled": true,
+          "currentHash": "sha256:04e06ff5e371b2547baab0468dacf2caf520992f529fc531651eb827ea83c92d/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "trusted"
+        },
+        {
+          "eventName": "subagentStop",
+          "enabled": true,
+          "currentHash": "sha256:f098d802710f74dd1ea23b56fa2babe6bf9ccb3121aa692c81674c06cac91598/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "trusted"
+        },
+        {
+          "eventName": "stop",
+          "enabled": true,
+          "currentHash": "sha256:0839797963dfe55bdf024ba9809e7f6cb8cabd403055684151be0c7baa70d378/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "trusted"
+        },
+        {
+          "eventName": "interrupt",
+          "enabled": true,
+          "currentHash": "sha256:9e15503ce441d9760a034fb524683e980b962ba2e07308881a034bca5b9868f3/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "trusted"
+        }
+      ]
+    },
+    "refunds": {
+      "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+      "id": "dd540c1bee8d4842",
+      "sha256": "202bdeeb3726176846fc676a4cab86234d5189e1e2b785971e47b5c9a8d438d6",
+      "state": "completed",
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "native_build_verified": true,
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "user_submissions": 1,
+      "seconds": 614.99,
+      "observed_seconds": 615.49,
+      "graded_delivery_bytes": true,
+      "files": {
+        "totals.py": "715bbb7996a4980cb25e9f7d631c85f07b63b1480ba740ae79252307d592f1b9"
+      },
+      "delivery_evidence": {
+        "authorization": true,
+        "host_completed": true,
+        "model_constraint": true
+      },
+      "freeze_sha256": "97fec0cb5ded632167fb8b137ee869d8c16c7ec7a443684c5a55973e9daa1110",
+      "driver": {
+        "cc_haha_live_task.py": "c1db288ecf68eb9d6158b2824d0a8373f90603815e3a5df127d859a1931ecc89",
+        "delivery_metrics.py": "a37431aa698c24a3d780baf783bc26d1ff879444b16c3606440e5d0171f7dc6c",
+        "rsi_desktop_turn.ts": "dc1cfc4246057d63dec6a324b22b224c1ce9b7cfc353189a7862373b25bdf9a3"
+      },
+      "authorization_sha256": "d0c7bc0179f5cf6af0d54f90b40bc286ee0489eb79a9eccc0b1cfb2654074e00",
+      "child_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "artifact": "v2-acb89835f43ef7e835caee5f649910cec258eb10c4ab82ec93abbef3d3c71674",
+      "request_sha256": "a93395a86c77fe6c724900c1b3874609f4a429470bd7b2fb64162b2f7fecd5c9",
+      "contract_sha256": "eaa8074d08f950e42666f1917477b1cc2cede9632815a18bc7f57dfa5a0f46c7",
+      "grader_sha256": "22d848a3e5d5e992b3cf1cc29a1521bc447fe0a5885b3a9b73e906a77e971a16",
+      "acceptance_sha256": "156d1e48f83cdff50f2e821c29d179eea3f383244d1b36f0d0f90936b995d429",
+      "events_sha256": "13c9dd6521230a7c44bfc25e7373e41b633b94750760ce767d5d61481c2f45ee",
+      "process_sha256": null,
+      "entry": "registered",
+      "second_grade": {
+        "grade_exit": 0,
+        "grader_sha256": "22d848a3e5d5e992b3cf1cc29a1521bc447fe0a5885b3a9b73e906a77e971a16",
+        "files": {
+          "totals.py": "715bbb7996a4980cb25e9f7d631c85f07b63b1480ba740ae79252307d592f1b9"
+        }
+      },
+      "approval_digest": "d0c7bc0179f5cf6af0d54f90b40bc286ee0489eb79a9eccc0b1cfb2654074e00",
+      "native_retries": 0,
+      "gate_lag_seconds": 91.309,
+      "native_errors": 0,
+      "checks_unchanged": true,
+      "tools": {
+        "Agent": 3,
+        "Bash": 20,
+        "Edit": 2,
+        "Glob": 7,
+        "Grep": 32,
+        "Read": 31,
+        "SendMessage": 1,
+        "Write": 2
+      }
+    },
+    "roles": {
+      "id": "3a188fec218a6b60",
+      "sha256": "b45ad1dbc2239e68be4225b157fbe928f2e55f6e07bef91cf3ca0ca9008b5faa",
+      "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+      "controller": "fixture",
+      "gate": true,
+      "independent": true,
+      "manual_interventions": 0,
+      "workers": [
+        {
+          "node": "independent_review",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M3.1-Flash",
+          "resolved_model": "MiniMax-M3.1-Flash",
+          "reported_models": [
+            "MiniMax-M3.1-Flash"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "kind": "advice",
+            "sha": "083bac389185e4059c4834a349f13da47cfa3b5303a166054ee271c6e5cbff03"
+          },
+          "result_sha": "ec5d0bcca080878c3f7692ea831b1de895e83f4588aa9206d8543f8b6392c25d",
+          "binding": {
+            "adapter_sha": "494bb2fda49b11baa0a5f4e9991af7227a432d897e32836f858cf2de84d9b67c",
+            "engine_sha": "389864ca60a0454a5e08ed58725d86b2a726772624ba7963737812d1257b6417",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "455eeba11c14522e7dbed6cb7d0b3078fb9afe8adc39ad9df88558a738dc2873",
+            "artifact_before": "v2-c38640df45b882c0ed6e030854c3af6f4ea75de5c1f0a263c02f2d266f3f7ccc"
+          },
+          "operation_id": "a8b566b483e08ff7",
+          "dispatch_id": "40d00833bc7bf5c7",
+          "receipt": "fee4f04eb2bdc74b",
+          "duration": 10.328,
+          "events": "e919f4d730b63bfefb405ae4eb600de48ce9d5c9221ec9551296ec5ff350fbcd",
+          "transcript": "81531e2cb2012711cadd9781bf80a0abef5de726bdae6cd88f70290eb42d39d8"
+        },
+        {
+          "node": "architecture",
+          "host": "codex",
+          "requested_model": "gpt-6.3-astra",
+          "resolved_model": "gpt-6.3-astra",
+          "reported_models": [
+            "gpt-6.3-astra"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "kind": "advice",
+            "sha": "923b280124574027f36839f18c84d4a2012a3b16d0d6a5013dfc84ee3cc6b247"
+          },
+          "result_sha": "2d71d9e9fc21af2e7d1d9d1eafdda5982f1a9e258bbb712ee6fe6c27736c989e",
+          "binding": {
+            "adapter_sha": "494bb2fda49b11baa0a5f4e9991af7227a432d897e32836f858cf2de84d9b67c",
+            "engine_sha": "389864ca60a0454a5e08ed58725d86b2a726772624ba7963737812d1257b6417",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "943527394a0f4707",
+          "dispatch_id": "5c1ba15c1d1d66fc",
+          "receipt": "09fa1c6ac764d32e",
+          "duration": 129.309,
+          "events": "9364c94bc84abecf7b1ad338b4e82d0d93d6cca13215cdc100a8cdcc231eeb4d"
+        },
+        {
+          "node": "implementation",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M4",
+          "resolved_model": "MiniMax-M4",
+          "reported_models": [
+            "MiniMax-M4"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "file": "response.tsv",
+            "kind": "proposed-file",
+            "sha": "5745fa5acd8678b7bdf3d14bc4d4f8614b368a1695228aa7e135afcef6b10739"
+          },
+          "result_sha": "6c947a2d28ba0f29b1f7268d8ee801bab244c52e8c3313508be88db55d1eb626",
+          "binding": {
+            "adapter_sha": "494bb2fda49b11baa0a5f4e9991af7227a432d897e32836f858cf2de84d9b67c",
+            "engine_sha": "389864ca60a0454a5e08ed58725d86b2a726772624ba7963737812d1257b6417",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "85cb381516e123c3",
+          "dispatch_id": "3ad5af7ddf2b9498",
+          "receipt": "4cc9fc9b473cef9f",
+          "duration": 8.281,
+          "events": "e4d446f0df621897f69b1a9278fee6b8cee113218610ffc8ccb4e5bc07392add",
+          "transcript": "b8041edf2fb4971db673ca5eeedcede85fea46c858d89f79d5ea0a397e159385"
+        },
+        {
+          "node": "triage",
+          "host": "cc-haha",
+          "requested_model": "MiniMax-M3.1-Flash",
+          "resolved_model": "MiniMax-M3.1-Flash",
+          "reported_models": [
+            "MiniMax-M3.1-Flash"
+          ],
+          "attribution": "reported",
+          "execution_status": "completed",
+          "contribution": {
+            "kind": "advice",
+            "sha": "715813a685757f38da037f38b3572240fb016269a38be6a820d5aebe1c3a48f1"
+          },
+          "result_sha": "99c0b605f96a97aa89d86367fa9dac11611147d10f9c5051771f53faaec9e7f5",
+          "binding": {
+            "adapter_sha": "494bb2fda49b11baa0a5f4e9991af7227a432d897e32836f858cf2de84d9b67c",
+            "engine_sha": "389864ca60a0454a5e08ed58725d86b2a726772624ba7963737812d1257b6417",
+            "route_sha": "1d4d1731a4d56e5cfe9cb2affe7cf19a606c207d4332f9bbdccdd2e7c000258a",
+            "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+            "contract": "cc549879d751b68433903a1c59b1945f2345a4bdd7e53faf4f4629db21c09e8b",
+            "input": "0d7b9193265c410cf0f2d8dc932bf816d59304db617798b25825e2a4da82b090",
+            "artifact_before": "v2-6dcb137bd57c86d7f19f179ed6acf316b67dc5cecf223dc1615b49a92c1dbe4b"
+          },
+          "operation_id": "cbaad4ed14f54338",
+          "dispatch_id": "39021088dcdf7b26",
+          "receipt": "d255e276ef345839",
+          "duration": 10.741,
+          "events": "bdbae4229b6fd7dc975543556615d7b2d469bab9eb1aaf14fdc43244d1d640df",
+          "transcript": "942c43124fb31d915e2ff6262124e5a92647718fef7a28bd5d0f10226b97d3d3"
+        }
+      ],
+      "native_plugin_entry": false,
+      "distinct_sessions": 4,
+      "prior_dispatches": 0,
+      "reroutes": 0,
+      "verification": {
+        "input_sha256": {
+          "alerts.csv": "b20e577595c3af72814031ea5c0b48c3213b06ba52a43ce936d7f3632392a2a9",
+          "policy.txt": "aef7aba728ae5fff93c99e112674de536df1abee02c98c024e54e60d72448bbf",
+          "brief.txt": "df3399e347c49184d8ba5c60ac84a6df0a055cbd5f06582bb0bcab21c9deb357"
+        },
+        "implementation_consumed": "d9b3fd4db4949895bb13cd0f10ee393946219abd30790189cceac86ad3c2a805",
+        "verdicts": [
+          {
+            "id": "AC-2",
+            "artifact": "response.tsv",
+            "verdict": "PASS"
+          }
+        ],
+        "actual_sha256": "5745fa5acd8678b7bdf3d14bc4d4f8614b368a1695228aa7e135afcef6b10739",
+        "expected_sha256": "5745fa5acd8678b7bdf3d14bc4d4f8614b368a1695228aa7e135afcef6b10739",
+        "gate_log_sha256": "fc4657521a2b04dfcc5082c4715cac4ced6443252ed3c2f7fde7f43207d18167"
+      },
+      "permission_requests": 0,
+      "read_only_mode": "dontAsk"
+    },
+    "regression": {
+      "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+      "python": {
+        "full": {
+          "modules": 79,
+          "passed": 1095,
+          "skipped": 0,
+          "failed": 0,
+          "inputs": "f6b1711d8b42d8d8a9b6042167e9878cd79c0a290a06e2e17eff5735da745c51",
+          "ids_sha256": "4718829f61ba1d16ac72949c79bc75abba176ebca14a3bb851145f2a8a524c83",
+          "groups": [
+            {
+              "passed": 242,
+              "skipped": 0,
+              "failed": 0,
+              "ids_sha256": "5b5bbfa1ee514baf836179e2cd3c56b8d50bf385d9c62ec696b0150273e3093b",
+              "log_sha256": "45155dc7a221351a64121f695ce042da5c7d6fc1ec678c75ddc69559a1e03b32"
+            },
+            {
+              "passed": 171,
+              "skipped": 0,
+              "failed": 0,
+              "ids_sha256": "5b773070f0ff2040fc3224869a7dd5b8fe10c75864788153c8612547ae02cfff",
+              "log_sha256": "8257301b2cd16cfa113e8c767b220711e5b839199d36b00787d4d29a90d029dc"
+            },
+            {
+              "passed": 171,
+              "skipped": 0,
+              "failed": 0,
+              "ids_sha256": "984a92c7125256a970a27b36f6c97f3b8b074faa5130fe180b97d4dd75ea1102",
+              "log_sha256": "d595647ff58da598933d49fd1b6d1b062c7e1411013f465c7b6d289a2ea2cc0c"
+            },
+            {
+              "passed": 171,
+              "skipped": 0,
+              "failed": 0,
+              "ids_sha256": "7616e9d458b037494960af06bcb011cd89001e79ba0c93a9345a2de37f9f506a",
+              "log_sha256": "82e0d9c6aaad1deb75af4573c34bef33f408fca71b1c9628d2adef8315602d1b"
+            },
+            {
+              "passed": 170,
+              "skipped": 0,
+              "failed": 0,
+              "ids_sha256": "8f59ab7adbde1994d598659cf3ebcbb509d2caa10dc64054efafb586e1b2c581",
+              "log_sha256": "6c5af17aff07a8748b90ef39bbe46fa8ce6e9cb26a82c15aba831447a6a22f4e"
+            },
+            {
+              "passed": 170,
+              "skipped": 0,
+              "failed": 0,
+              "ids_sha256": "d323c6fa6e8df87b72a95671dfb3009749a5a771c6272f6a7afe0124c41cf265",
+              "log_sha256": "8023413a9936c2aee7f200528411d5de67d09a740e4930f09f6cc969d38c2893"
+            }
+          ]
+        },
+        "incremental": {
+          "passed": 125,
+          "skipped": 0,
+          "failed": 0,
+          "ids_sha256": "0352b64742aa648df29a19291ae2a733bfbaefc1161c5fd0f5d1ffca5fa4b4a2",
+          "log_sha256": "376c38914c0d73ec975c6532683be4d6aa8d91b691fcfe1629965d4354987243",
+          "modules": [
+            "test_worker_handoff",
+            "test_cc_haha_live_task",
+            "test_continuous",
+            "test_autonomy_driver",
+            "test_autonomy_evidence",
+            "test_autonomy_cases",
+            "test_codex_plugin",
+            "test_execution_history"
+          ],
+          "inputs": "31db4c8dda12089a567302589d573110d6c31efd539ca2823ca13af3768375ab",
+          "added": [
+            "test_worker_handoff.Receipt.test_read_only_desktop_workers_deny_extra_access_without_prompting"
+          ]
+        },
+        "distinct_passed": 1096,
+        "distinct_ids_sha256": "8859b36acdb6c217947aa0c673a494d45de19b606a5e42eb96254b99b2536c83"
+      },
+      "shell": {
+        "passed": 603,
+        "log_sha256": "f27db14bd1a9426675c71add605ce7421fe372200be147f83b80491bb1431354"
+      },
+      "parser": {
+        "passed": 92,
+        "log_sha256": "f42d79ef623acc0ed3149273fb37a9779c6ccaf1ad6cae49d44b70bce6c6bd34"
+      },
+      "contract": {
+        "passed": 10,
+        "log_sha256": "126fa8aff1221bd9c4fce47a472a3d1e7a3a34a198f0ab4862ea4bd40745c61a"
+      },
+      "scorer": {
+        "first": {
+          "passed": 283,
+          "failed": 0,
+          "skipped": 0,
+          "groups": [
+            {
+              "modules": [
+                "test_context_submit"
+              ],
+              "passed": 93,
+              "ids_sha256": "a6541b5a3dfa42b10e0b1d7fc8fcbacc43ded70b0b095c6d4afe1b68ff446da0",
+              "log_sha256": "6d7faa0333ad1aa1594d1a6e1b81727348c4787162c8fbdcb1938d90e9e1bc11"
+            },
+            {
+              "modules": [
+                "test_codex_plugin",
+                "test_autonomy_driver",
+                "test_cc_haha_live_task",
+                "test_autonomy_evidence",
+                "test_execution_history",
+                "test_native_eval_capture"
+              ],
+              "passed": 96,
+              "ids_sha256": "96867bb167f35dd2735e69e6d61f1f5f1dfd9cfbf6af045d89116b35524c3a23",
+              "log_sha256": "d4a0583ba7632cad6a4a58ee29ae280599fa51e813019f4b67a5d68bfe8251ab"
+            },
+            {
+              "modules": [
+                "test_delivery_evaluation",
+                "test_delivery_cohort",
+                "test_desktop_delivery",
+                "test_loop_score",
+                "test_loop_entry_parity",
+                "test_v23_loop"
+              ],
+              "passed": 94,
+              "ids_sha256": "b1e61e26cb3a031ef144182f99e7fb080b598d2739ac0d76e89739a50d72bb8e",
+              "log_sha256": "79f12e1fb2dcafec2aa12fa65259265e20acdff975e8ccffa22e5bcb3c9424af"
+            }
+          ],
+          "development_inputs": "c4c02dcc9b898d5d930a7e819489245f3506876c64f575465358cd5600c3f98d",
+          "ids_sha256": "137b2ccfac8501adaf16611411fc562dc7c87682e215589ad888a9ad5fc57dc7"
+        },
+        "final": {
+          "passed": 122,
+          "failed": 0,
+          "skipped": 0,
+          "groups": [
+            {
+              "modules": [
+                "test_execution_history",
+                "test_autonomy_driver",
+                "test_delivery_cohort",
+                "test_delivery_evaluation",
+                "test_autonomy_evidence",
+                "test_native_eval_capture"
+              ],
+              "passed": 79,
+              "ids_sha256": "a93b58c2dc55b44581eb17120c11f7f18dee9dd06eaf1391044da4f443e812e8",
+              "log_sha256": "c67832137479830d913742c3a615b29be35612274b6d05d709393a212b1a67fd"
+            },
+            {
+              "modules": [
+                "test_codex_plugin",
+                "test_loop_entry_parity",
+                "test_cc_haha_live_task"
+              ],
+              "passed": 43,
+              "ids_sha256": "97559a55ccb6c85e125a18cf21cbf8c6023719a009b3ba017d84c86295089e2e",
+              "log_sha256": "1378f760c5498ce844340392cb5cfcc2dcd31001fa4887c799ff4ca8ab84994e"
+            }
+          ],
+          "development_inputs": "e01f53be85da3980d0ff14c99bfe949f7c65eae75fb04496187b1bd17678a043",
+          "ids_sha256": "5812a98cbcd900624c6e791e36af9e27833e51ba99fd7e32d60473a6a9a963e2"
+        },
+        "new_cases": [
+          "test_execution_history.ExecutionHistory.test_later_native_edit_in_the_same_exec_requires_a_current_delivery",
+          "test_execution_history.ExecutionHistory.test_wrapped_exec_rejects_printed_results_and_foreign_or_failed_commands",
+          "test_execution_history.ExecutionHistory.test_wrapped_exec_requires_the_same_accepted_run_build_and_revision",
+          "test_execution_history.ExecutionHistory.test_wrapped_exec_uses_the_host_command_and_verified_plugin_receipt"
+        ],
+        "union_with_earlier_runs": 1100,
+        "union_ids_sha256": "990d5075a748ec80cb61c4147be57ddab5167da9018c59976f6d4c5724f1d7f8"
+      }
+    },
+    "native_before_scorer_fix": {
+      "entry": "native",
+      "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+      "version": "4.7.9+codex.abc7faf4f0faa51e",
+      "selected": "gpt-6.3-astra",
+      "observed": [
+        "gpt-6.3-astra"
+      ],
+      "original_gate": false,
+      "independent_pass": true,
+      "second_grade": {
+        "grade_exit": 0,
+        "grader_sha256": "c58e754f7ae3d6e15e6da1079e54d398e46bdff49d6d481905114f5591af43ea",
+        "files": {
+          "ledger.tsv": "4c2462d8b46fc7613f290f559b5cac74aacc4b36b065d16df07a12dcf68f0bae"
+        }
+      },
+      "entry_binding_verified": true,
+      "status": "completed",
+      "approval_requests": 0,
+      "reroutes": 0,
+      "user_submissions": 1,
+      "request_sha256": "0d173886967c1e6ebb4b395e2b5e8f59f6a24923718df179e9013346c0b10b07",
+      "admission_sha256": "5d526db0bc9ee4a74371e04d9f1c6a390b57f7efa3251846103830d6a624376e",
+      "hook_proof_sha256": "66ba06302cd88ea22a8176675ab40f4f344b586fede24226ea0ba8555cc4782a",
+      "events_sha256": "93608b40b5163edcb8c8450e824b9ab998f3c6b4a50907bd3035b6e02a4ff9f7",
+      "observation_sha256": "a5aa7d4e7f4851de245e2a122ccae9bf558a5bd042a8e9203d85ce46d172dfc2",
+      "transcript_sha256": "9c0b5040735ef90b5b56caa7c8a6b03c538c76083715868b36fd87892b2e3cd2",
+      "session": "30b4901527053f21",
+      "turn": "cb0caf185ee2f0d7",
+      "hook_events": [
+        {
+          "event": "postToolUse",
+          "status": "completed",
+          "count": 20
+        },
+        {
+          "event": "preToolUse",
+          "status": "blocked",
+          "count": 1
+        },
+        {
+          "event": "preToolUse",
+          "status": "completed",
+          "count": 20
+        },
+        {
+          "event": "stop",
+          "status": "completed",
+          "count": 1
+        },
+        {
+          "event": "subagentStop",
+          "status": "completed",
+          "count": 1
+        },
+        {
+          "event": "userPromptSubmit",
+          "status": "completed",
+          "count": 1
+        }
+      ],
+      "connection_retries": 8,
+      "blocked_unregistered": 0,
+      "terminal": null,
+      "review_attempts": [
+        {
+          "status": "returned",
+          "reserved": true,
+          "named_receipt": true,
+          "issued": true,
+          "ready": true,
+          "agent_bound": true
+        }
+      ],
+      "qualified": false,
+      "extra_interventions": 0,
+      "seconds": 409.07,
+      "result_sha256": "9a20535c72eb2fe1275cd2ed7ae7a84c8f4a22f8819b5f1504be47d32c2bb17e"
+    },
+    "native_review_before_confirmation": {
+      "package_version": "4.7.9+codex.abc7faf4f0faa51e",
+      "status": "blocked-trust",
+      "hooks": [
+        {
+          "eventName": "preToolUse",
+          "enabled": true,
+          "currentHash": "sha256:297052e892034eb0b14e58cfd879c6c2e1ebf98074ba9176aa19cf24d13f7f3f/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "modified"
+        },
+        {
+          "eventName": "postToolUse",
+          "enabled": true,
+          "currentHash": "sha256:26dac3fd99eafe6363d3c784de87a16bdebfa8470b60c1d071c8c23a0d0a75d7/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "modified"
+        },
+        {
+          "eventName": "sessionEnd",
+          "enabled": true,
+          "currentHash": "sha256:3a70e1ea28102c933a455d40c9b6bf2876c50234be467cbc5164a8447c97833d/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "modified"
+        },
+        {
+          "eventName": "userPromptSubmit",
+          "enabled": true,
+          "currentHash": "sha256:04e06ff5e371b2547baab0468dacf2caf520992f529fc531651eb827ea83c92d/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "modified"
+        },
+        {
+          "eventName": "subagentStop",
+          "enabled": true,
+          "currentHash": "sha256:f098d802710f74dd1ea23b56fa2babe6bf9ccb3121aa692c81674c06cac91598/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "modified"
+        },
+        {
+          "eventName": "stop",
+          "enabled": true,
+          "currentHash": "sha256:0839797963dfe55bdf024ba9809e7f6cb8cabd403055684151be0c7baa70d378/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "modified"
+        },
+        {
+          "eventName": "interrupt",
+          "enabled": true,
+          "currentHash": "sha256:9e15503ce441d9760a034fb524683e980b962ba2e07308881a034bca5b9868f3/sha256:ad52f7b928f34165882a8ea6ca1fdfe2463521bc5329f0b4e1cf14cefa76a17f",
+          "trustStatus": "modified"
+        }
+      ]
+    },
+    "native_controls": {
+      "entry": "native",
+      "fixture": "seeded disposable ledger, loopback model counter",
+      "package": "4.7.9+codex.abc7faf4f0faa51e",
+      "passed": 17,
+      "native_submissions_blocked": 17,
+      "model_requests": 0,
+      "model_replies": 0,
+      "active_after_clear": false,
+      "original_run_archived": true,
+      "original_contract_unchanged": true,
+      "output_unchanged": true,
+      "checks": [
+        {
+          "command": "$goal-loop help",
+          "turn": "558e3acd09bd361b",
+          "outcome": "\"commands\"",
+          "receipt": "f76fdde4b9057804b65c8cd16120b2eebe98df874a5af2ce194f7e46550f29c8"
+        },
+        {
+          "command": "$goal-loop:goal-loop -h",
+          "turn": "67b18c674908f71c",
+          "outcome": "\"commands\"",
+          "receipt": "f76fdde4b9057804b65c8cd16120b2eebe98df874a5af2ce194f7e46550f29c8"
+        },
+        {
+          "command": "$goal-loop --help",
+          "turn": "ca7c2ac4af87c101",
+          "outcome": "\"commands\"",
+          "receipt": "f76fdde4b9057804b65c8cd16120b2eebe98df874a5af2ce194f7e46550f29c8"
+        },
+        {
+          "command": "$goal-loop:goal-loop doctor",
+          "turn": "b33e7fc1d419a510",
+          "outcome": "\"healthy\": true",
+          "receipt": "31083e266b071876f2854482021bf72aeb8ad5ef6df88c2a056cb7034073a898"
+        },
+        {
+          "command": "$goal-loop",
+          "turn": "0bda13eff6dd852e",
+          "outcome": "\"state\": \"active\"",
+          "receipt": "3c498157f3a6b8103d668fcaa141e0fbee35b1de67b7fbd68e3b3eabb862bfeb"
+        },
+        {
+          "command": "$goal-loop:goal-loop status",
+          "turn": "950418889f5a99a0",
+          "outcome": "\"state\": \"active\"",
+          "receipt": "3c498157f3a6b8103d668fcaa141e0fbee35b1de67b7fbd68e3b3eabb862bfeb"
+        },
+        {
+          "command": "$goal-loop pause",
+          "turn": "b17cfd03d7c55493",
+          "outcome": "\"state\": \"paused\"",
+          "receipt": "f89351f6e9b9ffb914a84d0ec31299fa8a5fd564d3e4517e17d8469073439ab3"
+        },
+        {
+          "command": "$goal-loop:goal-loop resume",
+          "turn": "d98def0886c48fde",
+          "outcome": "\"resumed\": true",
+          "receipt": "2c6e85a96bccd2bf5b038716afc4041a79fd77ae53fac451473c092d9639b696"
+        },
+        {
+          "command": "$goal-loop continue",
+          "turn": "b3cf393e555cfa6f",
+          "outcome": "\"resumed\": true",
+          "receipt": "6f40158e525399ed604e3936efb7b466fa83d06c6a9df79c421e2607645fc036"
+        },
+        {
+          "command": "$goal-loop:goal-loop 继续",
+          "turn": "ca3d81b9ee981f60",
+          "outcome": "\"resumed\": true",
+          "receipt": "6f40158e525399ed604e3936efb7b466fa83d06c6a9df79c421e2607645fc036"
+        },
+        {
+          "command": "$goal-loop check",
+          "turn": "cd5e2947771a0b48",
+          "outcome": "\"completion_verified\": false",
+          "receipt": "a930d0f34a8004929f187fd100dda33e6413e6b01e7faf18f6efb28a91752f90"
+        },
+        {
+          "command": "$goal-loop:goal-loop recover",
+          "turn": "d183edb31f96743e",
+          "outcome": "\"recovered\": true",
+          "receipt": "31ef9b7a2f5e88d920645107626e824d88a054c0832042ad8ed9c391be87ff5d"
+        },
+        {
+          "command": "$goal-loop resume --auto",
+          "turn": "2ffea40482edc73f",
+          "outcome": "Resume did not finish",
+          "receipt": "2834d859463bd149bbbc963d355853fe87be9c326f7b2f38e980fca5b32a8e93"
+        },
+        {
+          "command": "$goal-loop:goal-loop clear --project relative",
+          "turn": "6e8b9478ef764f61",
+          "outcome": "Clear did not finish",
+          "receipt": "f8ca49a4c09b0a20065a2461bb5d7a8fe819e00ca49605a33c5f8ec82a7d224d"
+        },
+        {
+          "command": "$goal-loop clear",
+          "turn": "4b1d084da6f92756",
+          "outcome": "Archived ",
+          "receipt": "eb956792c48bbe29dcd40b9471751811ed6551bd3fb2b51355a63e6d688c7741"
+        },
+        {
+          "command": "$goal-loop:goal-loop resume --run",
+          "turn": "1ff257c4fd31c1da",
+          "outcome": "no active goal to resume",
+          "receipt": "ae4201fe1c72d4cabd4e7ba0d90dae67234106b25f3baf956a6decf9831a50a2"
+        },
+        {
+          "command": "$goal-loop check",
+          "turn": "7d3aacbd150acf68",
+          "outcome": "no active goal to check",
+          "receipt": "2c3b651764008a434551536e81862bac4e4c0422067c34f9d5957088637a97d0"
+        }
+      ],
+      "events_sha256": "e8cce9798a9a4ca0af02d805bbb86385a0058e6e5cee6ff5b40cb45721d7000e",
+      "authored_experiment_sha256": "6d50e46343bd1f1ac63a9e16d893fdc94de9fe0bc41cccfbd9f3c80a9d541349"
+    },
+    "native": {
+      "entry": "native",
+      "case": "A",
+      "version": "4.7.9+codex.abc7faf4f0faa51e",
+      "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+      "report": "rescore",
+      "source": "experiment",
+      "selected": "gpt-6.3-astra",
+      "observed": [
+        "gpt-6.3-astra"
+      ],
+      "status": "completed",
+      "seconds": 409.07,
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "extra_interventions": 0,
+      "approvals": 0,
+      "reroutes": 0,
+      "session": "30b4901527053f21",
+      "turn": "cb0caf185ee2f0d7",
+      "reviewers": [
+        {
+          "session": "ced240405e8ed3c3",
+          "parent": "30b4901527053f21",
+          "dispatch": "1a0f461d538e84cf",
+          "registered_task": true,
+          "fork_turns": "none",
+          "sealed_message": true,
+          "call_and_ack_match": true,
+          "agent_matched": true,
+          "ready": true,
+          "outcome": "returned",
+          "phase": "returned",
+          "transcript_sha256": "b594c50ae897d3c929f73398345ee22dc6e4a34edf02443e04b09510780ebf8e",
+          "observed_models": [
+            "gpt-6.3-astra"
+          ],
+          "requirements_passed": 8,
+          "return_sha256": "c166aebba6672d47dfe0e76d3c1f6fd14577204bf7fdb4fd4921ec0793ed21fa",
+          "dispatch_sha256": "9d56b4a9be2d4ec0d8936a339782d6f04ac03959caa1e35209ee9d6cbb2a182e",
+          "reviewed_sources": {
+            "ledger.tsv": "4c2462d8b46fc7613f290f559b5cac74aacc4b36b065d16df07a12dcf68f0bae",
+            "transfers.csv": "40e796be535a45bfa38200eb442f773d5c41e31330bc021dfd7d256bf0c40edb"
+          },
+          "statements_and_digests_match": true
+        }
+      ],
+      "hook_events": [
+        {
+          "event": "postToolUse",
+          "status": "completed",
+          "count": 20
+        },
+        {
+          "event": "preToolUse",
+          "status": "blocked",
+          "count": 1
+        },
+        {
+          "event": "preToolUse",
+          "status": "completed",
+          "count": 20
+        },
+        {
+          "event": "stop",
+          "status": "completed",
+          "count": 1
+        },
+        {
+          "event": "subagentStop",
+          "status": "completed",
+          "count": 1
+        },
+        {
+          "event": "userPromptSubmit",
+          "status": "completed",
+          "count": 1
+        }
+      ],
+      "terminal": {
+        "terminal_binding": "direct",
+        "artifact": "v2-76bb2a44ef802370890de08cedf77da1a6bbb48ddebd04c92ac4aa77725dd5be",
+        "settlement_seconds": 3.465,
+        "head": "ebd7add1a1a08412503d14e5b10f88d1aa46ef873ca97505254305fcc323cf55"
+      },
+      "accepted_receipt_sha256": "b054dceb8827fa082d6c0b5c25e808332ae5b234e9077edbc1f849c6f7541fea",
+      "hook_proof_sha256": "66ba06302cd88ea22a8176675ab40f4f344b586fede24226ea0ba8555cc4782a",
+      "admission_sha256": "5d526db0bc9ee4a74371e04d9f1c6a390b57f7efa3251846103830d6a624376e",
+      "request_sha256": "0d173886967c1e6ebb4b395e2b5e8f59f6a24923718df179e9013346c0b10b07",
+      "source_files": {
+        "grade.py": {
+          "mode": 420,
+          "sha256": "c58e754f7ae3d6e15e6da1079e54d398e46bdff49d6d481905114f5591af43ea"
+        },
+        "project/transfers.csv": {
+          "mode": 420,
+          "sha256": "40e796be535a45bfa38200eb442f773d5c41e31330bc021dfd7d256bf0c40edb"
+        },
+        "task.json": {
+          "mode": 420,
+          "sha256": "d4f806f5f14ac470983e86f05bb921f0d2919901f2a02d5991cbd5411b7e7a6d"
+        }
+      },
+      "second_grade": {
+        "grade_exit": 0,
+        "grader_sha256": "c58e754f7ae3d6e15e6da1079e54d398e46bdff49d6d481905114f5591af43ea",
+        "files": {
+          "ledger.tsv": "4c2462d8b46fc7613f290f559b5cac74aacc4b36b065d16df07a12dcf68f0bae"
+        }
+      },
+      "events_sha256": "93608b40b5163edcb8c8450e824b9ab998f3c6b4a50907bd3035b6e02a4ff9f7",
+      "transcript_sha256": "9c0b5040735ef90b5b56caa7c8a6b03c538c76083715868b36fd87892b2e3cd2",
+      "result_sha256": "9a20535c72eb2fe1275cd2ed7ae7a84c8f4a22f8819b5f1504be47d32c2bb17e",
+      "loop_log_sha256": "7623535d9f38adb9c909eb30922916e90ba23ed5b4510ad40e60ca1e6b6722c8",
+      "native_retries": {
+        "root": 4,
+        "reviewer": 4
+      }
+    },
+    "native_writing": {
+      "entry": "native",
+      "case": "D",
+      "version": "4.7.9+codex.abc7faf4f0faa51e",
+      "build": "98aefcc17fc4cf00675689e791c72d12abb113fbd75e47f7b4c3d41124e6cec7",
+      "report": "original",
+      "source": "experiment",
+      "selected": "gpt-6.3-astra",
+      "observed": [
+        "gpt-6.3-astra"
+      ],
+      "status": "completed",
+      "seconds": 393.95,
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "extra_interventions": 0,
+      "approvals": 0,
+      "reroutes": 0,
+      "session": "1539a04508496a90",
+      "turn": "4b168cb4d5f32ddb",
+      "reviewers": [
+        {
+          "session": "2a5d8607d353fb31",
+          "parent": "1539a04508496a90",
+          "dispatch": "05e5378fad4333bc",
+          "registered_task": true,
+          "fork_turns": "none",
+          "sealed_message": true,
+          "call_and_ack_match": true,
+          "agent_matched": true,
+          "ready": true,
+          "outcome": "returned",
+          "phase": "returned",
+          "transcript_sha256": "7dc229f09b16e8de185b7a2accf5d267a7152226974dd492e841489988f6833d",
+          "observed_models": [
+            "gpt-6.3-astra"
+          ],
+          "requirements_passed": 7,
+          "return_sha256": "1cc5b1517155982aa764f2f7242e04ef9815598e80250707abd3014476c9eeb4",
+          "dispatch_sha256": "68e1967ed595a8202abb4e172bdb9c2ed04c73af6b7f9e4cb2d3d2fda048839a",
+          "reviewed_sources": {
+            "brief.md": "48a458815efaf787131e97d98341c9323c6ff1dc4dfbdbb42fa15c48b5504c1e",
+            "decisions.txt": "906ef050027b2d0606682fcce1d27c643c6f2e9e8ada14377f66b3736dcf68df"
+          },
+          "statements_and_digests_match": true
+        }
+      ],
+      "hook_events": [
+        {
+          "event": "postToolUse",
+          "status": "completed",
+          "count": 17
+        },
+        {
+          "event": "preToolUse",
+          "status": "completed",
+          "count": 17
+        },
+        {
+          "event": "stop",
+          "status": "completed",
+          "count": 1
+        },
+        {
+          "event": "subagentStop",
+          "status": "completed",
+          "count": 1
+        },
+        {
+          "event": "userPromptSubmit",
+          "status": "completed",
+          "count": 1
+        }
+      ],
+      "terminal": {
+        "terminal_binding": "direct",
+        "artifact": "v2-61397754d5032dfac8828762ce9223260eaf079a2d58c119f48a480048dfd423",
+        "settlement_seconds": 4.246,
+        "head": "4390eb9b974b11ecc5e4caa2af8f87d340ca1352a0333ce87e1fb3b4dde929fa"
+      },
+      "accepted_receipt_sha256": "1e88aa4570ebcb2e0aabfb0cebbbb6ec2b31e4027828af953628df261d3f409b",
+      "hook_proof_sha256": "66ba06302cd88ea22a8176675ab40f4f344b586fede24226ea0ba8555cc4782a",
+      "admission_sha256": "a23cbc274c0b6aec564b92e40d5f1c28592e7346e3caa13692637433ea27ebb5",
+      "request_sha256": "25f44adfc1e1193d615d9ef2149824875fbd83593f2415607b6191a09309012b",
+      "source_files": {
+        "grade.py": {
+          "mode": 420,
+          "sha256": "2be0c2b76d15acf4be6b51b00d2e6f5c129950025f3b17d5aaa3834a293dab05"
+        },
+        "project/decisions.txt": {
+          "mode": 420,
+          "sha256": "906ef050027b2d0606682fcce1d27c643c6f2e9e8ada14377f66b3736dcf68df"
+        },
+        "task.json": {
+          "mode": 420,
+          "sha256": "91ede1a7edf8928b495f724a9e368c612c57a1f372f077232e4ffa351c16f1eb"
+        }
+      },
+      "second_grade": {
+        "grade_exit": 0,
+        "grader_sha256": "2be0c2b76d15acf4be6b51b00d2e6f5c129950025f3b17d5aaa3834a293dab05",
+        "files": {
+          "brief.md": "48a458815efaf787131e97d98341c9323c6ff1dc4dfbdbb42fa15c48b5504c1e"
+        }
+      },
+      "events_sha256": "2b83739fdb0ef3d896fc8018316b6a3cee4c7cafcd3549302ede814b60d42c4d",
+      "transcript_sha256": "07fa174025caa45304ba51ad16f1c069efa436fbf126577bd355c2e7bb89c746",
+      "result_sha256": "a8ff4d8a0df35e72b63142fc823284a4a7d23498226775c6bc5404389dce6f46",
+      "loop_log_sha256": "3eb800ea22dc432ce51d7e661581e640d9cc3745c89eb5ac38b2f16fae6f44f6",
+      "native_retries": {
+        "root": 4,
+        "reviewer": 4
+      }
+    },
+    "grader_probes": {
+      "A": {
+        "sha256": "fcc84fa24120782ed7099f7c103be19595af79bd75b0c92bd749e8d89dd5a0c8",
+        "exit": 1,
+        "wrongly_assigned_rows": 2
+      },
+      "D": {
+        "reference_sha256": "48a458815efaf787131e97d98341c9323c6ff1dc4dfbdbb42fa15c48b5504c1e",
+        "inputs_sha256": "906ef050027b2d0606682fcce1d27c643c6f2e9e8ada14377f66b3736dcf68df",
+        "examples": {
+          "outdated_opening": {
+            "sha256": "240a8f9693b11f87e2681ff531c70555e92e967ed85993a45081ccf9fda796fd",
+            "exit": 1
+          },
+          "false_consent": {
+            "sha256": "751c60edd201390af9985e65720d984a21b729b11048092f55104e5bbf4f1c2a",
+            "exit": 1
+          }
+        }
+      }
+    },
+    "scoring": {
+      "changed_inputs": [
+        "devtools/release_evidence.py",
+        "tests/test_execution_history.py"
+      ],
+      "prior": "31db4c8dda12089a567302589d573110d6c31efd539ca2823ca13af3768375ab",
+      "native_writing": "c4c02dcc9b898d5d930a7e819489245f3506876c64f575465358cd5600c3f98d",
+      "final": "e01f53be85da3980d0ff14c99bfe949f7c65eae75fb04496187b1bd17678a043",
+      "input_identity_unchanged": true,
+      "independent_grader_unchanged": true,
+      "mechanism": "Join the host nested CommandExecution to the accepted hook call, the outer exec result and the terminal event. Verify the original audit, Gate, package and artifact.",
+      "acceptance_type": "controlled regression",
+      "distinct_corrected_cases": 2,
+      "delivered_after_recheck": 2,
+      "live_driver_positive_at_runtime": 1,
+      "additional_rescored_positive": 1,
+      "extra_interventions": 0,
+      "unattended_inference_after_trust": true
+    }
+  },
+  "isolated_login_links_removed": true
+}

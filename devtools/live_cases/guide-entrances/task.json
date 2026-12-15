@@ -1,0 +1,19 @@
+{
+  "objective": "Improve only index.html. Verify the existing version before edits. All three station entrances must be visible and unobstructed on 360px and 900px screens. Keep the three button labels, order and native keyboard and touch selection through the existing output. Retain the working North entrance. Use python3 -BI check.py. Automatic contract approval and independent review are authorized. Copy the exact standalone commands returned by the plugin without adding redirection or guessing paths.",
+  "files": [
+    "index.html"
+  ],
+  "checks": [
+    {
+      "name": "Check delivery",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py"
+      ]
+    }
+  ]
+}

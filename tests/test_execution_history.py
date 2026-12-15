@@ -108,6 +108,89 @@ class ExecutionHistory(unittest.TestCase):
             self.rollout(**changes)
             self.assertIsNone(evidence.codex_terminal(self.admission, native, self.names))
 
+    def wrapped(self, *, standalone=None):
+        """A Codex exec script and its nested native command have distinct IDs."""
+        self.rollout(standalone=standalone)
+        rows = list(map(json.loads, self.transcript.read_text().splitlines()))
+        call, reply = rows[4:6]
+        command = json.loads(call['payload']['arguments'])['cmd']
+        output = reply['payload']['output'].split('Output:\n', 1)[1]
+        finished = datetime.fromisoformat(reply['timestamp']).timestamp()
+        item = dict(type='CommandExecution', id='exec-1', source='unified_exec_startup',
+                    command=['/bin/zsh', '-lc', command], cwd=self.project.as_uri(),
+                    status='completed', exit_code=0, aggregated_output=output)
+        call['payload'] = dict(type='custom_tool_call', name='exec', call_id='outer', status='completed',
+                               input='text(await tools.exec_command({cmd:load("delivery")}))')
+        reply['payload'] = dict(type='item_completed', thread_id=self.session, turn_id=self.turn, item=item,
+                                started_at_ms=int((finished-.8)*1000), completed_at_ms=int(finished*1000))
+        rows[5:6] = [dict(reply, type='event_msg'), dict(rows[-1], type='response_item', payload=dict(
+            type='custom_tool_call_output', call_id='outer', output=[dict(type='input_text', text=output)]))]
+        run = self.admission['control_run']
+        self.accepted = self.project/'.goal/evidence/host'/('accepted-'+run+'.json')
+        host.save(self.accepted, dict(version=1, run=run, backend='codex', session=self.session, call='exec-1',
+                                     artifact=self.artifact, head='f'*64, at=finished+.1,
+                                     build_sha256=self.admission['build_sha256']))
+        return rows
+
+    def score(self, rows):
+        self.transcript.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+        return evidence.codex_terminal(self.admission, native, self.names)
+
+    def test_wrapped_exec_uses_the_host_command_and_verified_plugin_receipt(self):
+        for standalone in (None, 'receipt'):
+            rows = self.wrapped(standalone=standalone)
+            rows[6]['payload']['output'] = []  # Display may be truncated or omitted.
+            result = self.score(rows)
+            self.assertIsNotNone(result)
+            self.assertEqual((result['artifact'], result['gate_result']), (self.artifact, 'exec-1'))
+            self.assertAlmostEqual(result['settlement_seconds'], .8, places=2)
+            self.assertEqual(result['terminal_binding'], 'direct')
+
+    def test_wrapped_exec_rejects_printed_results_and_foreign_or_failed_commands(self):
+        rows = self.wrapped()
+        # The script may print a valid-looking receipt or even a serialized event.
+        self.assertIsNone(self.score(rows[:5]+rows[6:]))
+        self.assertIsNone(self.score(rows[:5]+[dict(rows[5], type='response_item')]+rows[6:]))
+        self.assertIsNone(self.score(rows[:4]+rows[5:]))
+        self.assertIsNone(self.score(rows[:6]+rows[7:]))
+        self.assertIsNone(self.score(rows[:-1]))
+        self.assertIsNone(self.score(rows[:-1]+[dict(rows[-1], type='response_item')]))
+        self.assertIsNone(self.score(rows[:6]+[rows[5]]+rows[6:]))
+        for index, delta in [(4, dict(name='other')), (5, dict(thread_id='child')), (5, dict(turn_id='other')),
+                             (5, dict(started_at_ms=0)), (6, dict(call_id='different'))]:
+            changed = self.wrapped()
+            changed[index]['payload'].update(delta)
+            self.assertIsNone(self.score(changed), delta)
+        command = rows[5]['payload']['item']['command']
+        for delta in (dict(cwd='file:///elsewhere'), dict(id='other'), dict(source='user_shell'),
+                      dict(exit_code=1), dict(exit_code=False),
+                      dict(status='failed'), dict(aggregated_output=''), dict(command=['/bin/echo', *command[1:]]),
+                      dict(command=[*command[:2], command[2]+' | cat']), dict(command=[*command[:2], 'echo ok'])):
+            changed = self.wrapped()
+            changed[5]['payload']['item'].update(delta)
+            self.assertIsNone(self.score(changed), delta)
+
+    def test_wrapped_exec_requires_the_same_accepted_run_build_and_revision(self):
+        rows = self.wrapped()
+        saved = host.load(self.accepted)
+        for field in ('session', 'backend', 'run', 'call', 'head', 'artifact', 'build_sha256', 'at'):
+            host.save(self.accepted, dict(saved, **{field: 0 if field == 'at' else 'wrong'}))
+            self.assertIsNone(self.score(rows), field)
+        self.accepted.write_text(json.dumps(dict(payload=saved, sha256='0'*64)))
+        self.assertIsNone(self.score(rows))
+        self.accepted.unlink()
+        self.assertIsNone(self.score(rows))
+
+    def test_later_native_edit_in_the_same_exec_requires_a_current_delivery(self):
+        rows = self.wrapped()
+        later = dict(rows[5], payload=dict(rows[5]['payload'], item=dict(type='FileChange', id='edit')))
+        rows.insert(6, later)
+        with patch.object(evidence, 'unchanged_since_gate', return_value=False) as verify:
+            self.assertIsNone(self.score(rows))
+            verify.assert_called_once()
+            verify.return_value = True
+            self.assertEqual(self.score(rows)['terminal_binding'], 'unchanged-since-gate')
+
     def test_group_by_host_and_build_keep_archived_and_unbound_without_credit(self):
         run = self.admission['control_run']
         project = self.project

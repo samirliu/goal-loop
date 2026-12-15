@@ -84,25 +84,33 @@ def status_permissions(plugin, project):
                                 'status', '--project', str(project)])+')' for python in interpreters]
 
 
-def isolated_provider(provider, model):
+def isolated_provider(provider, model, review_model=None):
     """Pin the test roles in a copy. The user's provider can map reviewers elsewhere."""
     roles = {'main', 'haiku', 'sonnet', 'opus', 'fable', *provider.get('models', {})}
-    return dict(provider, models=dict.fromkeys(sorted(roles), model))
+    models = dict.fromkeys(sorted(roles), model)
+    if review_model:
+        if review_model not in provider['models'].values():
+            raise ValueError('review model unavailable from selected provider')
+        models.update(sonnet=review_model, opus=review_model)
+    return dict(provider, models=models)
 
 
-def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=False):
-    if await_permissions and not ordinary:
-        raise ValueError('awaiting operator permissions requires ordinary entry')
-    project, config = out/'project', out/'home/.claude'
-    shutil.copytree(case/'project', project)
+def selected_provider(registry, model, reference=None):
+    matches = [p for p in registry['providers'] if model in p.get('models', {}).values()]
+    if reference is not None:
+        matches = [p for p in matches if any(isinstance(p.get(key), str)
+                   and reference.casefold()==p[key].casefold() for key in ('id','name','presetId'))]
+    if len(matches) != 1:
+        raise ValueError(f'expected one configured cc-haha provider for {model}; found {len(matches)}')
+    return matches[0]
+
+
+def provider_environment(config, profile, app, model, review_model=None, *, reference=None):
     config.mkdir(parents=True)
     (config/'cc-haha').mkdir()
     env = desktop.isolated_environment(config)
     registry = ev.read(profile/'cc-haha/providers.json')
-    matches = [p for p in registry['providers'] if model in p.get('models', {}).values()]
-    if len(matches) != 1:
-        raise ValueError(f'expected one configured cc-haha provider for {model}; found {len(matches)}')
-    provider = isolated_provider(matches[0], model)
+    provider = isolated_provider(selected_provider(registry,model,reference), model, review_model)
     if provider.get('apiFormat') != 'anthropic' or provider.get('authStrategy') not in ('auth_token', 'api_key'):
         raise ValueError('this driver needs an Anthropic-compatible cc-haha provider')
     pid = provider['id']
@@ -117,10 +125,39 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
     env.update(model_env)
     binaries = app/'Contents/Resources/app.asar.unpacked/src-tauri/binaries'
     sidecar = binaries/('claude-sidecar-'+platform.machine().replace('arm64', 'aarch64')+'-apple-darwin')
+    return env, binaries, sidecar, pid
+
+
+def remove_private_provider(out):
+    """Retire generated credentials and cc-haha's numbered migration copies."""
+    folder = out/'home/.claude/cc-haha'
+    if out.absolute() != out.resolve() or folder.resolve() != folder:
+        raise ValueError('refuse redirected private provider directory')
+    for name in ('providers.json','settings.json'):
+        (folder/name).unlink(missing_ok=True)
+    for path in folder.glob('*.json.bak-before-migration-*'):
+        if re.fullmatch(r'(providers|settings)\.json\.bak-before-migration-[0-9]+-[0-9a-f]+', path.name):
+            if path.is_symlink() or path.is_file():
+                path.unlink(missing_ok=True)
+
+
+def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=False, review_model=None,
+          commission=None, mapped_shell=False):
+    if await_permissions and not ordinary:
+        raise ValueError('awaiting operator permissions requires ordinary entry')
+    project, config = out/'project', out/'home/.claude'
+    shutil.copytree(case/'project', project)
+    env, binaries, sidecar, pid = provider_environment(config, profile, app, model, review_model)
     package = out/'package'
     build = fingerprint(ROOT)
     python_json(ROOT/'scripts/goal_install.py', 'plugin', '--output', str(package))
     task = ev.read(case/'task.json')
+    if commission is not None:
+        if not ordinary or commission['build'] != build:
+            raise ValueError('campaign requires the frozen ordinary runtime')
+        # A fixture provides input bytes and the independent rubric, never
+        # instructions or permission to approve a different commission.
+        task['objective'] = commission['objective']
     settings = config/'settings.json'
     for command in (['marketplace', 'add', str(package)], ['install', PLUGIN]):
         step = subprocess.run([sidecar, 'cli', '--app-root', binaries, 'plugin', *command],
@@ -148,6 +185,16 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
                 allow.append(f'Bash({shlex.join([interpreter, *argv[1:]])})')
     settings_value['permissions'] = dict(defaultMode='acceptEdits', allow=sorted(set(allow)))
     ev.save(settings, settings_value)
+    if mapped_shell:
+        if not ordinary:
+            raise ValueError('mapped shell is for an ordinary controller')
+        commands = []
+        for check in task['checks']:
+            command = shlex.join(['python3', *check['argv'][1:]])
+            if check['argv'][0] == sys.executable and command in task['objective']:
+                commands.append(command)
+        ev.save(config/'goal-loop-shell.json', dict(version=1, mode='mapped', project=str(project), commands=commands,
+                                                    project_reads_only=bool(os.environ.get('GOAL_DEVELOPMENT_SCOPE'))))
     (out/'intake').mkdir()
     ev.save(config/'goal-loop-release-intake.json', dict(version=1, intake=str(out/'intake')))
     ev.save(out/'authorization.json', task)
@@ -166,8 +213,13 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
                   devtools={p.name: ev.sha(p) for p in (Path(__file__), ROOT/'devtools/rsi_desktop_turn.ts',
                                                         ROOT/'devtools/delivery_metrics.py')},
                   prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(), files=task['files'])
+    if commission is not None:
+        frozen['commission'] = commission
+    if review_model:
+        frozen['review_model'] = review_model
     if ordinary:
         frozen['entry_mode'] = 'ordinary'
+        frozen['shell'] = 'mapped' if mapped_shell else 'interactive'
     if await_permissions:
         (out/'operator-replies').mkdir(mode=0o700)
         frozen['await_permissions'] = True
@@ -176,7 +228,7 @@ def stage(case, out, profile, app, model, *, ordinary=False, await_permissions=F
     return project, config, env, binaries, sidecar, frozen
 
 
-def run_turn(case, out, state):
+def run_turn(case, out, state, *, cancelled=None, on_session=None, private=()):
     project, config, env, binaries, sidecar, frozen = state
     # The desktop may refresh its shell launcher. Its HOME and all receipts belong to this session.
     protected = [ROOT, case, out/'package', Path(frozen['installed'])]
@@ -188,12 +240,53 @@ def run_turn(case, out, state):
               + restrict('file-write*', 'literal', literals) + restrict('file-read*', 'subpath', [case])
               + restrict('file-read*', 'literal', [out/'grade.py', ROOT/'devtools/business_panel.py',
                                                    ROOT/'tests/test_business_panel.py']))
+    if private:
+        policy += restrict('file-read*', 'subpath', private) + restrict('file-write*', 'subpath', private)
+        # Permit the client to lstat its exact owner-only Unix socket.
+        # Registration, prompts and staged results remain unreadable.
+        if on_session:
+            policy += '(allow file-read-metadata ' + ''.join(
+                '(literal '+json.dumps(str(path))+')'
+                for base in private for path in (base,base/'driver',base/'driver/channel')) + ') '
+    if scope := os.environ.get('GOAL_DEVELOPMENT_SCOPE'):
+        work = Path(scope).resolve(strict=True)
+        if (work != out.parent or case != work/'development' or out != work/'run'
+                or work.is_relative_to(ROOT) or not frozen.get('shell') == 'mapped'):
+            raise ValueError('invalid independent development scope')
+        # The untrusted project gets a copy of the public inputs. The fixed
+        # parent, the decision, the private tests and sibling runs stay outside.
+        hidden = [ROOT, *[p for p in work.iterdir() if p != out],
+                  *[p for p in work.parent.iterdir() if p != work and p.is_dir()]]
+        policy += restrict('file-read*', 'subpath', hidden)
+        policy += restrict('file-write*', 'subpath', [work, Path.home()])
+        policy += '(allow file-write* (subpath '+json.dumps(str(out))+')) '
+        policy += restrict('file-write*', 'subpath', protected)
+        policy += restrict('file-write*', 'literal', literals)
+    if control := os.environ.get('GOAL_CAMPAIGN_CONTROL'):
+        root = Path(control).resolve(strict=True)
+        if out.parent != root/'work':
+            raise ValueError('unexpected campaign workspace')
+        policy += restrict('file-write*', 'subpath', [root/'builds', root/'snapshots'])
+        if frozen.get('commission', {}).get('snapshot'):
+            auth = Path(os.environ['GOAL_CAMPAIGN_PROJECT']).resolve(strict=True)
+            private = [root.parent/'authorizations', root.parent/'evaluations', root.parent/'bindings',
+                       root/'snapshots', auth]
+            policy += restrict('file-write*', 'subpath', private)
+            policy += restrict('file-read*', 'subpath', private)
+            policy += restrict('file-write*', 'literal', [out/'turn-request.json',
+                               config/'goal-loop-shell.json',config/'settings.json'])
+        policy += restrict('file-write*', 'literal', [root/name for name in (
+            'history.sqlite','history.sqlite-journal','history.sqlite-wal','history.sqlite-shm',
+            'owner.lock','active.json')]+[out/'result.json',out/'session.json',out/'interrupt.json',
+                                          out/'cancelled.json',out/'.result.pending',out.with_suffix('.owner'),
+                                          out.with_suffix('.request.json')])
     ordinary = frozen.get('entry_mode') == 'ordinary'
     if (case.parent.parent/'plan.json').is_file() and case.parent.name == 'cases':
         policy += restrict('file-read*', 'subpath', [ROOT/'devtools/live_cases', case.parent])
         policy += restrict('file-write*', 'subpath', [case.parent])
         policy += restrict('file-write*', 'literal', [case.parent.parent/'plan.json'])
     if ordinary or case.parent.name == 'cases':
+        policy += restrict('file-read*', 'subpath', [ROOT/'devtools'])
         # Other parallel cases and their private graders are outside this commission.
         others = [p for p in case.parent.iterdir() if p != case and (p/'task.json').is_file()]
         others += [p for p in out.parent.iterdir() if p != out and (p/'freeze.json').is_file()]
@@ -203,21 +296,39 @@ def run_turn(case, out, state):
         policy += restrict('file-write*', 'subpath', [out/'operator-replies'])
         policy += restrict('file-write*', 'literal', [out/name for name in (
             'native-ws.jsonl','interventions.jsonl','session.json','turn-request.json','pending-request.json')])
+    try:
+        return native_turn(out, state, policy, cancelled=cancelled, on_session=on_session)
+    finally:
+        remove_private_provider(out)
+
+
+def session_permission_mode(frozen):
+    # A read-only worker has no operator to grant additional access. Return
+    # the host's denial to that worker so it can correct a mistyped input.
+    return 'dontAsk' if frozen.get('plain_worker') and frozen.get('read_only') else 'acceptEdits'
+
+
+def native_turn(out, state, policy, *, cancelled=None, on_session=None):
+    """Run either an ordinary controller or an isolated, explicitly scoped native worker."""
+    project, config, env, binaries, sidecar, frozen = state
     port = desktop.unused_port()
     command = ['/usr/bin/sandbox-exec', '-p', policy, sidecar, 'server', '--app-root', binaries,
                '--host', '127.0.0.1', '--port', str(port)]
     turn = ev.read(out/'turn-request.json')
     with desktop.run_service(command, project, env, out/'sidecar.log') as server:
         desktop.wait_ready(server, lambda: desktop.rpc(port, '/health')[0] == 200, 30)
-        if not fingerprint(ROOT) == frozen['build'] == fingerprint(Path(frozen['installed'])) == fingerprint(out/'package'):
+        if not frozen.get('plain_worker') and not fingerprint(ROOT) == frozen['build'] == fingerprint(Path(frozen['installed'])) == fingerprint(out/'package'):
             raise ValueError('plugin changed before submission; start a new attempt')
         status, session = desktop.rpc(port, '/api/sessions', 'POST', dict(workDir=str(project),
-            agentProfile='standard', permissionMode='acceptEdits', launchProviderId=turn['provider'],
+            agentProfile='standard', permissionMode=session_permission_mode(frozen), launchProviderId=turn['provider'],
             providerId=turn['provider'], modelId=turn['model']))
         if status != 201:
             raise RuntimeError(f'cc-haha session creation failed ({status})')
         sid = session['sessionId']
         ev.save(out/'session.json', dict(session=sid, started=time.time(), port=port, build=frozen['build']))
+        if cancelled and cancelled():
+            ev.save(out/'interrupt.json', dict(session=sid, at=time.time()))
+            return sid
         receipt = project/'.goal/evidence/host/desktop-delivery.json'
         member_file = config/'cc-haha/session-collaboration/state.json'
         with (out/'driver.log').open('wb') as log:
@@ -228,6 +339,11 @@ def run_turn(case, out, state):
             last_pending = None
             try:
                 while server.poll() is None:
+                    if on_session:
+                        on_session(sid)
+                    if cancelled and cancelled():
+                        ev.save(out/'interrupt.json', dict(session=sid, at=time.time()))
+                        break
                     try:
                         core = ev.read(receipt)['payload'].get('state') if receipt.exists() else None
                         member = ev.read(member_file)['members'].get(sid, {}).get('state') if member_file.exists() else None
@@ -272,6 +388,25 @@ def failed_native_turn(turn, session):
     """The native driver saw an error followed by completion on this task's socket."""
     return (turn.get('session') == session and turn.get('taskSent') is True
             and turn.get('sawTerminal') is True and turn.get('reason') == 'native-error-complete')
+
+
+def provider_failure(text):
+    """A hard spending limit takes precedence over an HTTP overload status."""
+    if re.search(r'(?i)insufficient_quota|quota exceeded|usage limit|balance is too low|'
+                 r'用量上限|额度(?:已)?(?:耗尽|用尽)|余额不足', text):
+        return 'quota'
+    if re.search(r'(?i)unsupported model|model (?:is )?not (?:found|supported)|model_not_found', text):
+        return 'unsupported'
+    if re.search(r'(?i)\b(?:429|503|529)\b|temporarily overloaded|rate_limit_error', text):
+        return 'transient'
+    return 'unknown'
+
+
+def native_failure(events):
+    # Only the host's terminal error can authorize another billed attempt.
+    # A reply, tool output, internal retry or transcript identifier cannot.
+    return provider_failure(' '.join(str(e.get(field, '')) for e in events if e.get('type') == 'error'
+                                     for field in ('code', 'message', 'errorStatus', 'errorMessage')))
 
 
 def journal(path):
@@ -496,6 +631,25 @@ def ordinary_close(project, context, run, terminal):
                                terminal.get('artifact'), required, terminal.get('gate_at'))
 
 
+def review_roles_verified(reviews, children, reviewer, controller):
+    # Prepared reservations are not model calls. Require positive retirement
+    # evidence and reject any ambiguous launch or missing native response.
+    observed = set()
+    for row in reviews:
+        if (row.get('phase') == row.get('outcome') == 'cancelled'
+                and row.get('cancellation_basis') == 'review-never-dispatched'
+                and row.get('receipts') == []
+                and all(row.get(k) is None for k in ('call_id','agent_id','parent_agent_id','ready','codex_task_name'))):
+            continue
+        agent = row.get('agent_id')
+        if (row.get('phase') != 'returned' or not row.get('ready') or not agent or not row.get('call_id')
+                or children.get('agent-'+agent+'.jsonl') != [reviewer]):
+            return False
+        observed.add('agent-'+agent+'.jsonl')
+    return bool(observed) and all(models == [reviewer if name in observed else controller]
+                                  for name,models in children.items())
+
+
 def collect(out, sid):
     project = out/'project'
     frozen = ev.read(out/'freeze.json')
@@ -583,18 +737,37 @@ def collect(out, sid):
     group_calls = {row['tool_use_id'] for row in core.get('decisions', ())
                    if row.get('source') == 'tool' and row.get('selection') == 'all' and row.get('code') == 0
                    and native.context.feedback.passed_checks(row.get('observation')) == row['checks']}
+    role_ok = all(not group or group == [frozen['model']] for group in child_models.values())
+    if frozen.get('review_model'):
+        reviews = [a for a in host.attempts(receipt.parent) if a.get('review')
+                   and a['run']==bound.get('control_run') and a['session']==sid]
+        role_ok = review_roles_verified(reviews, child_models, frozen['review_model'], frozen['model'])
+    # The requested profile, its native selection and reports on individual
+    # responses are independent facts. Keep the original strict score below.
+    applied = [r['event'] for r in events if r['direction']=='received'
+               and r['event']['type']=='runtime_config_applied']
+    selection = applied[0].get('modelId') if len(applied)==1 else None
+    model_constraint = (False if not role_ok or models and models!=[frozen['model']]
+                        else None if not selection else selection==frozen['model']
+                        and applied[0].get('providerId')==ev.read(out/'turn-request.json')['provider'])
+    evidence = dict(authorization=verified, model_constraint=model_constraint,
+                    host_completed=bool(terminal.get('artifact') and end is not None) if terminal else None)
     result = dict(session=sid, submission=admission.get('submission'), control_run=bound.get('control_run'), source='experiment',
+                  delivery_evidence=evidence, requested_model=frozen['model'], resolved_model=selection,
+                  observed_models=models or None,
                   build=frozen['build'], native_build_verified=verified, still_latest=latest, main_models=models,
                   actual_tools=dict(tools), state=state, original_gate=original_gate,
                   graded_delivery_bytes=graded_delivery_bytes, independent_pass=grade.returncode==0,
                   after_registered_pass=after_registered_pass(events, end, group_calls, native.report_pass),
                   qualified=bool(verified and models==[frozen['model']] and delivered and grade.returncode==0
-                                 and all(not group or group == [frozen['model']] for group in child_models.values())),
+                                 and role_ok),
                   child_models=child_models, user_submissions=len(sent), **interactions,
                   native_answer_at=terminal.get('native_answer_at', None if failed else message_complete_at),
                   native_message_complete_at=message_complete_at,
                   seconds=(round(end-admission['origin']['epoch'],2) if end is not None else None),
                   terminal=terminal, files=files, transcript=str(raw) if raw else None)
+    if state == 'native-error' and failed:
+        result['failure_kind'] = native_failure(r['event'] for r in events if r['direction']=='received')
     ended = out/'observation-ended.json'
     if not ordinary:
         required = ['AC-'+str(i) for i in range(1, len(ev.read(out/'authorization.json')['checks'])+1)]
@@ -611,10 +784,21 @@ def collect(out, sid):
                         if a['run'] == bound['control_run'] and a['session'] == sid]
             result['review_to_deliverable_edit'] = review_repair_intervals(
                 raw, attempts, project, frozen['files'], native.timestamp)
-    ev.save(out/'result.json', result)
+    # A recovering supervisor may observe this file while this process runs.
+    save_result(out, result)
     if verified and (out/'window.json').exists():
         score_experiment(out, admission, result)
     return result
+
+
+def save_result(out, result, name='result.json'):
+    pending = out/'.result.pending'
+    with pending.open('x') as stream:
+        json.dump(result, stream, ensure_ascii=False, indent=2, sort_keys=True)
+        stream.write('\n')
+        stream.flush()
+        os.fsync(stream.fileno())
+    pending.replace(out/name)
 
 
 def main():
@@ -626,7 +810,10 @@ def main():
     run.add_argument('--profile', type=Path, default=Path.home()/'.claude')
     run.add_argument('--app', type=Path, default=Path('/Applications/Claude Code Haha.app'))
     run.add_argument('--model', default=MODEL)
+    run.add_argument('--review-model')
+    run.add_argument('--commission', type=Path, help='frozen ordinary campaign submission')
     run.add_argument('--ordinary', action='store_true', help='use the ordinary goal hook and its original Gate')
+    run.add_argument('--mapped-shell', action='store_true', help='steer unattended shell calls back to authorized actions')
     run.add_argument('--await-permissions', action='store_true', help='keep an ordinary session attached for explicit operator decisions')
     respond = actions.add_parser('respond', help='queue one explicit decision for a pending native permission request')
     respond.add_argument('output', type=Path)
@@ -670,10 +857,58 @@ def main():
     if args.await_permissions and not args.ordinary:
         parser.error('--await-permissions requires --ordinary')
     os.umask(0o077)
+    commission = None
+    monitor = None
+    if args.commission:
+        sys.path.insert(0, str(ROOT))
+        from devtools.autonomy.artifacts import tree
+        from scripts.goal_ordinary import forbids_ledger
+        commission = ev.read(args.commission)
+        approved = case.parent == ROOT/'devtools/live_cases' and tree(case) == commission['input_sha']
+        if commission.get('snapshot') and args.mapped_shell:
+            from devtools.autonomy import continuous, supervisor
+            from devtools.autonomy.state import State
+            control = Path(os.environ['GOAL_CAMPAIGN_CONTROL']).resolve(strict=True)
+            owner = State(control)
+            try:
+                spec = continuous.validate(owner.config)['resolved']
+                ticket = owner.db.execute('SELECT * FROM operation WHERE id=?',(commission['operation'],)).fetchone()
+                approved = bool(ticket and ticket['state'] in ('sending','in_flight','reconciling')
+                    and owner.config['id']==commission['campaign']
+                    and control == continuous.home()/commission['campaign']
+                    and case == control/'snapshots'/commission['snapshot'] and tree(case)==commission['snapshot']
+                    and tree(case/'project')==commission['input_sha']
+                    and out == supervisor.workspace(owner,ticket['id'])
+                    and args.commission.resolve() == out.with_suffix('.request.json')
+                    and supervisor.commission(owner,ticket['id'])==commission)
+                os.environ['GOAL_CAMPAIGN_PROJECT'] = spec['authority']['project']
+                monitor = control
+            finally:
+                owner.db.close()
+        if (not args.ordinary or not approved or not commission['objective'].strip()
+                or forbids_ledger(commission['objective'])):
+            parser.error('campaign input mismatch or read-only request')
     out.mkdir(parents=True)
-    state = stage(case, out, args.profile.resolve(strict=True), args.app, args.model, ordinary=args.ordinary,
-                  await_permissions=args.await_permissions)
-    sid = run_turn(case, out, state)
+    watcher = State(monitor) if monitor else None
+    def cancelled():
+        return watcher is not None and not watcher.dispatch_current(commission['operation'])
+    try:
+        sid = None
+        if not cancelled():
+            state = stage(case, out, args.profile.resolve(strict=True), args.app, args.model, ordinary=args.ordinary,
+                          await_permissions=args.await_permissions, review_model=args.review_model, commission=commission,
+                          mapped_shell=args.mapped_shell)
+            if not cancelled():
+                sid = run_turn(case, out, state, cancelled=cancelled if monitor else None)
+        if monitor and (sid is None or (out/'interrupt.json').exists()):
+            # The native process group has exited. This receipt grants no delivery credit.
+            save_result(out, dict(operation=commission['operation'], session=sid, state='cancelled',
+                                  qualified=False, build=commission['build']), 'cancelled.json')
+            return 1
+    finally:
+        if watcher is not None:
+            watcher.db.close()
+        remove_private_provider(out)
     ev.save(out/'observation-ended.json', dict(session=sid, observed=time.time()))
     turn_file = out/'native-turn.json'
     if turn_file.is_file() and not ev.read(turn_file)['taskSent']:

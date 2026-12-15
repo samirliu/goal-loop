@@ -30,6 +30,72 @@ class OrdinaryGuidance(unittest.TestCase):
                         'node --version; ls /opt/../etc', 'node --version', 'node --version; ls /opt/$(pwd)'):
                 self.assertFalse(guide.runtime_inventory(root, request, bad))
 
+    def test_preflight_only_advises_on_optional_operations(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            (root/'input').touch()
+            (root/'check_file.py').touch()
+            self.assertTrue(guide.optional_preflight(root,'Write the report',f'python3 -I "{root}/check_file.py" details'))
+            self.assertFalse(guide.optional_preflight(root,'Write the report','python3 check_file.py details',drafted=True))
+            self.assertFalse(guide.optional_preflight(root,'Write the report','python3 "check_file.py" details && echo extra'))
+            self.assertFalse(guide.optional_preflight(root,'Write the report','python3 "check_file.py" --write'))
+            self.assertFalse(guide.optional_preflight(root,'Write the report','python3 "check_file.py" /other'))
+            self.assertFalse(guide.optional_preflight(root,'Write the report','shasum -a 256 input'))
+            for command in ['which node npx python3 2>/dev/null; node --version 2>/dev/null; ls /Applications | grep -i chrom; ls ~/.cache/ms-playwright 2>/dev/null; npm ls -g --depth=0 2>/dev/null | head -30',
+                            'which node npx python3; ls /opt/homebrew/lib/node_modules 2>/dev/null; '
+                            '''python3 -c "import playwright, sys; print('playwright', playwright.__file__)" 2>&1 | tail -1''',
+                            'which node npm python3 2>/dev/null; ls /Applications | grep -i -E "browser|framework" ; '
+                            '''python3 -c "import example; print('example', example.__file__)" 2>&1 | tail -1''',
+                            'command -v node python3; node -e "console.log(process.version)" 2>&1 | head -3; '
+                            'python3 -c "import sys; print(sys.version)"',
+                            'ls /Applications | head -30; which node npx python3; '
+                            'ls "/Applications/A Browser.app" 2>/dev/null | head',
+                            'command -v node; command -v python3; ls -d "/Applications/A Tool.app" /opt/bin 2>/dev/null',
+                            'command -v node; ls -d /Applications/*Tool* /Applications/*tool* 2>/dev/null; '
+                            '''python3 -c "import importlib.util as u; print([m for m in ['x','y'] if u.find_spec(m)])"''',
+                            '''python3 -c "import importlib.util as u; print('x', bool(u.find_spec('x')))"; command -v node''',
+                            'ls -d "/Applications/An App.app" /opt/bin 2>/dev/null; command -v node python3; '
+                            'echo "---"; python3 -c "import sys; print(sys.version)"',
+                            'command -v node npx; python3 -c "import importlib.util as u; '
+                            "print('engine', u.find_spec('engine') is not None); print('render', u.find_spec('render'))\"",
+                            'which node npm python3 2>&1; node -e "console.log(process.version)" 2>&1; ls /Applications 2>/dev/null | head -30',
+                            'shasum -a 256 input && date -j -f "%Y-%m-%d" 2026-12-14 "+%Y-%m-%d %A"',
+                            'python3 '+str(root/'check_file.py'),
+                            'python3 -I '+str(root/'check_file.py')+' --selftest']:
+                self.assertTrue(guide.optional_preflight(root,'Write the report',command))
+                self.assertFalse(guide.optional_preflight(root,'Run '+command,command))
+                self.assertFalse(guide.optional_preflight(root,'Inspect dependencies',command))
+                self.assertFalse(guide.optional_preflight(root,'Write the report',command+'; touch output'))
+            self.assertFalse(guide.optional_preflight(root,'Check data','shasum -a 256 /etc/hosts'))
+            self.assertFalse(guide.optional_preflight(root,'Check data','python3 check_file.py --update'))
+            self.assertFalse(guide.optional_preflight(root,'Check data','which node; ls /opt/data | grep -i x | touch foo'))
+            self.assertFalse(guide.optional_preflight(root,'Check data',f'which node; ls -d /opt/data {root}'))
+            self.assertFalse(guide.optional_preflight(root,'Inspect /opt/data','which node; ls -d /opt/data'))
+            self.assertFalse(guide.optional_preflight(root,'Check data','which node; ls /opt/*/data'))
+            self.assertFalse(guide.optional_preflight(root,'Check data','which node; echo data > file'))
+            self.assertFalse(guide.optional_preflight(root,'Use check_file.py','python3 check_file.py --selftest'))
+            for probe in ('import sys; print(open("foo"))', 'import os; os.unlink("foo")', 'import sys; print(sys.argv)',
+                          'import importlib.util as u; print(bool(open("x")), u.find_spec("x"))'):
+                self.assertFalse(guide.optional_preflight(root, 'Check data', "which node; python3 -c '"+probe+"'"))
+
+    def test_package_discovery_cannot_absorb_a_business_command(self):
+        package = Path('/installation/goal loop')
+        lookup = f'cd "{package}" && ls scripts references && grep -rn "check:" scripts/*.py | head -40'
+        self.assertTrue(guide.package_discovery(package,guide.shell_words(lookup)))
+        self.assertTrue(guide.package_discovery(package,guide.shell_words(lookup+' 2>/dev/null')))
+        for outer in (lookup+' && touch output', lookup+' > /tmp/output', lookup+'; cat ../../notes',
+                      lookup+'; cd /other', 'ls /project/scripts | head -2', 'ls /project/data'):
+            self.assertFalse(guide.package_discovery(package,guide.shell_words(outer)))
+
+    def test_explicit_exclusive_write_is_not_inferred_from_an_example_or_a_list(self):
+        for text in ['Only out/report.csv may be edited.', '请仅允许修改 out/report.csv。',
+                     'Build a report. Change only out/report.csv. Keep the sources.']:
+            self.assertEqual(guide.sole_output(text), 'out/report.csv')
+        for text in ['Only a.csv and b.csv may be edited.', 'Only ../file.txt may be edited.',
+                     'Only a.csv may be edited. Except for b.csv.', 'Example: Edit only notes.txt.',
+                     'Try "Edit only notes.txt."', 'Only a/b.txt may be read.']:
+            self.assertIsNone(guide.sole_output(text))
+
     def test_late_check_requires_a_full_current_measurement(self):
         view = dict(next='review-remaining-criteria-and-close', binding=dict(artifact='new'))
         row = dict(type='original-check', native_call='call', artifact='new', checks=['AC-1','AC-2'],
@@ -103,6 +169,24 @@ class OrdinaryGuidance(unittest.TestCase):
             self.assertTrue(guide.noncanonical_path(root, 'run', words))
             (root/'goal_context.py').write_text('pass')
             self.assertFalse(guide.noncanonical_path(root, 'run', words))
+
+    def test_verified_copy_with_wrong_ticket_redirects_without_running_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()/'project'
+            root.mkdir()
+            package = root.parent/'copy'
+            (package/'scripts').mkdir(parents=True)
+            (package/'assets').mkdir()
+            (package/'assets/install-files.json').write_text('[]')
+            words = shlex.split(guide.verification(root, 'a'*32))
+            script = package/'scripts/goal_context.py'
+            script.write_bytes(Path(words[2]).read_bytes())
+            words[2] = str(root/'../copy/scripts/goal_context.py')
+            words[-1] = 'b'*64
+            self.assertTrue(guide.noncanonical_path(root, 'a'*32, words+['2>&1']))
+            self.assertFalse(guide.noncanonical_path(root, 'a'*32, words+[';', 'true']))
+            script.write_text('different')
+            self.assertFalse(guide.noncanonical_path(root, 'a'*32, words))
 
     def test_unavailable_or_stopped_actions_are_never_suggested(self):
         view = dict(next='implement-or-dispatch', verify_current='original')

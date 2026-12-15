@@ -395,6 +395,19 @@ class Host(unittest.TestCase):
             agent=agent, tool=tool, file_path=file_path, response=result), sort_keys=True), flush=True)
         return result
 
+    def test_shell_patch_checks_each_worker_destination_before_wrapping(self):
+        self.structured_write_worker()
+        def patch(names):
+            targets = ''.join('*** Update File: '+name+'\n@@\n-a\n+b\n' for name in names)
+            cmd = "apply_patch <<'PATCH'\n*** Begin Patch\n"+targets+"*** End Patch\nPATCH"
+            return self.cli_hook(self.payload('PreToolUse',session_id='structured-writes',
+                agent_id='write-worker',tool_name='Bash',tool_input={'command':cmd}),'claude')['hookSpecificOutput']
+        self.assertIn('updatedInput',patch(['1.out']))
+        for names in (['2.out','1.out'],['1.out','2.out']):
+            refusal = patch(names)
+            self.assertEqual(refusal['permissionDecision'],'deny')
+            self.assertIn('outside owned scope',refusal['permissionDecisionReason'])
+
     def test_registered_write_edit_stay_in_owned_paths_and_can_retry(self):
         item = self.structured_write_worker()
         before = self.attempt(item)

@@ -162,6 +162,12 @@ If you see `recovery-required`, use the recovery command returned by the host. F
 bash scripts/goal_ctl.sh recover --project /ABS/project
 ```
 
+## Optional execution controls in the development tree
+
+An ordinary goal needs no supervisor or routing file. The controller follows one current action. A pending worker keeps its ticket across turns, and an older command cannot dispatch it again. After a return, the controller checks the current files against the original contract. A proposed method can be reused within the goal only when another matching decision exists.
+
+For a recurring, explicitly authorized input source, use the [development driver](https://github.com/samirliu/goal-loop/tree/main/devtools/autonomy). It keeps a durable record of each batch and stays idle without new input. To assign models to specific nodes, register a trusted routing policy and explicitly attach the foreground driver. Separate worker receipts identify the requested model, observed model and actual contribution. The original Gate decides delivery. A successful experiment never changes the installed plugin.
+
 ## Verification and development
 
 Run an installation smoke test without a model API.

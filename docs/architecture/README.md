@@ -15,6 +15,12 @@
 | Metrics → Loop 或 Evolve | 使用可比的观测判断进展和退化。已知权限等待和在途状态随决定保存，部分正式检查前的引导另有回执。重复失败可触发诊断或换路。凭证复用和同构行的合并修改都要从真实操作与原检查取得依据。逐次记录首次采用和后续复用。退化时回到原方法并复验。[反馈计算](../../scripts/goal_feedback.py) · [方法试用](../../scripts/goal_methods.py) |
 | 原 Gate → 离线复盘 | 原 Gate 验收交付版本。登记桌面还须核对原生终态。源码工具 `loop-history` 按宿主和启动构建汇总原始提交、结算、收尾和复用。`loop-score` 对单一构建核对独立业务结果与接手情况。新方法试点的机会筛选在离线运行。[交付结算](../../scripts/goal_delivery.py) · [双宿主取证](../../devtools/evaluate_delivery.py) · [离线指标](../../devtools/delivery_metrics.py) |
 
+## v2.3 开发实现与验证
+
+[v2.3 通用目标执行、持续改进与多模型调度](continuous-self-improvement.md)规定了[分阶段实施顺序](continuous-self-improvement.md#delivery)。[阶段记录与未达条件](../evidence/objective-v23-acceptance.md)分别列出真实模型执行、显式接入和故障注入的结果。由[执行内核](continuous-self-improvement.md#decision)统一选择动作，宿主适配器核实并执行，监督器按需管理持续授权与恢复。[通用性验收](continuous-self-improvement.md#acceptance)覆盖账目核对、导览改善、持续归档和开放写作。
+
+[插件自我优化](continuous-self-improvement.md#self-improvement)是首要应用。先在固定父内核上交付受验候选，再按授权另验[连续多代自用](continuous-self-improvement.md#generations)。[无需用户重启 Codex 的运行约定](continuous-self-improvement.md#runtime)要求在途任务保留原内核，新阶段才能采用兼容新版。持续批次和多模型交接的[开发驱动器](../../devtools/autonomy/README.md)需要单独授权。上面的交互图仍指向 4.7.9 发布版。
+
 ## 从实现到实测
 
 [单目标设计与实施记录](goal-execution.md)给出方法资格、退化与回退的条件。[双宿主运费结算](../evidence/goal-local-source-reuse.md)记录了目标内的实际试用与后继复用。[4.7.5 实测](../evidence/cross-business-close.md#2026-12-12-双宿主复核与-475-发布验证)逐笔列出最终 cc-haha 构建的交付、权限中断和收尾时间，以及 Codex 的开发实测和发布包验证。较早的设计评审与复核各自标明了验证范围。[2026-12-10 设计评审](goal-execution-review.md) · [v23 复核](assessment.md)

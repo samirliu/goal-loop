@@ -13,6 +13,22 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 
 
+class LoadedProtocol(unittest.TestCase):
+    def test_only_the_rendered_canonical_plugin_body_is_accepted(self):
+        from devtools.check_claude_install import verify_loaded_protocol
+
+        root = '/private/test install/plugin/'
+        entry = (ROOT/'skills/goal-loop/SKILL.md').read_text()
+        body = entry[entry.index('\n---', 4)+4:]
+        rendered = body.replace('${CLAUDE_PLUGIN_ROOT}', root)
+        self.assertNotEqual(body, rendered)
+        verify_loaded_protocol('wrapper' + rendered + 'ARGUMENTS: install-probe', root, 'probe')
+        for altered in (body, rendered.replace('Goal Loop (', 'Other ('), rendered+rendered,
+                        rendered.replace(root, '/another/plugin/', 1)):
+            with self.assertRaises(RuntimeError):
+                verify_loaded_protocol(altered, root, 'probe')
+
+
 class Installation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

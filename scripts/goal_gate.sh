@@ -105,6 +105,36 @@ check_diagnostic(){
     }'
 }
 
+# A Python or JS checker may crash with the same status as a failed assertion.
+# Match its innermost frame before truncating stderr. Application failures,
+# missing outputs and deliberate assertion failures remain valid baselines.
+draft_checker_fault(){
+  local home
+  home=$(cd "$project" && pwd -P) || return
+  GOAL_CHECK_HOME="$home/.goal/checks/" gawk '
+    # The first JS frame is the throw site. Never use a later caller from
+    # the checker to relabel an exception in the application under test.
+    /^(TypeError|ReferenceError|SyntaxError|RangeError):/ { js=substr($0,1,120); top=0 }
+    js && !top && /^    at / {
+      top=1
+      line=$0; sub(/^    at ([^(]*\()?(file:\/\/)?/, "", line)
+      if (index(line, ENVIRON["GOAL_CHECK_HOME"]) == 1 &&
+          match(line, /\.[cm]?js:([0-9]+):[0-9]+\)?$/, loc)) jsline=loc[1]
+    }
+    /^Traceback \(most recent call last\):/ { trace=1; frame="" }
+    match($0, /^  File "([^"]+)", line ([0-9]+)/, part) {
+      frame=part[1]; lineno=part[2]
+    }
+    /^[^[:space:]]/ { last=$0 }
+    END {
+      if (jsline) { print jsline ". " js; exit }
+      if (index(frame, ENVIRON["GOAL_CHECK_HOME"]) != 1 || frame !~ /\.py$/) exit
+      if (last ~ /^(SyntaxError|IndentationError|TabError):/ ||
+          (trace && last ~ /^(KeyError|IndexError|AttributeError|TypeError|NameError|UnboundLocalError|ImportError|ModuleNotFoundError|ZeroDivisionError|RecursionError):/))
+        print lineno
+    }' "$1"
+}
+
 # Shared, versioned content identity; failure is never a partial digest.
 tree_digest(){ gp_tree_digest "$project"; }
 
@@ -314,6 +344,10 @@ run_external_check(){                                  # $1 id -> id|VERDICT|det
 run_one_check(){                                       # $1 id $2 class $3 op $4 num -> "id|VERDICT|detail"
   drop_check_locks
   id="$1"; cls="$2"; m_op="${3:-}"; m_num="${4:-}"
+  if [ "$cls" = invalid-exit ]; then
+    printf '%s|BROKEN|Invalid expected exit status. Use only expected: exit=N (0-255). Print GOAL_CASES on checker stdout. No check ran for this criterion.\n' "$id"
+    return
+  fi
   cmd=$(ac_check_cmd "$id")
   if [ -z "$cmd" ]; then
     printf '%s|BROKEN|no check command in AC line: put check: `<command>` on the same line as %s in .goal/goal.md. For multiline Python, save the original assertions in .goal/checks/%s.py and use check: `python3 .goal/checks/%s.py`.\n' "$id" "$id" "$id" "$id"
@@ -342,6 +376,33 @@ run_one_check(){                                       # $1 id $2 class $3 op $4
   gate_err=$(mktemp "${TMPDIR:-/tmp}/goal-gate-err.XXXXXX" 2>/dev/null) || gate_err=/tmp/gate-err.$$
   out=$(cd "$project" 2>/dev/null && check_run check "$id" bash -c "$cmd" 2>"$gate_err"); rc=$?
   err_tail=$(check_diagnostic 3 160 < "$gate_err")
+  if [ "$cls" = exit0 ] && [[ "$cmd" == *".goal/checks/"* ]]; then
+    fault=
+    if [ "$rc" = 1 ]; then fault=$(draft_checker_fault "$gate_err"); fi
+    problem=$(printf '%s\n' "$out" | gawk '/^(SELFTEST FAIL|GOAL_EVIDENCE_MISSING|GOAL_PERMISSION_REQUIRED):/ { print substr($0,1,160); exit }' - "$gate_err")
+    if [ -z "$problem$fault" ]; then
+      local report="${out##*$'\n'}"
+      report="${report%$'\r'}"
+      if [[ "$report" == 'GOAL_CASES '* ]] && ! printf '%s' "$report" | python3 -I "$here/goal_feedback.py" check-cases "$rc"; then
+        problem="Invalid GOAL_CASES. Observe at least one case, use distinct IDs and report the exact failed subset consistent with the exit status."
+      fi
+    fi
+    if [ -n "$fault" ] || [ -n "$problem" ]; then
+      rm -f "$gate_err"
+      if [ -n "$fault" ]; then problem="Crash at line $fault. $err_tail"; fi
+      case "$problem" in
+        'GOAL_PERMISSION_REQUIRED:'*) hint='Missing permission. Use an authorized alternative or report the exact gap. Do not retry the denied action.' ;;
+        'GOAL_EVIDENCE_MISSING:'*) hint='Missing observation. Obtain current evidence before retrying. Do not count this as a product failure.' ;;
+        *) if [ -e "$sd/check_freeze" ]; then
+             hint='Frozen checker error. Preserve the contract and report the failing observation.'
+           else
+             hint='Draft checker error. Keep approval PENDING, repair the checker without weakening the requirements, then submit the draft again.'
+           fi ;;
+      esac
+      printf '%s|BROKEN|%s %s\n' "$id" "$hint" "$(printf '%s' "$problem" | tr '|\r' '  ')"
+      return
+    fi
+  fi
   rm -f "$gate_err"
   [ -n "$err_tail" ] || err_tail=""
   case "$cls" in
@@ -509,6 +570,10 @@ if [ "$mode" = verify ]; then
       continue
     fi
     line=$(run_one_check "$id" "$cls" ${cls#metric})
+    if [ ! -e "$sd/check_freeze" ] && [[ "$line" == "$id|FAIL|"* ]] &&
+        gp_ac_calib_line "$project" "$id" | grep -Eq '\| *initial: *pass *\|'; then
+      line="$id|BROKEN|Expected a passing baseline. Check the original input and the measurement before freezing. ${line#*|FAIL|}"
+    fi
     echo "GATE: VERIFY $line"
     nchecked=$((nchecked+1))
     case "$line" in

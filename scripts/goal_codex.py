@@ -1,4 +1,5 @@
 """Translate native Codex inputs and receipts at the host boundary."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,20 @@ LITERAL = r"""(?:[\w./:+@%,=-]+|'[^'\n\x00]*'|"[^"$`\\!\n\x00]*")"""
 def arguments(prompt):
     match = MENTION.match(prompt) if isinstance(prompt, str) else None
     return prompt[match.end():].strip() if match else None
+
+
+def review_name(ticket):
+    """A one-use named dispatch handle, independent of the private message transport."""
+    return 'glr_' + hashlib.sha256(('goal-review-v1:' + ticket).encode()).hexdigest()[:28]
+
+
+def private_spawn(name, tool):
+    """Recognize the named transport. Its opaque message is never proof of authorization."""
+    return (name in NAMED_SPAWN and isinstance(tool, dict)
+            and set(tool) == {'task_name', 'fork_turns', 'message'} and tool['fork_turns'] == 'none'
+            and isinstance(tool['task_name'], str) and re.fullmatch(r'glr_[0-9a-f]{28}', tool['task_name'])
+            and isinstance(tool['message'], str)
+            and re.fullmatch(r'gAAAA[A-Za-z0-9_-]{80,}={0,2}', tool['message']) is not None)
 
 
 def child_task(root, payload):

@@ -1,0 +1,20 @@
+{
+  "objective": "Reconcile the provided feed.csv. Deliver only differences.tsv with header id,order,net (tab separated), one row per order in order of first occurrence. Keep the first source id per order. Each distinct id counts once. Subtract refunds in cents. Include refund-only orders. Use python3 -BI check.py. Automatic contract approval and independent review are authorized. Copy the exact standalone commands returned by the plugin without adding redirection or guessing paths.",
+  "files": [
+    "differences.tsv"
+  ],
+  "checks": [
+    {
+      "name": "Check delivery",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py",
+        "feed.csv"
+      ]
+    }
+  ]
+}

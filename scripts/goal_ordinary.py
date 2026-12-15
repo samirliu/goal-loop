@@ -1,12 +1,71 @@
 """Narrow, advisory handoffs for an ordinary controller. Never execute or authorize tools."""
 from pathlib import Path
+import json
 import re
 import shlex
 import sys
 
 
+def standalone_words(literal):
+    """Recognize one shell call, including the emitted quoted JSON close body."""
+    line, newline, body = literal.strip().partition('\n')
+    if newline:
+        heredoc = re.fullmatch(r"(.+ close (?:--auto )?--input -) <<'([A-Za-z_]\w*)'", line)
+        if not heredoc or not body.endswith('\n'+heredoc[2]):
+            return []
+        if not isinstance(json.loads(body[:-(len(heredoc[2])+1)]),dict):
+            return []
+        line = heredoc[1]
+    tokens = shlex.shlex(line, posix=True, punctuation_chars=True)
+    tokens.whitespace_split = True
+    tokens.commenters = ''
+    args = list(tokens)
+    if any(re.fullmatch(r'[;&|()<>]+', a) for a in args):
+        return []
+    if ('$' in line or chr(96) in line) and shlex.join(args) != line:
+        return []
+    return args
+
+
 def user_instruction(request):
     return re.sub(r'^\s*(?:/(?:goal-loop-host:)?goal-loop|\$(?:goal-loop:)?goal-loop)\s+', '', request)
+
+
+def forbids_ledger(request):
+    """A literal blanket prohibition conflicts even with creating .goal.
+
+    Do not infer this from a protected input, a quoted example or a read-only
+    phase. Unstructured restrictions still belong to the original review.
+    """
+    return bool(re.search(
+        r'(?:^|[。！？.!?\n]\s*|(?:只读(?:检查|核对)?|read.only)[,，:：]\s*)'
+        r'(?:(?:请)?(?:不得|不要|禁止|不允许)(?:写入?|创建|修改)(?:任何)?文件'
+        r'|(?:do not|never|don[’\x27]t) (?:write(?: to)?|create|modify) (?:any )?files?)'
+        r'(?=\s*(?:$|[。！？.!?\n]))', user_instruction(request).strip(), re.I))
+
+
+def ledger_conflict():
+    message = ('Read-only objective conflicts with the required .goal ledger. '
+               'No goal was started. The requested files were not changed.')
+    return dict(decision='block', reason=message, systemMessage=message)
+
+
+def sole_output(request):
+    """Recognize one unambiguous, whole-sentence write restriction, never an example."""
+    text = user_instruction(request).strip()
+    if any(marker in text.lower() for marker in ('except ', 'unless ', 'example:', '例如', '除外', '除非', '~~~', chr(96)*3)):
+        return None
+    name = r'([\w-]+(?:[./][\w-]+)+)'
+    sentences = re.split(r'(?<=[.?!])\s+|[。！？\n]+', text)
+    matches = []
+    for line in sentences:
+        sentence = line.strip().rstrip('.!?')
+        for pattern in (r'only '+name+r' may be (?:edited|modified|changed|written)',
+                        r'(?:please )?(?:edit|modify|change|write) only '+name,
+                        r'(?:请)?(?:只允许|仅允许|只能|仅可)(?:修改|编辑|写入)\s*'+name):
+            if match := re.fullmatch(pattern, sentence, re.I):
+                matches.append(match[1])
+    return matches[0] if len(matches) == 1 else None
 
 
 def forbidden_before(request):
@@ -43,6 +102,12 @@ def draft_example(request, initial, *, staged_only=False):
                           r'\.\s*run it again after\b', request, re.I)
     matches += re.findall(start+r'(?:请)?修改前和修复后各(?:运行|执行|跑)一次\s*'+literal+
                           r'(?=。|$)', request)
+    # A required starting snapshot plus one check for every version has the
+    # same entry obligation as an explicit before-and-after instruction.
+    if re.search(r'\b(?:as received|initial(?: version)?|original(?: version)?|baseline) before (?:any |the )?(?:edit|change)', request, re.I):
+        matches += re.findall(start+r'(?:record|verify|check|validate) (?:each|every) (?:version|stage|revision) '
+                              r'[^.!?\n]{0,100}?(?:using|with|via|verification of|by running) '+literal+
+                              r'(?= before (?:editing|changing|the next)\b|[.!?\n]|$)', request, re.I)
     if len(matches) != 1:
         return
     command = matches[0][1]
@@ -173,6 +238,192 @@ def ledger_probe(root, command, words=None):
                     and (root/word).resolve().is_relative_to(root/'.goal') for word in words))
 
 
+def local_checker(root, request, target):
+    path = root/target
+    return (path.name not in request and path.is_relative_to(root) and path.resolve() == path
+            and path.is_file() and (path.is_relative_to(root/'.goal/checks')
+            or bool(re.fullmatch(r'(?:check|verify|audit|test)[\w.-]*\.(?:py|js|[mc]js|rb)', path.name))))
+
+
+def inventory_filter(words):
+    """Only output filters with literal arguments, never extra commands or file operands."""
+    if not words:
+        return False
+    if words[0] in ('head','tail'):
+        return bool(re.fullmatch(r'(?:head|tail)(?: (?:-n )?-?\d+)?', ' '.join(words)))
+    return (len(words) >= 2 and words[0] == 'grep'
+            and all(re.fullmatch(r'-[iEF]+', flag) for flag in words[1:-1])
+            and bool(re.fullmatch(r'[\w.-]+(?:\|[\w.-]+)*', words[-1])))
+
+
+def package_discovery(package, words):
+    """A read-only search confined to the installed plugin, including after cd."""
+    if words[-3:] == ['2', '>', '/dev/null']:
+        words = words[:-3]
+    if not words or len(words) > 128 or any(re.search(r'[<>$\x60]', w) for w in words):
+        return False
+    directory = None
+    found = False
+    step = []
+    for word in [*words, ';']:
+        if word not in (';', '&&', '|'):
+            step.append(word)
+            continue
+        if not step or step[0] not in ('cd','ls','cat','head','tail','grep','rg','pwd','echo'):
+            return False
+        if step[0] == 'cd':
+            if len(step) != 2 or word == '|':
+                return False
+            directory = Path(step[1])
+        for arg in step[1:]:
+            if arg.startswith('-') or step[0] == 'echo':
+                continue
+            path = Path(arg)
+            if '..' in path.parts:
+                return False
+            if not path.is_absolute():
+                if directory is None:
+                    # A pattern can precede an absolute path, but an ordinary
+                    # relative project listing must stay with the host.
+                    if step[0] not in ('rg','grep','head','tail'):
+                        return False
+                    continue
+                path = directory/path
+            if not path.is_relative_to(package):
+                return False
+            found = True
+        step = []
+    return found
+
+
+def python_inventory(program):
+    """Recognize import metadata queries without importing the requested modules."""
+    import ast
+    try:
+        tree = ast.parse(program)
+    except (ValueError, SyntaxError, RecursionError):
+        return False
+    if not tree.body or not isinstance(tree.body[0], (ast.Import, ast.ImportFrom)):
+        return False
+    metadata = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            if node.attr not in ('__file__','__version__','version','executable','util','find_spec'):
+                return False
+            metadata = True
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in ('print','bool'):
+                continue
+            if not isinstance(node.func, ast.Attribute) or node.func.attr != 'find_spec':
+                return False
+        elif isinstance(node, ast.comprehension):
+            if (node.is_async or not isinstance(node.target, ast.Name) or not isinstance(node.iter, ast.List)
+                    or not all(isinstance(v,ast.Constant) and isinstance(v.value,str) for v in node.iter.elts)):
+                return False
+        elif not isinstance(node,(ast.Module,ast.Import,ast.ImportFrom,ast.alias,ast.Expr,ast.Name,
+                                  ast.Load,ast.Constant,ast.Compare,ast.Is,ast.IsNot,
+                                  ast.Store,ast.ListComp,ast.List)):
+            return False
+    return metadata
+
+
+def external_listing(root, request, words):
+    """A directory inventory outside the project. Don't read or expand any listing."""
+    if not words or words[0] != 'ls':
+        return False
+    found = False
+    for arg in words[1:]:
+        if re.fullmatch(r'-[a-zA-Z0-9]+|--', arg):
+            continue
+        if not re.fullmatch(r'(?:/|~/(?:\.cache|Library/Caches)/)(?:[\w. @+-]+/)*[\w. @+*-]*',arg):
+            return False
+        path = Path(arg).expanduser()
+        if ('..' in path.parts or path.is_relative_to(root) or arg in request
+                or '*' in arg and (root.is_relative_to(path.parent) or str(path.parent) in request)):
+            return False
+        found = True
+    return found
+
+
+def optional_preflight(root, request, command, *, repeated=False, drafted=False):
+    """Recognize optional probes before approval. Never grant them permission."""
+    if (not command or command in request or '\n' in command
+            or re.search(r'\b(?:install|versions?|environment|inventory|dependencies|diagnose|setup|checksum|hash|calendar|baseline|before|shell)\b|安装|版本|依赖|环境|哈希|日历|基线|修改前', request, re.I)):
+        return False
+    # Tokenize quoted inline programs as single arguments. Never run them or
+    # mistake a semicolon in a Python import probe for a new shell command.
+    if re.search(r'[$\x60]',command) or len(command) > 4096:
+        return False
+    try:
+        tokens = shell_words(re.sub(r' 2>(?:&1|/dev/null)(?=\s|;|$)', '', command))
+    except ValueError:
+        return False
+    # After repeated setup detours, a module lookup in a standalone inline
+    # program can earn the last reminder. This says nothing about its safety.
+    if (repeated and len(tokens) == 3 and tokens[:2] == ['node','-e']
+            and re.search(r'\brequire\.resolve\s*\(',tokens[2])):
+        return True
+    # A caller may quote the path and select a named subtest. Do not absorb
+    # arbitrary options, file operands, redirects or additional commands.
+    # Once a draft exists only exact contract commands can be redirected.
+    if (not drafted and tokens and (tokens[0] == sys.executable or
+            (Path(tokens[0]).name in ('python','python3','node','ruby') and
+             ('/' not in tokens[0] or Path(tokens[0]).is_absolute())))):
+        args = tokens[1:]
+        while args and re.fullmatch('-[BISEs]+',args[0]):
+            args = args[1:]
+        if (len(args) in (1,2) and re.fullmatch(r'[\w./ -]+',args[0]) and not args[0].startswith('-')
+                and (len(args) == 1 or re.fullmatch(r'--self-?test|[a-zA-Z_]\w*',args[1]))
+                and local_checker(root, request, args[0])):
+            return True
+    parts = [[]]
+    for token in tokens:
+        if token in (';', '&&'):
+            parts.append([])
+        else:
+            parts[-1].append(token)
+    # Presentation may add headings between probes. Count only queries, and
+    # reject redirects or unknown operators rather than stripping their effects.
+    parts = [p for p in parts if not (p and p[0] in ('echo','printf')
+             and all(re.fullmatch(r'[\w .:=/%-]*', arg) for arg in p[1:]))]
+    if not 1 <= len(parts) <= 8:
+        return False
+    inventory = False
+    for words in parts:
+        while '|' in words:
+            pipe = len(words)-1-words[::-1].index('|')
+            if not inventory_filter(words[pipe+1:]):
+                return False
+            words = words[:pipe]
+        if not words:
+            return False
+        part = ' '.join(words)
+        if re.fullmatch(r'(?:which|command -v)(?: [\w.-]+)+', part):
+            inventory = True
+            continue
+        if words[0] in ('node','python','python3','ruby','php',sys.executable) and words[1:] in (['--version'],['-V']):
+            inventory = True
+            continue
+        if words == ['node','-e','console.log(process.version)']:
+            continue
+        if (len(words) >= 3 and words[0] in ('python','python3',sys.executable) and words[-2] == '-c'
+                and all(re.fullmatch(r'-[BISEs]+', w) for w in words[1:-2]) and python_inventory(words[-1])):
+            inventory = True
+            continue
+        if words in (['npm','ls','-g'],['npm','ls','-g','--depth=0']):
+            continue
+        if external_listing(root, request, words):
+            continue
+        if len(words)==6 and re.fullmatch(r'date -j -f [%Ymd-]+ [\d-]+ [+%YmdA -]+', part):
+            continue
+        if match := re.fullmatch(r'shasum -a 256 ([\w./-]+)', part):
+            path = root / match[1]
+            if path.is_relative_to(root) and path.resolve() == path and path.is_file():
+                continue
+        return False
+    return len(parts) > 1 or inventory
+
+
 def runtime_inventory(root, request, command):
     """Offer a project check instead of an optional, literal toolchain inventory."""
     if '--version' not in command or '\n' in command or command in request:
@@ -234,7 +485,19 @@ def draft_probe(command, example):
 def noncanonical_path(root, run, argv):
     """A relative traversal to a missing or equivalent verifier, never another existing script."""
     expected = shlex.split(verification(root, run))
-    return (len(argv) in (6, 7) and argv[:2] == expected[:2] and argv[3:6] == expected[3:]
+    if argv[-1:] == ['2>&1']:
+        argv = argv[:-1]
+    if len(argv) not in (6,7) or argv[:2]!=expected[:2] or argv[3:5]!=expected[3:5]:
+        return False
+    actual = (root/argv[2]).resolve()
+    if (actual.name=='goal_context.py' and actual.parent.name=='scripts'
+            and '..' in Path(argv[2]).parts and not actual.is_relative_to(root)
+            and (actual.parent.parent/'assets/install-files.json').is_file()
+            and actual.is_file() and actual.stat().st_size==Path(expected[2]).stat().st_size
+            and actual.read_bytes()==Path(expected[2]).read_bytes()
+            and re.fullmatch(r'[0-9a-f]{32,128}',argv[5]) and argv[6:] in ([],['--auto'])):
+        return True
+    return (argv[5]==run
             and argv[6:] in ([], ['--auto']) and argv[2] != expected[2]
             and Path(argv[2]).name == 'goal_context.py' and '..' in Path(argv[2]).parts
             and (not (root/argv[2]).exists() or (root/argv[2]).resolve() == Path(expected[2])))
@@ -313,6 +576,10 @@ def next_action(view):
     """Only suggest an action available on the currently compiled map."""
     if view.get('paused') or view.get('expired') or view.get('iteration_budget', {}).get('exhausted'):
         return
+    if view.get('collect_command'):
+        return 'Collect the existing worker once. Do not relaunch or poll.\n'+view['collect_command']
+    if view.get('delegate_command'):
+        return 'Use the bound external worker for this decision.\n'+view['delegate_command']
     if view.get('execution_route', {}).get('action')=='wait':
         return
     step = view.get('next')
@@ -320,7 +587,8 @@ def next_action(view):
         return view['evidence_gap']['instruction']
     if view.get('next_command'):
         return 'Run the current delivery command on its own.\n'+view['next_command']
-    if step in ('implement-or-dispatch', 'review-and-close-iteration') and view.get('verify_current'):
+    if step in ('implement-or-dispatch', 'review-and-close-iteration', 'verify-worker-result',
+                'verify-initial-checkpoint') and view.get('verify_current'):
         return 'Run the original verification on the saved revision first.\n'+view['verify_current']
     if step == 'review-and-submit-close' and not view.get('pending'):
         ready = view.get('submissions', {}).get('deliver', {}).get('ready_command')

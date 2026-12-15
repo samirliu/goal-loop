@@ -7,6 +7,7 @@ import re
 
 STALL_LIMIT = 3
 REPAIR_STEPS = {'repair': 'repair-open-check', 'change-approach': 'change-approach-on-open-check',
+                'resolve-check-evidence': 'resolve-check-evidence',
                 'diagnose': 'diagnose-one-open-check', 'report-gap': 'report-stalled-checks',
                 'resolve-review-conflict': 'resolve-review-conflict', 'resolve-review-evidence': 'resolve-review-evidence'}
 CASE_REPORT = re.compile(r'GOAL_CASES all=([^ ]+) failed=([^ ]+)')
@@ -17,7 +18,7 @@ DECIMAL = r'-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)'
 METRIC_REPORT = re.compile(rf'observed=({DECIMAL}) expect=(<=|>=|==|<|>)({DECIMAL})')
 
 
-BEFORE_FIELDS = ('id', 'at', 'source', 'controller', 'generation', 'iteration', 'artifact', 'files',
+BEFORE_FIELDS = ('id', 'at', 'source', 'controller', 'generation', 'iteration', 'artifact', 'files', 'measurement_issues',
                  'checks', 'selection', 'observation', 'evidence', 'details', 'external_pending', 'visual')
 
 
@@ -33,8 +34,13 @@ def route(facts, method=None, crew=None):
     action = facts.get('action') or 'observe'
     if facts.get('paused') or facts.get('expired') or facts.get('stale') or facts.get('exhausted'):
         return choose('wait','control')
-    if facts.get('in_flight') or facts.get('permission') or action == 'wait':
+    if facts.get('in_flight') or facts.get('permission'):
         return choose('wait','pending')
+    if issues := facts.get('measurement_issues'):
+        target = next(iter(issues))
+        return choose('resolve-check-evidence', ISSUE_HINTS[issues[target]][0])
+    if action == 'wait':
+        return choose('wait','external' if facts.get('external_pending') else 'pending')
     if action in ('report-gap','repair-review','resolve-review-conflict','resolve-review-evidence','finish-stage'):
         return choose(action,'required-evidence')
     if facts.get('external_pending'):
@@ -129,13 +135,35 @@ def freeze_decision(event, *, run, contract, objective, requirements, previous=(
                       and all(r.get(key) == event.get(key) for key in scope)]
         before['measurement_basis'] = evaluate(event['checks'], comparable, capture=True)['checkpoint']
     # Persist facts, not the recommendation or the successor's outcome.
-    keys = ('open_checks','regressed_checks','trend','external_pending','independent_checks','in_flight',
+    keys = ('open_checks','regressed_checks','trend','external_pending','independent_checks','in_flight','measurement_issues',
             'permission','paused','expired','exhausted','stale','serial','ready','needs_review','recheck')
     before['routing_inputs'] = {key:event[key] for key in keys if key in event}
     for key, value in (control or {}).items():
         if key in keys:
             before['routing_inputs'][key] = value or before['routing_inputs'].get(key, value)
     event.update(before=before, before_sha256=decision_digest(before))
+
+
+ISSUE_HINTS = {
+    'permission': ('missing-permission', 'Report the missing permission. Resume with the original check when authorized.'),
+    'evidence': ('missing-evidence', 'Obtain the missing observation before retrying the original check.'),
+    'checker': ('broken-checker', 'Preserve the frozen check and report its error. Reverify once the cause is resolved.'),
+}
+
+
+def measurement_issues(output, ids):
+    """Only classify errors reported by the Gate. Never infer a product failure from an exception."""
+    issues = {}
+    for line in output.splitlines():
+        match = VERIFY_ROW.fullmatch(line)
+        if match and match[2] in ids and match[3] == 'BROKEN':
+            issues[match[2]] = ('permission' if match[4].startswith('Missing permission.') else
+                                'evidence' if match[4].startswith('Missing observation.') else 'checker')
+    return issues
+
+
+def issue_guidance(issues):
+    return ' '.join(f'{key} pending. {ISSUE_HINTS[reason][1]}' for key, reason in issues.items())
 
 
 def exit_checks(contract):
@@ -591,3 +619,11 @@ def visual_feedback(rows, artifact=None):
                   other_checks=[], criterion=key, report=current['report'],
                   conflicts=current.get('conflicts', []))
     return result
+
+
+if __name__ == '__main__':
+    # The Gate and progress estimator must agree on the named case universe.
+    import sys
+    if len(sys.argv) != 3 or sys.argv[1] != 'check-cases':
+        raise SystemExit(2)
+    raise SystemExit(0 if case_report(sys.stdin.read(8193), sys.argv[2] != '0') else 1)

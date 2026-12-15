@@ -12,6 +12,14 @@ spec.loader.exec_module(feedback)
 class LoopFeedback(unittest.TestCase):
     ids = ['AC-1', 'AC-2', 'AC-3']
 
+    def test_external_wait_keeps_its_cause_across_refresh_without_overriding_control(self):
+        waiting = dict(action='wait',external_pending={'AC-2':'ticket'},open_checks=[])
+        for extra, cause in [({},'external'), (dict(in_flight=True),'pending'),
+                             (dict(permission=True),'pending'), (dict(paused=True),'control'),
+                             (dict(external_pending={}), 'pending')]:
+            result = feedback.route(dict(waiting, **extra))
+            self.assertEqual((result['action'],result['reason_code']),('wait',cause))
+
     def test_one_route_preserves_authority_and_never_runs_an_optimization_over_a_handoff(self):
         base = dict(action='repair',trend='advanced',open_checks=['AC-1'],id='f1')
         crew = dict(choice='crew',eligible=True)

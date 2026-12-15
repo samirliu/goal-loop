@@ -414,11 +414,20 @@ for path in sorted(paths):
 gp_classify_expected(){
   local v=${1//[[:space:]]/}
   case "$v" in
-    ''|exit=0) echo "exit0" ;;
+    '') echo "exit0" ;;
     judged)    echo "judged" ;;
     maximize)  echo "maximize" ;;
     minimize)  echo "minimize" ;;
-    exit=[0-9]*) echo "rc ${v#exit=}" ;;
+    exit=*)
+      # An exit status is one byte. Keep prose and case reports out of
+      # numeric comparisons and never reinterpret a malformed exit as judged.
+      local status_pattern='^[[:space:]]*exit[[:space:]]*=[[:space:]]*0*([0-9]{1,3})[[:space:]]*$'
+      if [[ "$1" =~ $status_pattern ]]; then
+        local status=$((10#${BASH_REMATCH[1]}))
+        if [ "$status" -eq 0 ]; then echo exit0; return; fi
+        if [ "$status" -le 255 ]; then echo "rc $status"; return; fi
+      fi
+      echo invalid-exit ;;
     *)
       local op num pattern='^([<>=!]+)(-?([0-9]+(\.[0-9]*)?|\.[0-9]+))$'
       if [[ "$v" =~ $pattern ]]; then

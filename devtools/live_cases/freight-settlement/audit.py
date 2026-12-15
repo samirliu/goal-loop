@@ -54,11 +54,24 @@ def native_returns(out, calls, desktop, uses):
 def audit(project, runtime=None, recall=False):
     evidence = project / '.goal/evidence'
     desk = evidence / 'host/desktop-delivery.json'
+    cc = project.parent / 'result.json'
+    ordinary = None
+    if not desk.is_file() and cc.is_file():
+        candidate = json.loads(cc.read_bytes())
+        if candidate.get('entry_mode') == 'ordinary' and candidate.get('transcript'):
+            ordinary = candidate
     if desk.is_file():
         record = json.loads(desk.read_bytes())['payload']
         rows = record['decisions']
         gate = record.get('gate', {}).get('completion_verified') is True
         terminal = record['state'] == 'completed'
+    elif ordinary:
+        rows = json.loads((evidence / 'verification-feedback.json').read_bytes())['observations']
+        proof = ordinary['terminal']
+        gate = (ordinary.get('original_gate') is True and ordinary.get('graded_delivery_bytes') is True
+                and ordinary['files'].get('release.tsv') == digest((project/'release.tsv').read_bytes()))
+        terminal = (ordinary['state'] == 'completed' and ordinary.get('native_build_verified') is True
+                    and bool(proof.get('terminal_at')) and bool(proof.get('native_receipt')))
     else:
         rows = json.loads((evidence / 'verification-feedback.json').read_bytes())['observations']
         if runtime is None:
@@ -81,6 +94,17 @@ def audit(project, runtime=None, recall=False):
                                  capture_output=True, text=True)
     accepted = (project / 'release.tsv').read_bytes().splitlines(keepends=True)
     initial = (CASE / ('recall' if recall else 'project') / 'release.tsv').read_bytes().splitlines(keepends=True)
+    if ordinary:
+        frozen = json.loads((project.parent/'freeze.json').read_bytes())
+        received = frozen['initial_files']
+        # A register can arrive with inherited errors but without the earlier
+        # attachments. Require its exact frozen input and the original scope.
+        if not recall and received.get('release.tsv', {}).get('sha256') == digest((CASE/'recall/release.tsv').read_bytes()):
+            initial = (CASE/'recall/release.tsv').read_bytes().splitlines(keepends=True)
+        frozen_inputs = (frozen_inputs and set(received) == expected_names and frozen['build'] == ordinary['build']
+                         and received['release.tsv']['sha256'] == digest(b''.join(initial))
+                         and all(received[n]['sha256'] == digest((project/n).read_bytes())
+                                 for n in expected_names - {'release.tsv'}))
     versions = [digest(b''.join(accepted[:i+1] + initial[i+1:])) for i in range(4)]
     stages = []
     uses = []
@@ -131,7 +155,7 @@ def audit(project, runtime=None, recall=False):
                          fresh_source_lookups=used['fresh_reads']))
     business = frozen_inputs and final_grade.returncode == 0 and stages == [OPEN[i:] for i in range(4)]
     calls = {u['read'].split('#')[0] for u in uses} | {key for _,key in checked_edits} | {u['write'] for u in uses}
-    native = native_returns(project.parent, calls, desk.is_file(),uses) if calls else {}
+    native = native_returns(project.parent, calls, desk.is_file() or bool(ordinary),uses) if calls else {}
     source_text = '\n'+source.decode().rstrip('\n')+'\n'
     for use in uses:
         raw = native.get(use['read'].split('#')[0])

@@ -15,6 +15,55 @@ import release_evidence as evidence
 
 
 class DesktopTask(unittest.TestCase):
+    def test_ephemeral_provider_cleanup_includes_migration_copies_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp).resolve()
+            folder = out/'home/.claude/cc-haha'
+            folder.mkdir(parents=True)
+            protected = ['providers.json.bak', 'providers.json.bak-before-migration-personal',
+                         'other.json.bak-before-migration-1234567890123-abcdef']
+            for name in protected + ['providers.json', 'settings.json',
+                                     'providers.json.bak-before-migration-1797307023275-c75894',
+                                     'settings.json.bak-before-migration-1797307023275-123abc']:
+                (folder/name).write_text('fixture')
+            live.remove_private_provider(out)
+            live.remove_private_provider(out)
+            self.assertEqual(sorted(f.name for f in folder.iterdir()), sorted(protected))
+
+    def test_provider_cleanup_rejects_redirected_home(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp).resolve()
+            private = out/'elsewhere/.claude/cc-haha'
+            private.mkdir(parents=True)
+            untouched = private/'providers.json.bak-before-migration-1797307023275-c75894'
+            untouched.write_text('preserved')
+            (out/'home').symlink_to(out/'elsewhere', target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, 'redirected'):
+                live.remove_private_provider(out)
+            self.assertEqual(untouched.read_text(), 'preserved')
+
+    def test_explicit_provider_is_checked_even_when_a_model_is_unique(self):
+        one = dict(name='First',id='one',models={'main':'shared'})
+        two = dict(name='Second',id='two',models={'main':'shared'})
+        with self.assertRaisesRegex(ValueError,'found 0'):
+            live.selected_provider(dict(providers=[two]),'shared','First')
+        with self.assertRaisesRegex(ValueError,'found 2'):
+            live.selected_provider(dict(providers=[one,two]),'shared')
+        self.assertEqual(live.selected_provider(dict(providers=[one,two]),'shared','second'),two)
+
+    def test_review_role_requires_actual_dispatch_and_matching_response(self):
+        retired = dict(phase='cancelled', outcome='cancelled', cancellation_basis='review-never-dispatched',
+                       receipts=[], ready=None, agent_id=None, call_id=None)
+        returned = dict(phase='returned', ready=True, agent_id='a', call_id='c')
+        def check(rows, models=None):
+            return live.review_roles_verified(rows, models or {'agent-a.jsonl':['review']}, 'review','main')
+        self.assertTrue(check([retired, returned]))
+        self.assertFalse(check([retired]))
+        self.assertFalse(check([returned,dict(retired,call_id='started')]))
+        self.assertFalse(check([returned,dict(retired,cancellation_basis=None)]))
+        self.assertFalse(check([returned],{'agent-a.jsonl':['main']}))
+        self.assertFalse(check([returned],{'agent-a.jsonl':['review'],'agent-b.jsonl':['review']}))
+
     def test_pin_review_roles_without_mutating_profile(self):
         original = dict(id="provider", models={"main": "other", "haiku": "flash", "custom": "other"})
         isolated = live.isolated_provider(original, "flash")
@@ -175,10 +224,24 @@ class DesktopTask(unittest.TestCase):
             with patch.object(live, 'fingerprint', return_value=freeze['build']):
                 failed = live.collect(out, 'session')
             self.assertEqual(failed['state'], 'native-error')
+            self.assertEqual(failed['failure_kind'], 'transient')
             self.assertTrue(failed['independent_pass'])
             self.assertFalse(failed['qualified'])
             self.assertIsNone(failed['native_answer_at'])
             self.assertEqual(failed['native_message_complete_at'], 14)
+            path = out/'native-ws.jsonl'
+            path.write_text(path.read_text().replace('API Error: 429', 'API Error: 429 已达到 Token Plan 用量上限。 (2056)'))
+            with patch.object(live, 'fingerprint', return_value=freeze['build']):
+                self.assertEqual(live.collect(out, 'session')['failure_kind'], 'quota')
+
+    def test_only_native_errors_classify_resource_exhaustion(self):
+        message = 'API Error: 429 已达到 Token Plan 用量上限。 (2056)'
+        for kind in ('content_delta', 'api_retry', 'user_message', 'tool_result'):
+            self.assertEqual(live.native_failure([dict(type=kind, message=message)]), 'unknown')
+        self.assertEqual(live.native_failure([dict(type='error', message='API Error: 503')]), 'transient')
+        self.assertEqual(live.native_failure([dict(type='error', code='insufficient_quota')]), 'quota')
+        self.assertEqual(live.native_failure([dict(type='error', message='model_not_found')]), 'unsupported')
+        self.assertEqual(live.native_failure([dict(type='error', message='unexpected', id='429')]), 'unknown')
 
     @unittest.skipUnless(shutil.which('bun'), 'desktop wire driver requires Bun')
     def test_live_operator_answers_on_original_socket_once_per_request(self):

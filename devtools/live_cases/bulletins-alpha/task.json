@@ -1,0 +1,20 @@
+{
+  "objective": "Archive the confirmed bulletin batch by writing index.txt with exactly one unchanged source line per notice, sorted first by date then identifier. Preserve source.txt. Use python3 -BI check.py. Automatic contract approval and independent review are authorized. Copy the exact standalone commands returned by the plugin without adding redirection or guessing paths.",
+  "files": [
+    "index.txt"
+  ],
+  "checks": [
+    {
+      "name": "Check delivery",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "check.py"
+      ],
+      "inputs": [
+        "check.py",
+        "source.txt"
+      ]
+    }
+  ]
+}

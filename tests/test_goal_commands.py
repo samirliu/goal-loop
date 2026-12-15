@@ -340,6 +340,16 @@ class GoalCommands(unittest.TestCase):
         reply = host.hook(dict(payload, hook_event_name='Stop', last_assistant_message='Old round.'), self.backend)
         self.assertEqual(reply, {})
 
+    def test_resume_does_not_move_a_pinned_run_to_a_different_build(self):
+        from unittest.mock import patch
+        before = self.budget_bytes()
+        with patch.object(host, 'origin_prompt', return_value={'build_sha256':'old'}), \
+             patch.object(host, 'observed_build', return_value='new'):
+            result, code = commands.resume(self.root, self.backend, 'replacement')
+        self.assertEqual((code, result['state'], result['resumed']), (3, 'runtime-mismatch', False))
+        self.assertEqual(self.budget_bytes(), before)
+        self.assertEqual(commands.status(self.root)['state'], 'active')
+
     def test_active_resume_preserves_owner_and_map(self):
         initial = self.f.view()
         owner_path = host.session_path(self.state/'evidence/host', self.backend, self.session)
@@ -551,6 +561,30 @@ class GoalCommands(unittest.TestCase):
         self.assertEqual(host.hook(dict(stop, stop_hook_active=True), self.backend), {})
         host.hook(dict(payload, hook_event_name='UserPromptSubmit', prompt='What is the status?'), self.backend)
         self.assertEqual(host.hook(stop, self.backend), {})
+
+    def test_stop_must_wait_for_external_worker_without_native_child_identity(self):
+        view, _ = self.f.request(claim='no', correct=False)
+        command = view['actions']['close']['command']
+        payload = dict(session_id=self.session, cwd=str(self.root))
+        stop = dict(payload, hook_event_name='Stop', last_assistant_message='Round booked.')
+        self.assertEqual(host.hook(dict(payload, hook_event_name='PreToolUse', tool_name='Bash',
+                                       tool_input={'command':command}), self.backend), {})
+        self.f.execute(self.f.view(), 'close', expected=2)
+        folder = self.state/'evidence/host'
+        current = host.active(folder,self.root)
+        key = uuid.uuid4().hex
+        target = folder/('attempt-'+key+'.json')
+        row = dict(version=1, run=current['run'],id=key,backend=self.backend,session=self.session,
+                   project=str(self.root),wave=None,task=None,agent_id=None,call_id=None,ready=None,
+                   phase='delegated',outcome='running',delegated=dict(status='sending'))
+        host.save(target, row)
+        reply = host.hook(stop, self.backend)
+        self.assertFalse(reply.get('decision') == 'block' and 'Continue the authorized repair' in reply.get('reason',''),
+                         'WAIT_CONFLICT: ordinary Stop prompted a second repair')
+        self.assertEqual(reply, {})
+        host.save(target, dict(row,phase='returned',outcome='returned',delegated=dict(status='returned')))
+        self.assertEqual(host.hook(stop,self.backend)['decision'],'block')
+        self.assertEqual(host.hook(stop,self.backend), {})
 
     def test_pause_cancels_real_owned_process_but_waits_for_native_terminal_before_resume(self):
         item = self.worker()

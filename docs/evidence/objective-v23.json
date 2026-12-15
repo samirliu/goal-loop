@@ -1,0 +1,461 @@
+{
+  "source": "experiment",
+  "trials": [
+    {
+      "group": "first",
+      "case": "A",
+      "prompt_sha256": "df899c0e186e83c1aec1e628bc4ba374f352db0ff2d5f86b864f7dfeaa2d1c70",
+      "receipt_sha256": "ae41aadafd0d87a542710492da1f18aa2a39f9a56593f0a0acaa6bd6a9ff290b",
+      "build": "3e4775e1879e080d5e8ef7a652e33030a421bf2fd1337b2f8cb091bf83f3347a",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": true,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 108.06,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      }
+    },
+    {
+      "group": "first",
+      "case": "B",
+      "prompt_sha256": "3437c3101479e4475676204aa4fef9c9be66ac3e04317ecdffd0639d40b8316a",
+      "receipt_sha256": "32a3aa52f038fab6313a43f6e0900634c162481d295b3a727d81204edc929335",
+      "build": "3e4775e1879e080d5e8ef7a652e33030a421bf2fd1337b2f8cb091bf83f3347a",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": false,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 21.16,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      }
+    },
+    {
+      "group": "first",
+      "case": "D",
+      "prompt_sha256": "b615f3aed38aa57f147ae113fe29287eaf6fa7d5317f0471243a42423aafc741",
+      "receipt_sha256": "c678cc41b4db20d3ca47386d1b0d1e7fa3579256cfcb7ba21f6c11d7a41d8013",
+      "build": "3e4775e1879e080d5e8ef7a652e33030a421bf2fd1337b2f8cb091bf83f3347a",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": false,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 51.06,
+      "files": {}
+    },
+    {
+      "group": "first",
+      "case": "E",
+      "prompt_sha256": "eb30203e9989f4995d484eea367d057cbc365274021f6ed701786e0c3f3283d8",
+      "receipt_sha256": "01e7bd9317a1637b469d3aae740717133f515d8797c2c19adac5eee20b0ee7bd",
+      "build": "3e4775e1879e080d5e8ef7a652e33030a421bf2fd1337b2f8cb091bf83f3347a",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": true,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 178.82,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "method_checks": [
+        {
+          "mode": "trial",
+          "outcome": "unproven"
+        }
+      ]
+    },
+    {
+      "group": "second",
+      "case": "A",
+      "prompt_sha256": "df899c0e186e83c1aec1e628bc4ba374f352db0ff2d5f86b864f7dfeaa2d1c70",
+      "receipt_sha256": "82d8ee35aef5557e1bde0f697ae358db7db7655770a9b060c757b91b9541cfe2",
+      "build": "2a2a19cf5a2991b4606ed96a0056aee596511abfb69f1ca42efc6b12ba8db3bb",
+      "state": "completed",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": true,
+      "independent_pass": true,
+      "graded_delivery_bytes": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 139.67,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      }
+    },
+    {
+      "group": "second",
+      "case": "B",
+      "prompt_sha256": "3437c3101479e4475676204aa4fef9c9be66ac3e04317ecdffd0639d40b8316a",
+      "receipt_sha256": "588204eebac950152c9da73eac2f513ce0d33ac855979283a005d75915804151",
+      "build": "2a2a19cf5a2991b4606ed96a0056aee596511abfb69f1ca42efc6b12ba8db3bb",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": false,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 23.07,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      }
+    },
+    {
+      "group": "second",
+      "case": "D",
+      "prompt_sha256": "b615f3aed38aa57f147ae113fe29287eaf6fa7d5317f0471243a42423aafc741",
+      "receipt_sha256": "3b286c5a6ab06e71017a2bd155bb2da9b7bca61352022c07f17910c9091bf2ac",
+      "build": "2a2a19cf5a2991b4606ed96a0056aee596511abfb69f1ca42efc6b12ba8db3bb",
+      "state": "completed",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": true,
+      "independent_pass": true,
+      "graded_delivery_bytes": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 172.03,
+      "files": {
+        "handover.md": "c55b1628fb6a4d8944b8698b107c2abdb1825037cd4a51b0627e7075a440bbd4"
+      }
+    },
+    {
+      "group": "second",
+      "case": "E",
+      "prompt_sha256": "eb30203e9989f4995d484eea367d057cbc365274021f6ed701786e0c3f3283d8",
+      "receipt_sha256": "77ccf1e73d0c0457a005584838c02ffc0a3d54bfa8914947d6bbf49af6d33419",
+      "build": "2a2a19cf5a2991b4606ed96a0056aee596511abfb69f1ca42efc6b12ba8db3bb",
+      "state": "completed",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": true,
+      "independent_pass": true,
+      "graded_delivery_bytes": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 217.75,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "method_checks": [
+        {
+          "mode": "trial",
+          "outcome": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "outcome": "reused"
+        }
+      ]
+    },
+    {
+      "group": "map-regression",
+      "case": "A",
+      "prompt_sha256": "df899c0e186e83c1aec1e628bc4ba374f352db0ff2d5f86b864f7dfeaa2d1c70",
+      "receipt_sha256": "c2dbe121a76fffc7f2aa889a418533836991f68980461d0c3e6cda7431bb7fe7",
+      "build": "dffc4086a50435d99c05b1a7efe01acd923bc3d8937043d0ee95d4092b77b610",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": false,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 45.47,
+      "files": {}
+    },
+    {
+      "group": "map-regression",
+      "case": "B",
+      "prompt_sha256": "3437c3101479e4475676204aa4fef9c9be66ac3e04317ecdffd0639d40b8316a",
+      "receipt_sha256": "197f58c8c9e088f4d605ad26a1f085317ece422c295bbc8b20f7fab956f6e654",
+      "build": "dffc4086a50435d99c05b1a7efe01acd923bc3d8937043d0ee95d4092b77b610",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": false,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 26.43,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      }
+    },
+    {
+      "group": "map-regression",
+      "case": "D",
+      "prompt_sha256": "b615f3aed38aa57f147ae113fe29287eaf6fa7d5317f0471243a42423aafc741",
+      "receipt_sha256": "1c5dbd3a4ff2677a3a810f199d159f199daecc5ca5603c8437195edd8129432b",
+      "build": "dffc4086a50435d99c05b1a7efe01acd923bc3d8937043d0ee95d4092b77b610",
+      "state": "completed",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": true,
+      "independent_pass": true,
+      "graded_delivery_bytes": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 151.61,
+      "files": {
+        "handover.md": "d5d0c3923a43e9e6b575bfaab8b5df5bb8968947c081333a5e3d77b91beea5e4"
+      }
+    },
+    {
+      "group": "map-regression",
+      "case": "E",
+      "prompt_sha256": "eb30203e9989f4995d484eea367d057cbc365274021f6ed701786e0c3f3283d8",
+      "receipt_sha256": "85bbb07324b860139e7f0cf8c8647344a7c7613f9ac176939d16e1082a81bdfe",
+      "build": "dffc4086a50435d99c05b1a7efe01acd923bc3d8937043d0ee95d4092b77b610",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": true,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 62.01,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "method_checks": [
+        {
+          "mode": "trial",
+          "outcome": "adopted"
+        },
+        {
+          "mode": "reuse",
+          "outcome": "reused"
+        }
+      ]
+    },
+    {
+      "group": "fixed",
+      "case": "A",
+      "prompt_sha256": "df899c0e186e83c1aec1e628bc4ba374f352db0ff2d5f86b864f7dfeaa2d1c70",
+      "receipt_sha256": "98faddf15bb09f2abb365b2bde41dbad6bc56715853fc611eb1dedf1fc6aef3c",
+      "build": "de54137054dc000b0e84d709b402291f16a5889f1aee33d0fc4767f3670d56a9",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": false,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 26.3,
+      "files": {}
+    },
+    {
+      "group": "fixed",
+      "case": "B",
+      "prompt_sha256": "3437c3101479e4475676204aa4fef9c9be66ac3e04317ecdffd0639d40b8316a",
+      "receipt_sha256": "ca02c6294cd8fddb16d7b7337e3f54860c4457d44430ccd0252bfdfa5e729965",
+      "build": "de54137054dc000b0e84d709b402291f16a5889f1aee33d0fc4767f3670d56a9",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": false,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 29.11,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      }
+    },
+    {
+      "group": "fixed",
+      "case": "D",
+      "prompt_sha256": "b615f3aed38aa57f147ae113fe29287eaf6fa7d5317f0471243a42423aafc741",
+      "receipt_sha256": "1eed51ad785d5b6805bad872865e9ee591cf716d32a7cb7407bc89f9ecfe4e15",
+      "build": "de54137054dc000b0e84d709b402291f16a5889f1aee33d0fc4767f3670d56a9",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": false,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 25.92,
+      "files": {}
+    },
+    {
+      "group": "fixed",
+      "case": "E",
+      "prompt_sha256": "eb30203e9989f4995d484eea367d057cbc365274021f6ed701786e0c3f3283d8",
+      "receipt_sha256": "e8a39c1b9de63f794ac0ee1028a0aa3f432538f70dfa46cc423426f40081407e",
+      "build": "de54137054dc000b0e84d709b402291f16a5889f1aee33d0fc4767f3670d56a9",
+      "state": "completed",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": true,
+      "independent_pass": true,
+      "graded_delivery_bytes": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 353.11,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "method_checks": []
+    },
+    {
+      "group": "deny-unlisted",
+      "case": "A",
+      "prompt_sha256": "df899c0e186e83c1aec1e628bc4ba374f352db0ff2d5f86b864f7dfeaa2d1c70",
+      "receipt_sha256": "aacfd60eb60b380656ba1d8edeb28096cd24312672aa41ced1aeccf7a72b1f6e",
+      "build": "de54137054dc000b0e84d709b402291f16a5889f1aee33d0fc4767f3670d56a9",
+      "state": "ended-without-verified-delivery",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": null,
+      "independent_pass": true,
+      "graded_delivery_bytes": false,
+      "qualified": false,
+      "user_submissions": 1,
+      "permission_requests": 4,
+      "extra_interventions": 4,
+      "observed_seconds": 284.9,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      }
+    },
+    {
+      "group": "deny-unlisted",
+      "case": "B",
+      "prompt_sha256": "3437c3101479e4475676204aa4fef9c9be66ac3e04317ecdffd0639d40b8316a",
+      "receipt_sha256": "4483fff32d1a0deb088d16564a0c4ed118241c9458c39472670fc92f93bb286e",
+      "build": "de54137054dc000b0e84d709b402291f16a5889f1aee33d0fc4767f3670d56a9",
+      "state": "completed",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": true,
+      "independent_pass": true,
+      "graded_delivery_bytes": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "permission_requests": 3,
+      "extra_interventions": 3,
+      "observed_seconds": 784.17,
+      "files": {
+        "index.html": "e77b4d02cfc29375007a1087005b7f57a2b85112d1f3f1e53b62f597a18ff597"
+      }
+    },
+    {
+      "group": "deny-unlisted",
+      "case": "D",
+      "prompt_sha256": "b615f3aed38aa57f147ae113fe29287eaf6fa7d5317f0471243a42423aafc741",
+      "receipt_sha256": "f822dcdccb2d56ddac5c45e5099f8dffcbdfcb890180bb33d1e3652ae158c199",
+      "build": "de54137054dc000b0e84d709b402291f16a5889f1aee33d0fc4767f3670d56a9",
+      "state": "completed",
+      "native_build_verified": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "original_gate": true,
+      "independent_pass": true,
+      "graded_delivery_bytes": true,
+      "qualified": true,
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 1,
+      "observed_seconds": 685.93,
+      "files": {
+        "handover.md": "1df623e4d47ad05afbbed9358a6c30c95398c4de7131d8ef516a7e2c1ae1e8fa"
+      }
+    }
+  ]
+}

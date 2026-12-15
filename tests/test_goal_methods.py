@@ -785,12 +785,26 @@ class MethodEvidence(unittest.TestCase):
                 self.write('a approved [source:1]\n')
                 self.assertIsNone(self.methods.use(self.root, self.rows[-1]['method_work'], 'a'))
 
+    def test_wait_settles_prior_but_suppresses_a_second_proposal(self):
+        work = self.trial()
+        self.tool('Read', self.file)
+        self.write('a current\nb current\n')
+        self.check(before={'routing_inputs': {'in_flight': True}})
+        latest = self.rows[-1]
+        self.assertNotIn('method_work', latest)
+        self.assertEqual(latest['method_outcome']['status'], 'adopted')
+        self.assertEqual(latest['method_outcome']['method_id'], work['selected']['id'])
+        self.assertEqual(latest['method_outcome']['decision'], self.rows[-2]['id'])
+        self.assertFalse(self.advice)
+
     def test_gate_regression_retires_the_trial_and_requires_recheck(self):
         self.trial()
         self.tool('Read', self.file)
         self.write('a current\nb current\n')
         self.check(guards=False)
         result = self.rows[-2]['method_work']['result']
+        self.assertEqual(self.rows[-1]['method_outcome']['affected'], ['answer'])
+        self.assertNotIn('selected',self.rows[-1].get('method_work',{}))
         self.assertEqual(
             (result['status'], result['affected'], result['depth']),
             ('reverted', ['answer'], 0),

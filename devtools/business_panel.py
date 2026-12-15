@@ -17,6 +17,12 @@ import sys
 import cc_haha_live_task as live
 
 CASES = Path(__file__).resolve().parent/'live_cases'
+# This comparison is a frozen cohort. Adding a commissioning fixture must not
+# add a post-hoc observation or replace one of its registered cases.
+PANEL = ('field5/editorial', 'field5/migration', 'field5/programme',
+         'field5/reconciliation', 'field5/wayfinding', 'freight-settlement',
+         'localization', 'public-notices', 'refunds', 'release-summary', 'rollout',
+         'routing-migration')
 # Each ordinary job has a public example and separate, hand-calculated acceptance cases.
 OPERATIONS = {
     'outage': ('Given half-open downtime intervals [start,end] in minutes, return total offline '
@@ -88,8 +94,8 @@ def prepare(root):
         raise ValueError('use a new evidence directory outside this repository')
     root.mkdir(parents=True)
     cases = root/'cases'
-    for task in sorted(CASES.rglob('task.json')):
-        case = task.parent
+    for name in PANEL:
+        case = CASES/name
         dest = cases/case.name
         shutil.copytree(case/'project', dest/'project', ignore=shutil.ignore_patterns('__pycache__'))
         for name in ('grade.py', 'task.json'):

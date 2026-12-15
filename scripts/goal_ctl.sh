@@ -185,9 +185,14 @@ case "$cmd" in
         || { echo "CTL: ERROR stamp-refused: $ac_id is not a single-line AC (no expected: on the AC line - put the whole check in one line inside backticks; do not wrap it)" >&2; exit 2; }
       printf '%s\n' "$body" | grep -q 'check:' \
         || { echo "CTL: ERROR stamp-refused: $ac_id has no check: field (every AC needs a failable named check)" >&2; exit 2; }
-      exp=$(gp_ac_expected "$project" "$ac_id" | tr -d '[:space:]')
+      literal_expected=$(gp_ac_expected "$project" "$ac_id")
+      exp=${literal_expected//[[:space:]]/}
       [ -n "$exp" ] \
         || { echo "CTL: ERROR stamp-refused: $ac_id expected: token is empty after parse (single-line AC required)" >&2; exit 2; }
+      if [[ "$exp" == exit=* ]] && [ "$(gp_classify_expected "$literal_expected")" = invalid-exit ]; then
+        echo "CTL: ERROR stamp-refused: $ac_id requires expected: exit=N (0-255) alone. Print GOAL_CASES on checker stdout." >&2
+        exit 2
+      fi
     done
     forge_freeze=""
     # The declared finite probe scope is approved with the existing freeze.

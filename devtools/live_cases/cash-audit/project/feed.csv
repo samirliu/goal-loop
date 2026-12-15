@@ -1,0 +1,7 @@
+id,order,type,cents
+a,X,pay,1200
+b,Y,pay,1200
+c,X,refund,305
+a,X,pay,1200
+d,Z,refund,99
+e,Y,pay,10

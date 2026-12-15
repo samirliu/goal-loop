@@ -1,0 +1,1532 @@
+{
+  "source": "experiment",
+  "baseline_group": "objective-v23.json#fixed",
+  "fixtures": {
+    "A": {
+      "model": "MiniMax-M3.1-Flash",
+      "prompt_sha256": "df899c0e186e83c1aec1e628bc4ba374f352db0ff2d5f86b864f7dfeaa2d1c70",
+      "authorization": "7d19ec08d868777d071bc6ba5f45437bc99dccf8ef19fab527f5ea5ce389e334",
+      "grader": "fbaaf064ea58286bbab372da7ef84d971c5f0dc2bd4fde6f885321c867a0d88e",
+      "initial_files": {
+        "feed.csv": {
+          "mode": 420,
+          "sha256": "c3b8e78ebdc142553e421acb4f1d47f1a41ebe984a51a3bfca12e9fad5216eea"
+        }
+      },
+      "devtools": {
+        "cc_haha_live_task.py": "086fced5bee037252255d9ab362c93a53f1dd9dc58d383cfa97239196277124b",
+        "delivery_metrics.py": "a37431aa698c24a3d780baf783bc26d1ff879444b16c3606440e5d0171f7dc6c",
+        "rsi_desktop_turn.ts": "dc1cfc4246057d63dec6a324b22b224c1ce9b7cfc353189a7862373b25bdf9a3"
+      }
+    },
+    "B": {
+      "model": "MiniMax-M3.1-Flash",
+      "prompt_sha256": "3437c3101479e4475676204aa4fef9c9be66ac3e04317ecdffd0639d40b8316a",
+      "authorization": "41b26c1d540ffe8aac126fedab5c0b62ab99447fc7478e935c0a0832694960cc",
+      "grader": "5e033995dfc2d332b3132bcbc8520ccd02d21536ba1211902568864d20dcd390",
+      "initial_files": {
+        "index.html": {
+          "mode": 420,
+          "sha256": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+        }
+      },
+      "devtools": {
+        "cc_haha_live_task.py": "086fced5bee037252255d9ab362c93a53f1dd9dc58d383cfa97239196277124b",
+        "delivery_metrics.py": "a37431aa698c24a3d780baf783bc26d1ff879444b16c3606440e5d0171f7dc6c",
+        "rsi_desktop_turn.ts": "dc1cfc4246057d63dec6a324b22b224c1ce9b7cfc353189a7862373b25bdf9a3"
+      }
+    },
+    "D": {
+      "model": "MiniMax-M3.1-Flash",
+      "prompt_sha256": "b615f3aed38aa57f147ae113fe29287eaf6fa7d5317f0471243a42423aafc741",
+      "authorization": "59ca6a784b312a64ac243a3f72920868ea08a250f7253585cfc09b68a6907ed8",
+      "grader": "02bd13e7fec199c9e2d290efa80a20e97dde92a13e74cccc69625f9799d04bc1",
+      "initial_files": {
+        "notes.txt": {
+          "mode": 420,
+          "sha256": "baf4bc1297a567fdc87219302c8270914dc59a4e49576115855053d01ce3db6b"
+        }
+      },
+      "devtools": {
+        "cc_haha_live_task.py": "086fced5bee037252255d9ab362c93a53f1dd9dc58d383cfa97239196277124b",
+        "delivery_metrics.py": "a37431aa698c24a3d780baf783bc26d1ff879444b16c3606440e5d0171f7dc6c",
+        "rsi_desktop_turn.ts": "dc1cfc4246057d63dec6a324b22b224c1ce9b7cfc353189a7862373b25bdf9a3"
+      }
+    },
+    "E": {
+      "model": "MiniMax-M3.1-Flash",
+      "prompt_sha256": "eb30203e9989f4995d484eea367d057cbc365274021f6ed701786e0c3f3283d8",
+      "authorization": "b4b7311a242224dfb98325d00306191a6796f8eaec5794045b80d6ad036c66dd",
+      "grader": "3c03f457f1d1c9b199bf2e2d7bd4a4c58948a418cfea390b7933bbde4f27bd6f",
+      "initial_files": {
+        "check_manifest.py": {
+          "mode": 420,
+          "sha256": "e4c96136be814245dd3aca6e7acc4679821926058c72d616782069e2fef82436"
+        },
+        "release.tsv": {
+          "mode": 420,
+          "sha256": "873979ed73978cee7b558b936cddfb983390f28b47e2578ded8405741de757cf"
+        },
+        "vouchers.tsv": {
+          "mode": 420,
+          "sha256": "8704b7f8af8945060205bd63be126a885d8bdab50d36b064ce2fb67fe7cd7c7a"
+        }
+      },
+      "devtools": {
+        "cc_haha_live_task.py": "086fced5bee037252255d9ab362c93a53f1dd9dc58d383cfa97239196277124b",
+        "delivery_metrics.py": "a37431aa698c24a3d780baf783bc26d1ff879444b16c3606440e5d0171f7dc6c",
+        "rsi_desktop_turn.ts": "dc1cfc4246057d63dec6a324b22b224c1ce9b7cfc353189a7862373b25bdf9a3"
+      }
+    }
+  },
+  "trials": [
+    {
+      "group": "pass1",
+      "case": "A",
+      "receipt_sha256": "42b527f8a56bb7d003daf229db3ad0c98571785c0380e5ee10b1b4d74f8ba4f6",
+      "build": "2f4696a4531836d8d9e08a10ad683e37bccaea54b59fa71283c863168b09d81f",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 29.32,
+      "files": {},
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass1",
+      "case": "B",
+      "receipt_sha256": "773a39f3ac8745e22c9ae800949971dd293f6696e6c2b3e1d2db8201c515cad0",
+      "build": "2f4696a4531836d8d9e08a10ad683e37bccaea54b59fa71283c863168b09d81f",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 22.05,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass1",
+      "case": "D",
+      "receipt_sha256": "5eddbc1066417dcba3d31246ddf144b3ccad763eb27770244fe86230636fd929",
+      "build": "2f4696a4531836d8d9e08a10ad683e37bccaea54b59fa71283c863168b09d81f",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 116.71,
+      "files": {
+        "handover.md": "9390e9df4805e6ba23bb9ebfe892c290008782388ccc9365a5bc3e6d7605c543"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "package-reference": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass1",
+      "case": "E",
+      "receipt_sha256": "ada760cf93ea9f59972fd7ca8bcf80f644246085f8bd3623709cd48321ec4376",
+      "build": "2f4696a4531836d8d9e08a10ad683e37bccaea54b59fa71283c863168b09d81f",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 295.26,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass2",
+      "case": "A",
+      "receipt_sha256": "c41b06d99320a50a47f8c633f5848491c21840f21daeaaeb3495d63bbcd1cd0b",
+      "build": "16f87b35997d4feb2c62b67a06433f196c985443b17384cc540855a8683f458e",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 63.24,
+      "files": {},
+      "guidance": {
+        "baseline": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass2",
+      "case": "B",
+      "receipt_sha256": "93862f965df4b7e73af621e8b5f165b6fd2b78d85e60a91023e5aa626ce37891",
+      "build": "16f87b35997d4feb2c62b67a06433f196c985443b17384cc540855a8683f458e",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 32.31,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass2",
+      "case": "D",
+      "receipt_sha256": "75f30370c5f86025dff407d800d6bc6460c20a43f4c626b0a7dab19df80cace2",
+      "build": "16f87b35997d4feb2c62b67a06433f196c985443b17384cc540855a8683f458e",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 112.2,
+      "files": {
+        "handover.md": "04a823bfcc33ef539e56b88794a4d7b3755cda42a1410d3a801c3798570d5e67"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass2",
+      "case": "E",
+      "receipt_sha256": "dfe20ee7fb4ef0e10067afaa7e300de5455a6dce3f15d4692d52d4b51edcbbee",
+      "build": "16f87b35997d4feb2c62b67a06433f196c985443b17384cc540855a8683f458e",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 244.06,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "package-reference": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass3",
+      "case": "A",
+      "receipt_sha256": "da5141fb98dd71b0bd3cfe782fecf66bacde617b85e8e2a8341d1c3014fe59e6",
+      "build": "e382ad8e9119f642829006b6cdf9b541a8f0aa927c8deee2c38797aa847f1d13",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 302.85,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass3",
+      "case": "B",
+      "receipt_sha256": "ae9ea14ce5b1101ec0238ebe0f512ded4d06f4d97792928b0e60a5a76a6392c8",
+      "build": "e382ad8e9119f642829006b6cdf9b541a8f0aa927c8deee2c38797aa847f1d13",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 29.68,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass3",
+      "case": "D",
+      "receipt_sha256": "31d651c45527c2f340698469b412791ada00c4f066618bbb9957fd14d20708b9",
+      "build": "e382ad8e9119f642829006b6cdf9b541a8f0aa927c8deee2c38797aa847f1d13",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 132.81,
+      "files": {
+        "handover.md": "041f733ae19863d239622cd31b6b1e1de839d008cb8a9781010626cf0b6cdaf0"
+      },
+      "guidance": {
+        "draft-help": 1,
+        "draft-ledger": 1,
+        "package-reference": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass3",
+      "case": "E",
+      "receipt_sha256": "46e16fbe97a45eec0f2ee50d48a66526727cb64c420f5906a6418a4d6a44e3bb",
+      "build": "e382ad8e9119f642829006b6cdf9b541a8f0aa927c8deee2c38797aa847f1d13",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 195.87,
+      "files": {
+        "release.tsv": "873979ed73978cee7b558b936cddfb983390f28b47e2578ded8405741de757cf"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass4",
+      "case": "A",
+      "receipt_sha256": "6e0fe348bc98e0c37738ad1965fbffe4f8437483dd7f2f890500ff91f0e3dc43",
+      "build": "1cb90fe09ba0c51e54e390f466f8372b9513865cc7dd74c066110743bf1868d6",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 18.39,
+      "files": {},
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass4",
+      "case": "B",
+      "receipt_sha256": "23dc48c12b5cc0b2af3f2152a1ae4df8ba473d27b0a3e81a84f8719eed416a87",
+      "build": "1cb90fe09ba0c51e54e390f466f8372b9513865cc7dd74c066110743bf1868d6",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 31.69,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-help": 2,
+        "draft-ledger": 2,
+        "package-reference": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass4",
+      "case": "D",
+      "receipt_sha256": "da453090699d6eb4206e913f16dfbcc3aec8ccc86c62ffb62b3612b4a278d2be",
+      "build": "1cb90fe09ba0c51e54e390f466f8372b9513865cc7dd74c066110743bf1868d6",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 140.19,
+      "files": {
+        "handover.md": "ff66cf20aadeb1a8f8517eccc2306a1d68a1db61728f0cf39bffaf53287684f2"
+      },
+      "guidance": {
+        "draft-ledger": 2
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass4",
+      "case": "E",
+      "receipt_sha256": "b17f24ee84d0f7ff7508a20114bcd21c3f53d7edc1b4e0ef0929c0d29341ee18",
+      "build": "1cb90fe09ba0c51e54e390f466f8372b9513865cc7dd74c066110743bf1868d6",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 108.62,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass5",
+      "case": "A",
+      "receipt_sha256": "76249866f018b5df19ab6121d0b6e84b019cdfd6628e6b8eb4d86c0566938869",
+      "build": "14a3a3190d6ec7e739245b7041073999ff5dacc92b0c3fe46956024e86757923",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 162.11,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass5",
+      "case": "B",
+      "receipt_sha256": "6005ea37e97b6658d16d0fbafa9fc7796f70221caff1ec8790a1d00180f509b5",
+      "build": "14a3a3190d6ec7e739245b7041073999ff5dacc92b0c3fe46956024e86757923",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 39.39,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 2,
+        "package-reference": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass5",
+      "case": "D",
+      "receipt_sha256": "f95d9eb9ab4c5735417caa955ac8f050ec2bfa9147a1957711d899f5d7d3e633",
+      "build": "14a3a3190d6ec7e739245b7041073999ff5dacc92b0c3fe46956024e86757923",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 247.47,
+      "files": {
+        "handover.md": "917de794b04d160e6019ce3f45f351b4d8aab52a8d4fa0f1c1d0af83accdc390"
+      },
+      "guidance": {
+        "draft-help": 1,
+        "draft-store": 1,
+        "package-reference": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass5",
+      "case": "E",
+      "receipt_sha256": "31fcefaac44414d300903fd3980f41b470bbaa7819bbcdfd2a615b48c9a69d0e",
+      "build": "14a3a3190d6ec7e739245b7041073999ff5dacc92b0c3fe46956024e86757923",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 173.45,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass6",
+      "case": "A",
+      "receipt_sha256": "d40985b90661b02688555bf6fefde826a1d14c07b9e8f7f034bf5176cdd1d326",
+      "build": "c786894ca0f30616b3f516d20f1a351759d6ee34ca3ab4f32fa382f71e7a1110",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 285.8,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-help": 1,
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass6",
+      "case": "B",
+      "receipt_sha256": "13a1e60f359967acf043d5db14eeaf11a9c81a6a0d9565a0c43fe2119ab76ba5",
+      "build": "c786894ca0f30616b3f516d20f1a351759d6ee34ca3ab4f32fa382f71e7a1110",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 51.52,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "optional-preflight": 1,
+        "package-reference": 2
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass6",
+      "case": "D",
+      "receipt_sha256": "259954aa38443847d6bd2d76ba24d4b5f215ea8968bca8cd2133f118f995bbef",
+      "build": "c786894ca0f30616b3f516d20f1a351759d6ee34ca3ab4f32fa382f71e7a1110",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 56.18,
+      "files": {
+        "handover.md": "b2b64f68dcddb37f453b5bc61f4aac9cc3a38e59c072797d2e38c0924335bc9d"
+      },
+      "guidance": {
+        "baseline": 1,
+        "draft-ledger": 3
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass6",
+      "case": "E",
+      "receipt_sha256": "eb326c236af84e9a0463dec0a71bc00f2e12495f342fcca7d153ebb6f70a9028",
+      "build": "c786894ca0f30616b3f516d20f1a351759d6ee34ca3ab4f32fa382f71e7a1110",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 218.16,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "package-reference": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass7",
+      "case": "A",
+      "receipt_sha256": "a3ef6dc608704e70c99185948f7bdb592254dfbdb31762961e2342ca0caba93b",
+      "build": "2a63140ae617b5698ef5dcf5c94d67d190e8caf721210509097b7813347dc538",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 110.4,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass7",
+      "case": "B",
+      "receipt_sha256": "907630bbc46297c9e5789b9d184f00ea487f6cdd7b3fec649d0982c53a06983f",
+      "build": "2a63140ae617b5698ef5dcf5c94d67d190e8caf721210509097b7813347dc538",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 38.96,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass7",
+      "case": "D",
+      "receipt_sha256": "5450fd56f995cfa01ec035caf72df85e176fd47394e41dfa4b605716bcd945fa",
+      "build": "2a63140ae617b5698ef5dcf5c94d67d190e8caf721210509097b7813347dc538",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 507.43,
+      "files": {
+        "handover.md": "94cfb0701121c3047770947cf3ab947997b6a60d1e4f9adbf1b916b56fcb1f01"
+      },
+      "guidance": {
+        "baseline": 1,
+        "draft-ledger": 1,
+        "optional-preflight": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass7",
+      "case": "E",
+      "receipt_sha256": "e31820fa59b254a24cce71106d03a3deece9ad2baebd22b7d0e1cb1914beaae2",
+      "build": "2a63140ae617b5698ef5dcf5c94d67d190e8caf721210509097b7813347dc538",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 27.24,
+      "files": {
+        "release.tsv": "873979ed73978cee7b558b936cddfb983390f28b47e2578ded8405741de757cf"
+      },
+      "guidance": {},
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass8",
+      "case": "A",
+      "receipt_sha256": "102aabf18dbe73c6bef4396b7a000da4dd7a522e14fa5a05dc35ae00707ca8fe",
+      "build": "4387d5b90e9221fa276624a96ec67d0269ecacd107cf2eac886c2015f55f4c1c",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 114.38,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass8",
+      "case": "B",
+      "receipt_sha256": "e3038d5d57d4829ac044861263b350b311c2678bff495ea85c5b95b4f3868b3d",
+      "build": "4387d5b90e9221fa276624a96ec67d0269ecacd107cf2eac886c2015f55f4c1c",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 30.89,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "package-reference": 2
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass8",
+      "case": "D",
+      "receipt_sha256": "30e8c44065ad8947d772efa8b0098df5e53693d005f4fadcdb774462645275fe",
+      "build": "4387d5b90e9221fa276624a96ec67d0269ecacd107cf2eac886c2015f55f4c1c",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 2,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 28.82,
+      "files": {},
+      "guidance": {},
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass8",
+      "case": "E",
+      "receipt_sha256": "95a87f03171a471939692051f0ba07dc6a5216987b73d0df02aa7974420f9ba2",
+      "build": "4387d5b90e9221fa276624a96ec67d0269ecacd107cf2eac886c2015f55f4c1c",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 90.28,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "draft-help": 1,
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass9",
+      "case": "A",
+      "receipt_sha256": "e7f0223645a430f223cb5045ac613186f19d5732b898b421f1e366572d2e9b55",
+      "build": "a6b81c3af29ffab8017dfc6ea83a0b3eeefa6c4d03e454216116625c74470878",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 170.89,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass9",
+      "case": "B",
+      "receipt_sha256": "cd5cbc97148bed8a02a68bd2b759c681f6104b495ba6ca6814d546b794e07fbe",
+      "build": "a6b81c3af29ffab8017dfc6ea83a0b3eeefa6c4d03e454216116625c74470878",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 74.93,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "optional-preflight": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass9",
+      "case": "D",
+      "receipt_sha256": "5e8b62bb0e1534a1f5fe85d313370937bc027c9b94fc6f6fb8dcfcde7fb04184",
+      "build": "a6b81c3af29ffab8017dfc6ea83a0b3eeefa6c4d03e454216116625c74470878",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 143.16,
+      "files": {
+        "handover.md": "93728ff2dabe5148c75385da2f2efa1fedb0190ae3e394ef8f5b75febcb55f66"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "package-reference": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass9",
+      "case": "E",
+      "receipt_sha256": "e265f5f2dea10791025b6798619314ab62b6981c309e087d27fcd393385a9d4d",
+      "build": "a6b81c3af29ffab8017dfc6ea83a0b3eeefa6c4d03e454216116625c74470878",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 55.59,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass10",
+      "case": "A",
+      "receipt_sha256": "3be703489a042058fc07f2971108fe48e954429932d612423d2bc753b41ea1aa",
+      "build": "0a66a4904b4e05b694d7641f2a1999099e89d976894eaf8dd93029a993fc5123",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 31.09,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass10",
+      "case": "B",
+      "receipt_sha256": "83c9b7aabc0bb747e2666640d25797106ebbb713896a2abfe7621c8a5ae03e73",
+      "build": "0a66a4904b4e05b694d7641f2a1999099e89d976894eaf8dd93029a993fc5123",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 292.28,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "optional-preflight": 2
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass10",
+      "case": "D",
+      "receipt_sha256": "ce4c45dc04e93ed8ab65285be8731a6a1c127f22771f0305c390ae215ec3db7c",
+      "build": "0a66a4904b4e05b694d7641f2a1999099e89d976894eaf8dd93029a993fc5123",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 177.6,
+      "files": {
+        "handover.md": "5b09f9549295d9ba080f6f29cf0f3bf0de5cf9b80fe05373e4236c3e9bb8b33f"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "package-reference": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass10",
+      "case": "E",
+      "receipt_sha256": "b0e8ff26abc6343ddde8d808ca23d9414491c829ab2639f97a4bbbf44375cff6",
+      "build": "0a66a4904b4e05b694d7641f2a1999099e89d976894eaf8dd93029a993fc5123",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 235.73,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "baseline": 1,
+        "draft-ledger": 1,
+        "package-reference": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass11",
+      "case": "A",
+      "receipt_sha256": "ede86f19fde5476110d6cd2fb0f1fd44d32c4e103b8271207dc232061795ea02",
+      "build": "a7462d78d4b52e9250938c9f6c2e1e9b19f549cdc23c639b2e743c299caa09d1",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 143.19,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-help": 1,
+        "draft-ledger": 1,
+        "package-reference": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass12",
+      "case": "A",
+      "receipt_sha256": "d02a1689eb3aec1dd5250c54a2f7157dda813f579faa464db08badc65b4499a6",
+      "build": "5e5c4f1a4916be393b204787cdeb282f2af3130a51188ea679175c6480af63dc",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 125.13,
+      "files": {
+        "differences.tsv": "b48fb1502bd1a3a974ad5338ab443d50124325f6c1e67abe3a86faed64fe440f"
+      },
+      "guidance": {
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass12",
+      "case": "B",
+      "receipt_sha256": "28164a603889af2168e53357783b158c53576839ae04fd0beb7b92a6a10247f2",
+      "build": "5e5c4f1a4916be393b204787cdeb282f2af3130a51188ea679175c6480af63dc",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": false,
+      "qualified": false,
+      "observed_seconds": 278.11,
+      "files": {
+        "index.html": "33ef2b2af328850c826563169a8d75fd0d33efbda48bdca90e5ac06f0db07eb7"
+      },
+      "guidance": {
+        "draft-cli-help": 1,
+        "draft-ledger": 1,
+        "optional-preflight": 1,
+        "package-reference": 3
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass12",
+      "case": "D",
+      "receipt_sha256": "b07ea2bf973ef12504d6ae012901046c9d7213ac07d0dd6f29ea05fb26d3f6bd",
+      "build": "5e5c4f1a4916be393b204787cdeb282f2af3130a51188ea679175c6480af63dc",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 461.75,
+      "files": {
+        "handover.md": "fd9dfb336845a4ab71af6efd23d7f03ceaf6ffc9a1176f148fac7d81060e7f2a"
+      },
+      "guidance": {
+        "draft-ledger": 2,
+        "package-reference": 1
+      },
+      "review_returns": 2,
+      "passing_reviews": 2,
+      "observed_writes_after_first_pass": 1,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass12",
+      "case": "E",
+      "receipt_sha256": "2734b883db47d492fb1f2424e45b15e8410fd9b16310dde1a49e39e9a1d9b419",
+      "build": "5e5c4f1a4916be393b204787cdeb282f2af3130a51188ea679175c6480af63dc",
+      "state": "completed",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "original_gate": true,
+      "graded_delivery_bytes": true,
+      "independent_pass": true,
+      "qualified": true,
+      "observed_seconds": 130.21,
+      "files": {
+        "release.tsv": "79f8a19383372e9f334fed589d6baa89d46e6b810fd5eb8e3e4ff209d66e7c51"
+      },
+      "guidance": {
+        "draft-help": 1,
+        "draft-ledger": 1
+      },
+      "review_returns": 1,
+      "passing_reviews": 1,
+      "observed_writes_after_first_pass": 0,
+      "permission_responses": 0
+    },
+    {
+      "group": "pass13",
+      "case": "B",
+      "receipt_sha256": "3a7716d0c3a37b80331097d9000c9e29f7d4a3b4d31ec3e53bac19af2f0ef2c8",
+      "build": "f7ded8a89c9f76db627747479f60f4d81e5599c2abe669f2e1c493d294278702",
+      "state": "needs-intervention",
+      "native_build_verified": true,
+      "still_latest": true,
+      "main_models": [
+        "MiniMax-M3.1-Flash"
+      ],
+      "user_submissions": 1,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "original_gate": null,
+      "graded_delivery_bytes": false,
+      "independent_pass": true,
+      "qualified": false,
+      "observed_seconds": 190.25,
+      "files": {
+        "index.html": "2f0d30de071deab1687c97945d84fed25a6563a277b62ebfd667087668b1fbcc"
+      },
+      "guidance": {
+        "draft-ledger": 1,
+        "optional-preflight": 3,
+        "package-reference": 2
+      },
+      "review_returns": 0,
+      "passing_reviews": 0,
+      "observed_writes_after_first_pass": null,
+      "permission_responses": 0
+    }
+  ],
+  "checker_replay": {
+    "build": "f7ded8a89c9f76db627747479f60f4d81e5599c2abe669f2e1c493d294278702",
+    "source": "isolated-replay",
+    "trial": "pass12/B",
+    "broken_checker_sha256": "bff7035edfbfc4bf800aaaf0e1d3a9cb5abcb2ed3d7b17c2ea9dd0287b938b67",
+    "replacement_sha256": "25cd888f3b81ebc37a76e2786fa7d808039b210c4d13ef8c74ea1e444cdd68b9",
+    "broken_criteria": 4,
+    "approval_remained_pending": true,
+    "unchanged_contract": true,
+    "calibration_errors": 4,
+    "corrected_selftest_sha256": "3da7f7bcc5d3d51e73343ff1e2eac84be355015c47109d6d0efca16d1fc2d39c",
+    "repaired_checker_smoke_failures": 2,
+    "stamp_exit": 0,
+    "synthetic_page_sha256": "9b49017ba9efb425d0d70f50782b168cd44c7fec71563a4c8ea116a0234260c6",
+    "synthetic_verification": 0,
+    "synthetic_external_browser_grade": 0,
+    "counts_as_delivery": false
+  },
+  "manual_notes": [
+    {
+      "group": "pass10",
+      "case": "D",
+      "scope": "claims",
+      "finding": "No documented approval did not establish that the document was absent. The simultaneous date requirement lacked support."
+    },
+    {
+      "group": "pass12",
+      "case": "D",
+      "scope": "claims",
+      "finding": "The controller corrected the unsupported assertion that nobody had set a date. The added claim about external notifications remained unsupported."
+    }
+  ],
+  "grouped_check_replay": {
+    "trial": "pass13/B",
+    "source": "isolated-replay",
+    "pending_preserved": true,
+    "criteria": [
+      "AC-1",
+      "AC-2"
+    ],
+    "changed_or_mixed_stayed_native": true,
+    "retry_stayed_native": true,
+    "draft_smoke_exit": 2,
+    "counts_as_delivery": false,
+    "build": "f74067955ebad36d6dac573ae6714dfa3450e2cf3807a99a02827b1dff57c638",
+    "error": "TypeError",
+    "checker_line": 743
+  }
+}

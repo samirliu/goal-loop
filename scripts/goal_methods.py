@@ -111,7 +111,8 @@ def initial_read(root, payload):
     lines = raw.decode().splitlines()
     if inputs.get('offset', 1) not in (0, 1) or text.splitlines() != lines:
         return None
-    return dict(read=call, path=relative, before=version(raw), cost=len(lines))
+    return dict(read=call, path=relative, before=version(raw), cost=len(lines), size=len(raw),
+                lf=raw.count(b'\n'), crlf=raw.count(b'\r\n'), final_newline=raw.endswith((b'\n', b'\r')))
 
 
 def line_signatures(lines):
@@ -813,6 +814,13 @@ def _fold(root, rows, event, files, *, enabled=True):
             event['method_pending_return'] = pending[0]
             return None
         state = settle(root, prior, event, suites.get(work['criterion']), passed)
+        # Link the new check to the actual trial. A proposal in this event
+        # is separate and may be denied even when that prior trial succeeded.
+        result = work.get('result') or {}
+        if work.get('selected') and result.get('checked') == event['id']:
+            event['method_outcome'] = dict(
+                decision=prior['id'], method_id=work['selected']['id'], criterion=work['criterion'],
+                **{k:result[k] for k in ('status','use','effect','affected','depth','gain') if k in result})
     if not enabled or event.get('action') not in ('repair', 'diagnose', 'change-approach'):
         return None
     key = next((key for key, suite in suites.items() if suite['failed']), None)
@@ -1036,6 +1044,9 @@ def _probe(work, selected):
 
 def decide(root, rows, event, files, *, enabled=True):
     """Settle the prior operation even if there is no budget for another trial."""
+    facts = event.get('before', {}).get('routing_inputs', {})
+    enabled = enabled and not any(facts.get(k) or event.get(k) for k in (
+        'paused','expired','exhausted','stale','permission','in_flight','external_pending'))
     if event.get('method_work'):
         return guidance(root, event) if enabled else None
     if rows and rows[-1] is not event and (legacy := rows[-1].get('method_work')):

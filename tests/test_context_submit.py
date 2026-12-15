@@ -574,7 +574,7 @@ class ContextEntry(unittest.TestCase):
         if event == 'UserPromptSubmit':
             config = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home()/'.claude').resolve()
             fields['transcript_path'] = str(config/'projects'/'goal-loop-fixture'/(self.review_session+'.jsonl'))
-        payload = dict(hook_event_name=event, session_id=self.review_session, cwd=str(self.f.project), **fields)
+        payload = dict(hook_event_name=event, session_id=self.review_session, cwd=fields.pop('cwd',str(self.f.project)), **fields)
         result = subprocess.run([sys.executable, '-I', str(host), 'hook', '--backend', 'claude'],
                                 input=json.dumps(payload), capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
@@ -723,6 +723,393 @@ class ContextEntry(unittest.TestCase):
             fresh = self.f.view()['submissions']['close']['review']['prepare_command']
             new = json.loads(subprocess.check_output(shlex.split(fresh)))
             self.assertNotEqual(new['ticket'], ticket['ticket'])
+
+    def test_optional_baseline_preserves_source_and_requires_the_same_native_read(self):
+        root = self.f.project.resolve()
+        source = root/'input.tsv'
+        source.write_text('expected\tcorrect\n')
+        notes = root/'notes.txt'
+        notes.write_text('first\nsecond\n')
+        self.begin_review_session('Use input.tsv and the project notes. Preserve the sources.')
+        host = self.f.state/'evidence/host'
+        session = json.loads(next(host.glob('session-*.json')).read_text())['payload']
+        native = session['review_transcript']
+        def probe(cmd, transcript=native, **kwargs):
+            return self.native_hook('PreToolUse', tool_name='Bash', tool_input=dict(command=cmd, **kwargs),
+                                    transcript_path=transcript, tool_use_id=uuid.uuid4().hex)
+        def read(content):
+            return self.native_hook('PostToolUse', tool_name='Read', tool_input=dict(file_path=str(notes)),
+                                    transcript_path=native, tool_use_id=uuid.uuid4().hex, tool_response=dict(content=content))
+        cmd = f'shasum -a 256 {source} && wc -c {source}'
+        for invalid in (cmd+'; touch output',cmd.replace('wc -c '+str(source),'wc -c notes.txt')):
+            self.assertEqual(probe(invalid), {})
+        self.assertEqual(probe(cmd,run_in_background=True), {})
+        answer = probe(cmd)['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn(sha256(source.read_bytes()).hexdigest(),answer)
+        self.assertIn(str(source.stat().st_size)+' bytes',answer)
+        self.assertIn('entry',answer)
+        self.assertEqual(probe(cmd), {})
+        query = f'ls -la {root}/.goal && shasum -a 256 {source}'
+        self.assertIn(sha256(source.read_bytes()).hexdigest(),probe(query)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe(query), {})
+        self.assertEqual(probe(query.replace('.goal', 'other')), {})
+        self.assertEqual(probe(query+'; touch output'), {})
+        other = 'shasum -a 256 '+str(notes)
+        self.assertEqual(read('first'), {})
+        self.assertEqual(probe(other), {})
+        receipt = read(notes.read_text())['hookSpecificOutput']['additionalContext']
+        self.assertIn(sha256(notes.read_bytes()).hexdigest(), receipt)
+        self.assertIn('2 text lines', receipt)
+        self.assertIn('only describes the version read', receipt)
+        self.assertEqual(read(notes.read_text()), {})
+        dump = '''python3 -I -c "import sys;data=open('notes.txt','rb').read();sys.stdout.write(repr(data))"'''
+        self.assertEqual(probe(dump+'; touch output'), {})
+        self.assertEqual(probe(dump.replace('rb','wb')), {})
+        self.assertEqual(probe(dump.replace('notes.txt','input.tsv')), {})
+        reroute = probe(dump)['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('2 LF bytes',reroute)
+        self.assertIn('final newline True',reroute)
+        self.assertEqual(probe(dump), {})
+        digest = sha256(notes.read_bytes()).hexdigest()
+        proposed = 'case "$(shasum -a 256 notes.txt)" in '+digest+'*) exit 0;; *) exit 1;; esac'
+        self.assertEqual(probe(proposed.replace(digest,'a'*64)), {})
+        self.assertEqual(probe(proposed+'; touch output'), {})
+        self.assertIn('No command ran',probe(proposed)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe(proposed), {})
+        self.assertEqual(probe(other, 'other'), {})
+        notes.write_text('changed')
+        self.assertEqual(probe(proposed.replace('notes.txt','./notes.txt')), {})
+        self.assertEqual(probe(other), {})
+        notes.write_text('first\nsecond\n')
+        answer = probe(other)['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn(sha256(notes.read_bytes()).hexdigest(),answer)
+        self.assertIn('Read',answer)
+        self.assertNotIn('at entry',answer)
+        self.assertEqual(probe(other), {})
+
+    def test_final_digest_compares_the_entry_input_and_latest_observed_output(self):
+        root = self.f.project.resolve()
+        source = root/'source.tsv'
+        source.write_text('original')
+        self.begin_review_session('Read source.tsv and deliver the answer. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()))
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        folder = root/'.goal/evidence/host'
+        native = json.loads(next(folder.glob('session-*.json')).read_text())['payload']['review_transcript']
+        def probe(command):
+            return self.native_hook('PreToolUse', tool_name='Bash', tool_input=dict(command=command),
+                                    transcript_path=native, tool_use_id=uuid.uuid4().hex)
+        cmd = 'shasum -a 256 source.tsv answer'
+        self.assertEqual(probe(cmd),{})
+        self.native_hook('PostToolUse',tool_name='Write',tool_input=dict(file_path='answer'),
+                         tool_response={}, transcript_path=native, tool_use_id=uuid.uuid4().hex)
+        self.f.execute(self.f.view(),'verify')
+        output = root/'answer'
+        output.write_text('changed')
+        self.assertEqual(probe(cmd),{})
+        output.write_text('correct')
+        self.assertEqual(probe(cmd+'; touch file'),{})
+        self.assertEqual(probe(cmd+' check.py'),{})
+        source.write_text('unexpected')
+        self.assertEqual(probe(cmd),{})
+        source.write_text('original')
+        reason = probe(cmd)['hookSpecificOutput']['permissionDecisionReason']
+        for f in (source,output):
+            self.assertIn(sha256(f.read_bytes()).hexdigest(),reason)
+        self.assertIn('observed write',reason)
+        self.assertIn('entry snapshot',reason)
+        self.assertNotIn('draft',reason)
+        self.assertEqual(probe(cmd),{})
+
+    def test_authored_checker_routes_to_calibration_without_granting_shell_permissions(self):
+        root = self.f.project.resolve()
+        self.begin_review_session('Deliver a checked report. Preserve the source.')
+        folder = self.f.state/'evidence/host'
+        native = json.loads(next(folder.glob('session-*.json')).read_text())['payload']['review_transcript']
+        checker = root/'verify_report.py'
+        checker.write_text('raise SystemExit(1)\n')
+        def notify(transcript):
+            return self.native_hook('PostToolUse', tool_name='Write', tool_input=dict(file_path=str(checker)),
+                                    tool_response={},transcript_path=transcript,tool_use_id=uuid.uuid4().hex)
+        def probe(command):
+            return self.native_hook('PreToolUse', tool_name='Bash', tool_input=dict(command=command),
+                                    transcript_path=native,tool_use_id=uuid.uuid4().hex)
+        self.assertEqual(notify('another'), {})
+        self.assertIn('calibration',notify(native)['hookSpecificOutput']['additionalContext'])
+        for command in ('which node python3; python3 --version',f'python3 -I {checker} --selftest',
+                        f'{sys.executable} -I "{checker}" all'):
+            hint = probe(command)['hookSpecificOutput']
+            self.assertEqual(hint['permissionDecision'],'deny')
+            self.assertIn('approved: PENDING',hint['permissionDecisionReason'])
+            self.assertEqual(probe(command), {})
+        self.assertFalse((self.f.state/'goal.md').exists())
+        self.assertFalse((self.f.state/'evidence/verification-feedback.json').exists())
+
+    def test_repeated_preflight_prompts_a_business_step_and_stays_bounded(self):
+        self.begin_review_session('Make the requested change to the project.')
+        folder = self.f.state/'evidence/host'
+        native = json.loads(next(folder.glob('session-*.json')).read_text())['payload']['review_transcript']
+        def probe(command):
+            return self.native_hook('PreToolUse', tool_name='Bash', tool_input=dict(command=command),
+                                    transcript_path=native,tool_use_id=uuid.uuid4().hex)
+        script = """node -e "const fs=require('fs'); console.log(fs.existsSync('/opt/lib'), require.resolve('example'))" """.strip()
+        self.assertEqual(probe(script),{})
+        first = probe('which node python3')['hookSpecificOutput']
+        second = probe('command -v node')['hookSpecificOutput']
+        self.assertNotEqual(first['permissionDecisionReason'],second['permissionDecisionReason'])
+        self.assertIn('work-plan.md',second['permissionDecisionReason'])
+        for other in (script+' && touch foo', 'node -e "console.log(41+1)"', script+' >other'):
+            self.assertEqual(probe(other),{})
+        last = probe(script)['hookSpecificOutput']
+        self.assertEqual(last['permissionDecision'],'deny')
+        self.assertIn('No command ran',last['permissionDecisionReason'])
+        self.assertEqual(probe(script),{})
+        self.assertEqual(probe('which ruby'),{})
+
+    def test_owned_unregistered_checker_and_private_ledger_return_to_drafting(self):
+        root = self.f.project.resolve()
+        self.begin_review_session('Make controls accessible on narrow screens.')
+        folder = self.f.state/'evidence/host'
+        native = json.loads(next(folder.glob('session-*.json')).read_text())['payload']['review_transcript']
+        script = root/'.goal/checks/accessibility.cjs'
+        script.parent.mkdir(exist_ok=True)
+        script.write_text('throw Error("this script cannot be run by the hook")')
+        notify = self.native_hook('PostToolUse', tool_name='Write', tool_input=dict(file_path=str(script)),
+                              tool_response={},transcript_path=native,tool_use_id=uuid.uuid4().hex)
+        self.assertIn('calibration', notify['hookSpecificOutput']['additionalContext'])
+        def probe(command):
+            return self.native_hook('PreToolUse', tool_name='Bash', tool_input=dict(command=command),
+                                    transcript_path=native,tool_use_id=uuid.uuid4().hex)
+        for cmd in (f'/opt/tools/bin/node {script}', f'cd {folder} && for f in *.json; do echo "$f"; cat "$f"; done'):
+            first = probe(cmd)['hookSpecificOutput']
+            self.assertEqual(first['permissionDecision'], 'deny')
+            self.assertIn('approved: PENDING', first['permissionDecisionReason'])
+            self.assertEqual(probe(cmd), {})
+        self.assertEqual(probe(f'/opt/tools/bin/node {script} && echo unregistered'), {})
+        self.assertEqual(probe(f'cd {root} && cat data.json'), {})
+
+    def test_draft_smoke_replaces_only_the_exact_absolute_authored_check(self):
+        root = self.f.project.resolve()
+        self.begin_review_session('Deliver the saved answer. Automatic approval authorized.')
+        native = json.loads(next((self.f.state/'evidence/host').glob('session-*.json')).read_text())['payload']['review_transcript']
+        checker = root/'.goal/checks/check.py'
+        checker.parent.mkdir(exist_ok=True)
+        checker.write_text('raise SystemExit(0)\n')
+        cmd = shlex.join([sys.executable,'-I',str(checker),'source'])
+        self.author(dict(context=self.f.view()), check=cmd)
+        def probe(command, transcript=native):
+            return self.native_hook('PreToolUse', tool_name='Bash', tool_input=dict(command=command),
+                                    transcript_path=transcript, tool_use_id=uuid.uuid4().hex)
+        self.assertEqual(probe(cmd,'other'), {})
+        self.assertEqual(probe(cmd+' && true'), {})
+        self.assertEqual(probe(cmd.replace('source','other')), {})
+        checker.unlink()
+        checker.symlink_to(root/'check.py')
+        self.assertEqual(probe(cmd), {})
+        checker.unlink()
+        checker.write_text('raise SystemExit(0)\n')
+        result = probe(cmd)['hookSpecificOutput']
+        self.assertEqual(result['permissionDecision'],'deny')
+        self.assertIn(' stamp',result['permissionDecisionReason'])
+        self.assertEqual(probe(cmd), {})
+        self.assertIn('approved: PENDING',(self.f.state/'goal.md').read_text())
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        # The exact same command is a different decision after the draft freezes.
+        wrapped = probe(cmd+'; echo "exit=$?"')['hookSpecificOutput']
+        self.assertIn('goal_context.py verify', wrapped['permissionDecisionReason'])
+        routed = probe(cmd)['hookSpecificOutput']
+        self.assertIn('goal_context.py verify', routed['permissionDecisionReason'])
+        self.assertEqual(probe(cmd), {})
+
+    def test_background_stamp_still_allows_native_result_observation(self):
+        import fcntl
+        self.begin_review_session('Deliver the saved answer. Automatic approval authorized.')
+        native = json.loads(next((self.f.state/'evidence/host').glob('session-*.json')).read_text())['payload']['review_transcript']
+        fd = os.open(self.f.state, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            for event in ('PreToolUse', 'PostToolUse'):
+                result = self.native_hook(event, tool_name='TaskOutput', transcript_path=native,
+                    tool_input=dict(task_id='stamp', block=True), tool_use_id='wait')
+                self.assertEqual(result, {})
+            result = self.native_hook('PreToolUse', tool_name='Bash', transcript_path=native,
+                tool_input=dict(command='echo change > answer'), tool_use_id='write')
+            self.assertEqual(result['hookSpecificOutput']['permissionDecision'], 'deny')
+            self.assertIn('TaskOutput', result['hookSpecificOutput']['permissionDecisionReason'])
+        finally:
+            os.close(fd)
+
+    def test_combined_draft_arguments_need_distinct_exact_registered_checks(self):
+        root = self.f.project.resolve()
+        self.begin_review_session('Deliver the answer. Automatic approval authorized.')
+        folder = self.f.state/'evidence/host'
+        native = json.loads(next(folder.glob('session-*.json')).read_text())['payload']['review_transcript']
+        checker = root/'.goal/checks/compare.py'
+        checker.parent.mkdir(exist_ok=True)
+        checker.write_text('raise SystemExit(0)\n')
+        cmd = shlex.join([sys.executable,'-I',str(checker),str(root/'answer')])
+        self.author(dict(context=self.f.view()),check=cmd+' 240')
+        contract = self.f.state/'goal.md'
+        contract.write_text(contract.read_text().replace('\n## Approval','\n- AC-2 | second | check: `'+cmd+
+                                                        ' 800` | expected: exit=0\n\n## Approval'))
+        def probe(command):
+            return self.native_hook('PreToolUse',tool_name='Bash',tool_input=dict(command=command),
+                                    tool_use_id=uuid.uuid4().hex,transcript_path=native)
+        combined = cmd+' 240 800'
+        for other in (cmd+' 240 855',cmd+' 800 800',combined+'; touch other',combined+' --update',
+                      combined.replace('/answer','/else'),combined+' | head'):
+            self.assertEqual(probe(other),{})
+        draft = contract.read_bytes()
+        hint = probe(combined)['hookSpecificOutput']
+        self.assertEqual(hint['permissionDecision'],'deny')
+        self.assertIn('separately',hint['permissionDecisionReason'])
+        self.assertIn('AC-1, AC-2',hint['permissionDecisionReason'])
+        self.assertIn(' stamp',hint['permissionDecisionReason'])
+        self.assertEqual(probe(combined),{})
+        self.assertEqual(contract.read_bytes(),draft)
+        self.assertFalse((root/'.goal/evidence/verification-feedback.json').exists())
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        self.assertEqual(probe(cmd+' 800 240'),{})
+
+    def test_stamped_checker_protected_but_draft_and_restoration_remain_editable(self):
+        root = self.f.project.resolve()
+        self.begin_review_session('Deliver the saved answer. Automatic approval authorized.')
+        checker = root/'.goal/checks/check.py'
+        checker.parent.mkdir(exist_ok=True)
+        checker.write_text('raise SystemExit(0)\n')
+        self.author(dict(context=self.f.view()), check=shlex.join([sys.executable,'-I',str(checker)]))
+        def edit(path, tool='Edit'):
+            return self.native_hook('PreToolUse',tool_name=tool,
+                                    tool_input=dict(file_path=str(path),old_string='0',new_string='1'))
+        self.assertEqual(edit(checker),{})
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        stamped = checker.read_bytes()
+        for tool in ('Write','Edit','MultiEdit'):
+            decision = edit(checker.relative_to(root),tool)['hookSpecificOutput']
+            self.assertEqual(decision['permissionDecision'],'deny')
+            self.assertIn('frozen',decision['permissionDecisionReason'])
+        self.assertEqual(edit(root/'check.py'),{})
+        self.assertEqual(edit(root/'answer'),{})
+        self.assertEqual(checker.read_bytes(),stamped)
+        checker.write_text('raise SystemExit(1)\n')
+        self.assertEqual(edit(checker),{})
+        checker.write_bytes(stamped)
+        self.assertIn('frozen',edit(checker)['hookSpecificOutput']['permissionDecisionReason'])
+
+    def test_native_cd_keeps_only_the_bound_session_and_actual_relative_write_target(self):
+        root = self.f.project.resolve()
+        self.begin_review_session('Deliver answer. Automatic approval authorized.')
+        host = root/'.goal/evidence/host'
+        native = json.loads(next(host.glob('session-*.json')).read_text())['payload']['review_transcript']
+        def tool(cwd, name, target, transcript=native):
+            return self.native_hook('PreToolUse', cwd=str(cwd), tool_name=name, tool_input=dict(file_path=str(target)),
+                                    transcript_path=transcript, tool_use_id=uuid.uuid4().hex)
+        inside = root/'.goal'
+        reference = ROOT/'references/packs/instrument.md'
+        self.assertEqual(tool(inside,'Read',reference,'unrelated'),{})
+        self.assertEqual(tool(inside,'Read',reference)['hookSpecificOutput']['permissionDecision'],'deny')
+        self.assertEqual(tool(inside,'Read',reference),{})
+        self.author(dict(context=self.f.view()))
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        self.assertIn('controller',tool(inside,'Write','state.rec')['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(tool(inside,'Write','check.py'),{})
+        child = root/'src'
+        child.mkdir()
+        self.assertIn('frozen',tool(child,'Edit','../check.py')['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(tool(child,'Edit','check.py'),{})
+        (child/'.goal').mkdir()
+        self.assertEqual(tool(child,'Edit','../check.py'),{})
+        self.assertFalse((child/'.goal/evidence').exists())
+
+    def test_preflight_while_drafting_and_unknown_status_alias(self):
+        root = self.f.project.resolve()
+        self.begin_review_session('Deliver answer. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()))
+        host = root/'.goal/evidence/host'
+        native = json.loads(next(host.glob('session-*.json')).read_text())['payload']['review_transcript']
+        def probe(cmd):
+            return self.native_hook('PreToolUse',tool_name='Bash',tool_input=dict(command=cmd),
+                                    tool_use_id=uuid.uuid4().hex, transcript_path=native)
+        inventory = 'command -v node; command -v python3; ls /Applications | head -30'
+        self.assertIn('PENDING',probe(inventory)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe(inventory),{})
+        self.assertEqual(probe('python3 check.py'),{})
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        self.assertEqual(probe('command -v python3'),{})
+        alias = shlex.join([sys.executable,'-I',str(SCRIPT),'status',str(root)])
+        self.assertEqual(probe(alias+' && echo result'),{})
+        self.assertEqual(probe(alias.replace(str(root),'/other')), {})
+        self.assertIn(' show ',probe(alias)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe(alias),{})
+
+    def test_missing_stamp_program_refreshes_only_the_bound_project_command(self):
+        self.begin_review_session('Deliver answer.')
+        self.author(dict(context=self.f.view()))
+        folder = self.f.state/'evidence/host'
+        native = json.loads(next(folder.glob('session-*.json')).read_text())['payload']['review_transcript']
+        def probe(cmd):
+            return self.native_hook('PreToolUse',tool_name='Bash',tool_input=dict(command=cmd),
+                                    tool_use_id=uuid.uuid4().hex, transcript_path=native)
+        view = json.loads(subprocess.check_output([sys.executable,'-I',SCRIPT,'show',self.f.project]))
+        correct = view['submissions']['stamp']['command']
+        mistaken = correct.replace('goal_context.py','goal_ctl.py').replace(view['revision'],'0'*64)
+        for command in (correct, mistaken+' && true', mistaken.replace('goal_ctl.py','goal_commands.py'),
+                        mistaken.replace(str(self.f.project.resolve()),'/other'),
+                        mistaken.replace(str(ROOT),str(self.f.project.resolve()))):
+            self.assertEqual(probe(command), {})
+        answer = probe(mistaken+' --auto')['hookSpecificOutput']
+        self.assertEqual(answer['permissionDecision'],'deny')
+        self.assertIn(correct+'\n',answer['permissionDecisionReason'])
+        self.assertNotIn(correct+' --auto',answer['permissionDecisionReason'])
+        self.assertEqual(probe(mistaken+' --auto'), {})
+        self.assertIn('approved: PENDING',(self.f.state/'goal.md').read_text())
+
+    def test_batch_requires_every_command_to_match_the_same_scoped_verifier(self):
+        root = self.f.project.resolve()
+        self.begin_review_session('Deliver and check the answer.')
+        folder = self.f.state/'evidence/host'
+        native = json.loads(next(folder.glob('session-*.json')).read_text())['payload']['review_transcript']
+        def probe(command):
+            return self.native_hook('PreToolUse',tool_name='Bash',tool_input=dict(command=command),
+                                    tool_use_id=uuid.uuid4().hex,transcript_path=native)
+        listing = f'ls -R {ROOT}/references {ROOT}/scripts | head -60'
+        self.assertEqual(probe(listing+'; touch output'), {})
+        self.assertIn('approved: PENDING',probe(listing)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe(listing), {})
+        lookup = f'cd {shlex.quote(str(ROOT))} && ls scripts references && grep -rn "check:" scripts/*.py | head -40'
+        self.assertEqual(probe(lookup+'; touch output'), {})
+        self.assertIn('approved: PENDING',probe(lookup)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(probe(lookup), {})
+        cmd = shlex.join([sys.executable,'-I',str(root/'check.py'),'--case'])
+        self.author(dict(context=self.f.view()),check=cmd+' first')
+        contract = self.f.state/'goal.md'
+        contract.write_text(contract.read_text().replace('\n## Approval', '\n- AC-2 | second | check: `'+cmd+
+                                                        ' second` | expected: exit=0\n\n## Approval'))
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        batch = cmd+' first; '+cmd+' second'
+        for extra in (batch+'; true',batch+' | head',batch.replace('second','unknown')):
+            self.assertEqual(probe(extra), {})
+        result = probe(batch)['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('AC-1, AC-2',result)
+        self.assertIn(self.f.view()['verify_current'].removesuffix(' --auto'),result)
+        self.assertEqual(probe(batch), {})
+
+    def test_versioned_request_requires_a_measured_initial_snapshot_before_edit(self):
+        root = self.f.project.resolve()
+        (root/'input.txt').write_text('original')
+        (root/'verify.py').write_text('raise SystemExit(1)\n')
+        self.begin_review_session('Edit input.txt. Record the original version before any changes. '
+                                  'Verify every revision using python3 verify.py before editing the next section.')
+        def edit():
+            return self.native_hook('PreToolUse',tool_name='Edit',tool_input=dict(file_path=str(root/'input.txt')),
+                                    tool_use_id=uuid.uuid4().hex)
+        self.assertIn('before editing',edit()['hookSpecificOutput']['permissionDecisionReason'])
+        self.author(dict(context=self.f.view()),check='python3 verify.py')
+        (self.f.state/'work-plan.md').write_text('- [ ] T1 update | owner=controller | files=input.txt\n')
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        self.assertIn('verify_current',edit()['hookSpecificOutput']['permissionDecisionReason'])
+        self.f.execute(self.f.view(),'verify',expected=2)
+        self.assertEqual(edit(),{})
 
     def test_unstamped_inline_probe_offers_smoke_without_authorizing_it(self):
         self.begin_review_session('Return correct in answer. Automatic approval authorized.')
@@ -1286,6 +1673,7 @@ class ContextEntry(unittest.TestCase):
         attempt = json.loads(path.read_text())['payload']
         frozen = root/attempt['review_history']
         self.assertIn(str(frozen), ticket['prompt'])
+        self.assertIn('An unrecorded event may still have occurred', ticket['prompt'])
         raw = frozen.read_bytes()
         self.assertIn(sha256(raw).hexdigest(), frozen.name)
         binding, stage, write = [json.loads(line) for line in raw.splitlines()]
@@ -1496,6 +1884,15 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(handoff['next_command'], handoff['deliver']['ready_command'])
         self.assertIn(handoff['receipt'], command[-1])
         self.assertEqual(command.count('--review-note'), 1)
+        def edit(name='answer'):
+            return self.native_hook('PreToolUse',tool_name='Edit',tool_use_id=uuid.uuid4().hex,
+                                    tool_input=dict(file_path=str(self.f.project/name)))
+        self.assertEqual(edit('other.txt'), {})
+        paused = edit()['hookSpecificOutput']
+        self.assertEqual(paused['permissionDecision'],'deny')
+        self.assertIn(handoff['next_command'],paused['permissionDecisionReason'])
+        self.assertEqual(edit(), {})  # A deliberate repair can proceed.
+        self.assertEqual(self.f.view()['submissions']['deliver']['ready_command'],handoff['next_command'])
         product.write_text('stale')
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 4, result.stdout+result.stderr)
@@ -1841,6 +2238,18 @@ class ContextEntry(unittest.TestCase):
         self.assertRegex((self.f.state/'goal.md').read_text(), r'approved: [0-9a-f]+')
         self.assertNotIn('GATE: GO ', result.stdout)
 
+    def test_declared_passing_control_must_be_calibrated_before_freezing(self):
+        self.author(self.entry())
+        contract = self.f.state/'goal.md'
+        contract.write_text(contract.read_text().replace('| check:', '| initial: pass | check:'))
+        (self.f.project/'answer').write_text('wrong')
+        result = self.stamp(self.f.view())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('baseline', result.stdout + result.stderr)
+        self.assertFalse(self.f.view()['stamped'])
+        (self.f.project/'answer').write_text('correct')
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+
     def test_broken_smoke_does_not_stamp(self):
         self.author(self.entry(), check='missing_smoke_executable_379d9')
         result=self.stamp(self.f.view())
@@ -1848,6 +2257,152 @@ class ContextEntry(unittest.TestCase):
         self.assertIn('|BROKEN|', result.stdout)
         self.assertNotIn('If stamp exits successfully', result.stdout)
         self.assertIn('approved: PENDING', (self.f.state/'goal.md').read_text())
+
+    def test_checker_exception_keeps_draft_repairable_but_failed_assertion_can_stamp(self):
+        self.author(self.entry(), check='python3 -I .goal/checks/layout.py labels')
+        helper = self.f.state/'checks/layout.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('styles = {}\nprint(styles[id(object())])\n')
+        contract = self.f.state/'goal.md'
+        original = contract.read_bytes()
+        failed = self.stamp(self.f.view())
+        self.assertNotEqual(failed.returncode,0)
+        self.assertIn('AC-1|BROKEN|',failed.stdout)
+        self.assertIn('KeyError',failed.stdout)
+        self.assertIn('line 2',failed.stdout)
+        self.assertEqual(contract.read_bytes(),original)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        helper.write_text('print("SELFTEST FAIL: accepted a known bad page")\nraise SystemExit(1)\n')
+        invalid = self.stamp(self.f.view())
+        self.assertNotEqual(invalid.returncode,0)
+        self.assertIn('AC-1|BROKEN|',invalid.stdout)
+        self.assertIn('accepted a known bad page',invalid.stdout)
+        self.assertEqual(contract.read_bytes(),original)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        helper.write_text('from pathlib import Path\nassert Path("answer").read_text() == "ok"\n')
+        fixed = self.stamp(self.f.view())
+        self.assertEqual(fixed.returncode,0,fixed.stdout+fixed.stderr)
+        self.assertIn('AC-1|FAIL|',fixed.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+
+    def test_fresh_output_does_not_silently_freeze_a_contradictory_local_check(self):
+        self.begin_review_session('Create only answer. Automatic approval is authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/rows.py')
+        helper = self.f.state/'checks/rows.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\ntext = Path("answer").read_text()\n'
+                          'assert text.endswith("\\n")\nassert all(text.split("\\n"))\n')
+        (self.f.project/'answer').write_text('correct\n')
+        result = self.stamp(self.f.view())
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn('calibrate', result.stdout+result.stderr)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        helper.write_text(helper.read_text().replace('text.split("\\n")','text.splitlines()'))
+        result = self.stamp(self.f.view())
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('AC-1|PASS|', result.stdout)
+
+    def test_javascript_checker_crash_is_not_a_product_failure(self):
+        import shutil
+        if not shutil.which('node'):
+            self.skipTest('node unavailable')
+        self.author(self.entry(), check='node .goal/checks/check.cjs')
+        helper = self.f.state/'checks/check.cjs'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text("console.log(undefined.values)\n")
+        result = self.stamp(self.f.view())
+        self.assertIn('AC-1|BROKEN|', result.stdout)
+        self.assertIn('TypeError', result.stdout)
+        self.assertFalse(self.f.view()['stamped'])
+        helper.write_text("const assert = require('node:assert'); assert(false, 'product failed')\n")
+        result = self.stamp(self.f.view())
+        self.assertIn('AC-1|FAIL|', result.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+
+    def test_probe_protocol_rejects_missing_evidence_even_on_exit_zero(self):
+        self.author(self.entry(), check='python3 -I .goal/checks/check.py')
+        helper = self.f.state/'checks/check.py'
+        helper.parent.mkdir(exist_ok=True)
+        for marker in ('SELFTEST FAIL: accepted invalid input', 'GOAL_EVIDENCE_MISSING: no reader',
+                       'GOAL_PERMISSION_REQUIRED: inaccessible source'):
+            helper.write_text(f'print({marker!r})\n')
+            result = self.stamp(self.f.view())
+            self.assertIn('AC-1|BROKEN|', result.stdout)
+            self.assertIn(marker, result.stdout)
+            self.assertFalse(self.f.view()['stamped'])
+
+    def test_expected_exit_rejects_case_report_before_check_or_approval(self):
+        self.author(self.entry(), check='python3 -I .goal/checks/check.py')
+        helper=self.f.state/'checks/check.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('print("SHOULD_NOT_RUN")\nraise SystemExit(1)\n')
+        goal=self.f.state/'goal.md'
+        draft=goal.read_text()
+        goal.write_text(draft.replace('expected: exit=0','expected: exit=0 GOAL_CASES all=tap failed=-'))
+        result=self.stamp(self.f.view())
+        self.assertIn('AC-1|BROKEN|',result.stdout)
+        self.assertIn('stdout',result.stdout)
+        self.assertNotIn('integer expression',result.stderr)
+        self.assertNotIn('SHOULD_NOT_RUN',result.stdout)
+        direct=subprocess.run(['bash',str(ROOT/'scripts/goal_ctl.sh'),'stamp','--project',str(self.f.project),'--auto'],
+                              capture_output=True,text=True)
+        self.assertNotEqual(direct.returncode,0)
+        self.assertIn('AC-1',direct.stderr)
+        self.assertFalse(self.f.view()['stamped'])
+        goal.write_text(draft)
+        helper.write_text('print("GOAL_CASES all=tap failed=tap")\nraise SystemExit(1)\n')
+        result=self.stamp(self.f.view())
+        self.assertIn('AC-1|FAIL|',result.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+
+    def test_empty_or_inconsistent_named_cases_cannot_freeze_a_false_pass(self):
+        self.author(self.entry(), check='python3 -I .goal/checks/check.py')
+        helper = self.f.state/'checks/check.py'
+        helper.parent.mkdir(exist_ok=True)
+        for report in ('all= failed=-', 'all=one failed=one', 'all=one,one failed=-', 'all=x failed=y'):
+            helper.write_text(f'print("GOAL_CASES {report}")\n')
+            result = self.stamp(self.f.view())
+            self.assertIn('AC-1|BROKEN|', result.stdout)
+            self.assertIn('GOAL_CASES', result.stdout)
+            self.assertFalse(self.f.view()['stamped'])
+        helper.write_text('print("GOAL_CASES all=x,y failed=y")\nraise SystemExit(1)\n')
+        result = self.stamp(self.f.view())
+        self.assertIn('AC-1|FAIL|', result.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+
+    def test_current_missing_evidence_retires_old_pass_and_can_be_remeasured(self):
+        self.author(self.entry(), check='python3 -I .goal/checks/check.py')
+        helper = self.f.state/'checks/check.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text("import os\nif os.getenv('TEST_NO_ACCESS'): print('GOAL_PERMISSION_REQUIRED: reader unavailable')\n")
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        before = self.f.view()
+        verify = shlex.split(before['verify_current'])
+        subprocess.run(verify, check=True, capture_output=True)
+        denied = subprocess.run(verify, capture_output=True, text=True, env=dict(os.environ, TEST_NO_ACCESS="1"))
+        self.assertNotEqual(denied.returncode, 0)
+        handoff = json.loads(denied.stdout.split('CONTEXT: FEEDBACK ')[1])
+        self.assertEqual(handoff['execution_route']['reason_code'], 'missing-permission')
+        self.assertEqual(handoff['measurement_issues'], {'AC-1':'permission'})
+        view = self.f.view()
+        self.assertEqual(view['next'], 'resolve-check-evidence')
+        self.assertEqual(view['execution_route']['reason_code'], 'missing-permission')
+        self.assertNotIn('deliver', view.get('submissions', {}))
+        self.assertEqual(view['verify_current'], before['verify_current'])
+        subprocess.run(verify, check=True, capture_output=True)
+        self.assertNotIn('measurement_issues', self.f.view()['loop_feedback'])
+        self.assertEqual(self.f.view()['next'], 'review-and-submit-close')
+
+    def test_application_exception_is_not_a_checker_crash(self):
+        self.author(self.entry(), check='python3 .goal/checks/integration.py')
+        helper = self.f.state/'checks/integration.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('import runpy\nrunpy.run_path("app.py")\n')
+        (self.f.project/'app.py').write_text('print({}["required"])\n')
+        result = self.stamp(self.f.view())
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('AC-1|FAIL|',result.stdout)
+        self.assertIn('KeyError',result.stdout)
 
     def test_isolated_inline_import_fails_before_approval_and_preserves_the_cause(self):
         module = self.f.project/'invoice_math.py'
@@ -1955,7 +2510,9 @@ class ContextEntry(unittest.TestCase):
         host=importlib.util.module_from_spec(host_spec); host_spec.loader.exec_module(host)
         context=host.module('goal_context')
         argv=['goal_host.py', 'begin', str(self.f.project), 'codex', 'explicit-error-fixture', '120', '--context']
-        with mock.patch.object(sys, 'argv', argv), mock.patch.object(host, 'module', return_value=context), \
+        load = host.module
+        with mock.patch.object(sys, 'argv', argv), \
+             mock.patch.object(host, 'module', side_effect=lambda name: context if name == 'goal_context' else load(name)), \
              mock.patch.object(context, 'show', side_effect=context.store.StoreError('ledger-view-mismatch')):
             with self.assertRaisesRegex(ValueError, 'ledger-view-mismatch'):
                 host.main()

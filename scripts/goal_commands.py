@@ -390,6 +390,13 @@ def resume(project, backend, session, auto=False, *, with_context=True):
         if any(s.get('codex_hooks') for s in sessions) or backend == 'codex' and (value.get('origin') or {}).get('backend') == 'claude':
             require(all(s['backend'] == backend for s in sessions),
                     'this goal belongs to another host; resume from its original host')
+        # Never transfer an identified run to a different installed kernel.
+        # Legacy prompts without a fingerprint retain their original path.
+        expected = host.origin_prompt(root, value).get('build_sha256')
+        if expected and host.observed_build() != expected:
+            return dict(state='runtime-mismatch', resumed=False, budget_retained=True,
+                        required_build=expected, next='Resume with the original plugin build. '
+                        'Status and clear remain available.'), 3
         # Resolve before publishing a pause or interrupting another controller's workers.
         request = original_request(root, value, sessions)
         current = [s for s in sessions if s.get('active')]
@@ -433,6 +440,12 @@ def resume(project, backend, session, auto=False, *, with_context=True):
                              active=True, paused=False)
                 if any(s.get('method_scope') == 'goal' for s in sessions):
                     bound['method_scope'] = 'goal'
+                if routes := [s['delegation'] for s in sessions if s.get('delegation')]:
+                    # Retain the frozen policy but never inherit authority to
+                    # send work through a previous controller's channel.
+                    bound['delegation'] = routes[-1]
+                if profiles := [s['routing_profile'] for s in sessions if s.get('routing_profile')]:
+                    bound['routing_profile'] = profiles[-1]
                 if any(s.get('codex_hooks') for s in sessions):
                     bound['codex_hooks'] = True
                 if request is not None:

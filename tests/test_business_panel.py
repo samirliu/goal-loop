@@ -68,6 +68,12 @@ class BusinessPanel(unittest.TestCase):
         self.assertEqual(report['measures']['zero_touch_rate'],dict(n=0,total=20,unknown=20,rate=0))
         self.assertFalse(panel.terminal_verified(dict(qualified=True, original_gate=True)))
 
+    def test_new_commissioning_fixtures_do_not_change_the_frozen_cohort(self):
+        names = {row['case'] for row in self.plan['jobs']}
+        self.assertEqual(len(names), 20)
+        self.assertEqual(names, {Path(item).name for item in panel.PANEL}|set(panel.OPERATIONS))
+        self.assertFalse(names.intersection({'cash-audit','guide-entrances','bulletins-alpha','bulletins-beta'}))
+
     def test_public_only_solution_fails_held_out_examples(self):
         self.assertEqual(set(SOLUTIONS), set(panel.OPERATIONS))
         for name, solution in SOLUTIONS.items():

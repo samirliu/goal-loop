@@ -1,6 +1,8 @@
 """Host observations for independent reviews of ordinary native tasks."""
+from collections import Counter
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -22,7 +24,7 @@ def local_name(name):
         part and not part.startswith('.') for part in name.split('/')) and '\\' not in name and '\x00' not in name
 
 
-def hashes(root, names, *, signatures=None):
+def hashes(root, names, *, signatures=None, sizes=None):
     result = {}
     # The native prompt hook also starts the user's task. Bound optional file I/O
     # even when the original request mentions a very large data set.
@@ -51,6 +53,8 @@ def hashes(root, names, *, signatures=None):
                         small.extend(chunk)
                     left -= len(chunk)
                 result[name] = 'unobserved-change' if left or stream.read(1) else checksum.hexdigest()
+                if sizes is not None and result[name] != 'unobserved-change':
+                    sizes[name] = info.st_size
                 if small and b'\x00' not in small and result[name] != 'unobserved-change':
                     # Hash physical lines from the same read as the file digest.
                     lines = bytes(small).splitlines(keepends=True)
@@ -70,26 +74,59 @@ def initial(root, request, *, signatures=None):
     return hashes(root, [*NAME.findall(request), *quoted], signatures=signatures)
 
 
+def preserves_source(request):
+    return bool(re.search(r'\b(?:preserve|retain|unchanged|keep|do not change)\b|保留|不变|不改|保持', request, re.I))
+
+
+def project_files(root):
+    """Complete names for a small business tree, or unknown. Never walk private trees."""
+    pending, names, count, size = [root], [], 0, 0
+    try:
+        while pending:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    path = Path(entry.path)
+                    if path in (root/'.goal',root/'.git'):
+                        continue
+                    count += 1
+                    name = path.relative_to(root).as_posix()
+                    size += len(os.fsencode(name))
+                    if (count>128 or size>4096 or not local_name(name) or not name.isprintable()
+                            or entry.is_symlink()):
+                        return None
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(path)
+                    elif entry.is_file(follow_symlinks=False):
+                        names.append(name)
+                    else:
+                        return None
+    except (ValueError,OSError):
+        return None
+    return sorted(names)
+
+
 def entry(root, request):
     # Do not collect line signatures for unrelated work. A full baseline is
     # never copied into the ledger, including for a preservation request.
-    compare = re.search(r'\b(?:preserve|retain|unchanged|keep|do not change)\b|保留|不变|不改|保持', request, re.I)
-    lines = {} if compare else None
+    lines = {} if preserves_source(request) else None
     result = dict(initial_files=initial(root, request, signatures=lines))
+    if re.search(r'\bonly\b|\bno (?:extra|other|additional)\b|只(?:能|允许)|仅|其他文件',request,re.I):
+        if (names := project_files(root)) is not None:
+            result['initial_inventory'] = names
     if lines:
         result['initial_lines'] = lines
     return result
 
 
 def bind_review_files(root, header, record, names):
-    # Only compare the same physical line on two observed versions of the
-    # same named file. Return locations to the reader, never a verdict.
+    # Compare two observations of the same named file. A shifted line
+    # can be matched only when its exact bytes are unique on both sides.
     original = record.get('initial_lines') or {}
     current = {} if original else None
     versions = hashes(root, names, signatures=current)
     header['review_files'] = versions
     initial = record.get('initial_files') or {}
-    same = {}
+    same, shifted = {}, {}
     for name, lines in (current or {}).items():
         if (name not in original or versions[name] == initial.get(name)
                 or not re.fullmatch('[a-f0-9]{64}', initial.get(name) or '')):
@@ -97,8 +134,15 @@ def bind_review_files(root, header, record, names):
         matches = [n for n,(old,new) in enumerate(zip(original[name],lines),1) if old == new]
         if matches:
             same[name] = matches
+        before, after = Counter(original[name]), Counter(lines)
+        unique = {value:i for i,value in enumerate(original[name],1) if before[value] == after[value] == 1}
+        pairs = [[unique[value],i] for i,value in enumerate(lines,1) if value in unique and unique[value] != i]
+        if pairs:
+            shifted[name] = pairs
     if same:
         header['same_lines'] = same
+    if shifted:
+        header['shifted_lines'] = shifted
 
 
 def record_path(root, run):

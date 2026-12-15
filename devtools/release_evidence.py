@@ -327,7 +327,7 @@ def observed_work(state, path, record, native):
     return work
 
 
-def codex_rows(path, native):
+def codex_rows(path, native, *, command_events=False):
     """Read the root rollout only. Hooks and exported rollouts share a native turn id."""
     meta, turn = None, None
     with Path(path).open('rb') as stream:
@@ -351,6 +351,14 @@ def codex_rows(path, native):
                 turn = data['turn_id']
                 meta = dict(meta, cwd=data['cwd'])
             elif turn and kind in ('response_item', 'event_msg'):
+                if kind == 'response_item' and data.get('type') in ('task_complete', 'turn_aborted'):
+                    continue  # Only a host lifecycle event can close a turn.
+                if (command_events and kind == 'event_msg' and data.get('type') == 'item_completed'
+                        and data.get('thread_id') == meta['id'] and data.get('turn_id') == turn
+                        and data.get('item', {}).get('type') in ('CommandExecution', 'FileChange')):
+                    yield dict(uuid=turn, session=meta['id'], cwd=meta['cwd'], timestamp=row['timestamp'],
+                               data=data, native_item=True)
+                    continue
                 if kind == 'event_msg' and data.get('type') not in ('task_complete', 'turn_aborted'):
                     continue
                 if kind == 'event_msg' and data.get('turn_id') != turn:
@@ -370,6 +378,44 @@ def codex_request(row, native):
         return hashlib.sha256(text.encode()).hexdigest()
 
 
+def codex_exec_gate(event, admission, native, names, state, binding, opened, recorded):
+    """Join a nested shell execution to the hook that accepted its actual tool ID."""
+    item = event['item']
+    project = admission['project']
+    argv = item.get('command')
+    if (item['type'] != 'CommandExecution' or item.get('source') != 'unified_exec_startup'
+            or item.get('status') != 'completed'
+            or type(item.get('exit_code')) is not int or item['exit_code'] != 0
+            or item.get('cwd') not in (project, Path(project).as_uri())
+            or not isinstance(argv, list) or len(argv) != 3
+            or argv[0] not in ('/bin/zsh', '/bin/bash', '/bin/sh') or argv[1] not in ('-c', '-lc')
+            or not isinstance(argv[2], str) or 'goal_context.py' not in argv[2]):
+        return
+    command = argv[2]
+    standalone = receipt_package(command, project)
+    package = standalone or (submit_package(command, project) if ' deliver ' in command and '|' not in command else None)
+    if not package or not matches_build(package, admission['build_sha256'], names):
+        return
+    receipt = gate_receipt(item['aggregated_output'], project, package, standalone=bool(standalone))
+    if not receipt:
+        return
+    artifact, head = receipt
+    first, last = event['started_at_ms'], event['completed_at_ms']
+    if (type(first) is not int or type(last) is not int
+            or not (opened-TOLERANCE)*1000 <= first <= last <= (recorded+TOLERANCE)*1000):
+        return
+    accepted = native.host.load(state/'evidence/host'/('accepted-'+binding['run']+'.json'))
+    at = accepted['at']
+    if (not isinstance(item['id'], str) or not item['id'] or accepted['call'] != item['id']
+            or accepted['backend'] != 'codex' or accepted['session'] != admission['origin']['session']
+            or accepted['run'] != binding['run'] or accepted['build_sha256'] != admission['build_sha256']
+            or (accepted['artifact'], accepted['head']) != receipt
+            or type(at) not in (int, float) or not at >= last/1000-TOLERANCE):
+        return
+    return dict(artifact=artifact, head=head, gate_at=last/1000, gate_result=item['id'],
+                settlement_seconds=(last-first)/1000, accepted_at=at)
+
+
 def codex_terminal(admission, native, names):
     """Bind one successful foreground submit to its native command, result and final answer."""
     try:
@@ -381,9 +427,10 @@ def codex_terminal(admission, native, names):
             return None
         original = False
         pending = {}
+        wrapper = nested = None
         gate = None
         later = False
-        for row in codex_rows(path, native):
+        for row in codex_rows(path, native, command_events=True):
             if row['uuid'] != turn or row['session'] != admission['origin']['session'] or row['cwd'] != project:
                 continue
             data = row['data']
@@ -397,9 +444,23 @@ def codex_terminal(admission, native, names):
                 continue
             elif kind == 'turn_aborted':
                 return dict(status='interrupted', terminal_at=at, native_receipt=f'{path}#{turn}')
+            elif row.get('native_item'):
+                # exec can display arbitrary text. Only the host's inner command
+                # and the plugin's separate checksummed receipt establish a Gate.
+                later = bool(gate or nested)
+                if wrapper:
+                    candidate = codex_exec_gate(data, admission, native, names, state, binding, wrapper[1], at)
+                    if candidate:
+                        if nested or (gate and candidate['gate_result'] == gate['gate_result']):
+                            return None
+                        nested, later = candidate, False
             elif kind in ('function_call', 'custom_tool_call'):
-                later = bool(gate)
-                if data.get('name') in ('functions.exec_command', 'exec_command', 'shell_command'):
+                later = bool(gate or nested)
+                if kind == 'custom_tool_call' and data.get('name') == 'exec' and data.get('status') == 'completed':
+                    if wrapper or at < admission['origin']['epoch'] or not data.get('call_id'):
+                        return None
+                    wrapper = data['call_id'], at
+                elif data.get('name') in ('functions.exec_command', 'exec_command', 'shell_command'):
                     args = json.loads(data['arguments'])
                     command = args.get('cmd', args.get('command', ''))
                     # The native shell can echo the previous exit status. Bind
@@ -412,6 +473,12 @@ def codex_terminal(admission, native, names):
                         package = submit_package(literal, project)
                     if package:
                         pending[data['call_id']] = (at, package, echo[1] if echo else None, bool(standalone))
+            elif kind == 'custom_tool_call_output' and wrapper and data.get('call_id') == wrapper[0]:
+                if nested:
+                    if nested.pop('accepted_at') > at+TOLERANCE:
+                        return None
+                    gate, nested = nested, None
+                wrapper = None
             elif kind == 'function_call_output' and data['call_id'] in pending:
                 call = data['call_id']
                 started, package, echo, standalone = pending.pop(call)
@@ -433,7 +500,7 @@ def codex_terminal(admission, native, names):
                     gate = dict(artifact=artifact, head=head, gate_at=at, gate_result=call, settlement_seconds=at-started)
                     later = False
             elif kind == 'task_complete':
-                if not gate or pending or not (data.get('last_agent_message') or '').strip() or at < gate['gate_at']:
+                if not gate or pending or wrapper or not (data.get('last_agent_message') or '').strip() or at < gate['gate_at']:
                     return None
                 if later and not unchanged_since_gate(native, project, gate['artifact'], gate['head'], gate['gate_at']):
                     return None

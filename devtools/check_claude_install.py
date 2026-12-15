@@ -25,6 +25,17 @@ def require(value, message):
         raise RuntimeError(message)
 
 
+def verify_loaded_protocol(text, plugin_path, label):
+    # The installer verifies that this entry is generated from the root
+    # protocol. The loader then expands its paths, including the binding.
+    entry = (ROOT/'skills/goal-loop/SKILL.md').read_text()
+    body = entry[entry.index('\n---', 4)+4:]
+    require(plugin_path.rstrip('/') in text and '${CLAUDE_PLUGIN_ROOT}' not in text,
+            label+' resource root not rendered')
+    rendered = body.replace('${CLAUDE_PLUGIN_ROOT}', plugin_path)
+    require(text.count(rendered) == 1, label+' canonical protocol changed')
+
+
 def check(harness, output, bun):
     require(not output.exists() and not output.is_symlink(), 'choose a fresh --output directory')
     require(not output.is_relative_to(ROOT), '--output must be outside the checkout')
@@ -102,10 +113,7 @@ def check(harness, output, bun):
         plugin = data['plugins'][0]
         require(len(plugin['hooks']) == 8, label+' hooks missing')
         text = '\n'.join(p.get('text', '') for s in data['skills'] if s['name']=='goal-loop-host:goal-loop' for p in s['prompt'])
-        require(plugin['path'].rstrip('/') in text and '${CLAUDE_PLUGIN_ROOT}' not in text, label+' resource root not rendered')
-        canonical = (ROOT/'SKILL.md').read_text()
-        canonical = canonical[canonical.index('\n---', 4)+4:]
-        require(canonical in text, label+' canonical protocol changed')
+        verify_loaded_protocol(text, plugin['path'], label)
         return data
 
     plugin_probe('persistent-loader')
@@ -213,25 +221,30 @@ def check(harness, output, bun):
     management_budget = (controls/'.goal/runner.json').read_bytes()
     userprompt = data['plugins'][0]['hooks']['UserPromptSubmit'][0]['hooks'][0]['command']
     observed_controls = []
-    for action in ('status', 'pause', 'resume', 'check', 'recover', 'doctor', 'clear'):
+    for action in ('status', 'help', 'pause', 'resume', 'check', 'recover', 'doctor', 'resume --run', 'clear'):
         payload = dict(hook_event_name='UserPromptSubmit', session_id='management-replay', cwd=str(controls),
                        prompt='/goal-loop-host:goal-loop '+action)
         decision = json.loads(run('management-'+action+'-prompt', ['/bin/sh', '-c', userprompt],
                                   extra=hook_env, stdin=json.dumps(payload)))
-        argv = [sys.executable, '-I', (relocated/'scripts/goal_commands.py').resolve(), action, '--project', controls,
-                '--backend', 'claude', '--session', 'management-replay']
-        if action in ('status', 'pause', 'doctor', 'clear'):
-            require(decision.get('decision') == 'block', action+' was forwarded to the model')
-            if action == 'clear':
-                archived = list((controls/'.goal/history').iterdir())
-                require(len(archived) == 1 and str(archived[0]) in decision['reason'], 'missing archive receipt')
-                result = dict(archive=str(archived[0]))
-            else:
-                result = json.loads(decision['reason'])
+        if action == 'resume --run':
+            work = decision.get('hookSpecificOutput', {})
+            command = shlex.join([str(context), 'show', str(controls), '--brief'])
+            require('decision' not in decision and work.get('hookEventName') == 'UserPromptSubmit'
+                    and command in work.get('additionalContext', ''), 'missing explicit work continuation')
+            require((controls/'.goal/runner.json').read_bytes() == management_budget, 'continuation renewed budget')
+            continue
+        require(decision.get('decision') == 'block' and 'hookSpecificOutput' not in decision,
+                action+' was forwarded to the model')
+        if action == 'clear':
+            archived = list((controls/'.goal/history').iterdir())
+            require(len(archived) == 1 and str(archived[0]) in decision['reason'], 'missing archive receipt')
+            result = dict(archive=str(archived[0]))
         else:
-            expected_command = shlex.join([str(x) for x in argv])
-            require(expected_command in decision['hookSpecificOutput']['additionalContext'], action+' lost host identity')
-            result = json.loads(run('management-'+action, argv, expected=2 if action == 'check' else 0))
+            result = json.loads(decision['reason'])
+        if action == 'status':
+            require(result['state'] == 'active' and result['project'] == str(controls), 'wrong installed project')
+        if action == 'help':
+            require('resume' in result['commands'] and '--run' in result['options']['resume'], 'missing resume help')
         if action == 'pause':
             require(result['state'] == 'paused', 'installed pause did not fence the goal')
         if action == 'resume':
@@ -239,6 +252,10 @@ def check(harness, output, bun):
             require((controls/'.goal/runner.json').read_bytes() == management_budget, 'installed resume renewed budget')
         if action == 'check':
             require(not result['completion_verified'], 'unclaimed installed product was accepted')
+        if action == 'recover':
+            require(result['status']['project'] == str(controls), 'recover lost the project')
+        if action == 'doctor':
+            require(result['healthy'] and result['version'] == version, 'unhealthy installed runtime')
         if action == 'clear':
             archive = Path(result['archive'])
             require((archive/'runner.json').read_bytes() == management_budget, 'installed clear lost the old budget')
@@ -248,7 +265,8 @@ def check(harness, output, bun):
                    version_cache_and_relocation=True, plugin_skills=2, plugin_roles=5, hook_commands_replayed=events,
                    standalone_roles_missing_by_default=missing_default, standalone_with_native_file_search=True,
                    installed_go=['skill', 'plugin'], expired_hook_to_go_and_end=True,
-                   management_commands=observed_controls, pause_resume_retains_deadline=True, clear_retains_archive=True,
+                   management_commands=observed_controls, explicit_work_continuation=True,
+                   pause_resume_retains_deadline=True, clear_retains_archive=True,
                    companion_fixtures=['skill', 'plugin'], settings_preserved=True,
                    inference_tested=False, live_hook_delivery_tested=False)
     (output/'report.json').write_text(json.dumps(summary, indent=2)+'\n')

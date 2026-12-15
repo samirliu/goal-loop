@@ -203,6 +203,11 @@ def ordinary_feedback(state, contract, log, artifact=None):
         summary['focus'] = rows[-1]['focus']
     review = feedback.visual_feedback([row for row in rows if row.get('visual')], artifact)
     result = choose_feedback(summary, review)
+    if rows and rows[-1].get('artifact') == artifact and (issues := rows[-1].get('measurement_issues')):
+        return dict(summary or feedback.evaluate([], []), source='verify', artifact_current=True,
+                    measurement_issues=issues, action='resolve-check-evidence', instruction=feedback.issue_guidance(issues))
+    if result and rows and rows[-1].get('artifact') == artifact and rows[-1].get('method_outcome'):
+        result['method_outcome'] = rows[-1]['method_outcome']
     if result and rows and rows[-1].get('guidance') and result.get('artifact_current'):
         if instruction := method_module().guidance(state.parent, rows[-1]):
             result = dict(result, instruction=instruction)
@@ -884,7 +889,21 @@ def author_contract(state):
                            'Capture any required before-change baseline first. If a missing fact would change '
                            'that action, inspect that fact, then proceed. The host already created the ledger '
                            'for this run. A missing goal.md at this stage is expected. Use the project sources '
-                           'and the template below. Write approved: PENDING in the draft. The edit receipt '
+                           'and the template below. Preserve the requested outcome, limits and permissions. '
+                           'If no check was supplied, use project Read and derive observable criteria from the '
+                           'original materials. Skip optional shell probes, system inventory and temporary files. '
+                           'Put authorized read-only checks on AC lines. The stamp command runs all of them. '
+                           'Use verify_current after editing. Skip standalone reruns of those checks. '
+                           'Calibrate against a known good result and a plausible near miss in memory. '
+                           'If calibration itself fails in .goal/checks/, print SELFTEST FAIL: with the cause and '
+                           'exit 1. Report an unavailable observation with GOAL_EVIDENCE_MISSING: or '
+                           'GOAL_PERMISSION_REQUIRED: and its cause. A normal business mismatch should fail without these markers. '
+                           'Check individual facts and protected behavior, not just totals or existence. '
+                           'For repeatable cases end the AC with expected: exit=0 alone. Print '
+                           'GOAL_CASES all=id1,id2 failed=id2 (failed=- on success) on checker stdout only. '
+                           'For qualitative criteria use expected: judged with an evidence command and a concrete '
+                           'rubric for independent review. Report missing evidence as unknown. '
+                           'Write approved: PENDING in the draft. The edit receipt '
                            'supplies the stamp command. With explicit user authorization for automatic approval, '
                            'append --auto to that command. Consult '
                            'plugin internals when a concrete plugin error or the commission calls for it.',
@@ -899,7 +918,7 @@ def author_contract(state):
                      'Use the stamp command returned by the edit, or refresh the map after both saves.')
 
 
-def compile_view(root, state, fd, auto=False):
+def compile_view(root, state, fd, auto=False, *, driver_basis=False):
     crew.require(not (state/store.CLEAR_PENDING).exists(), 'clear-recovery-required: run goal_commands.py recover')
     if (state/'store/pending').exists():
         return recovery_view(root, state, auto)
@@ -971,6 +990,16 @@ def compile_view(root, state, fd, auto=False):
                    interfaces=store._hash(interface.read_bytes()) if interface.exists() else None, auto=auto,
                    budget=dict(contract=counters.get('deadline'), runner=store._hash(runner_file.read_bytes()) if runner else None,
                                inherited=os.environ.get('GOAL_RUNNER_MONOTONIC_END')))
+    registered = [s for s in sessions if s.get('active') and s.get('delegation')]
+    crew.require(len(registered)<=1, 'ambiguous driver binding')
+    profiles = [s['routing_profile'] for s in sessions if s.get('active') and s.get('routing_profile')]
+    crew.require(not profiles or all(p==profiles[0] for p in profiles), 'conflicting active routes')
+    configuration = registered[0]['delegation'] if registered else profiles[0] if profiles else {}
+    if ordinary or configuration:
+        driver_host = controller_host()
+        router = driver_host.module('goal_model_route')
+    if configuration:
+        binding['routing'] = router.digest(configuration)
     binding['verification_scope'] = runner['run'] if runner else contract_digest
     close, close_argv = close_input(root, state, head, counters, contract, plan)
     binding['close_input'] = close['sha256']
@@ -1003,6 +1032,9 @@ def compile_view(root, state, fd, auto=False):
     binding['quality'] = store._hash(store._encode(quality_info))
     if coverage is not None:
         binding['original_review'] = store._hash(store._encode(coverage))
+    if registered:
+        delegate = driver_host.module('goal_delegate')
+        tickets = delegate.bind(driver_host, root, binding, registered[0])
     revision = store._hash(store._encode(binding))
     commands = {'status': ['bash', str(HERE / 'goal_ctl.sh'), 'status', '--project', str(root)],
                 'audit': ['bash', str(HERE / 'goal_audit.sh'), '--project', str(root)],
@@ -1044,7 +1076,7 @@ def compile_view(root, state, fd, auto=False):
     elif review_ready and not tracked and (bound or needs_review) and ticked and not any(
             line.startswith('- [ ]') for line in plan.splitlines()):
         next_step = 'review-remaining-criteria-and-close' if needs_review else 'review-and-submit-close'
-    if review_ready and coverage_open and coverage['status'] != 'pending':
+    if review_ready and coverage_open and coverage['status'] != 'pending' and next_step != 'resolve-check-evidence':
         next_step = 'repair-original-request' if coverage['status'] == 'failed' else 'resolve-original-request-evidence'
     if stamped:
         commands['receipt'] = [sys.executable, '-I', str(HERE/'goal_context.py'), 'receipt', str(root)]
@@ -1168,6 +1200,11 @@ def compile_view(root, state, fd, auto=False):
         value['execution_input'] = exec_input
     if not authored and not expired:
         value['author_contract'] = author_contract(state)
+        if len(quality_info['original_requests']) == 1:
+            request = quality_info['original_requests'][0]
+            record = json.loads(quality.read_file(root, request['source']))['payload']
+            value['author_contract'] = controller_host().ordinary_author(
+                root, request['text'], record.get('initial_files') or {})
     # Submission consumes the observed revision before writing the supplied
     # intent. The caller need not write a proposal and acquire a second map.
     # Existing mapped actions remain available for compatibility and recovery.
@@ -1216,7 +1253,8 @@ def compile_view(root, state, fd, auto=False):
                                            else 'Use the returned observation with the named bind command.'))
                     if active_sessions[0].get('codex_hooks'):
                         review['dispatch'] = ('Run prepare_command. Send its exact spawn_message to a fresh Codex '
-                                              'reviewer without inherited context. Wait for its native terminal '
+                                              'reviewer without inherited context. For collaboration.spawn_agent copy '
+                                              'task_name from the ticket verbatim and use fork_turns="none". Wait for its native terminal '
                                               'result, then use CONTEXT: REVIEW or refresh this map.')
                 if templates and not review.get('native_binding'):
                     show = [sys.executable, '-I', str(HERE/'goal_context.py'), 'show', str(root), '--brief']
@@ -1227,15 +1265,15 @@ def compile_view(root, state, fd, auto=False):
                         'with the judgment when declared. Use a fresh reviewer when no valid observation is available.',
                         after=shlex.join(show+(['--auto'] if auto else [])))
                 submissions[action]['review'] = review
-    planned = PLAN_SCOPE.findall(plan)
+    planned_tasks = PLAN_SCOPE.findall(plan)
     if (review_ready and next_step == 'review-and-submit-close' and not value['pending']
             and not waves and not quality_info['declaration'] and not feedback.SPECIALIZED.search(contract)
             and acceptance and len(set(tracked) | set(bound)) == len(acceptance)
-            and planned and len(planned) == len(value['accepted'])):
-        paths = dict.fromkeys(name.strip() for _, names in planned for name in names.split(',') if name.strip())
+            and planned_tasks and len(planned_tasks) == len(value['accepted'])):
+        paths = dict.fromkeys(name.strip() for _, names in planned_tasks for name in names.split(',') if name.strip())
         command = [sys.executable, '-I', str(HERE/'goal_context.py'), 'submit', str(root), revision, 'deliver']
         submissions['deliver'] = dict(command=shlex.join(command+(['--auto'] if auto else [])),
-            scope=dict(task=planned[-1][0], files=','.join(paths)),
+            scope=dict(task=planned_tasks[-1][0], files=','.join(paths)),
             review='When the actual final review finds the artifact ready, append --review-note with the check and its observation as one quoted argument.')
         if coverage and coverage['status'] == 'passed':
             receipt = coverage['receipts'][0]
@@ -1268,15 +1306,47 @@ def compile_view(root, state, fd, auto=False):
         if current.get('external_pending') and ordinary:
             current['independent_checks'] = independent_checks(state, current['open_checks'], current['external_pending'])
         planned = feedback.route(current)
+        if planned['action'] in ('wait', 'resolve-check-evidence'):
+            commands.pop('begin-wave', None)
+            value['actions'].pop('begin-wave', None)
         if planned['reason_code'] == 'external' and not evidence_gap:
             value['next'] = 'wait-for-external-result'
             value.pop('next_command', None)
         previous_route = loop_feedback.get('execution_route',{})
         value['execution_route'] = (previous_route if previous_route.get('action')==planned['action']
+                                    and previous_route.get('target') == planned['target']
+                                    and planned['reason_code'] != 'restore-guards'
                                     and planned['action'] not in ('submit','wait','repair-review')
                                     and not current.get('external_pending') else planned)
         if value['execution_route']['action'] in ('submit','repair-review','wait'):
             loop_feedback.pop('instruction',None)
+    elif any(w['finished'] is None for w in waves):
+        value['execution_route'] = feedback.route(dict(in_flight=True))
+    if ordinary or configuration:
+        if stamped and not feedback.SPECIALIZED.search(contract):
+            value['evaluation'] = quality.evaluation(acceptance, tracked, loop_feedback, bound, outstanding)
+        objective_view = router.view(value, configuration)
+        objective_view.update(deliverables=sorted({name.strip() for _, names in planned_tasks
+                                                   for name in names.split(',') if name.strip()}),
+                              exit_policy=next((line for line in contract.splitlines() if line.startswith('exit:')), None),
+                              method_scope='goal' if any(s.get('method_scope') == 'goal' for s in ordinary) else None)
+        value['objective_view'] = objective_view
+        if (objective_view.get('route',{}).get('node')=='implementation' and not driver_basis
+                and next_step=='implement-or-dispatch' and not (loop_feedback or {}).get('observations')
+                and len(controllers := [s for s in sessions if s.get('active')])==1
+                and (required := driver_host.checkpoint_requirement(root, controllers[0]))
+                and not driver_host.witnessed_initial(root,controllers[0],*required)):
+            objective_view.pop('route',None)
+            objective_view['action']='verify'
+            value.update(next='verify-initial-checkpoint',submissions={},
+                         execution_route=dict(action='verify',reason_code='required-initial'))
+            for key in set(commands)-{'verify','status'}:
+                commands.pop(key,None)
+                value['actions'].pop(key,None)
+        if registered and not driver_basis:
+            delegate.attach(driver_host,root,value,commands,registered[0],tickets)
+        elif not registered and profiles and objective_view.get('route',{}).get('disposition') in ('wait','dispatch'):
+            driver_host.module('goal_delegate').attach(driver_host,root,value,commands,{},[])
     return value, commands
 
 
@@ -1312,7 +1382,7 @@ def entry_view(value):
     if (value.get('next') != 'author-contract-and-smoke' or 'author_contract' not in value
             or value.get('accepted') or value.get('pending') or value.get('quality', {}).get('required')):
         return brief_view(value)
-    return {key: value[key] for key in ('project', 'next', 'author_contract', 'deadline_monotonic', 'expired')}
+    return {key: value[key] for key in ('project', 'next', 'author_contract', 'deadline_monotonic', 'expired', 'objective_view') if key in value}
 
 
 def verification_handoff(root, state, fd, summary, auto):
@@ -1325,6 +1395,16 @@ def verification_handoff(root, state, fd, summary, auto):
         summary['execution_route'] = route
         if route['action']=='submit':
             summary.pop('instruction',None)
+        if route['action'] in ('dispatch','wait') and fresh['next'] in (
+                'delegate','wait-for-worker','driver-required','driver-rebind-required','route-unavailable'):
+            summary.update(action=route['action'])
+            for key in ('verify','instruction','next_command','submit','deliver'):
+                summary.pop(key,None)
+            if mapped := fresh.get('delegate_command') or fresh.get('collect_command'):
+                summary.update(next_command=mapped,instruction='Run only this worker command. Keep the same ticket.')
+            else:
+                summary['instruction']='Wait for the registered driver or missing capability. Do not edit or launch a second worker.'
+            return
     if fresh['next'] in ('review-and-submit-close', 'review-remaining-criteria-and-close'):
         ordinary = any(s.get('active') and s.get('method_scope') == 'goal'
                        for s in fresh['binding']['host_sessions'])
@@ -1458,6 +1538,9 @@ def verify_with_feedback(root, state, fd, command, value):
                 recent = dict(recent, action='wait')
         fields = ('action', 'trend', 'open_checks', 'regressed_checks', 'failing_cases', 'failing_metrics', 'other_checks')
         summary = {key: recent[key] for key in fields}
+        if result['result'] != 0 and (issues := feedback.measurement_issues(output, contract_ids)):
+            summary.update(measurement_issues=issues, action='resolve-check-evidence')
+            event['guidance'] = feedback.issue_guidance(issues)
         event.update(summary)
         if (previous.get('run') == run and previous.get('controller') == controller
                 and previous['contract'] == event['contract']):
@@ -1481,6 +1564,8 @@ def verify_with_feedback(root, state, fd, command, value):
         feedback.freeze_decision(event, run=run, contract=binding['contract'], objective=request,
                                  requirements=value['acceptance'], previous=history, pending=value['pending'],
                                  control=dict(paused=value['paused'], expired=value['expired'],
+                                              exhausted=value['iteration_budget']['exhausted'],
+                                              in_flight=(value.get('execution_route') or {}).get('reason_code') == 'pending',
                                               deadline=value['deadline_epoch']))
         if (root/'.goal/proposals/improvement.json').is_file() or any(row.get('local_trial') for row in history):
             improve = improvement_module()
@@ -1494,7 +1579,7 @@ def verify_with_feedback(root, state, fd, command, value):
                 recent = dict(recent, action='diagnose')
             if status := improve.local_status(root, observations):
                 summary['local_trial'] = status
-        if (len(controllers)==1 and controllers[0].get('method_scope')=='goal'
+        if ('measurement_issues' not in event and len(controllers)==1 and controllers[0].get('method_scope')=='goal'
                 and not (root/'.goal/proposals/improvement.json').exists()
                 and (feedback.case_results(measured) or previous.get('method_work'))):
             instruction = method_module().decide(root, history, event, planned_files(state),
@@ -1502,6 +1587,8 @@ def verify_with_feedback(root, state, fd, command, value):
             if instruction:
                 event['guidance'] = instruction
         selected = feedback.apply_route(event)
+        if event.get('method_outcome'):
+            summary['method_outcome'] = event['method_outcome']
         summary['execution_route'] = selected
         if selected['reason_code'] == 'independent-local-check':
             event['guidance'] = 'Repair only '+selected['target']+'. Keep external requirements pending.'
@@ -1515,9 +1602,14 @@ def verify_with_feedback(root, state, fd, command, value):
         if recent.get('report'):
             summary.update(report=recent['report'], conflicts=recent['conflicts'])
         if recent['action'] == 'wait':
-            summary.update(next='wait-for-external-result', external_pending=external,
-                           instruction='Use the registered source and its freshness window for the next observation.')
-        if recent['action'] == 'review':
+            if selected['reason_code'] == 'external':
+                summary.update(next='wait-for-external-result', external_pending=external,
+                               instruction='Use the registered source and its freshness window for the next observation.')
+            else:
+                summary.update(next='wait', instruction='Respect the current control or pending operation. Refresh before resuming.')
+        if recent['action'] == 'review' or (recent['action'] in ('repair','change-approach','diagnose')
+                and any(s.get('active') and (s.get('delegation') or s.get('routing_profile'))
+                        for s in binding['host_sessions'])):
             verification_handoff(root, state, fd, summary, binding['auto'])
         print('CONTEXT: FEEDBACK ' + json.dumps(summary, ensure_ascii=False))
     return result['result']
@@ -1653,6 +1745,34 @@ def check_draft_imports(root, acceptance, output):
                              'all assertions and original commands, then submit the updated draft.')
 
 
+def check_new_output_baseline(root, state, acceptance, output):
+    """Disambiguate a red baseline from an uncalibrated check on a new delivery."""
+    failed = set(re.findall(r'^GATE: VERIFY (AC-\d+)\|FAIL\|', output, re.M))
+    local = [ac.split()[1] for ac in acceptance if ac.split()[1] in failed
+             and re.search(r'\|\s*check:\s*`[^`]*\.goal/checks/', ac)
+             and re.search(r'\|\s*expected:\s*exit\s*=\s*0\s*$', ac)
+             and not re.search(r'\|\s*initial:\s*fail\s*\|\s*check:', ac)]
+    if not local:
+        return
+    host = controller_host()
+    sessions, _ = controller_view(root, state)
+    active = [s for s in sessions if s.get('active') and s.get('project') == str(root)]
+    if len(active) != 1:
+        return
+    path = host.history.record_path(root, active[0]['run'])
+    initial = host.load(path).get('initial_inventory') if path.exists() else None
+    if initial is None:
+        return
+    targets = planned_files(state)
+    current = host.history.project_files(root)
+    if targets and current is not None and targets <= set(current) - set(initial):
+        raise ValueError(', '.join(local) + ' failed on newly created deliverables. Approval remains PENDING. '
+                         'Check the exact mismatch against the source and calibrate the draft checker on a '
+                         'known good and a near miss. Repair the deliverable or checker while preserving every '
+                         'requirement. Only for an intentional failing baseline, add | initial: fail | before '
+                         'check: on that AC. Resubmit the draft. Final verification still requires a pass.')
+
+
 def submit(project, revision, action, request=None, auto=False, *, review_note=None):
     """Apply explicit intent at one bound version, then use original entrypoints."""
     crew.require(action in ('stamp', 'close', 'deliver'), 'unsupported submission action')
@@ -1677,11 +1797,17 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
                 raise SystemExit(measured['result'])
             if initial_failure:
                 check_draft_imports(root, value['acceptance'], measured['stdout'])
+                check_new_output_baseline(root, state, value['acceptance'], measured['stdout'])
             crew.require(not budget.gate_limit(state, settlement=False)[1], 'time-budget-exhausted')
             argv = commands['stamp']
             # Some hosts show only stdout from the CLI, without the post-tool
             # handoff. Only a runner's verification scope survives stamping.
-            if value.get('verify_current') and (state/'runner.json').is_file():
+            if any(s.get('active') and (s.get('delegation') or s.get('routing_profile',{}).get('routing'))
+                   for s in value['binding']['host_sessions']):
+                refresh=shlex.join([sys.executable,'-I',str(HERE/'goal_context.py'),'show',str(root),'--brief'])
+                print('CONTEXT: If stamp succeeds, refresh the action map before any edit. '
+                      'Use delegate_command for assigned work and collect_command for an existing ticket.\n'+refresh,flush=True)
+            elif value.get('verify_current') and (state/'runner.json').is_file():
                 print('CONTEXT: If stamp exits successfully, the contract is frozen. '
                       'The checks above describe the starting files. Repair open items under the original plan. '
                       'For staged work, verify the initial version before editing. This runs ALL frozen checks, including inline criteria. Do not invoke them separately unless the user requests it. Run this standalone command '
@@ -1755,7 +1881,8 @@ def receipt(project):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('show', 'run', 'verify', 'submit', 'receipt', 'close-feedback'))
+    parser.add_argument('action', choices=('show', 'run', 'verify', 'submit', 'receipt', 'close-feedback',
+                                            'delegate', 'collect'))
     parser.add_argument('project')
     parser.add_argument('revision', nargs='?')
     parser.add_argument('operation', nargs='?')
@@ -1770,6 +1897,11 @@ def main():
         parser.error('--input is only valid for submit')
     if args.review_note is not None and (args.action, args.operation) != ('submit', 'deliver'):
         parser.error('--review-note is only valid for submit deliver')
+    if args.action in ('delegate','collect'):
+        delegate = controller_host().module('goal_delegate')
+        print(json.dumps(delegate.invoke(sys.modules[__name__],args.project,args.action,
+                                         args.revision,args.operation,args.auto),ensure_ascii=False))
+        return 0
     if args.action == 'submit':
         request = (json.load(sys.stdin) if args.input == '-' else
                    json.loads(Path(args.input).read_bytes()) if args.input else {})
