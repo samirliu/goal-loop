@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark light">
   <meta name="generator" content="archify 3.3.4">
   <meta name="archify-reader-contract" content="declared-wide-v1">
-  <title>Goal Loop 4.7.9 · 目标执行与方法试用</title>
+  <title>Goal Loop 4.7.11 · 执行架构</title>
   <script>
     // Resolve the theme before first paint so light-preference users don't
     // see a dark flash. The toolbar script below re-applies with UI state.
@@ -6260,19 +6260,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
            data-preset-badge-blueprint="蓝图 / 修订 01"
            data-preset-badge-editorial="编辑风格 / 现场笔记">
         <div class="pulse-dot"></div>
-        <h1>Goal Loop 4.7.9 · 目标执行与方法试用</h1>
+        <h1>Goal Loop 4.7.11 · 执行架构</h1>
       </div>
     </div>
 
-    <script id="archify-explanations-data" type="application/json">{"entry":"普通目标支持 Claude Code、cc-haha 和 Codex。cc-haha 登记入口把已批准的目标、文件范围和检查绑定到原生会话。宿主优先分流管理命令，可识别的进度问句走相同的只读入口。登记目标允许对清单内文件按原要求纠偏，其他变更进入待审查。","loop":"控制器根据当前执行地图选下一步。暂停、所有权失效、预算耗尽和已知的权限等待优先。依赖证明确实独立时，可继续有条件推进的工作。可选探测和重复检查可以得到现成的下一步命令，重试仍由宿主管理权限。登记目标在 Stop 发现有较新的出队消息却缺少已绑定指令时，可以停在等待恢复。","work":"宿主执行工具。达到派审条件后，控制器准备绑定冻结证据的票据并启动独立审阅者。审阅者执行 ready 认领。在 Codex 中，就绪的审阅者可以用 cat -n 读取票据范围内的单份文件。启动失败时给出恢复提示，同一范围反复失败时提示保存已有工作并报告审阅缺口。","evals":"识别出明确的修改前检查要求后，须取得初始版本证据。盖戳试跑和正式检查分别记录。若原文禁止修改前运行某检查，盖戳会因该冲突而拒绝。正式检查绑定它实际检查的版本。当前版本通过后提供可用的审阅或交付步骤，单列的必需检查及证据缺口仍须处理。","metrics":"保存绑定到目标与产物的检查观测，比较相同义务的失败、通过和退化情况。记录权限等待及在途动作等已知控制事实以便回放。部分检查前的引导也有独立回执。建议、实际动作和运行结果分别取证。","evolve":"当前目标可以复用已验证的来源证据，也可以对符合条件的同类工作局部试用。实际读取或修改及后续原检查共同证明采用和结果。首次采用与后续复用分别记账。方法退化可撤回，经 Loop 复验受影响内容。","gate":"普通目标提交当前版本并执行原审计和 Gate。登记桌面目标还核对原生终态与产物字节。独立审阅、方法凭证与当前检查为结算提供依据，最终交付绑定原 Gate 放行的产物。","score":"从当前和归档凭证汇总业务独验、原 Gate、接手与逐决定结果。成对评分将缺证标为未知。新增的递归改进机会筛选在离线运行，新试点依赖合格证据。"}</script>
+    <script id="archify-explanations-data" type="application/json">{"entry":"普通目标可从 Claude Code、cc-haha 或 Codex 启动。cc-haha 的登记桌面入口需要预先授权的目标、可写文件与原检查。管理命令由宿主优先处理。只有业务请求进入执行流程。","contract":"登记目标使用事先批准的范围。普通目标先确定验收项。自编检查若只观察到新文件缺失，或与新产物相冲突，受支持的检查会留在待批准状态。明确要求修改前后执行同一命令时，先取得初版证据。仅试跑合约不能代替这次验证。","loop":"控制器读取当前目标、验收项、版本和在途状态。暂停、失效、预算用尽或等待授权时优先等待。测量缺口先补证。若外部依赖尚未就绪，只推进已证明独立的工作。可比结果决定继续修复、诊断或换路。交付前仍需原 Gate 放行。","work":"默认由当前宿主执行。按节点切换模型需要可信配置、可用能力和显式接入的驱动器。在途工作沿用原票据。缺能力时按规则等待或选已配置的候补。工作者返回的文件要重新验证。若缺少原请求要求的初版证据，写入会被拦截。","evals":"模型发起验证，插件用原检查核对当前产物摘要、合约和账本版本。已有符合条件的初版命令凭据可供核对。验证通过后还要处理计划、未决工作或原要求中的独立审阅。缺陷与缺证分别回到修复和取证。","review":"审阅票绑定原请求、合约、产物与审阅者。领票时记录已展示材料的摘要。普通目标中，没有文件依据的通过项可按该条原文单独重审，允许撤回通过结论。有效的其他行保留，真实反例、仍有缺陷或不可验证的判断不能放行。","metrics":"按同一目标、合约和检查范围比较结果。用例集合可比时，失败项持续减少支持继续修复。已通过项退化优先处理。原样重复失败可触发诊断。插件保留当时的决策依据、下一动作和后续结果，供复验及回放。","evolve":"同一目标内还有同类机会、收益可测且有回退路径时，才考虑试用方法。例如复用已核实的来源，或把符合条件的等价修改合并。实际工具动作和后续原检查共同证明首次采用、后续复用或无收益。退化时撤回方法并复验受影响内容。","gate":"原 Gate 核对当前版本、原始证据和要求的独立审阅。登记桌面任务还要核实宿主原生终态、最后文件和 Gate 摘要。通过的方法试验、模型自评或离线评分均不能单独签发交付结果。","score":"在源码仓库用离线工具读取原 Gate 结果、独立业务验收和原生工具记录。合格交付需要两类验收都成立。另记权限请求、接手和每份合格交付的耗时。逐条比对审阅票、模型消息、工具输入和结果。缺证记为未知。","experiment":"同一构建上至少两份独立合格交付暴露同类损失，才可提名干预。单项候选在隔离副本中接受成对实测。要求实际动作改变，每份合格交付耗时至少降低 10%，独验、合格交付、零接手及保护样例不得退化。证据不足时保留原方案。试验不会自动替换日常插件。","ledger":"宿主直接处理 status、pause、resume 和 clear。恢复前核对控制权、预算和待结算工作。普通目标的 resume 恢复绑定，resume --run 还会继续执行。clear 先暂停，等待在途工作结束后归档账本，保留业务文件。"}</script>
 
-    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/samirliu/goal-loop","revision":"f5685eafe604443e3cd157b3ad2f9585a04553c6","shortRevision":"f5685ea","label":"samirliu/goal-loop","href":"https://github.com/samirliu/goal-loop/tree/f5685eafe604443e3cd157b3ad2f9585a04553c6"},"referenceCount":24,"nodes":{"entry":[{"path":"scripts/goal_host.py","line":3295,"endLine":3338,"label":"宿主管理命令与状态查询","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_host.py#L3295-L3338"},{"path":"scripts/goal_host.py","line":3407,"endLine":3434,"label":"普通与登记入口","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_host.py#L3407-L3434"},{"path":"scripts/goal_delivery.py","line":367,"endLine":389,"label":"登记会话的中途变更","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_delivery.py#L367-L389"}],"loop":[{"path":"scripts/goal_feedback.py","line":24,"endLine":67,"label":"选择下一动作","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_feedback.py#L24-L67"},{"path":"scripts/goal_host.py","line":1637,"endLine":1718,"label":"可选探测与任务交接","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_host.py#L1637-L1718"},{"path":"scripts/goal_delivery.py","line":1551,"endLine":1571,"label":"中途消息缺正文时的停止处理","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_delivery.py#L1551-L1571"}],"work":[{"path":"scripts/goal_host.py","line":2852,"endLine":2903,"label":"审阅启动失败与读取提示","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_host.py#L2852-L2903"},{"path":"scripts/goal_host.py","line":3691,"endLine":3725,"label":"审阅子会话原生回执","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_host.py#L3691-L3725"},{"path":"scripts/goal_codex.py","line":161,"endLine":195,"label":"Codex 审阅只读权限","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_codex.py#L161-L195"}],"evals":[{"path":"scripts/goal_host.py","line":1790,"endLine":1827,"label":"修改前检查初始版本","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_host.py#L1790-L1827"},{"path":"scripts/goal_context.py","line":1318,"endLine":1359,"label":"原检查后的交接","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_context.py#L1318-L1359"},{"path":"scripts/goal_context.py","line":1565,"endLine":1579,"label":"盖戳前检查时序禁令","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_context.py#L1565-L1579"}],"metrics":[{"path":"scripts/goal_feedback.py","line":104,"endLine":139,"label":"保存决策输入","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_feedback.py#L104-L139"},{"path":"scripts/goal_host.py","line":1594,"endLine":1634,"label":"记录检查前的引导决定","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_host.py#L1594-L1634"},{"path":"scripts/goal_context.py","line":1395,"endLine":1432,"label":"正式检查绑定产物版本","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_context.py#L1395-L1432"}],"evolve":[{"path":"scripts/goal_methods.py","line":229,"endLine":283,"label":"判定采用与复用","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_methods.py#L229-L283"},{"path":"scripts/goal_methods.py","line":540,"endLine":578,"label":"裁决或撤回方法","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_methods.py#L540-L578"},{"path":"scripts/goal_methods.py","line":790,"endLine":863,"label":"按资格使用当前目标证据","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_methods.py#L790-L863"}],"gate":[{"path":"scripts/goal_context.py","line":1729,"endLine":1782,"label":"普通目标提交与结算","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_context.py#L1729-L1782"},{"path":"scripts/goal_delivery.py","line":1930,"endLine":1985,"label":"登记目标的原生终态与验收","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_delivery.py#L1930-L1985"},{"path":"scripts/goal_delivery.py","line":2015,"endLine":2032,"label":"确认 Gate 凭证与最后版本","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/scripts/goal_delivery.py#L2015-L2032"}],"score":[{"path":"devtools/delivery_metrics.py","line":1538,"endLine":1582,"label":"决定回执与成对评分","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/devtools/delivery_metrics.py#L1538-L1582"},{"path":"devtools/autonomy_audit.py","line":50,"endLine":80,"label":"从观测筛查方法改进机会","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/devtools/autonomy_audit.py#L50-L80"},{"path":"devtools/evaluate_delivery.py","line":702,"endLine":751,"label":"按宿主和构建汇总历史","href":"https://github.com/samirliu/goal-loop/blob/f5685eafe604443e3cd157b3ad2f9585a04553c6/devtools/evaluate_delivery.py#L702-L751"}]}}</script>
+    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/samirliu/goal-loop","revision":"0acf63e9582731d4b7419e4df0fbcf8ad486b2a4","shortRevision":"0acf63e","label":"samirliu/goal-loop","href":"https://github.com/samirliu/goal-loop/tree/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4"},"referenceCount":36,"nodes":{"entry":[{"path":"scripts/goal_host.py","line":3990,"endLine":4018,"label":"管理命令优先分流","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_host.py#L3990-L4018"},{"path":"scripts/goal_host.py","line":4116,"endLine":4154,"label":"普通与登记入口","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_host.py#L4116-L4154"},{"path":"scripts/goal_delivery.py","line":269,"endLine":300,"label":"登记授权和会话绑定","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_delivery.py#L269-L300"}],"contract":[{"path":"scripts/goal_context.py","line":1810,"endLine":1840,"label":"提示断行和缺失的检查","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_context.py#L1810-L1840"},{"path":"scripts/goal_context.py","line":1841,"endLine":1888,"label":"新产物检查的校准条件","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_context.py#L1841-L1888"},{"path":"scripts/goal_context.py","line":1898,"endLine":1935,"label":"批准前试跑与首次验证指令","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_context.py#L1898-L1935"}],"loop":[{"path":"scripts/goal_feedback.py","line":51,"endLine":95,"label":"动作优先级与独立工作","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_feedback.py#L51-L95"},{"path":"scripts/goal_context.py","line":1317,"endLine":1363,"label":"首次验证、等待与派发","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_context.py#L1317-L1363"},{"path":"scripts/goal_context.py","line":1944,"endLine":1977,"label":"将当前版本交给原结算流程","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_context.py#L1944-L1977"}],"work":[{"path":"scripts/goal_model_route.py","line":169,"endLine":227,"label":"按节点核对能力与候补","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_model_route.py#L169-L227"},{"path":"scripts/goal_delegate.py","line":247,"endLine":284,"label":"派发、原票收取与复验","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_delegate.py#L247-L284"},{"path":"scripts/goal_host.py","line":2245,"endLine":2289,"label":"修改前核对原始检查证据","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_host.py#L2245-L2289"}],"evals":[{"path":"scripts/goal_host.py","line":2173,"endLine":2227,"label":"初版检查和原生观测","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_host.py#L2173-L2227"},{"path":"scripts/goal_context.py","line":1489,"endLine":1533,"label":"绑定版本并记录检查结果","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_context.py#L1489-L1533"},{"path":"scripts/goal_context.py","line":1402,"endLine":1454,"label":"检查后转向补证、审阅或交付","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_context.py#L1402-L1454"}],"review":[{"path":"scripts/goal_host.py","line":3000,"endLine":3056,"label":"审阅者领票与不可变材料","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_host.py#L3000-L3056"},{"path":"scripts/goal_quality.py","line":419,"endLine":451,"label":"锁定缺少依据的原始条款","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_quality.py#L419-L451"},{"path":"scripts/goal_quality.py","line":569,"endLine":606,"label":"保留其他判定并合并补审","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_quality.py#L569-L606"}],"metrics":[{"path":"scripts/goal_feedback.py","line":136,"endLine":179,"label":"冻结决策输入和可比历史","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_feedback.py#L136-L179"},{"path":"scripts/goal_feedback.py","line":436,"endLine":490,"label":"比较未过项、进展和退化","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_feedback.py#L436-L490"},{"path":"scripts/goal_context.py","line":1555,"endLine":1616,"label":"串联动作、方法与验证结果","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_context.py#L1555-L1616"}],"evolve":[{"path":"scripts/goal_methods.py","line":230,"endLine":285,"label":"合并编辑的真实采用与复用","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_methods.py#L230-L285"},{"path":"scripts/goal_methods.py","line":541,"endLine":591,"label":"退化时撤回并保留回退版本","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_methods.py#L541-L591"},{"path":"scripts/goal_methods.py","line":791,"endLine":870,"label":"核对适用条件与后续机会","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_methods.py#L791-L870"}],"gate":[{"path":"scripts/goal_gate.sh","line":1045,"endLine":1078,"label":"原始证据、审阅与放行","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_gate.sh#L1045-L1078"},{"path":"scripts/goal_delivery.py","line":1967,"endLine":1995,"label":"登记任务核对原生终态","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_delivery.py#L1967-L1995"},{"path":"scripts/goal_delivery.py","line":2020,"endLine":2049,"label":"确认文件与 Gate 摘要","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_delivery.py#L2020-L2049"}],"score":[{"path":"devtools/autonomy/evaluate.py","line":6,"endLine":64,"label":"合格交付、接手与耗时","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/devtools/autonomy/evaluate.py#L6-L64"},{"path":"devtools/autonomy/episodes.py","line":123,"endLine":197,"label":"核对审阅材料与额外调用","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/devtools/autonomy/episodes.py#L123-L197"},{"path":"devtools/autonomy/episodes.py","line":610,"endLine":673,"label":"重建每次决定与损失","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/devtools/autonomy/episodes.py#L610-L673"}],"experiment":[{"path":"devtools/autonomy/actions.py","line":125,"endLine":164,"label":"同一构建上的独立支持","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/devtools/autonomy/actions.py#L125-L164"},{"path":"devtools/autonomy/improve.py","line":247,"endLine":285,"label":"动作改变与交付保护条件","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/devtools/autonomy/improve.py#L247-L285"},{"path":"devtools/autonomy/improve.py","line":373,"endLine":416,"label":"成对运行、裁决与禁止自动激活","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/devtools/autonomy/improve.py#L373-L416"}],"ledger":[{"path":"scripts/goal_host.py","line":3809,"endLine":3859,"label":"命令由宿主直接处理","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_host.py#L3809-L3859"},{"path":"scripts/goal_commands.py","line":370,"endLine":421,"label":"恢复前核对预算与在途工作","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_commands.py#L370-L421"},{"path":"scripts/goal_commands.py","line":545,"endLine":583,"label":"暂停与账本归档","href":"https://github.com/samirliu/goal-loop/blob/0acf63e9582731d4b7419e4df0fbcf8ad486b2a4/scripts/goal_commands.py#L545-L583"}]}}</script>
     <script id="archify-i18n-data" type="application/json">{"locale":"zh-CN","messages":{"viewer.kind.frontend":"前端","viewer.kind.backend":"后端","viewer.kind.database":"数据库","viewer.kind.cloud":"云服务","viewer.kind.security":"安全","viewer.kind.messagebus":"消息总线","viewer.kind.external":"外部系统","viewer.kind.neutral":"中性","viewer.kind.node":"节点","viewer.kind.start":"开始","viewer.kind.active":"活动","viewer.kind.waiting":"等待","viewer.kind.decision":"决策","viewer.kind.success":"成功","viewer.kind.failure":"失败","viewer.toolbar.actions":"图表操作","viewer.diagnosis.button":"架构诊断","viewer.diagnosis.title":"架构诊断","viewer.diagnosis.local":"Archify 自带，在本机运行","viewer.diagnosis.starMapTitle":"环形星图","viewer.diagnosis.starMap":"用环形星图查看文件和函数之间的依赖关系。","viewer.diagnosis.modelTitle":"可旋转 3D 模型","viewer.diagnosis.model":"旋转 3D 模型，查看各模块是怎么连在一起的。","viewer.diagnosis.countsTitle":"组件问题数","viewer.diagnosis.counts":"在这张图上查看各组件的问题数，找出依赖最密集的区域、循环依赖，以及图中没画出的依赖。","viewer.diagnosis.findingsTitle":"源码与 AI 修复","viewer.diagnosis.findings":"每条发现都能点开查看对应的源码，也能交给 AI 作为修复任务。","viewer.diagnosis.ask":"对你的 AI 助手说：","viewer.diagnosis.prompt":"用 Archify 为当前项目生成架构图，并启动架构诊断","viewer.diagnosis.copy":"复制提示词","viewer.theme.toggle.title":"切换主题（T）","viewer.theme.toggle":"切换颜色主题","viewer.theme.dark":"深色","viewer.theme.light":"浅色","viewer.preset.choose.title":"选择视觉风格（S 循环切换）","viewer.preset.choose":"选择视觉风格","viewer.preset.style":"风格","viewer.preset.menu":"视觉风格","viewer.preset.identity":"视觉表达","viewer.preset.cycles":"循环切换","viewer.preset.classic":"经典","viewer.preset.classic.short":"经典","viewer.preset.classic.hint":"稳定的技术默认风格","viewer.preset.flow":"信号流","viewer.preset.flow.short":"流动","viewer.preset.flow.hint":"突出动态流向","viewer.preset.blueprint":"蓝图","viewer.preset.blueprint.hint":"工程评审","viewer.preset.editorial":"编辑风格","viewer.preset.editorial.hint":"适合发布与上线说明","viewer.preset.badge.signalFlow":"信号流","viewer.preset.badge.blueprint":"蓝图 / 修订 01","viewer.preset.badge.editorial":"编辑风格 / 现场笔记","viewer.preset.badge.editorialPlate":"ARCHIFY / 图版 04","viewer.preset.current":"当前视觉风格：{style}。选择视觉风格","viewer.motion.live":"动态","viewer.motion.still":"静态","viewer.motion.pause":"暂停动效","viewer.motion.resume":"恢复动效","viewer.motion.reduced":"已根据减少动态效果偏好暂停动效","viewer.motion.hidden":"页面不可见时已暂停动效","viewer.motion.yielding":"暂停动效；当前让位于{owner}","viewer.motion.yielding.title":"动态预览已启用 · 正在让位于{owner}","viewer.owner.route":"路径探测","viewer.owner.lens":"语义透镜","viewer.owner.relationship":"关系预览","viewer.owner.intent":"意图追踪","viewer.owner.focus":"语义聚焦","viewer.owner.legend":"图例预览","viewer.owner.reader":"读者交互","viewer.present.enter":"进入演示模式","viewer.present.enter.title":"演示模式（F）","viewer.present.exit":"退出演示模式","viewer.present.exit.title":"退出演示模式（F 或 Escape）","viewer.present.present":"演示","viewer.present.exit.label":"退出","viewer.export.button":"导出","viewer.export.button.title":"导出图表（E）","viewer.export.diagram":"导出图表","viewer.export.menu":"导出","viewer.export.subtitle":"便携、整洁的输出","viewer.export.share":"分享","viewer.export.shareCard":"分享卡片","viewer.export.routeShareCard":"路径分享卡片","viewer.export.reachShareCard":"可达范围分享卡片","viewer.export.copyDiagram":"复制图表","viewer.export.clipboardPng":"复制 PNG 到剪贴板","viewer.export.raster":"位图","viewer.export.image":"图像","viewer.export.lossless":"无损图像","viewer.export.compact":"紧凑图像","viewer.export.modern":"现代图像格式","viewer.export.vectorMotion":"矢量与动效","viewer.export.vectorMotion.heading":"矢量与动效","viewer.export.editable":"可编辑矢量图","viewer.export.svg.auto":"SVG · 自动","viewer.export.svg.auto.hint":"匹配宿主主题","viewer.export.svg.light":"SVG · 浅色","viewer.export.svg.light.hint":"始终浅色","viewer.export.svg.dark":"SVG · 深色","viewer.export.svg.dark.hint":"始终深色","viewer.export.motion6s":"6 秒动效","viewer.export.unsupported":"当前浏览器不支持","viewer.export.clipboardUnsupported":"当前浏览器不支持写入图片剪贴板","viewer.export.clipboardUnsupported.short":"此浏览器不支持写入图片剪贴板。","viewer.export.motionUnavailable":"当前浏览器无法录制动效","viewer.export.webmUnavailable":"当前浏览器不支持 WebM","viewer.export.failed":"导出失败：{message}","viewer.export.unknownVariant":"未知的分享卡片类型：{variant}","viewer.export.routeRequired":"请先追踪路径，再导出路径分享卡片","viewer.export.reachRequired":"请先追踪编写可达范围，再导出可达范围分享卡片","viewer.export.unknown":"未知错误","viewer.export.routeFailed":"路径分享卡片导出失败：{message}","viewer.export.reachFailed":"可达范围分享卡片导出失败：{message}","viewer.export.copyFailed":"复制失败：{message}","viewer.export.copiedPng":"已将 PNG 复制到剪贴板","viewer.export.downloadedRoute":"已下载路径分享卡片","viewer.export.downloadedReach":"已下载可达范围分享卡片","viewer.export.downloadedWebm":"已下载 WebM","viewer.export.recording":"正在录制 6 秒动效…","viewer.export.card.routeSummary.one":"路径：{source} → {target} · {count} 步","viewer.export.card.routeSummary.other":"路径：{source} → {target} · {count} 步","viewer.export.card.reachSummary":"从{origin}开始的编写{direction} · {nodes} · {links} · 最深 {hops}","viewer.export.card.node.one":"{count} 个节点","viewer.export.card.node.other":"{count} 个节点","viewer.export.card.link.one":"{count} 条连接","viewer.export.card.link.other":"{count} 条连接","viewer.export.card.hop.one":"{count} 跳","viewer.export.card.hop.other":"{count} 跳","viewer.export.card.routeBadge":"ARCHIFY · 路径 · {hops}","viewer.export.card.reachBadge":"ARCHIFY · {direction}可达范围","viewer.export.direction.upstream":"上游","viewer.export.direction.downstream":"下游","viewer.export.error.canvasUnavailable":"无法为{label}使用画布","viewer.export.error.contextUnavailable":"无法为{label}创建二维画布上下文","viewer.export.error.toBlobUnavailable":"{label}无法使用 canvas.toBlob","viewer.export.error.toBlobNull":"{label}的 canvas.toBlob 未返回数据","viewer.export.error.variantsCombined":"无法同时组合多种分享卡片类型","viewer.export.error.viewerState":"分享卡片导出无法移除临时 Viewer 状态","viewer.export.error.routeState":"路径卡片导出无法安全保留已解析路径","viewer.export.error.reachState":"可达范围卡片导出无法安全保留编写的可达范围","viewer.export.error.webmRequirements":"WebM 动效导出需要追踪动画及浏览器 MediaRecorder 支持","viewer.export.error.mediaRecorder":"MediaRecorder 录制失败","viewer.export.error.emptyWebm":"MediaRecorder 生成了空的 WebM","viewer.export.error.webmBackground":"无法为 WebM 导出加载 SVG 背景","viewer.guide.title":"探索此系统","viewer.focus.selectedNodes":"已选择 {count} 个节点","viewer.guide.eyebrow":"图表指南","viewer.guide.close":"关闭图表指南","viewer.guide.inspecting":"正在检查已编译语义","viewer.guide.actions":"图表探索操作","viewer.guide.find":"查找任意节点","viewer.guide.find.hint":"搜索标签、职责、类型和稳定 ID。","viewer.guide.route":"追踪路径","viewer.guide.route.aria":"追踪有向路径","viewer.guide.route.hint":"查看两个语义节点如何按编写方向连接。","viewer.guide.map":"查看完整系统","viewer.guide.map.hint":"打开带实时视口和稳定节点的语义雷达。","viewer.guide.lens":"比较语义类型","viewer.guide.lens.hint":"统计角色、显示流量并比较直接编写的连接。","viewer.guide.present":"进入演示模式","viewer.guide.present.hint":"让实时图表占满视口，同时不改变导出。","viewer.guide.shortcuts":"其他键盘快捷键","viewer.guide.shortcut.export":"导出","viewer.guide.shortcut.theme":"主题","viewer.guide.shortcut.style":"风格","viewer.guide.shortcut.reset":"重置","viewer.guide.shortcut.zoomIn":"放大","viewer.guide.shortcut.zoomOut":"缩小","viewer.guide.shortcut.close":"关闭","viewer.guide.credit":"觉得好用？在 GitHub 给 Archify 点个 Star","viewer.guide.star":"Star","viewer.feedback.label":"反馈与支持","viewer.feedback.tagline":"把你想理解、规划或分享的事，变成可以互动的可视化作品。","viewer.feedback.trigger":"反馈","viewer.feedback.issue":"提交 Issue","viewer.feedback.issueHint":"反馈问题或功能建议","viewer.feedback.email":"发邮件反馈","viewer.feedback.copyEmail":"复制邮箱地址","viewer.feedback.starPrompt":"如果 Archify 帮到了你","viewer.feedback.star":"点个 Star","viewer.feedback.starLabel":"在 GitHub 给 Archify 点 Star","viewer.feedback.starTitle":"在 GitHub 支持 Archify","viewer.feedback.starBody":"你的每一颗 Star，都是我们持续开源打磨的最大动力。","viewer.guide.facts":"{nodes} · {relationships}","viewer.guide.fact.node.one":"{count} 个语义节点","viewer.guide.fact.node.other":"{count} 个语义节点","viewer.guide.fact.relationship.one":"{count} 条关系","viewer.guide.fact.relationship.other":"{count} 条关系","viewer.guide.open":"打开图表指南","viewer.finder.title":"查找节点","viewer.finder.close":"关闭节点查找器","viewer.finder.placeholder":"搜索标签或 ID","viewer.finder.search":"搜索图表节点","viewer.finder.results":"图表节点","viewer.finder.empty":"没有匹配的节点","viewer.finder.result.focus":"聚焦{label}","viewer.finder.result.routeStart":"选择{label}作为路径起点","viewer.finder.result.routeTarget":"选择{label}作为路径终点，{links}","viewer.finder.status.empty":"没有匹配的节点","viewer.finder.status.count.one":"{count} 个匹配节点","viewer.finder.status.count.other":"{count} 个匹配节点","viewer.finder.noun.nodes":"个节点","viewer.finder.link.one":"{count} 条连接","viewer.finder.link.other":"{count} 条连接","viewer.finder.result.focus.one":"聚焦{label}，{count} 条相关连接","viewer.finder.result.focus.other":"聚焦{label}，{count} 条相关连接","viewer.finder.status.filtered":"{visible}/{available} {noun}","viewer.finder.status.all":"{available} {noun}","viewer.passport.eyebrow":"语义护照","viewer.passport.metadata":"节点元数据","viewer.passport.evidence":"已验证的源代码证据","viewer.passport.verified":"已验证来源","viewer.passport.verificationScope":"已按固定修订版本验证本地 Git 证据，未检查远程访问权限。","viewer.passport.payload":"载荷","viewer.passport.payload.role.request":"请求","viewer.passport.payload.role.response":"响应","viewer.passport.payload.role.flow":"数据流","viewer.passport.payload.diff":"新增 {added} · 删除 {removed} · 修改 {modified} · 未变 {unchanged}","viewer.passport.payload.unchanged":"{count} 个未变字段","viewer.passport.payload.sample":"示例载荷（只读）","viewer.passport.payload.after":"变更后的载荷（只读）","viewer.passport.payload.before":"变更前的载荷（只读）","viewer.passport.payload.field.added":"新增 {path}：{after}","viewer.passport.payload.field.removed":"删除 {path}：{before}","viewer.passport.payload.field.modified":"修改 {path}：{before} → {after}","viewer.passport.payload.field.unchanged":"{path}：{after}","viewer.passport.reach":"编写可达范围","viewer.passport.reach.trace":"追踪编写的可达性","viewer.passport.upstream":"上游","viewer.passport.downstream":"下游","viewer.passport.upstream.trace":"追踪上游编写可达性","viewer.passport.downstream.trace":"追踪下游编写可达性","viewer.passport.close":"关闭语义护照","viewer.passport.move":"移动语义护照。可拖动、使用方向键移动，或按 Home 恢复自动位置。","viewer.passport.copy":"复制链接","viewer.passport.copy.focus":"复制聚焦节点的链接","viewer.passport.relations":"关系","viewer.passport.relations.show":"显示关联关系","viewer.passport.relations.hide":"隐藏关联关系","viewer.passport.relations.list":"关联关系","viewer.passport.copyRelation":"复制关系","viewer.passport.copyNode":"复制节点","viewer.passport.copyPinned":"复制固定关系的链接","viewer.passport.copySource":"复制来源节点的链接","viewer.passport.copy.focused.success":"已复制聚焦节点链接","viewer.passport.copy.pinned.success":"已复制固定关系链接","viewer.passport.copy.focused.failed":"无法复制聚焦节点链接","viewer.passport.copy.pinned.failed":"无法复制固定关系链接","viewer.passport.relationship.none":"没有关联关系","viewer.passport.relationship.count.one":"{count} 条关系","viewer.passport.relationship.count.other":"{count} 条关系","viewer.passport.relationship.show.one":"显示 {count} 条关联关系","viewer.passport.relationship.show.other":"显示 {count} 条关联关系","viewer.passport.relationship.summary":"{out} 条出向 · {in} 条入向{loops}","viewer.passport.relationship.loops":" · {count} 条自环","viewer.passport.relationship.explorer":"直接关系浏览器","viewer.passport.relationship.help":"使用方向键浏览关系。按 Enter 或空格键固定详情；按 Escape 清除。","viewer.passport.relationship.loopsBack":"回环","viewer.passport.relationship.connectsTo":"连接到","viewer.passport.relationship.connectsFrom":"连接自","viewer.passport.relationship.pinned":"已固定关系 · {from} → {to} · {label}","viewer.passport.relationship.inspect":"检查第 {index}/{total} 条关系：{from} 到 {to}，{label}。按 Enter 查看详情。","viewer.passport.relationship.group.out":"出向","viewer.passport.relationship.group.in":"入向","viewer.passport.relationship.group.loop":"自环","viewer.passport.relationship.row":"{group}：{relationship}，{neighbor}","viewer.passport.relationship.direction.out":"出 →","viewer.passport.relationship.direction.in":"← 入","viewer.passport.relationship.direction.loop":"自环","viewer.passport.sourceCount.one":"{count} 个已验证来源引用","viewer.passport.sourceCount.other":"{count} 个已验证来源引用","viewer.passport.repository.open":"打开已验证的仓库修订版本 {revision}","viewer.passport.source.open":"打开修订版本 {revision} 中已验证的来源 {path}","viewer.passport.source.openLink":"打开 ↗","viewer.passport.reach.upstream.one":"追踪 {count} 个上游编写节点","viewer.passport.reach.upstream.other":"追踪 {count} 个上游编写节点","viewer.passport.reach.downstream.one":"追踪 {count} 个下游编写节点","viewer.passport.reach.downstream.other":"追踪 {count} 个下游编写节点","viewer.passport.reach.noUpstream":"没有上游编写节点","viewer.passport.reach.noDownstream":"没有下游编写节点","viewer.passport.reach.status":"{direction} · {nodes} 个节点 · {links} 条连接 · 最深 {hops} 跳","viewer.route.eyebrow":"路径","viewer.route.start":"点击路径的起点","viewer.route.start.find":"查找起点","viewer.route.start.find.aria":"查找路径起点","viewer.route.copy":"复制链接","viewer.route.copy.aria":"复制已追踪路径的链接","viewer.route.clear":"清除","viewer.route.clear.aria":"清除路径探测","viewer.route.traced":"路径","viewer.route.pickTwo":"在图上点两个节点","viewer.route.pickOne":"在图上点一个节点","viewer.route.controls":"路径旅程控制","viewer.route.previous":"上一个路径位置","viewer.route.play":"播放路径旅程","viewer.route.pause":"暂停路径旅程","viewer.route.replay":"重播路径旅程","viewer.route.next":"下一个路径位置","viewer.route.journey":"旅程","viewer.route.pause.label":"暂停","viewer.route.replay.label":"重播","viewer.route.overview":"总览","viewer.route.overview.aria":"显示完整路径总览","viewer.route.instructions":"先点起点，再点终点，沿箭头方向找路。","viewer.route.destination":"从{label}出发，走到哪里？","viewer.route.destination.find":"查找目标","viewer.route.destination.find.aria":"查找可达的路径目标","viewer.route.differentDestination":"选择其他目标","viewer.route.distinct":"请选两个不同的节点。","viewer.route.unreachable":"走不到{label}","viewer.route.unreachable.detail":"沿箭头方向，从{source}走不到{target}。请选一个高亮节点。","viewer.route.start.instructions":"接着选终点，能走到的节点会亮起。","viewer.route.copy.success":"已复制路径链接","viewer.route.copy.failed":"无法复制路径链接","viewer.route.position":"路径位置 {index}/{total}：{label}","viewer.route.step":"第 {index}/{total} 步 · {phase} · {label}","viewer.route.motionRequired":"自动旅程需要动态模式","viewer.route.trigger.clear":"清除已追踪路径","viewer.route.overview.status":"{nodes} · {hops} · 最短路径","viewer.route.overview.node.one":"{count} 个节点","viewer.route.overview.node.other":"{count} 个节点","viewer.route.overview.hop.one":"{count} 步","viewer.route.overview.hop.other":"{count} 步","viewer.route.phase.playing":"播放中","viewer.route.phase.complete":"已完成","viewer.route.phase.inspecting":"检查中","viewer.route.destination.count.one":"有 {count} 个能走到的节点已高亮，点一下。","viewer.route.destination.count.other":"有 {count} 个能走到的节点已高亮，点一个。","viewer.route.noOutgoing":"这个节点没有向外的箭头。清除后换一个起点。","viewer.route.result.title":"{source} 到 {target}","viewer.route.finder.source.title":"选择路径起点","viewer.route.finder.source.placeholder":"搜索路径来源","viewer.route.finder.source.empty":"没有匹配的路径来源","viewer.route.finder.source.results":"可作为路径起点的节点","viewer.route.finder.source.noun":"个路径来源","viewer.route.finder.source.badge":"起点","viewer.route.finder.target.title":"从{label}出发的目标","viewer.route.finder.target.placeholder":"搜索可达目标","viewer.route.finder.target.empty":"没有匹配的可达目标","viewer.route.finder.target.results":"可达路径目标","viewer.route.finder.target.noun":"个可达目标","viewer.route.hop.one":"{count} 跳","viewer.route.hop.other":"{count} 跳","viewer.lens.eyebrow":"语义透镜","viewer.lens.title":"比较系统角色","viewer.lens.close":"关闭语义透镜","viewer.lens.instruction":"最多选择两种语义类型。选择一种可显示其真实流量；选择两种只比较直接编写的关系。","viewer.lens.kinds":"语义类型","viewer.lens.choose":"选择一种类型以检查其节点和相连关系。","viewer.lens.copy":"复制语义透镜链接","viewer.lens.clear":"清除语义透镜","viewer.lens.open":"打开语义透镜","viewer.lens.openActive":"打开当前语义透镜","viewer.lens.legend":"语义图例","viewer.lens.legend.inspect.one":"检查{label}，{count} 个节点","viewer.lens.legend.inspect.other":"检查{label}，{count} 个节点","viewer.lens.kind.count.one":"{label}，{count} 个节点","viewer.lens.kind.count.other":"{label}，{count} 个节点","viewer.lens.compare.one":"{first} → {second}：{forward} · {second} → {first}：{reverse} · 共 {count} 条直接关系","viewer.lens.compare.other":"{first} → {second}：{forward} · {second} → {first}：{reverse} · 共 {count} 条直接关系","viewer.lens.single":"{nodes} · {relationships} · 已连接节点保持可见","viewer.lens.node.one":"{count} 个{label}节点","viewer.lens.node.other":"{count} 个{label}节点","viewer.lens.relationship.one":"{count} 条相连关系","viewer.lens.relationship.other":"{count} 条相连关系","viewer.radar.title":"语义雷达","viewer.radar.building":"正在构建总览","viewer.radar.openFull":"打开完整语义雷达","viewer.radar.open":"打开雷达","viewer.radar.close":"关闭语义雷达","viewer.radar.surface":"图表总览。点击节点进行聚焦，或使用方向键平移。","viewer.radar.click":"点击节点","viewer.radar.drag":"拖动平移","viewer.radar.space":"语义雷达需要更多地图可见空间。","viewer.radar.nodes":"语义图表雷达节点","viewer.radar.focus":"从语义雷达聚焦{label}","viewer.radar.status":"{count} 个节点 · {viewport}","viewer.radar.fullMap":"{count} 个节点 · 完整地图","viewer.radar.compacted":"已收紧雷达，避免遮挡语义护照或地图控件。","viewer.radar.cancelWaiting":"取消等待更多地图空间的语义雷达","viewer.radar.needsSpace":"语义雷达需要更多可见地图空间","viewer.radar.viewport.full":"完整地图","viewer.radar.viewport.width":"宽度 {percent}%","viewer.radar.viewport.scale":"视口 {percent}%","viewer.nav.controls":"图表视图控制","viewer.nav.route":"追踪有向路径","viewer.nav.route.title":"追踪路径（R）","viewer.nav.route.short":"路径","viewer.nav.radar":"打开语义雷达","viewer.nav.radar.title":"语义雷达（M）","viewer.nav.radar.short":"地图","viewer.nav.lens":"打开语义透镜","viewer.nav.lens.title":"语义透镜（L）","viewer.nav.lens.short":"透镜","viewer.nav.find":"查找节点","viewer.nav.find.title":"查找节点（/）","viewer.outline.title":"节点索引","viewer.rail.show":"要点与索引","viewer.rail.controls":"侧栏","viewer.rail.collapse":"收起侧栏","viewer.rail.bottom":"移到图下方","viewer.rail.right":"移到图右侧","viewer.nav.guide":"打开图表指南","viewer.nav.guide.title":"图表指南（?）","viewer.nav.zoomOut":"缩小","viewer.nav.zoomOut.title":"缩小（-）","viewer.nav.reset":"重置图表视图","viewer.nav.reset.title":"重置视图（0）","viewer.nav.read":"阅读","viewer.nav.zoomIn":"放大","viewer.nav.zoomIn.title":"放大（+）","viewer.nav.camera":"{hint}。重置图表视图","viewer.nav.camera.title":"{semantic}{hint} · 重置视图（0）","viewer.nav.camera.semantic":"语义相机已启用 · ","viewer.nav.level.map":"概览","viewer.nav.level.read":"阅读","viewer.nav.level.full":"完整","viewer.nav.level.auto":"自动","viewer.nav.detail.map":"放大以显示关系标签和节点上下文","viewer.nav.detail.read":"再次放大以显示标签和注释","viewer.nav.detail.full":"完整图表详情","viewer.intent.summary":"{label}。{out} 条出向，{in} 条入向{loops}。共 {total} 条连接。按 Enter 查看详情。","viewer.intent.loops":"，{count} 条自环","viewer.common.copied":"已复制","viewer.common.copyFailed":"复制失败","viewer.common.copyLink":"复制链接","viewer.common.clear":"清除","viewer.common.close":"关闭","viewer.passport.explain":"解释","viewer.passport.explain.show":"显示此节点的解释","viewer.passport.explanation":"解释","viewer.passport.explanation.back":"{label} 的解释。激活以返回语义护照","viewer.passport.explanation.backLink":"返回语义护照","viewer.passport.drilldowns":"子图","viewer.passport.drilldowns.list":"打开子图","viewer.passport.drilldowns.hint":"Ctrl+单击或双击打开列表第一项","viewer.passport.drilldowns.open":"打开{label}","viewer.passport.back":"返回上一级","viewer.passport.back.aria":"返回父级图","viewer.nav.back":"返回","viewer.nav.back.title":"返回父级图"}}</script>
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / 图版 04">
-      <svg viewBox="0 0 1012 578" role="img" lang="zh-CN" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="blueprint" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
-        <title id="archify-diagram-title">Goal Loop 4.7.9 · 目标执行与方法试用</title>
+      <svg viewBox="0 0 998 657" role="img" lang="zh-CN" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="blueprint" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
+        <title id="archify-diagram-title">Goal Loop 4.7.11 · 执行架构</title>
         <desc id="archify-diagram-description">由 Archify 生成的架构图。</desc>
         <!-- Definitions -->
         <defs>
@@ -6322,190 +6322,282 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <!-- Connection paths (before components for correct z-order) -->
         <g data-graph-role="automatic-crossover" style="--step:0">
-          <path data-graph-role="automatic-crossover-underlay" d="M 179 247 L 278 247" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="entry" data-edge-to="loop" data-edge-label="绑定目标" data-edge-key="0" data-edge-id="bind" data-composition-points="179,247;278,247" data-composition-crossover="halo" data-composition-independent="true" d="M 179 247 L 278 247" class="a-emphasis" data-animate="edge" style="--step:0" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 32 86 L 16 86 Q 8 86 8 94 L 8 421 Q 8 429 16 429 L 32 429" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="entry" data-edge-to="ledger" data-edge-label="管理命令" data-edge-key="0" data-edge-id="controls" data-composition-points="32,86;8,86;8,429;32,429" data-composition-crossover="halo" data-composition-independent="true" d="M 32 86 L 16 86 Q 8 86 8 94 L 8 421 Q 8 429 16 429 L 32 429" class="a-default" data-animate="edge" style="--step:0" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
-          <path data-graph-role="automatic-crossover-underlay" d="M 449 238.95 L 529 238.95" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="loop" data-edge-to="work" data-edge-label="执行或修复" data-edge-key="1" data-edge-id="act" data-composition-points="449,238.95;529,238.95" data-composition-crossover="halo" data-composition-independent="true" d="M 449 238.95 L 529 238.95" class="a-emphasis" data-animate="edge" style="--step:1" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 181 409 L 286 409 Q 294 409 294 401 L 294 283" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="ledger" data-edge-to="loop" data-edge-label="当前状态" data-edge-key="1" data-edge-id="restore" data-composition-points="181,409;294,409;294,283" data-composition-crossover="halo" data-composition-independent="true" d="M 181 409 L 286 409 Q 294 409 294 401 L 294 283" class="a-default" data-animate="edge" style="--step:1" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
-          <path data-graph-role="automatic-crossover-underlay" d="M 707 255.05 L 780 255.05" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="work" data-edge-to="evals" data-edge-label="产物与回执" data-edge-key="2" data-edge-id="observe" data-composition-points="707,255.05;780,255.05" data-composition-crossover="halo" data-composition-independent="true" d="M 707 255.05 L 780 255.05" class="a-emphasis" data-animate="edge" style="--step:2" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 106.5 122 L 106.5 211" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="entry" data-edge-to="contract" data-edge-label="原始要求" data-edge-key="2" data-edge-id="scope" data-composition-points="106.5,122;106.5,211" data-composition-crossover="halo" data-composition-independent="true" d="M 106.5 122 L 106.5 211" class="a-emphasis" data-animate="edge" style="--step:2" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
-          <path data-graph-role="automatic-crossover-underlay" d="M 876 283 L 876 379" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="evals" data-edge-to="metrics" data-edge-label="检查结果" data-edge-key="3" data-edge-id="feedback" data-composition-points="876,283;876,379" data-composition-crossover="halo" data-composition-independent="true" d="M 876 283 L 876 379" class="a-default" data-animate="edge" style="--step:3" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 181 238.95 L 278 238.95" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="contract" data-edge-to="loop" data-edge-label="按约执行" data-edge-key="3" data-edge-id="bind" data-composition-points="181,238.95;278,238.95" data-composition-crossover="halo" data-composition-independent="true" d="M 181 238.95 L 278 238.95" class="a-emphasis" data-animate="edge" style="--step:3" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
-          <path data-graph-role="automatic-crossover-underlay" d="M 780 401 L 378.5 401 Q 370.5 401 370.5 393 L 370.5 283" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="metrics" data-edge-to="loop" data-edge-label="进展或停滞" data-edge-key="4" data-edge-id="advance" data-composition-points="780,401;370.5,401;370.5,283" data-composition-crossover="halo" data-composition-independent="true" d="M 780 401 L 378.5 401 Q 370.5 401 370.5 393 L 370.5 283" class="a-default" data-animate="edge" style="--step:4" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 449 238.95 L 529 238.95" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="loop" data-edge-to="work" data-edge-label="执行或修复" data-edge-key="4" data-edge-id="act" data-composition-points="449,238.95;529,238.95" data-composition-crossover="halo" data-composition-independent="true" d="M 449 238.95 L 529 238.95" class="a-emphasis" data-animate="edge" style="--step:4" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
-          <path data-graph-role="automatic-crossover-underlay" d="M 862 283 L 862 299 Q 862 307 854 307 L 392.5 307 Q 384.5 307 384.5 299 L 384.5 283" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="evals" data-edge-to="loop" data-edge-label="修复或审阅" data-edge-key="5" data-edge-id="finding" data-composition-points="862,283;862,307;384.5,307;384.5,283" data-composition-crossover="halo" data-composition-independent="true" d="M 862 283 L 862 299 Q 862 307 854 307 L 392.5 307 Q 384.5 307 384.5 299 L 384.5 283" class="a-default" data-animate="edge" style="--step:5" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 707 238.95 L 780 238.95" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="work" data-edge-to="evals" data-edge-label="产物与回执" data-edge-key="5" data-edge-id="observe" data-composition-points="707,238.95;780,238.95" data-composition-crossover="halo" data-composition-independent="true" d="M 707 238.95 L 780 238.95" class="a-emphasis" data-animate="edge" style="--step:5" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
-          <path data-graph-role="automatic-crossover-underlay" d="M 780 415 L 656 415 Q 648 415 648 423 L 648 438" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="metrics" data-edge-to="evolve" data-edge-label="可比且有证据" data-edge-key="6" data-edge-id="eligible" data-composition-points="780,415;648,415;648,438" data-composition-crossover="halo" data-composition-independent="true" d="M 780 415 L 656 415 Q 648 415 648 423 L 648 438" class="a-default" data-animate="edge" style="--step:6" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 796 283 L 796 345 Q 796 353 788 353 L 678 353" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="evals" data-edge-to="review" data-edge-label="需审且就绪" data-edge-key="6" data-edge-id="request" data-composition-points="796,283;796,353;678,353" data-composition-crossover="halo" data-composition-independent="true" d="M 796 283 L 796 345 Q 796 353 788 353 L 678 353" class="a-security" data-animate="edge" style="--step:6" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:7">
-          <path data-graph-role="automatic-crossover-underlay" d="M 493 454 L 364.5 454 Q 356.5 454 356.5 446 L 356.5 283" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="evolve" data-edge-to="loop" data-edge-label="试用或撤回" data-edge-key="7" data-edge-id="method" data-composition-points="493,454;356.5,454;356.5,283" data-composition-crossover="halo" data-composition-independent="true" d="M 493 454 L 364.5 454 Q 356.5 454 356.5 446 L 356.5 283" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 529 353 L 441 353 Q 433 353 433 345 L 433 283" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="review" data-edge-to="loop" data-edge-label="判词或缺口" data-edge-key="7" data-edge-id="finding" data-composition-points="529,353;433,353;433,283" data-composition-crossover="halo" data-composition-independent="true" d="M 529 353 L 441 353 Q 433 353 433 345 L 433 283" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:8">
-          <path data-graph-role="automatic-crossover-underlay" d="M 363.5 211 L 363.5 122" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="loop" data-edge-to="gate" data-edge-label="提交当前版本" data-edge-key="8" data-edge-id="close" data-composition-points="363.5,211;363.5,122" data-composition-crossover="halo" data-composition-independent="true" d="M 363.5 211 L 363.5 122" class="a-security" data-animate="edge" style="--step:8" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 878.1 283 L 878.1 453" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="evals" data-edge-to="metrics" data-edge-label="实测结果" data-edge-key="8" data-edge-id="measure" data-composition-points="878.1,283;878.1,453" data-composition-crossover="halo" data-composition-independent="true" d="M 878.1 283 L 878.1 453" class="a-emphasis" data-animate="edge" style="--step:8" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:9">
-          <path data-graph-role="automatic-crossover-underlay" d="M 427 86 L 529 86" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="gate" data-edge-to="score" data-edge-label="交付回执" data-edge-key="9" data-edge-id="grade" data-composition-points="427,86;529,86" data-composition-crossover="halo" data-composition-independent="true" d="M 427 86 L 529 86" class="a-dashed" data-animate="edge" style="--step:9" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 780 469 L 378.5 469 Q 370.5 469 370.5 461 L 370.5 283" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="metrics" data-edge-to="loop" data-edge-label="进展或停滞" data-edge-key="9" data-edge-id="advance" data-composition-points="780,469;370.5,469;370.5,283" data-composition-crossover="halo" data-composition-independent="true" d="M 780 469 L 378.5 469 Q 370.5 469 370.5 461 L 370.5 283" class="a-emphasis" data-animate="edge" style="--step:9" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:10">
+          <path data-graph-role="automatic-crossover-underlay" d="M 780 509 L 678 509 Q 674 509 674 513 L 674 517" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="metrics" data-edge-to="evolve" data-edge-label="可测且可回退" data-edge-key="10" data-edge-id="eligible" data-composition-points="780,509;674,509;674,517" data-composition-crossover="halo" data-composition-independent="true" d="M 780 509 L 678 509 Q 674 509 674 513 L 674 517" class="a-default" data-animate="edge" style="--step:10" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:11">
+          <path data-graph-role="automatic-crossover-underlay" d="M 505 533 L 363.45 533 Q 355.45 533 355.45 525 L 355.45 283" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="evolve" data-edge-to="loop" data-edge-label="试用或撤回" data-edge-key="11" data-edge-id="method" data-composition-points="505,533;355.45,533;355.45,283" data-composition-crossover="halo" data-composition-independent="true" d="M 505 533 L 363.45 533 Q 355.45 533 355.45 525 L 355.45 283" class="a-default" data-animate="edge" style="--step:11" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:12">
+          <path data-graph-role="automatic-crossover-underlay" d="M 363.5 211 L 363.5 122" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="loop" data-edge-to="gate" data-edge-label="就绪后提交" data-edge-key="12" data-edge-id="close" data-composition-points="363.5,211;363.5,122" data-composition-crossover="halo" data-composition-independent="true" d="M 363.5 211 L 363.5 122" class="a-security" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:13">
+          <path data-graph-role="automatic-crossover-underlay" d="M 456 86 L 529 86" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="gate" data-edge-to="score" data-edge-label="结算凭证" data-edge-key="13" data-edge-id="grade" data-composition-points="456,86;529,86" data-composition-crossover="halo" data-composition-independent="true" d="M 456 86 L 529 86" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:14">
+          <path data-graph-role="automatic-crossover-underlay" d="M 707 86 L 780 86" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="score" data-edge-to="experiment" data-edge-label="授权后试验" data-edge-key="14" data-edge-id="trial" data-composition-points="707,86;780,86" data-composition-crossover="halo" data-composition-independent="true" d="M 707 86 L 780 86" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         </g>
 
         <!-- Components -->
-        <g id="node-entry" data-node-id="entry" data-node-label="目标与双入口" tabindex="0" role="button" aria-label="聚焦目标与双入口，普通目标或登记桌面目标, 架构组件" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="普通目标或登记桌面目标" data-node-tag="宿主" data-node-context="架构组件">
-          <title>目标与双入口 · 普通目标或登记桌面目标 · 架构组件 · 宿主</title>
-          <rect x="32" y="211" width="147" height="72" rx="8" class="c-mask"/>
-          <rect x="32" y="211" width="147" height="72" rx="8" class="c-frontend" data-animate="node" style="--step:0" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(38 217) scale(0.6875)">
+        <g id="node-entry" data-node-id="entry" data-node-label="原请求与双入口" tabindex="0" role="button" aria-label="聚焦原请求与双入口，普通目标或登记桌面目标, 架构组件" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="普通目标或登记桌面目标" data-node-tag="入口" data-node-context="架构组件">
+          <title>原请求与双入口 · 普通目标或登记桌面目标 · 架构组件 · 入口</title>
+          <rect x="32" y="50" width="149" height="72" rx="8" class="c-mask"/>
+          <rect x="32" y="50" width="149" height="72" rx="8" class="c-frontend" data-animate="node" style="--step:0" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(38 56) scale(0.6875)">
             <rect x="2" y="3" width="12" height="10" rx="2"/>
             <path d="M2 6.5h12"/>
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="105.5" y="245" class="t-primary" font-size="13.7" font-weight="600" text-anchor="middle">目标与双入口</text>
-        <text data-detail="context" x="105.5" y="261" class="t-muted" font-size="10.5" text-anchor="middle">普通目标或登记桌面目标</text>
-        <text data-detail="fine" x="105.5" y="275" class="t-frontend" font-size="7" text-anchor="middle">宿主</text>
+          <text data-node-label="" data-detail-anchor="" x="106.5" y="84" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">原请求与双入口</text>
+        <text data-detail="context" x="106.5" y="100" class="t-muted" font-size="10.5" text-anchor="middle">普通目标或登记桌面目标</text>
+        <text data-detail="fine" x="106.5" y="114" class="t-frontend" font-size="7" text-anchor="middle">入口</text>
         </g>
 
-        <g id="node-loop" data-node-id="loop" data-node-label="Loop · 推进与修复" tabindex="0" role="button" aria-label="聚焦Loop · 推进与修复，执行、复验、等待或提交, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="执行、复验、等待或提交" data-node-tag="在线" data-node-context="架构组件">
-          <title>Loop · 推进与修复 · 执行、复验、等待或提交 · 架构组件 · 在线</title>
+        <g id="node-contract" data-node-id="contract" data-node-label="合约与检查校准" tabindex="0" role="button" aria-label="聚焦合约与检查校准，核对权限、预期与时序, 架构组件" aria-pressed="false" data-node-kind="security" data-node-sublabel="核对权限、预期与时序" data-node-tag="准备" data-node-context="架构组件">
+          <title>合约与检查校准 · 核对权限、预期与时序 · 架构组件 · 准备</title>
+          <rect x="32" y="211" width="149" height="72" rx="8" class="c-mask"/>
+          <rect x="32" y="211" width="149" height="72" rx="8" class="c-security" data-animate="node" style="--step:3" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(38 217) scale(0.6875)">
+            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
+            <path d="m5.8 8 1.5 1.5 3-3"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="106.5" y="245" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">合约与检查校准</text>
+        <text data-detail="context" x="106.5" y="261" class="t-muted" font-size="10.5" text-anchor="middle">核对权限、预期与时序</text>
+        <text data-detail="fine" x="106.5" y="275" class="t-security" font-size="7" text-anchor="middle">准备</text>
+        </g>
+
+        <g id="node-loop" data-node-id="loop" data-node-label="Loop · 选择下一步" tabindex="0" role="button" aria-label="聚焦Loop · 选择下一步，推进、修复、等待或提交, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="推进、修复、等待或提交" data-node-tag="在线" data-node-context="架构组件">
+          <title>Loop · 选择下一步 · 推进、修复、等待或提交 · 架构组件 · 在线</title>
           <rect x="278" y="211" width="171" height="72" rx="8" class="c-mask"/>
-          <rect x="278" y="211" width="171" height="72" rx="8" class="c-backend" data-animate="node" style="--step:1" stroke-width="1.5"/>
+          <rect x="278" y="211" width="171" height="72" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(284 217) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="363.5" y="245" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Loop · 推进与修复</text>
-        <text data-detail="context" x="363.5" y="261" class="t-muted" font-size="10.5" text-anchor="middle">执行、复验、等待或提交</text>
+          <text data-node-label="" data-detail-anchor="" x="363.5" y="245" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Loop · 选择下一步</text>
+        <text data-detail="context" x="363.5" y="261" class="t-muted" font-size="10.5" text-anchor="middle">推进、修复、等待或提交</text>
         <text data-detail="fine" x="363.5" y="275" class="t-backend" font-size="7" text-anchor="middle">在线</text>
         </g>
 
-        <g id="node-work" data-node-id="work" data-node-label="宿主工具与独立审阅" tabindex="0" role="button" aria-label="聚焦宿主工具与独立审阅，项目操作、审阅票与返回, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="项目操作、审阅票与返回" data-node-tag="动作" data-node-context="架构组件">
-          <title>宿主工具与独立审阅 · 项目操作、审阅票与返回 · 架构组件 · 动作</title>
+        <g id="node-work" data-node-id="work" data-node-label="宿主执行与模型路由" tabindex="0" role="button" aria-label="聚焦宿主执行与模型路由，当前模型或授权工作者, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="当前模型或授权工作者" data-node-tag="动作" data-node-context="架构组件">
+          <title>宿主执行与模型路由 · 当前模型或授权工作者 · 架构组件 · 动作</title>
           <rect x="529" y="211" width="178" height="72" rx="8" class="c-mask"/>
-          <rect x="529" y="211" width="178" height="72" rx="8" class="c-backend" data-animate="node" style="--step:2" stroke-width="1.5"/>
+          <rect x="529" y="211" width="178" height="72" rx="8" class="c-backend" data-animate="node" style="--step:5" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(535 217) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="618" y="245" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">宿主工具与独立审阅</text>
-        <text data-detail="context" x="618" y="261" class="t-muted" font-size="10.5" text-anchor="middle">项目操作、审阅票与返回</text>
+          <text data-node-label="" data-detail-anchor="" x="618" y="245" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">宿主执行与模型路由</text>
+        <text data-detail="context" x="618" y="261" class="t-muted" font-size="10.5" text-anchor="middle">当前模型或授权工作者</text>
         <text data-detail="fine" x="618" y="275" class="t-backend" font-size="7" text-anchor="middle">动作</text>
         </g>
 
-        <g id="node-evals" data-node-id="evals" data-node-label="Evals · 验证当前版本" tabindex="0" role="button" aria-label="聚焦Evals · 验证当前版本，检查时序、原检查和审阅, 架构组件" aria-pressed="false" data-node-kind="security" data-node-sublabel="检查时序、原检查和审阅" data-node-tag="在线" data-node-context="架构组件">
-          <title>Evals · 验证当前版本 · 检查时序、原检查和审阅 · 架构组件 · 在线</title>
-          <rect x="780" y="211" width="192" height="72" rx="8" class="c-mask"/>
-          <rect x="780" y="211" width="192" height="72" rx="8" class="c-security" data-animate="node" style="--step:3" stroke-width="1.5"/>
+        <g id="node-evals" data-node-id="evals" data-node-label="Evals · 验证产物" tabindex="0" role="button" aria-label="聚焦Evals · 验证产物，原命令与当前文件绑定, 架构组件" aria-pressed="false" data-node-kind="security" data-node-sublabel="原命令与当前文件绑定" data-node-tag="检查" data-node-context="架构组件">
+          <title>Evals · 验证产物 · 原命令与当前文件绑定 · 架构组件 · 检查</title>
+          <rect x="780" y="211" width="164" height="72" rx="8" class="c-mask"/>
+          <rect x="780" y="211" width="164" height="72" rx="8" class="c-security" data-animate="node" style="--step:6" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(786 217) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="876" y="245" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Evals · 验证当前版本</text>
-        <text data-detail="context" x="876" y="261" class="t-muted" font-size="10.5" text-anchor="middle">检查时序、原检查和审阅</text>
-        <text data-detail="fine" x="876" y="275" class="t-security" font-size="7" text-anchor="middle">在线</text>
+          <text data-node-label="" data-detail-anchor="" x="862" y="245" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Evals · 验证产物</text>
+        <text data-detail="context" x="862" y="261" class="t-muted" font-size="10.5" text-anchor="middle">原命令与当前文件绑定</text>
+        <text data-detail="fine" x="862" y="275" class="t-security" font-size="7" text-anchor="middle">检查</text>
         </g>
 
-        <g id="node-metrics" data-node-id="metrics" data-node-label="Metrics · 记录决定" tabindex="0" role="button" aria-label="聚焦Metrics · 记录决定，进展、退化和证据, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="进展、退化和证据" data-node-tag="在线" data-node-context="架构组件">
-          <title>Metrics · 记录决定 · 进展、退化和证据 · 架构组件 · 在线</title>
-          <rect x="780" y="379" width="178" height="72" rx="8" class="c-mask"/>
-          <rect x="780" y="379" width="178" height="72" rx="8" class="c-database" data-animate="node" style="--step:4" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(786 385) scale(0.6875)">
+        <g id="node-review" data-node-id="review" data-node-label="独立审阅与补证" tabindex="0" role="button" aria-label="聚焦独立审阅与补证，按原文逐条判定, 架构组件" aria-pressed="false" data-node-kind="security" data-node-sublabel="按原文逐条判定" data-node-tag="按需" data-node-context="架构组件">
+          <title>独立审阅与补证 · 按原文逐条判定 · 架构组件 · 按需</title>
+          <rect x="529" y="337" width="149" height="72" rx="8" class="c-mask"/>
+          <rect x="529" y="337" width="149" height="72" rx="8" class="c-security" data-animate="node" style="--step:7" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(535 343) scale(0.6875)">
+            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
+            <path d="m5.8 8 1.5 1.5 3-3"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="603.5" y="371" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">独立审阅与补证</text>
+        <text data-detail="context" x="603.5" y="387" class="t-muted" font-size="10.5" text-anchor="middle">按原文逐条判定</text>
+        <text data-detail="fine" x="603.5" y="401" class="t-security" font-size="7" text-anchor="middle">按需</text>
+        </g>
+
+        <g id="node-metrics" data-node-id="metrics" data-node-label="Metrics · 判断进展" tabindex="0" role="button" aria-label="聚焦Metrics · 判断进展，可比用例、退化与停滞, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="可比用例、退化与停滞" data-node-tag="反馈" data-node-context="架构组件">
+          <title>Metrics · 判断进展 · 可比用例、退化与停滞 · 架构组件 · 反馈</title>
+          <rect x="780" y="453" width="178" height="72" rx="8" class="c-mask"/>
+          <rect x="780" y="453" width="178" height="72" rx="8" class="c-database" data-animate="node" style="--step:9" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(786 459) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="869" y="413" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Metrics · 记录决定</text>
-        <text data-detail="context" x="869" y="429" class="t-muted" font-size="10.5" text-anchor="middle">进展、退化和证据</text>
-        <text data-detail="fine" x="869" y="443" class="t-database" font-size="7" text-anchor="middle">在线</text>
+          <text data-node-label="" data-detail-anchor="" x="869" y="487" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Metrics · 判断进展</text>
+        <text data-detail="context" x="869" y="503" class="t-muted" font-size="10.5" text-anchor="middle">可比用例、退化与停滞</text>
+        <text data-detail="fine" x="869" y="517" class="t-database" font-size="7" text-anchor="middle">反馈</text>
         </g>
 
-        <g id="node-evolve" data-node-id="evolve" data-node-label="Evolve · 试用方法" tabindex="0" role="button" aria-label="聚焦Evolve · 试用方法，证据符合条件才试用, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="证据符合条件才试用" data-node-tag="条件分支" data-node-context="架构组件">
-          <title>Evolve · 试用方法 · 证据符合条件才试用 · 架构组件 · 条件分支</title>
-          <rect x="493" y="438" width="171" height="72" rx="8" class="c-mask"/>
-          <rect x="493" y="438" width="171" height="72" rx="8" class="c-backend" data-animate="node" style="--step:7" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(499 444) scale(0.6875)">
+        <g id="node-evolve" data-node-id="evolve" data-node-label="Evolve · 目标内试用" tabindex="0" role="button" aria-label="聚焦Evolve · 目标内试用，实际使用后再判断收益, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="实际使用后再判断收益" data-node-tag="按条件" data-node-context="架构组件">
+          <title>Evolve · 目标内试用 · 实际使用后再判断收益 · 架构组件 · 按条件</title>
+          <rect x="505" y="517" width="185" height="72" rx="8" class="c-mask"/>
+          <rect x="505" y="517" width="185" height="72" rx="8" class="c-backend" data-animate="node" style="--step:11" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(511 523) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="578.5" y="472" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Evolve · 试用方法</text>
-        <text data-detail="context" x="578.5" y="488" class="t-muted" font-size="10.5" text-anchor="middle">证据符合条件才试用</text>
-        <text data-detail="fine" x="578.5" y="502" class="t-backend" font-size="7" text-anchor="middle">条件分支</text>
+          <text data-node-label="" data-detail-anchor="" x="597.5" y="551" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Evolve · 目标内试用</text>
+        <text data-detail="context" x="597.5" y="567" class="t-muted" font-size="10.5" text-anchor="middle">实际使用后再判断收益</text>
+        <text data-detail="fine" x="597.5" y="581" class="t-backend" font-size="7" text-anchor="middle">按条件</text>
         </g>
 
-        <g id="node-gate" data-node-id="gate" data-node-label="原 Gate 与交付" tabindex="0" role="button" aria-label="聚焦原 Gate 与交付，确认当前产物和宿主结果, 架构组件" aria-pressed="false" data-node-kind="security" data-node-sublabel="确认当前产物和宿主结果" data-node-tag="终验" data-node-context="架构组件">
-          <title>原 Gate 与交付 · 确认当前产物和宿主结果 · 架构组件 · 终验</title>
-          <rect x="278" y="50" width="149" height="72" rx="8" class="c-mask"/>
-          <rect x="278" y="50" width="149" height="72" rx="8" class="c-security" data-animate="node" style="--step:9" stroke-width="1.5"/>
+        <g id="node-gate" data-node-id="gate" data-node-label="原 Gate · 交付裁决" tabindex="0" role="button" aria-label="聚焦原 Gate · 交付裁决，验收版本和必需证据, 架构组件" aria-pressed="false" data-node-kind="security" data-node-sublabel="验收版本和必需证据" data-node-tag="终验" data-node-context="架构组件">
+          <title>原 Gate · 交付裁决 · 验收版本和必需证据 · 架构组件 · 终验</title>
+          <rect x="278" y="50" width="178" height="72" rx="8" class="c-mask"/>
+          <rect x="278" y="50" width="178" height="72" rx="8" class="c-security" data-animate="node" style="--step:12" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(284 56) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="352.5" y="84" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">原 Gate 与交付</text>
-        <text data-detail="context" x="352.5" y="100" class="t-muted" font-size="10.5" text-anchor="middle">确认当前产物和宿主结果</text>
-        <text data-detail="fine" x="352.5" y="114" class="t-security" font-size="7" text-anchor="middle">终验</text>
+          <text data-node-label="" data-detail-anchor="" x="367" y="84" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">原 Gate · 交付裁决</text>
+        <text data-detail="context" x="367" y="100" class="t-muted" font-size="10.5" text-anchor="middle">验收版本和必需证据</text>
+        <text data-detail="fine" x="367" y="114" class="t-security" font-size="7" text-anchor="middle">终验</text>
         </g>
 
-        <g id="node-score" data-node-id="score" data-node-label="离线评估" tabindex="0" role="button" aria-label="聚焦离线评估，按构建统计独验与接手, 架构组件" aria-pressed="false" data-node-kind="external" data-node-sublabel="按构建统计独验与接手" data-node-tag="离线" data-node-context="架构组件">
-          <title>离线评估 · 按构建统计独验与接手 · 架构组件 · 离线</title>
-          <rect x="529" y="50" width="134" height="72" rx="8" class="c-mask"/>
-          <rect x="529" y="50" width="134" height="72" rx="8" class="c-external" data-animate="node" style="--step:10" stroke-width="1.5"/>
+        <g id="node-score" data-node-id="score" data-node-label="离线评估与决策复盘" tabindex="0" role="button" aria-label="聚焦离线评估与决策复盘，核对独验、接手和耗时, 架构组件" aria-pressed="false" data-node-kind="external" data-node-sublabel="核对独验、接手和耗时" data-node-tag="开发工具" data-node-context="架构组件">
+          <title>离线评估与决策复盘 · 核对独验、接手和耗时 · 架构组件 · 开发工具</title>
+          <rect x="529" y="50" width="178" height="72" rx="8" class="c-mask"/>
+          <rect x="529" y="50" width="178" height="72" rx="8" class="c-external" data-animate="node" style="--step:12" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(535 56) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="596" y="84" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">离线评估</text>
-        <text data-detail="context" x="596" y="100" class="t-muted" font-size="10.5" text-anchor="middle">按构建统计独验与接手</text>
-        <text data-detail="fine" x="596" y="114" class="t-external" font-size="7" text-anchor="middle">离线</text>
+          <text data-node-label="" data-detail-anchor="" x="618" y="84" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">离线评估与决策复盘</text>
+        <text data-detail="context" x="618" y="100" class="t-muted" font-size="10.5" text-anchor="middle">核对独验、接手和耗时</text>
+        <text data-detail="fine" x="618" y="114" class="t-external" font-size="7" text-anchor="middle">开发工具</text>
+        </g>
+
+        <g id="node-experiment" data-node-id="experiment" data-node-label="隔离效率试验" tabindex="0" role="button" aria-label="聚焦隔离效率试验，另行授权，默认关闭, 架构组件" aria-pressed="false" data-node-kind="external" data-node-sublabel="另行授权，默认关闭" data-node-tag="开发工具" data-node-context="架构组件">
+          <title>隔离效率试验 · 另行授权，默认关闭 · 架构组件 · 开发工具</title>
+          <rect x="780" y="50" width="135" height="72" rx="8" class="c-mask"/>
+          <rect x="780" y="50" width="135" height="72" rx="8" class="c-external" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(786 56) scale(0.6875)">
+            <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
+            <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="847.5" y="84" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">隔离效率试验</text>
+        <text data-detail="context" x="847.5" y="100" class="t-muted" font-size="10.5" text-anchor="middle">另行授权，默认关闭</text>
+        <text data-detail="fine" x="847.5" y="114" class="t-external" font-size="7" text-anchor="middle">开发工具</text>
+        </g>
+
+        <g id="node-ledger" data-node-id="ledger" data-node-label="项目账本与恢复" tabindex="0" role="button" aria-label="聚焦项目账本与恢复，.goal · 状态与凭证, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel=".goal · 状态与凭证" data-node-tag="宿主命令" data-node-context="架构组件">
+          <title>项目账本与恢复 · .goal · 状态与凭证 · 架构组件 · 宿主命令</title>
+          <rect x="32" y="393" width="149" height="72" rx="8" class="c-mask"/>
+          <rect x="32" y="393" width="149" height="72" rx="8" class="c-database" data-animate="node" style="--step:1" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(38 399) scale(0.6875)">
+            <ellipse cx="8" cy="4" rx="5" ry="2"/>
+            <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="106.5" y="427" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">项目账本与恢复</text>
+        <text data-detail="context" x="106.5" y="443" class="t-muted" font-size="10.5" text-anchor="middle">.goal · 状态与凭证</text>
+        <text data-detail="fine" x="106.5" y="457" class="t-database" font-size="7" text-anchor="middle">宿主命令</text>
         </g>
 
         <!-- Connection labels -->
-        <g data-detail="context" data-edge-from="entry" data-edge-to="loop" data-edge-label="绑定目标" data-edge-key="0" data-edge-id="bind">
-          <rect x="204.3" y="227" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="228.5" y="237" class="t-edge-emphasis" font-size="10" font-weight="500" text-anchor="middle">绑定目标</text>
+        <g data-detail="context" data-edge-from="entry" data-edge-to="ledger" data-edge-label="管理命令" data-edge-key="0" data-edge-id="controls">
+          <rect x="14.000000000000004" y="164.75" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="38.2" y="174.75" class="t-edge-default" font-size="10" font-weight="500" text-anchor="middle">管理命令</text>
         </g>
-        <g data-detail="context" data-edge-from="loop" data-edge-to="work" data-edge-label="执行或修复" data-edge-key="1" data-edge-id="act">
+        <g data-detail="context" data-edge-from="ledger" data-edge-to="loop" data-edge-label="当前状态" data-edge-key="1" data-edge-id="restore">
+          <rect x="269.8" y="326" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="294" y="336" class="t-edge-default" font-size="10" font-weight="500" text-anchor="middle">当前状态</text>
+        </g>
+        <g data-detail="context" data-edge-from="entry" data-edge-to="contract" data-edge-label="原始要求" data-edge-key="2" data-edge-id="scope">
+          <rect x="112.49999999999999" y="159.5" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="136.7" y="169.5" class="t-edge-emphasis" font-size="10" font-weight="500" text-anchor="middle">原始要求</text>
+        </g>
+        <g data-detail="context" data-edge-from="contract" data-edge-to="loop" data-edge-label="按约执行" data-edge-key="3" data-edge-id="bind">
+          <rect x="205.3" y="218.95" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="229.5" y="228.95" class="t-edge-emphasis" font-size="10" font-weight="500" text-anchor="middle">按约执行</text>
+        </g>
+        <g data-detail="context" data-edge-from="loop" data-edge-to="work" data-edge-label="执行或修复" data-edge-key="4" data-edge-id="act">
           <rect x="460" y="248.95" width="58" height="14" rx="3" class="c-mask"/>
           <text x="489" y="258.95" class="t-edge-emphasis" font-size="9.8" font-weight="500" text-anchor="middle">执行或修复</text>
         </g>
-        <g data-detail="context" data-edge-from="work" data-edge-to="evals" data-edge-label="产物与回执" data-edge-key="2" data-edge-id="observe">
-          <rect x="714.5" y="265.05" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="743.5" y="275.05" class="t-edge-emphasis" font-size="9.8" font-weight="500" text-anchor="middle">产物与回执</text>
+        <g data-detail="context" data-edge-from="work" data-edge-to="evals" data-edge-label="产物与回执" data-edge-key="5" data-edge-id="observe">
+          <rect x="714.5" y="248.95" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="743.5" y="258.95" class="t-edge-emphasis" font-size="9.8" font-weight="500" text-anchor="middle">产物与回执</text>
         </g>
-        <g data-detail="context" data-edge-from="evals" data-edge-to="metrics" data-edge-label="检查结果" data-edge-key="3" data-edge-id="feedback">
-          <rect x="821.5999999999999" y="324" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="845.8" y="334" class="t-edge-default" font-size="10" font-weight="500" text-anchor="middle">检查结果</text>
+        <g data-detail="context" data-edge-from="evals" data-edge-to="review" data-edge-label="需审且就绪" data-edge-key="6" data-edge-id="request">
+          <rect x="708" y="333" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="737" y="343" class="t-edge-security" font-size="9.8" font-weight="500" text-anchor="middle">需审且就绪</text>
         </g>
-        <g data-detail="context" data-edge-from="metrics" data-edge-to="loop" data-edge-label="进展或停滞" data-edge-key="4" data-edge-id="advance">
-          <rect x="546.25" y="381" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="575.25" y="391" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">进展或停滞</text>
+        <g data-detail="context" data-edge-from="review" data-edge-to="loop" data-edge-label="判词或缺口" data-edge-key="7" data-edge-id="finding">
+          <rect x="404" y="298" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="433" y="308" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">判词或缺口</text>
         </g>
-        <g data-detail="context" data-edge-from="evals" data-edge-to="loop" data-edge-label="修复或审阅" data-edge-key="5" data-edge-id="finding">
-          <rect x="594.25" y="287" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="623.25" y="297" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">修复或审阅</text>
+        <g data-detail="context" data-edge-from="evals" data-edge-to="metrics" data-edge-label="实测结果" data-edge-key="8" data-edge-id="measure">
+          <rect x="823.6999999999999" y="361" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="847.9" y="371" class="t-edge-emphasis" font-size="10" font-weight="500" text-anchor="middle">实测结果</text>
         </g>
-        <g data-detail="context" data-edge-from="metrics" data-edge-to="evolve" data-edge-label="可比且有证据" data-edge-key="6" data-edge-id="eligible">
-          <rect x="680.2" y="425" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="714" y="435" class="t-edge-default" font-size="9.6" font-weight="500" text-anchor="middle">可比且有证据</text>
+        <g data-detail="context" data-edge-from="metrics" data-edge-to="loop" data-edge-label="进展或停滞" data-edge-key="9" data-edge-id="advance">
+          <rect x="546.25" y="449" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="575.25" y="459" class="t-edge-emphasis" font-size="9.8" font-weight="500" text-anchor="middle">进展或停滞</text>
         </g>
-        <g data-detail="context" data-edge-from="evolve" data-edge-to="loop" data-edge-label="试用或撤回" data-edge-key="7" data-edge-id="method">
-          <rect x="395.75" y="434" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="424.75" y="444" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">试用或撤回</text>
+        <g data-detail="context" data-edge-from="metrics" data-edge-to="evolve" data-edge-label="可测且可回退" data-edge-key="10" data-edge-id="eligible">
+          <rect x="693.2" y="489" width="67.6" height="14" rx="3" class="c-mask"/>
+          <text x="727" y="499" class="t-edge-default" font-size="9.6" font-weight="500" text-anchor="middle">可测且可回退</text>
         </g>
-        <g data-detail="context" data-edge-from="loop" data-edge-to="gate" data-edge-label="提交当前版本" data-edge-key="8" data-edge-id="close">
-          <rect x="329.7" y="191" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="363.5" y="201" class="t-edge-security" font-size="9.6" font-weight="500" text-anchor="middle">提交当前版本</text>
+        <g data-detail="context" data-edge-from="evolve" data-edge-to="loop" data-edge-label="试用或撤回" data-edge-key="11" data-edge-id="method">
+          <rect x="401.225" y="513" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="430.225" y="523" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">试用或撤回</text>
         </g>
-        <g data-detail="context" data-edge-from="gate" data-edge-to="score" data-edge-label="交付回执" data-edge-key="9" data-edge-id="grade">
-          <rect x="453.8" y="66" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="478" y="76" class="t-edge-dashed" font-size="10" font-weight="500" text-anchor="middle">交付回执</text>
+        <g data-detail="context" data-edge-from="loop" data-edge-to="gate" data-edge-label="就绪后提交" data-edge-key="12" data-edge-id="close">
+          <rect x="334.5" y="191" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="363.5" y="201" class="t-edge-security" font-size="9.8" font-weight="500" text-anchor="middle">就绪后提交</text>
+        </g>
+        <g data-detail="context" data-edge-from="gate" data-edge-to="score" data-edge-label="结算凭证" data-edge-key="13" data-edge-id="grade">
+          <rect x="468.3" y="66" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="492.5" y="76" class="t-edge-dashed" font-size="10" font-weight="500" text-anchor="middle">结算凭证</text>
+        </g>
+        <g data-detail="context" data-edge-from="score" data-edge-to="experiment" data-edge-label="授权后试验" data-edge-key="14" data-edge-id="trial">
+          <rect x="714.5" y="66" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="743.5" y="76" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">授权后试验</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
@@ -6715,44 +6807,44 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="card">
         <div class="card-header">
           <div class="card-dot cyan"></div>
-          <h3>在指定时点检查</h3>
+          <h3>改动前先查什么</h3>
         </div>
         <ul>
-          <li>明确要求先检查时，先在原始文件上取证。通过结果绑定版本。</li>
-          <li>当前全检通过后核对工作计划，进入已有审阅步骤。原要求单列的必需补验仍要执行。</li>
+          <li>明确要求先测初版时，用原命令绑定起始文件。批准前的试跑单独记账。</li>
+          <li>新文件尚未生成时，自编检查可能只测到缺失。此时先校准检查。</li>
         </ul>
       </div>
 
       <div class="card">
         <div class="card-header">
-          <div class="card-dot violet"></div>
-          <h3>审阅子会话无法启动时</h3>
+          <div class="card-dot rose"></div>
+          <h3>为何检查全过仍要返工</h3>
         </div>
         <ul>
-          <li>审阅票绑定目标、合约、产物和证据。只读材料帮助审阅者作判断。</li>
-          <li>原生启动失败使当前票据终止。反复失败时，插件提示报告缺失的独立审阅。</li>
+          <li>独立审阅按原文核对证据。通过项缺少文件依据时，可单独重审该条。</li>
+          <li>缺陷回到修复。证据不足则补证。原 Gate 仍负责交付。</li>
         </ul>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div class="card-dot emerald"></div>
-          <h3>方法效果如何记账</h3>
+          <h3>怎样判断方法改进</h3>
         </div>
         <ul>
-          <li>Loop 只在同一目标内试用符合条件的方法。真实动作与后续原检查共同证明结果。</li>
-          <li>首次采用和后续复用分别记账。方法退化后撤回并复验。</li>
+          <li>比较同组用例。失败减少可继续，重复失败可换路，退化优先复验。</li>
+          <li>目标内首次采用和复用分开记账，以真实操作和原检查为准。</li>
         </ul>
       </div>
 
       <div class="card">
         <div class="card-header">
-          <div class="card-dot amber"></div>
-          <h3>发布验收如何解读</h3>
+          <div class="card-dot violet"></div>
+          <h3>隔离试验如何判定</h3>
         </div>
         <ul>
-          <li>20 笔开发面板有 18 笔通过独验、16 笔零接手交付。部分审阅使用不同模型。</li>
-          <li>四笔曾中断的普通目标中，两笔在 cc-haha 定向复测零接手交付。离线数据用于插件复盘。</li>
+          <li>另行授权后成对验收。单位合格交付耗时至少降低 10%，还须证明实际动作改变并保住质量。</li>
+          <li>缺证保留原方案。试验不会自动换版。</li>
         </ul>
       </div>
     </div>

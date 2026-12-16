@@ -1,29 +1,34 @@
 {
   "archify_version": "3.3.4",
-  "plugin_version": "4.7.9",
+  "plugin_version": "4.7.11",
   "entry": "goal-loop.html",
   "specification": "goal-execution.md",
-  "source_revision": "f5685eafe604443e3cd157b3ad2f9585a04553c6",
+  "source_revision": "0acf63e9582731d4b7419e4df0fbcf8ad486b2a4",
   "sources": {
-    "scripts/goal_host.py": "ee5d8283343753a3edbee755225a44f747fd553d2551d4c7585b66ebc16e802b",
-    "scripts/goal_delivery.py": "69f7ac6ac26d0c37fe4390cf7bf6a1886e6f0d4dd03f3d87500c78e6438b8528",
-    "scripts/goal_feedback.py": "e91b62b099788639d0d21267502c1f280e1a2f9f921eda86ed3f89afc04377d1",
-    "scripts/goal_codex.py": "72a1521c68845c3a69e5829a910390198f57ba9b0325d389ce79d8eda76362dd",
-    "scripts/goal_context.py": "b8d399c07a914fd2eb0d222a7b33bb59d9f47cc9eb50388d155228179ac25e65",
-    "scripts/goal_methods.py": "b3b250ddcefc749be2580294b14f5404fe6953c010b133a16156d77e53dbef59",
-    "devtools/delivery_metrics.py": "a37431aa698c24a3d780baf783bc26d1ff879444b16c3606440e5d0171f7dc6c",
-    "devtools/autonomy_audit.py": "6f1aa0581062f2a9d4a51535554df2285d99dd6f1e4496156ae801233f9d2bba",
-    "devtools/evaluate_delivery.py": "716d82a8e5ed5818bb3e9c120a6e0dafc4243be7b28e1a04591402a395d2ccd3"
+    "scripts/goal_host.py": "d8896651875b35309cf84bfcca7db0755981b1066938658ffe7eb2c9ea5d1336",
+    "scripts/goal_delivery.py": "aee4969fa19dcbc40565eb4bc78909d960ccb040bc967236b487bd3471fffec0",
+    "scripts/goal_context.py": "52d557d33c49edfd61623dbbd68ec7b59f128f75ff5525365b2807d302bc2be2",
+    "scripts/goal_feedback.py": "58932b77b2514d342b6d8f12951b23e0afede5b848f35b1f383a0763cc161b69",
+    "scripts/goal_model_route.py": "785ab8fde80da1f28a28e97d7a52e1dfde766594dd08d762b21b7d079c8276d5",
+    "scripts/goal_delegate.py": "a27e915faa718935f9147cfd76d877fa124fd27965d845f683878670d072a069",
+    "scripts/goal_quality.py": "216468c52a75422d0bd788582ccbf6dd2b76498349a1c8ae9c61c8fae64b7a6c",
+    "scripts/goal_methods.py": "f403433f516547ea194dc194add682e584ba649789df347b3369d789c7723593",
+    "scripts/goal_gate.sh": "74c5e64e471cedfe421e94b8ad8e6c705d5e6dc33ec267b8eb39e3772d2609b4",
+    "devtools/autonomy/evaluate.py": "2053619850c9a72fe6b2e73aea56a214ed9270fc159ed96d88a9f40c73b5b5e8",
+    "devtools/autonomy/episodes.py": "e99a61c9d912e961238543db4a071c4dac9dbd250de9c4a1443930a49fc1740f",
+    "devtools/autonomy/actions.py": "1e901eddfb9c17c0cd5aca6fcac41e0dfba9714a86f539dbe7d4e383a29db671",
+    "devtools/autonomy/improve.py": "5d885aa9c85dfff9fe5cde606b5f83e99bf2cf6d6e25a87dbd234bb08f2b757c",
+    "scripts/goal_commands.py": "d0c0bc3c432189b26a5ac24781c323d3a19afea1720019f32b25cd2bddb13079"
   },
   "diagrams": {
     "goal-loop": {
       "type": "architecture",
       "locale": "zh-CN",
       "definition": "src/goal-loop.json",
-      "definition_sha256": "bad41640281ffae1879f24d711c830efa7cf5760caef5e097a9b811a2172f7d7",
+      "definition_sha256": "4119a1458b1bb5d760858d6744fa32ffe75c96d6afe107ceec026dcf19b96c01",
       "html": "goal-loop.html",
-      "html_sha256": "2467d0bc86dff0d19eeb01badf0dd20d4f4acfa536671a9bd1863a5e1e267c0c",
-      "source_references": 24,
+      "html_sha256": "084734b873cc5b464c4cfa792fff5946cd5bfe4dda23c2daf219e78cffe6725b",
+      "source_references": 36,
       "gates": {
         "validate": "pass",
         "deliver": "pass",
@@ -32,14 +37,14 @@
       },
       "preview": {
         "path": "goal-loop-preview.png",
-        "sha256": "581e00f5993f52f861d0b862fcece43debda64be8e291d40775b473951fe7d14",
+        "sha256": "78d798b26ef11a143911887a84b9be1b19e8a19d8cdf4aa93cb57f9256ec4c50",
         "source_capture": "goal-loop.visual-check.1440x900.light.png",
-        "source_sha256": "843ccefbb948b8ddc9bff05d5259d97752791571af8749a8366c2fb7776a7d85",
+        "source_sha256": "7d8e65cfa31cc42d478ede701ddc836876545fdd6a6a384fb2cbe73195ce78cb",
         "crop": {
-          "x": 131,
-          "y": 104,
-          "width": 1167,
-          "height": 595
+          "x": 188,
+          "y": 97,
+          "width": 1039,
+          "height": 610
         },
         "checks": {
           "containment": "pass",
@@ -54,10 +59,10 @@
       "type": "architecture",
       "locale": "en",
       "definition": "src/goal-loop.en.json",
-      "definition_sha256": "70a49987e37339b3b1f3012cccd3f7bd6280a58646f405e097c9ad022af5347a",
+      "definition_sha256": "6381885564fab0fdae03226942de89d7698332d543b5be3911705ba2282ba7cb",
       "html": "goal-loop.en.html",
-      "html_sha256": "757f02af8874953e108af88e95d27176638c4573f70cc42bd4a9ed6916587316",
-      "source_references": 24,
+      "html_sha256": "a2b8d670913143bbf2b422ad54ebe96f13eab38c394b70e4859310303a69495e",
+      "source_references": 36,
       "gates": {
         "validate": "pass",
         "deliver": "pass",
@@ -66,14 +71,14 @@
       },
       "preview": {
         "path": "goal-loop.en-preview.png",
-        "sha256": "9dad7ab4e95365ae0742e37f4b01da1feb28847f7303e5b49962c1bbaac5e8d1",
+        "sha256": "e202f8cf5061e0a24f6a605f1b239d38a730a396b9258d7075eb560c1e22ac9d",
         "source_capture": "goal-loop.en.visual-check.1440x900.light.png",
-        "source_sha256": "3394faf5afbd0a3f855f218d99ca4ceeac790a9fe6077baedc213ef0b66de379",
+        "source_sha256": "6b9b1b115c3c3992e5c31dd229d9faf3c45d4aa08ab46a5dbe74cb228d3258c6",
         "crop": {
-          "x": 58,
-          "y": 99,
-          "width": 1316,
-          "height": 575
+          "x": 186,
+          "y": 97,
+          "width": 1040,
+          "height": 610
         },
         "checks": {
           "containment": "pass",
@@ -87,14 +92,14 @@
   },
   "preview": {
     "path": "goal-loop-preview.png",
-    "sha256": "581e00f5993f52f861d0b862fcece43debda64be8e291d40775b473951fe7d14",
+    "sha256": "78d798b26ef11a143911887a84b9be1b19e8a19d8cdf4aa93cb57f9256ec4c50",
     "source_capture": "goal-loop.visual-check.1440x900.light.png",
-    "source_sha256": "843ccefbb948b8ddc9bff05d5259d97752791571af8749a8366c2fb7776a7d85",
+    "source_sha256": "7d8e65cfa31cc42d478ede701ddc836876545fdd6a6a384fb2cbe73195ce78cb",
     "crop": {
-      "x": 131,
-      "y": 104,
-      "width": 1167,
-      "height": 595
+      "x": 188,
+      "y": 97,
+      "width": 1039,
+      "height": 610
     },
     "checks": {
       "containment": "pass",
