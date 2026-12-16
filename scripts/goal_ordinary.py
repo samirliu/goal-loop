@@ -6,6 +6,52 @@ import shlex
 import sys
 
 
+# Advisory presentation only. A trial can select a short ordered list of
+# existing fragments for one condition. Never interpret model-authored code.
+ADVICE = json.loads((Path(__file__).resolve().parents[1]/'assets/ordinary-advice.json').read_bytes())
+
+
+def entry_advice(initial, *, supplied=False):
+    """Put selected, applicable steps first without dropping the original map."""
+    fragments = {
+        'read-source': 'Use Read on the named project input before exploring the ledger.',
+        'skip-ledger': 'The ledger exists. Its directory listing is unnecessary for drafting.',
+        'read-plan': 'Read the existing .goal/work-plan.md alongside the project inputs before writing it.',
+        'edit-plan': 'Edit the existing plan in place after reading it.',
+        'check-shape': 'Each mechanical AC needs one check command and ends with | expected: exit=0.',
+        'separate-judgment': 'Put the rubric before the evidence command and end a judgment AC with | expected: judged.',
+    }
+    keys = [*ADVICE['plan-before-read']]
+    if initial:
+        keys.extend(ADVICE['entry-detour'])
+    if not supplied:
+        keys.extend(ADVICE['stamp-shape'])
+    return ''.join(fragments[key]+' ' for key in keys)
+
+
+def repeat_advice(route):
+    """Only supplement a diagnosis the controller already selected."""
+    if route.get('reason_code') != 'repeat-unchanged' or route.get('mode') != 'diagnostic':
+        return ''
+    fragments = {
+        'reuse-result': 'Use the current failed observation before repeating the same check.',
+        'change-input': 'Identify the changed premise or artifact before the next verification.',
+    }
+    return ''.join(' '+fragments[key] for key in ADVICE['repeat-check'])
+
+
+def controller_view(invitation):
+    """Omit redundant copies on a fresh native review. Never change the worker's assignment."""
+    fragments = ADVICE['review-handoff'] or ADVICE['review-copy']
+    if (not fragments or 'state' in invitation or 'spawn_message' in invitation
+            or not all(invitation.get(k) for k in ('controller_action', 'header', 'role', 'prompt', 'ready_command'))
+            or not invitation['prompt'].startswith(invitation['header']+'\n')):
+        return invitation
+    omit = {'reader-brief': 'prompt', 'reader-evidence': 'prompt', 'reader-command': 'ready_command'}
+    hidden = {omit[key] for key in fragments}
+    return {k: v for k, v in invitation.items() if k not in hidden}
+
+
 def standalone_words(literal):
     """Recognize one shell call, including the emitted quoted JSON close body."""
     line, newline, body = literal.strip().partition('\n')
@@ -585,6 +631,13 @@ def next_action(view):
     step = view.get('next')
     if view.get('evidence_gap'):
         return view['evidence_gap']['instruction']
+    coverage = view.get('submissions', {}).get('close', {}).get('review', {}).get('coverage') or {}
+    if step == 'resolve-original-request-evidence' and coverage.get('status') == 'unverifiable':
+        return ('Use the reviewer’s cited requirement to collect the missing original evidence. '
+                'If it is unavailable, report that specific gap. Preserve the approved checks.')
+    if step == 'repair-original-request' and coverage.get('status') == 'failed':
+        return ('Repair the cited defect and run the original verification on the changed files. '
+                'Keep the approved checks intact.')
     if view.get('next_command'):
         return 'Run the current delivery command on its own.\n'+view['next_command']
     if step in ('implement-or-dispatch', 'review-and-close-iteration', 'verify-worker-result',

@@ -167,6 +167,7 @@ def development_inputs(parent, trial, guards):
         or digest(plan) != result["frozen"]
         or result["activated"]
         or plan["opportunities"] != digest(evidence)
+        or "episodes" in plan and plan["episodes"] != digest(read(trial / "episodes.json"))
         or not guards
         or tree(trial / "development") != plan["source_manifest"]
     ):
@@ -262,6 +263,12 @@ def validate(parent, trial, out, guards):
     if tree(candidate) != inventory:
         raise ValueError("copy mismatch")
     (candidate / target).write_bytes(proposal.read_bytes())
+    if test.startswith("action."):
+        from . import actions
+
+        if target != actions.TARGET:
+            raise ValueError("wrong intervention target")
+        actions.verify_scope(fixed, candidate, test.removeprefix("action."))
     version = identity(candidate)
     if version == result["parent"]:
         raise ValueError("unchanged kernel")

@@ -73,9 +73,13 @@ def safe(path):
     return path
 
 
+def record_bytes(value):
+    return store._encode(dict(payload=value, sha256=store._hash(store._encode(value))))
+
+
 def save(path, value):
     safe(path)
-    store._atomic(path, store._encode(dict(payload=value, sha256=store._hash(store._encode(value)))))
+    store._atomic(path, record_bytes(value))
 
 
 def load(path):
@@ -925,6 +929,20 @@ def response(row):
                 deadline_monotonic=row['deadline_monotonic'], trace=row['trace'])
 
 
+def review_invitation(row):
+    """Project a first mapped handoff only. Keep the full ticket for hooks, recovery and direct callers."""
+    original = response(row)
+    if (row.get('review_kind') == 'initial' and not row.get('codex_hooks')
+            and row.get('backend') == 'claude' and not row.get('call_id')
+            and 'process_basis' in row['review'] and 'controller_action' in original):
+        ordinary = module('goal_ordinary')
+        if ((ordinary.ADVICE['review-copy'] or ordinary.ADVICE['review-handoff'])
+                and module('goal_host_config').mapped_shell(
+                    Path(row['project']), row['review']['request']) is not None):
+            return ordinary.controller_view(original)
+    return original
+
+
 def prepare_review(project, revision, auto=False):
     """Register an independent reader under the existing session and worker lifecycle."""
     result = find_or_prepare_review(project, revision, auto)
@@ -1055,7 +1073,7 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
                     if _retire_unlaunched(path,path/('attempt-'+earlier['id']+'.json'),earlier):
                         continue
                     raise
-                return response(earlier)
+                return review_invitation(earlier)
         # Capturing the recovered return can itself change the map from pending
         # to pending-with-questions. Only the recovered parent authorizes that transition.
         refreshed = (recovered_ticket and supplement and recovered_ticket.split(':')[0] == supplement['ticket'])
@@ -1081,7 +1099,7 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
             quality = module('goal_quality')
             raw = load(path/('review-return-'+supplement['ticket']+'.json'))
             row['supplement_questions'] = quality.supplement_questions(
-                root, scope, quality.review_report(raw['result']), supplement)
+                root, scope, quality.review_report(raw['result']), supplement, codex_hooks=row.get('codex_hooks'))
             if recovered_ticket and rejected_reason:
                 rejected_path, rejected = get(path, recovered_ticket)
                 if (rejected['session'] == row['session'] and rejected['run'] == row['run']
@@ -1148,8 +1166,11 @@ def find_or_prepare_review(project, revision, auto, recover=True, recovered_tick
             row['review_kind'] = 'format-retry'
             row['supplement_feedback' if supplement else 'format_feedback'] = feedback
             row['review_binding'] = quality.review_binding(row)
-        save(path/('attempt-'+identity+'.json'), row)
-        return response(row)
+        target = path/('attempt-'+identity+'.json')
+        save(target, row)
+        # The native hook renders the persisted ticket. Even nested JSON in
+        # the invitation must have the same key order before and after launch.
+        return review_invitation(load(target))
 
 
 def bind_review(root, state, row, observations):
@@ -1238,7 +1259,7 @@ def capture_review(root, ticket, receipt):
             if (current_digest['result'] != 0 or current_digest['stdout'].strip() != scope['artifact']
                     or store._hash((state/'goal.md').read_text().encode()) != scope['contract']
                     or int(iteration.split('=', 1)[1])+1 != scope['iteration']
-                    or shown and history.hashes(root, shown) != shown):
+                    or shown and not shown_sources_current(root, row, shown)):
                 if current_digest['result'] == 0:
                     row['stale_return'] = return_sha
                     save(target, row)
@@ -1261,7 +1282,8 @@ def capture_review(root, ticket, receipt):
                                 and parent['return_sha256'] in prior['receipts'], 'review-supplement: original binding changed')
                         require(set(report) == {'answers'}, 'review-supplement: return only the assigned answers')
                         original_report = quality.review_report(original['result'])
-                        questions = quality.supplement_questions(root, scope, original_report, parent)
+                        questions = quality.supplement_questions(
+                            root, scope, original_report, parent, codex_hooks=row.get('codex_hooks'))
                         require(row['supplement_questions'] == questions, 'review-supplement: evidence changed during review')
                         report, dispositions = quality.apply_supplement(scope, original_report, questions, report['answers'])
                     elif scope.get('coverage') and isinstance(report.get('coverage'), list):
@@ -1272,7 +1294,9 @@ def capture_review(root, ticket, receipt):
                             except (quality.QualityError, OSError):
                                 # A malformed row need not discard other signed observations.
                                 versions = quality.cited_versions(root, report)
-                                items = quality.supplement_questions(root, scope, report, dict(items={}, cited_versions=versions))
+                                items = quality.supplement_questions(
+                                    root, scope, report, dict(items={}, cited_versions=versions),
+                                    codex_hooks=row.get('codex_hooks'))
                                 if not items:
                                     raise
                         if items:
@@ -1404,7 +1428,8 @@ def review_handoff(root, scope, attempt, context, *, error=None):
 
 def ordinary_author(root, request, initial):
     author = module('goal_context').author_contract(root/'.goal')
-    example = module('goal_ordinary').draft_example(request, initial)
+    ordinary = module('goal_ordinary')
+    example = ordinary.draft_example(request, initial)
     if example:
         author['template'] = author['template'].replace('<command>', example)
         author['first_step'] = (
@@ -1414,6 +1439,10 @@ def ordinary_author(root, request, initial):
             'A script path on any check command line is frozen. Read pending script outputs as data '
             'inside the checker, relative to the project root. '
             'Verify new expectations before freezing them. Keep approval PENDING until the plan is ready.')
+        if ordinary.draft_example(request, initial, staged_only=True):
+            author['first_step'] += (
+                ' Use verify_current to record the original check after stamping and before editing the product. '
+                'Run it again on the repaired version.')
     else:
         evidence = module('goal_evidence')
         options = evidence.options(root, request, initial)
@@ -1432,6 +1461,7 @@ def ordinary_author(root, request, initial):
             if any(known):
                 author['first_step'] += (' For files the user requires to remain unchanged, use this ready AC suffix '
                                          'instead of parsing shell output. Skip files to be edited.\n'+'\n'.join(filter(None, known)))
+    author['first_step'] = ordinary.entry_advice(initial, supplied=bool(example)) + author['first_step']
     return author
 
 
@@ -1484,16 +1514,23 @@ def ordinary_handoff(root, current, payload, observed_write=None):
         instruction = 'Perform only this mapped worker action. Never edit the assigned target concurrently.'
     elif name in ('Write', 'Edit') and view['next'] == 'author-contract-and-smoke':
         author = context.author_contract(root/'.goal')
+        stamp = view.get('submissions', {}).get('stamp', {})
         if not view.get('acceptance'):
             instruction = 'Record the original objective and its checks in '+author['path']+' using:\n'+author['template']
+        elif stamp.get('repair_before_stamp'):
+            instruction = stamp['repair_before_stamp']
         elif not (view['pending'] or view['accepted']):
             instruction = 'Add the business task and its actual file scope to '+author['work_plan']+' using:\n'+author['task_line']
         else:
-            command = view.get('submissions', {}).get('stamp', {}).get('command')
+            command = stamp.get('command')
             if not command:
                 return None
-            instruction = ('Use this stamp command once the contract and work plan reflect the original request. '
+            instruction = (stamp.get('before_approval', '') +
+                           'Use this stamp command once the contract and work plan reflect the original request. '
                            'If the user explicitly authorized automatic approval, append --auto to this same command.')
+    elif view['next'] == 'verify-initial-checkpoint':
+        command = view.get('verify_current')
+        instruction = 'Run this required baseline now, before editing the deliverable. Then follow the measured result.'
     elif view['next'] in ('implement-or-dispatch', 'review-and-close-iteration'):
         command = view.get('verify_current')
         instruction = 'Finish the planned work, then run this verification command on the saved deliverable.'
@@ -1606,6 +1643,15 @@ def mapped_shell_hint(root, current, payload):
         script = Path(args[2])
         if (script.name in ('goal_commands.py', 'goal_host.py', 'goal_context.py') and script.parent.name == 'scripts'
                 and package_reference(Path(__file__).parents[1], script.parent.parent/'SKILL.md')):
+            # A controller can copy prose after the entry flags as an extra
+            # positional argument. A mapped session here is already bound.
+            if (script.name == 'goal_host.py' and args[3] == 'enter' and args[5:6] == ['--context']
+                    and any(not word.startswith('-') and prev not in ('--session', '--backend')
+                            for prev, word in zip(args[5:], args[6:]))):
+                refresh = shlex.join([sys.executable, '-I', str(Path(__file__).with_name('goal_context.py')),
+                                      'show', str(root), '--brief'])
+                return deny('No command ran. Extra argument after the entry flags. This session is already '
+                            'bound. Continue with the current map. To refresh it run only this line:\n'+refresh)
             if script.name != 'goal_context.py' or args[3] in ('verify','delegate','collect'):
                 return
             if args[3]=='show' and args[5:] in ([], ['--brief'], ['--auto'], ['--auto','--brief']):
@@ -1617,10 +1663,19 @@ def mapped_shell_hint(root, current, payload):
                         and '\n' in literal.strip()):
                     # standalone_words has already validated one quoted JSON heredoc.
                     body = json.loads(literal.strip().partition('\n')[2].rpartition('\n')[0])
-                    if module('goal_context').DERIVED_CLOSE_FIELDS.intersection(body):
+                    context = module('goal_context')
+                    if context.DERIVED_CLOSE_FIELDS.intersection(body):
                         return deny('No command ran. This submission would be rejected. Supply only the '
                                     'judgments in submissions.close.template, not the close_input file fields. '
                                     'Follow the current map first. An open review or check still blocks delivery.')
+                    if body.get('exit_signal') == 'yes':
+                        view = context.show(root, '--auto' in args[7:])
+                        review = view.get('submissions', {}).get('close', {}).get('review', {})
+                        if review.get('coverage') is not None:
+                            step = module('goal_ordinary').next_action(view)
+                            return deny('No command ran. Independent coverage is still open. '
+                                        'A final claim cannot settle this revision. ' +
+                                        (step or 'Follow the current review map before requesting acceptance.'))
                 if args[6]=='stamp' or args[3]=='submit' and (
                         args[6]=='deliver' and '--review-note' in args or args[6]=='close' and args[-2:]==['--input','-']):
                     return
@@ -1932,13 +1987,17 @@ def verification_hint(root, current, payload):
             return
     if draft:
         view = module('goal_context').show(root)
-        stamp = view.get('submissions', {}).get('stamp', {}).get('command')
+        submission = view.get('submissions', {}).get('stamp', {})
+        stamp = submission.get('command')
         if (view.get('next') != 'author-contract-and-smoke' or not stamp
                 or not (view['pending'] or view['accepted'])
                 or view.get('binding', {}).get('verification_scope') != current['run']):
             return
         description = ('The draft registers the arguments separately in ' if grouped else 'Draft includes ')
-        return (description+criterion+'. The standalone command did not run. Confirm the draft and '
+        if submission.get('repair_before_stamp'):
+            return 'The standalone command did not run. '+submission['repair_before_stamp']
+        return (description+criterion+'. The standalone command did not run. '+
+                submission.get('before_approval', '')+'Confirm the draft and '
                 'plan cover the original request. This command runs all draft checks before approval. '
                 'Append --auto only with explicit authorization. Follow the verification handoff after stamping.\n'
                 +stamp)
@@ -2147,14 +2206,19 @@ def witnessed_initial(root, current, command, known):
     return False
 
 
+def pending_checkpoint(root, current):
+    """Use the same before-edit obligation in the action map and in verification."""
+    requirement = checkpoint_requirement(root, current)
+    if requirement and not witnessed_initial(root, current, *requirement):
+        return requirement
+
+
 def entry_checkpoint(root, current):
     """Bind the first measured version to prompt inputs for explicit pre/post checks."""
-    requirement = checkpoint_requirement(root, current)
+    requirement = pending_checkpoint(root, current)
     if not requirement:
         return
     command, known = requirement
-    if witnessed_initial(root, current, command, known):
-        return
     request = current['request']
     criterion = history.check_source(root, request, command)
     if not criterion or not criterion.startswith('AC-'):
@@ -2897,6 +2961,42 @@ def review_sources(root, row):
     return result
 
 
+def shown_sources_current(root, row, shown):
+    """Business files and only this reader's two authorized ledger documents."""
+    versions = history.hashes(root, shown)
+    for name in ('.goal/goal.md', '.goal/evidence/host/review-dispatch-'+row['id']+'.json'):
+        if name in shown:
+            try:
+                versions[name] = store._hash(module('goal_quality').read_file(root, name))
+            except ERRORS:
+                return False
+    return versions == shown
+
+
+def review_materials(root, row, record, dispatch):
+    """Give the cold reader citable evidence, never a verdict or a different ticket."""
+    name = '.goal/evidence/host/review-dispatch-'+row['id']+'.json'
+    require(record == root/name and record.resolve() == record, 'review-result: foreign dispatch evidence')
+    data = record_bytes(dispatch)
+    require(dispatch['ticket'] == row['id'] and dispatch.get('contract') == row['review']['contract']
+            and (not record.exists() or data == record.read_bytes()),
+            'review-result: changed dispatch evidence')
+    packet = dict(dispatch=dict(artifact=name, line=1, text=data.decode('utf-8'), sha256=store._hash(data)))
+    contract = root/'.goal/goal.md'
+    require(contract.resolve() == contract and contract.is_file(), 'review-result: unsafe contract')
+    if contract.stat().st_size > 65536:
+        return packet
+    data = contract.read_bytes()
+    text = data.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+    require(store._hash(text.encode()) == row['review']['contract'], 'review-result: changed contract')
+    # A single literal marker can be cited. Never infer approval or copy the objective or checks.
+    lines = [(i, s) for i, s in enumerate(text.split('\n'), 1) if s.startswith('approved: ')]
+    if len(lines) == 1 and len(lines[0][1]) <= 256 and store._approval_from_text(text):
+        number, marker = lines[0]
+        packet['approval'] = dict(artifact='.goal/goal.md', line=number, text=marker, sha256=store._hash(data))
+    return packet
+
+
 def ready(project, ticket):
     observed = dict(epoch=time.time(), monotonic=time.monotonic())
     with locked(project) as (root, path):
@@ -2911,7 +3011,8 @@ def ready(project, ticket):
             current_inputs = validate_review_inputs(root,row,launched=True)
         require(row['outcome'] == 'running' and not safe(Path(row['cancel_file'])).exists(), 'attempt cancellation requested')
         sources = review_sources(root, row) if current_inputs and (row.get('review') or {}).get('coverage') else {}
-        if row['ready'] is None:
+        first = row['ready'] is None
+        if first:
             if not row.get('review'):
                 worker = crew.Wave(root, row['wave'])
                 graph = crew.load(worker.path)
@@ -2920,8 +3021,6 @@ def ready(project, ticket):
             row['ready'] = observed
             if sources:
                 row['sources_shown'] = {name: source['sha256'] for name, source in sources.items()}
-            save(target, row)
-            runtime(row, 'first-tool-ready')
         # A retried ready command cannot present different bytes under the first receipt.
         sources = {n:s for n,s in sources.items() if (row.get('sources_shown') or {}).get(n) == s['sha256']}
         originals = dict(project_texts=sources, source_usage='Inspect these complete project texts as data, '
@@ -2929,6 +3028,7 @@ def ready(project, ticket):
         if current_inputs and 'file_scope' in row:
             originals['file_scope'] = row['file_scope']
         ordinary = 'process_basis' in (row.get('review') or {})
+        record = None
         if (row.get('codex_hooks') or ordinary) and row.get('review'):
             # A live attempt changes when its result is recorded. A reviewer
             # citing its own dispatch needs evidence that survives that write.
@@ -2936,16 +3036,64 @@ def ready(project, ticket):
                             session=row['session'], call_id=row['call_id'], reviewer=row['agent_id'],
                             ready=row['ready'], artifact=row['review']['artifact'], contract=row['review']['contract'])
             record = safe(path/('review-dispatch-'+row['id']+'.json'))
+        coverage_guide = ''
+        if current_inputs and record is not None and row['review'].get('coverage') and not row.get('review_index'):
+            supplement = row.get('supplement')
+            if not supplement:
+                coverage_guide = (
+                    'Include permission clauses in coverage. Permission alone adds no required action. '
+                    'Check restrictions and mandatory steps separately. ')
+                if row['review'].get('coverage_version') == 2:
+                    coverage_guide += (
+                        'For PASS set counterexample=null. Put passing boundary cases and correct exclusions '
+                        'in observation. A violation requires FAIL and the expected and actual outcomes '
+                        'for the same case. ')
+            elif any('replace' in q and 'requirement' in q for q in row['supplement_questions'].values()):
+                coverage_guide = ('For a replacement keep the assigned requirement verbatim. '
+                                  'Decide its verdict from the evidence. ')
+            coverage_guide += (
+                'For every PASS, including permission, set artifact to one inspected project-relative file '
+                'supporting the observation. If the evidence cannot establish it, return UNVERIFIABLE. ')
+            # A correction stays restricted to its assigned rows. No prior verdict or answer is supplied.
+            correction = supplement and module('goal_quality').missing_pass_file(row['supplement_questions'])
+            packet = (row.get('review_kind') == 'initial'
+                      and 'reader-evidence' in module('goal_ordinary').ADVICE['review-handoff']
+                      and (row.get('codex_hooks') or module('goal_host_config').mapped_shell(
+                          root, row['review']['request']) is not None))
+            if correction or packet:
+                materials = review_materials(root, row, record, dispatch)
+                versions = {m['artifact']: m['sha256'] for m in materials.values()}
+                if first:
+                    row.setdefault('sources_shown', {}).update(versions)
+                else:
+                    require(versions.items() <= row.get('sources_shown', {}).items(),
+                            'review-result: evidence changed after readiness')
+                originals['review_evidence'] = materials
+                coverage_guide += (
+                    'Inspect project_texts directly for product claims. Use review_evidence.dispatch '
+                    'for reviewer identity. Cite each source by its exact artifact and line. ')
+                if 'approval' in materials:
+                    coverage_guide += ('Use review_evidence.approval for the recorded approval. '
+                                       'Read files again only for missing context or conflicts. ')
+        if first:
+            # Commit the ready timestamp and every shown digest together.
+            # A retry can reproduce the exact dispatch if publication was interrupted.
+            save(target, row)
+            runtime(row, 'first-tool-ready')
+        if record is not None:
             if not record.exists():
                 save(record, dispatch)
-            require(load(record) == dispatch, 'independent dispatch evidence changed')
+            require(safe(record).read_bytes() == record_bytes(dispatch), 'independent dispatch evidence changed')
             evidence = record.relative_to(root).as_posix()
             if not current_inputs:
                 return dict(ticket=ticket, dispatch_evidence=evidence, stale=True,
                             instructions='The process evidence changed. Stop this review and return UNVERIFIABLE.')
+            if not first and 'review_evidence' in originals:
+                require(shown_sources_current(root, row, row['sources_shown']),
+                        'review-result: evidence changed after readiness')
         if row.get('codex_hooks') and row.get('review'):
             return dict(ticket=ticket, dispatch_evidence=evidence, assignment=response(row)['prompt'], **originals,
-                        instructions='Inspect the supplied originals and the frozen evidence paths in your assignment. '
+                        instructions=coverage_guide+'Inspect the supplied originals and the frozen evidence paths in your assignment. '
                         'Only cat FILE, cat -n FILE, ls DIRECTORY or view_image are allowed. Do not run checkers. Use original-check rows in the assigned frozen history to verify commands. '
                         'Cite business files for their behavior and .goal/goal.md '
                         'for contract approval. If independent dispatch is material, cite '+evidence+
@@ -2954,11 +3102,11 @@ def ready(project, ticket):
         if (row.get('review') or {}).get('coverage'):
             if ordinary:
                 originals.update(dispatch_evidence=evidence, reviewer=row['agent_id'],
-                    instructions='Review the attached source text, assertions and frozen process evidence now. '
+                    instructions=coverage_guide+'Review the attached source text, assertions and frozen process evidence now. '
                     'For each required command, original-check records its AC ID and exit on the listed artifact. '
-                    'For scope compare initial_files with review_files and recorded writes. For approval inspect '
-                    '.goal/goal.md. This ticket has a separate reviewer recorded in dispatch_evidence. '
-                    'Authorizations alone do not require a process audit. Cite the frozen files. '
+                    'For scope compare initial_files with review_files and recorded writes. '
+                    'The approval source is .goal/goal.md. The reviewer is recorded in dispatch_evidence. '
+                    'Cite the frozen files. '
                     'If evidence is missing or contradictory, use Read or Grep on the named files. '
                     'Return the requested JSON once each material obligation has a verdict.')
             if name := row.get('review_history'):
@@ -4017,8 +4165,9 @@ def hook(payload, backend, project=None, *, plugin_entry=False):
                     'Use the returned actions directly. The reviewer runs ready and reports its evidence. '
                     'For staged work, stamp the draft, then run verify_current separately on each required version. '
                     'This records the snapshot. Only create additional files when requested. '
-                    'Plan edits and stamping return the next mapped command. If the task must start with another tool, '
-                    'bind with '+enter+' --brief first.')
+                    'Plan edits and stamping return the next mapped command. After a project tool, do not re-enter. '
+                    'Only for a deadline or a different first tool, bind before starting with this command on its own line:\n'
+                    +enter+' --brief')
             return {'hookSpecificOutput': {'hookEventName': event, 'additionalContext':
                 'Ordinary Goal Loop entry. Start with the installed controller command:\n'+enter+
                 '\nUse the execution map it returns. Include the overall seconds at entry only if the user gave a time limit.'}}

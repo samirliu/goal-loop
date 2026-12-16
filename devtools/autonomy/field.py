@@ -13,9 +13,9 @@ from devtools.release_evidence import ordinary_terminal, registered_terminal
 from devtools import trial_route
 
 from .artifacts import tree
+from . import episodes
 from .candidate import identity
 from .continuous import sha
-from .hosts import ROOT
 from .supervisor import read
 
 CHANNELS = {
@@ -32,14 +32,20 @@ def file_sha(path):
     return sha(path.read_bytes())
 
 
-def contract_signals(events, project, scripts, outputs, inputs, frozen):
+def contract_signals(events, project, scripts, outputs, inputs, frozen, *, decisions=None):
     """Identify observed instrument conflicts, including ones hidden by a later pass."""
     calls, missing, losses = {}, set(), set()
     locked = {project / item.rpartition("=")[0] for item in frozen.split(";") if "=" in item}
     stamped_red = False
+
+    def observe(key, tool, defect):
+        losses.add(defect)
+        if decisions is not None:
+            decisions.append((key, tool, defect))
+
     for event in events:
         key = event.get("toolUseId")
-        if not key:
+        if not key or event.get("parentToolUseId"):
             continue
         if event["type"] == "tool_use_complete":
             calls[key] = (event.get("toolName"), event.get("input") or {})
@@ -78,28 +84,25 @@ def contract_signals(events, project, scripts, outputs, inputs, frozen):
                 and path in locked
             ):
                 if path in {project / name for name in outputs}:
-                    losses.add("locked-output")
+                    observe(key, tool, "locked-output")
                 elif stamped_red and path.is_relative_to(project / ".goal/checks"):
-                    losses.add("frozen-red-check")
+                    observe(key, tool, "frozen-red-check")
             if event.get("isError") is False and path in missing:
-                losses.add("ledger-copy")
+                observe(key, tool, "ledger-copy")
     return losses
 
 
-def contract_incidents(run, row, events):
-    """Only an owner-exported, bound ordinary run may nominate a registered local test."""
+def ordinary_origin(run, row):
+    """Bind a history to its admission, even when a failed draft never reached stamp."""
     submission = row.get("submission")
     if (
         row.get("entry_mode") != "ordinary"
         or not isinstance(submission, str)
         or not re.fullmatch("[a-f0-9]{64}", submission)
     ):
-        return set()
+        return None
     run = run.absolute()
     project = run / "project"
-    stamp = project / ".goal/check_freeze"
-    if not stamp.is_file():
-        return set()
     (start,) = (project / ".goal/evidence/host").glob("prompt-*.json")
     paths = [
         start,
@@ -107,7 +110,7 @@ def contract_incidents(run, row, events):
         run / "intake" / f"binding-{submission}.json",
     ]
     if any(
-        path.resolve() != path for path in (*paths, stamp, run / "freeze.json", run / "authorization.json")
+        path.resolve() != path for path in (*paths, run / "freeze.json", run / "authorization.json")
     ):
         raise ValueError("redirected history")
     origin, admission, binding = map(goal_host.load, paths)
@@ -118,20 +121,128 @@ def contract_incidents(run, row, events):
         and row["session"] == origin["origin"]["session"]
         and submission == admission["submission"] == binding["submission"]
         and row["build"] == admission["build_sha256"] == freeze["build"]
+        and row["transcript"] == admission["native_transcript"] == binding["native_transcript"]
+        and origin["request"] and sha(origin["request"].encode()) == admission["request_sha256"] == freeze["prompt_sha256"]
         and str(project) == origin["project"] == admission["project"] == binding["project"]
         and origin["origin"] == admission["origin"]
         and freeze["authorization"] == file_sha(run / "authorization.json")
     ):
         raise ValueError("unbound history")
+    return origin, freeze
+
+
+def contract_incidents(run, row, events, *, losses=None):
+    """Only an owner-exported, bound ordinary run may nominate a registered local test."""
+    run = run.absolute()
+    project = run / "project"
+    stamp = project / ".goal/check_freeze"
+    if not stamp.is_file() or not (records := ordinary_origin(run, row)):
+        return set()
+    if stamp.resolve() != stamp:
+        raise ValueError("redirected history")
+    origin, freeze = records
     scripts = {str(d / "scripts/goal_context.py") for d in (run / "package", Path(freeze["installed"]))}
-    return contract_signals(
+    decisions = []
+    frozen = stamp.read_text()
+    defects = contract_signals(
         events,
         project,
         scripts,
         set(read(run / "authorization.json")["files"]),
         set(origin["initial_files"]),
-        stamp.read_text(),
+        frozen,
+        decisions=decisions,
     )
+    if losses is not None and decisions:
+        proof = digest([freeze, frozen, events])
+        for key, tool, defect in decisions:
+            copied = defect == "ledger-copy"
+            losses.append(episodes.loss(
+                row, proof, key, "false-complete" if copied else "delivery", "stamp", defect, tool,
+                "wrote-ledger-copy" if copied else "frozen-edit-denied", replay=defect,
+            ))
+    return defects
+
+
+def completed_call_errors(run, row, frozen, received, proof):
+    """Surface service delays hidden by eventual completion. Never infer quota or subtract time."""
+    route = frozen.get("trial_route") or {}
+    session = row["session"]
+    providers = [e.get("providerId") for e in received if e["type"] == "runtime_config_applied"]
+    if (
+        row.get("state") != "completed" or not route.get("provider")
+        or providers != [route["provider"]] or row.get("trial_route") != route
+        or not route.get("model") or frozen.get("model") != route["model"]
+        or Path(session).name != session
+    ):
+        return
+    trace = run / "home/.claude/cc-haha/traces" / (session + ".jsonl")
+    if not trace.is_file() or trace.resolve() != trace:
+        return
+    with trace.open("rb") as stream:
+        for line in stream:
+            try:
+                wrapper = json.loads(line)
+                event = wrapper["record"]
+                if (wrapper["type"] != "call" or event.get("status") != "error"
+                        or event["sessionId"] != session or event["provider"]["id"] != route["provider"]
+                        or event["model"] != route["model"] or not event["id"]):
+                    continue
+                status = (event.get("response") or {}).get("status")
+                phase = event["metadata"]["phase"]
+                if status == 429 and phase == "api_call_completed":
+                    defect = "request-429"
+                elif (status is None and phase == "api_call_failed"
+                      and (event.get("error") or {}).get("name") == "TimeoutError"):
+                    defect = "request-timeout"
+                else:
+                    continue
+                body = event["request"]["body"]
+                data = body["preview"].encode()
+                duration = event["durationMs"]
+                if (type(duration) is not int or duration < 0 or type(body["truncated"]) is not bool
+                        or not data or len(data) != body["bytes"] or sha(data) != body["sha256"]):
+                    continue
+                # Timeouts can leave only a checksummed preview. Retain the
+                # host error separately from verified request-body identity.
+                complete = not body["truncated"]
+                if complete and json.loads(data)["model"] != route["model"]:
+                    continue
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            yield episodes.loss(
+                row, digest([proof, sha(line)]), event["id"], "service", "transport", defect,
+                "native-request", dict(duration_ms=duration, session_completed=True, verified_request=complete),
+            )
+
+
+def history_episodes(run, row, events, raw_sha):
+    """Diagnostic only. Never load a grader or executable from a historical export."""
+    run = run.absolute()
+    if not (records := ordinary_origin(run, row)):
+        return []
+    origin, frozen = records
+    received = [r["event"] for r in events if r["direction"] == "received"]
+    sent = [r["event"]["content"] for r in events
+            if r["direction"] == "sent" and r["event"]["type"] == "user_message"]
+    if not sent or sent[0] != origin["request"] or row.get("user_submissions") != len(sent):
+        raise ValueError("unbound native submission")
+    grade = run / "independent-result.json"
+    if grade.is_file():
+        file_sha(grade)
+        check = read(grade)
+        if (check["files"] != row["files"] or row["independent_pass"] is not (check["exit"] == 0)
+                or not set(check["files"]) <= set(frozen["files"])):
+            raise ValueError("unbound historical grade")
+        for name, value in check["files"].items():
+            if Path(name).is_absolute() or ".." in Path(name).parts or file_sha(run / "project" / name) != value:
+                raise ValueError("changed historical delivery")
+    else:
+        row = dict(row, independent_pass=None)
+    proof = digest([raw_sha, digest(frozen), digest(row)])
+    observations = episodes.collect(run, row, received, proof)["losses"]
+    observations.extend(completed_call_errors(run, row, frozen, received, proof))
+    return observations
 
 
 def silent_reviews(record, events, commands):
@@ -275,7 +386,7 @@ def native_advice(transcript, events, session, *, run=None, installed=None):
     return next(iter(seen), None), next(iter(seen.values()), [])
 
 
-def entry_advice(call, *, session, provider, model, project, objective, first, reported, tools):
+def entry_advice(call, *, session, provider, model, project, objective, first, reported, tools, markers=None):
     """Verify the initial hook in a completed native call. Never infer receipt from a local template."""
     if (
         call.get("sessionId") != session or call.get("querySource") != "sdk"
@@ -294,6 +405,7 @@ def entry_advice(call, *, session, provider, model, project, objective, first, r
     if request.get("model") != model or any(m["role"] != "user" for m in request["messages"]):
         return None
     channels = []
+    hints = set()
     prefix = "<system-reminder>\nUserPromptSubmit hook additional context: Ordinary Goal Loop entry."
     for message in request["messages"]:
         if not isinstance(message["content"], list):
@@ -306,6 +418,7 @@ def entry_advice(call, *, session, provider, model, project, objective, first, r
             if (text.startswith(prefix) and text.rstrip().endswith("</system-reminder>")
                     and str(project / ".goal/goal.md") in text):
                 channels.extend(k for k, hint in CHANNELS.items() if hint in text)
+                hints.update(k for k, hint in episodes.ENTRY_MARKERS.items() if hint in text)
     if len(channels) != 1:
         return None
     # Process only message boundaries and tool headers. Neither message text nor
@@ -321,10 +434,12 @@ def entry_advice(call, *, session, provider, model, project, objective, first, r
     for item in frames[1:-1]:
         block = item.get("content_block", {})
         if block.get("type") == "tool_use" and (block.get("id"), block.get("name")) in tools:
+            if markers is not None:
+                markers.update(hints)
             return channels[0]
 
 
-def initial_advice(run, transcript, events, session, model, objective):
+def initial_advice(run, transcript, events, session, model, objective, *, markers=None):
     """Match the primary session's first response to a real received tool call, or abstain."""
     trace = run / "home/.claude/cc-haha/traces" / (session + ".jsonl")
     if not trace.is_file() or trace.resolve() != trace:
@@ -364,7 +479,7 @@ def initial_advice(run, transcript, events, session, model, objective):
                     continue
                 channel = entry_advice(row["record"], session=session, provider=providers[0], model=model,
                                        project=run / "project", objective=objective, first=first,
-                                       reported=reported, tools=tools.intersection(seen))
+                                       reported=reported, tools=tools.intersection(seen), markers=markers)
             except (ValueError, AttributeError, TypeError, KeyError):
                 return None, []
             if channel:
@@ -372,7 +487,37 @@ def initial_advice(run, transcript, events, session, model, objective):
     return None, []
 
 
-def observe(case, run, build, model):
+def check_efficiency(run, admission, row, terminal, events, transcript, model, route):
+    """Reconstruct elapsed time, takeover counts and child model identity before scoring."""
+    if not terminal or not terminal.get("terminal_at"):
+        raise ValueError("missing delivery interval")
+    seconds = round(terminal["terminal_at"] - admission["origin"]["epoch"], 2)
+    if seconds <= 0 or row.get("seconds") != seconds:
+        raise ValueError("changed delivery interval")
+    interventions = run / "interventions.jsonl"
+    if (interventions.resolve() != interventions or interventions.exists() and interventions.read_bytes().strip()
+            or any(r["event"]["type"] in ("permission_request", "permission_response",
+                                          "computer_use_permission_response", "computer_use_permission_request")
+                   for r in events)
+            or row["permission_requests"] or row["extra_interventions"]):
+        raise ValueError("intervened efficiency trial")
+    children = {}
+    directory = transcript.parent / row["session"] / "subagents"
+    if directory.resolve() != directory:
+        raise ValueError("redirected reviewer")
+    for path in directory.glob("agent-*.jsonl"):
+        file_sha(path)
+        models = sorted({
+            data["message"]["model"] for line in path.read_bytes().splitlines()
+            if (data := json.loads(line)).get("type") == "assistant"
+            and data.get("message", {}).get("model") not in (None, "<synthetic>")
+        })
+        children[path.name] = trial_route.canonical(models, route) if route else models
+    if children != row.get("child_models") or any(values != [model] for values in children.values()):
+        raise ValueError("unverified child route")
+
+
+def observe(case, run, build, model, *, efficiency=False):
     """The operator supplies trusted cases. Never import or execute code from the observed run."""
     if (
         case.resolve() != case
@@ -492,7 +637,7 @@ def observe(case, run, build, model):
     terminal = ordinary_terminal(
         dict(admission, control_run=row["control_run"]),
         goal_delivery,
-        read(ROOT / "assets/install-files.json"),
+        read(installed / "assets/install-files.json"),
     )
     if (
         bool(terminal) != (row["original_gate"] is True)
@@ -512,8 +657,13 @@ def observe(case, run, build, model):
         if artifact.get("result") or artifact["stdout"].strip() != terminal["artifact"]:
             raise ValueError("stale delivery")
     channel, calls = native_advice(transcript, events, session, run=run, installed=installed)
-    if not channel:
-        channel, calls = initial_advice(run, transcript, events, session, model, task["objective"])
+    markers = set()
+    entry_calls = []
+    if not channel or efficiency:
+        entry_channel, entry_calls = initial_advice(run, transcript, events, session, model, task["objective"],
+                                                    markers=markers)
+        if not channel:
+            channel, calls = entry_channel, entry_calls
     originals = {
         k: file_sha(run / k)
         for k in ["result.json", "native-ws.jsonl", "independent-result.json", "freeze.json"]
@@ -521,7 +671,16 @@ def observe(case, run, build, model):
     originals.update(transcript=file_sha(transcript), prompt=file_sha(start))
     if calls and calls[0].startswith("entry-"):
         originals["initial_request_response"] = calls[0][6:]
+    extra = {}
+    if efficiency:
+        check_efficiency(run, admission, row, terminal, events, transcript, model, route)
+        received = [r["event"] for r in events if r["direction"] == "received"]
+        episode = episodes.collect(run, row, received, digest(originals), initial=initial)
+        episode.update(entry=sorted(markers), entry_calls=entry_calls)
+        originals["episode"] = digest(episode)
+        extra["episode"] = episode
     return dict(
+        **extra,
         **{
             k: row[k]
             for k in (

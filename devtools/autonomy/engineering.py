@@ -132,6 +132,13 @@ def tests_passed(code, output, count):
 
 def replay_args(name):
     """Dispatch only registered owner code. Observations may supply data, never commands."""
+    if name.startswith("action."):
+        from .actions import ACTIONS
+
+        condition = name.removeprefix("action.")
+        if condition not in ACTIONS:
+            raise ValueError("unregistered intervention")
+        return ["-m", "devtools.self_cases.action_loss", condition]
     if match := re.fullmatch(r"channel\.(browser|recompute|source)\.([a-z][a-z0-9]{0,14})", name):
         return ["-m", "devtools.self_cases.channel_loss", *match.groups()]
     if not re.fullmatch(r"tests\.test_\w+\.\w+\.test_\w+", name):
@@ -170,7 +177,7 @@ def qualify(probes, folder, build, closed):
         if not probe.evidence:
             continue
         result = measure(ROOT, probe, folder)
-        for submission, evidence in probe.evidence:
+        for submission, evidence in dict.fromkeys(probe.evidence):
             rows.append(
                 dict(
                     kind=probe.kind,
@@ -205,7 +212,7 @@ def qualify(probes, folder, build, closed):
 
 
 def develop(
-    out, objective, probes, *, model=None, closed=(), guards=(), evaluation=None, private=()
+    out, objective, probes, *, model=None, closed=(), guards=(), evaluation=None, private=(), episodes=None
 ):
     os.umask(0o077)
     if model is None:
@@ -215,6 +222,8 @@ def develop(
         raise ValueError("independent development workspace and objective required")
     out.mkdir(parents=True, mode=0o700)
     build = fingerprint()
+    if episodes is not None:
+        create(out / "episodes.json", episodes)
     probe = qualify(tuple(probes), out, build, closed)
     if not probe or not probe.target or not probe.private or not probe.public:
         create(
@@ -231,11 +240,15 @@ def develop(
         )
         return
     source = ROOT / probe.target
+    from . import actions
+
+    advice = (probe.target == actions.TARGET and probe.defect in actions.ACTIONS
+              and probe.check == "action." + probe.defect)
     if (
         source.resolve() != source
         or not source.is_relative_to(ROOT)
         or not source.is_file()
-        or not re.fullmatch(r"scripts/goal_\w+\.py", probe.target)
+        or not (advice or re.fullmatch(r"scripts/goal_\w+\.py", probe.target))
     ):
         raise ValueError("unapproved source")
     # Verify the owner-side driver on the untouched parent. A broken or
@@ -340,6 +353,8 @@ def develop(
     )
     if evaluation is not None:
         definition["evaluation"] = evaluation
+    if episodes is not None:
+        definition["episodes"] = digest(episodes)
     create(out / "freeze.json", definition)
     print("frozen", build, probe.check, flush=True)
     if fingerprint() != build or development_digest(ROOT) != validation["digest"]:

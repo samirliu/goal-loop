@@ -255,6 +255,10 @@ class CodexGoal(unittest.TestCase):
         plan = self.state/'work-plan.md'
         plan.write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
         self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
+        initial = context.show(self.root, True)
+        self.assertEqual(initial['next'], 'verify-initial-checkpoint')
+        self.assertEqual(initial['objective_view']['action'], 'verify')
+        self.assertNotIn('close', initial['submissions'])
         patch = '*** Begin Patch\n*** Update File: answer.txt\n@@\n-original\n+partial\n*** End Patch'
         decision = self.tool('PreToolUse', 'apply_patch', 'early-change', {'patch': patch})
         self.assertIn('verify_current', decision['hookSpecificOutput']['permissionDecisionReason'])
@@ -286,6 +290,30 @@ class CodexGoal(unittest.TestCase):
             header, first, *_ = map(json.loads, frozen.read_text().splitlines())
             self.assertEqual(first['entry_checkpoint']['files'], header['initial_files'])
             self.assertNotEqual(first['entry_checkpoint']['files']['answer.txt'], header['review_files']['answer.txt'])
+
+    def test_inline_output_calibration_preserves_explicit_before_edit_failure(self):
+        self.request += ' Run a failing check before editing. Automatic approval authorized.'
+        self.start()
+        template = context.show(self.root, True)['author_contract']['template']
+        check = shlex.join([sys.executable, '-I', '-c', 'assert open("answer.txt").read()=="correct"'])
+        goal = self.state/'goal.md'
+        goal.write_text(template.replace('<outcome>', self.request).replace(
+            '<yes/no statement>', 'The file contains the requested word').replace('<command>', check))
+        (self.state/'work-plan.md').write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+        stamp = context.show(self.root, True)['submissions']['stamp']
+        self.assertIn('initial: fail', stamp['before_approval'])
+        refused = subprocess.run(shlex.split(stamp['command']), cwd=self.root, capture_output=True,
+                                 text=True, timeout=45)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn('observed only a missing answer.txt', refused.stderr)
+        self.assertFalse(context.show(self.root, True)['stamped'])
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
+        stamp = context.show(self.root, True)['submissions']['stamp']
+        self.assertNotIn('before_approval', stamp)
+        self.assertIn('AC-1|FAIL|', self.run_map(stamp['command']))
+        self.assertIn('AC-1|FAIL|', self.run_map(context.show(self.root, True)['verify_current'], expected=2))
+        (self.root/'answer.txt').write_text('correct')
+        self.assertIn('AC-1|PASS|', self.run_map(context.show(self.root, True)['verify_current']))
 
     def test_read_only_native_results_do_not_expire_the_stamp_they_returned(self):
         self.start()
@@ -343,6 +371,57 @@ class CodexGoal(unittest.TestCase):
 
     def test_failed_check_continuation_independent_return_and_original_gate(self):
         self.finish_review(named=False)
+
+    def test_codex_reopens_an_uncited_pass_only_for_its_original_requirement(self):
+        product = self.request
+        approval = 'Automatic approval is authorized.'
+        self.request += ' '+approval
+        self.start()
+        (self.root/'answer.txt').write_text('correct')
+        (self.root/'check.py').write_text('assert open("answer.txt").read()=="correct"\n')
+        form = context.show(self.root, True)['author_contract']['template']
+        (self.state/'goal.md').write_text(form.replace('<outcome>', self.request).replace(
+            '<yes/no statement>', product).replace('<command>', 'python3 check.py'))
+        (self.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer.txt\n')
+        self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
+        self.run_map(context.show(self.root, True)['verify_current'])
+
+        def dispatch(agent):
+            view = context.show(self.root, True)
+            self.assertNotIn('deliver', view['submissions'])
+            ticket = json.loads(self.run_map(view['submissions']['close']['review']['prepare_command']))
+            spawn = dict(message=ticket['spawn_message'])
+            self.assertEqual(self.tool('PreToolUse', 'spawn_agent', agent, spawn), {})
+            self.tool('PostToolUse', 'spawn_agent', agent, spawn, tool_response=json.dumps({'agent_id':agent}))
+            cmd = ticket['ready_command']
+            self.tool('PreToolUse', 'Bash', agent+'-ready', {'command':cmd}, agent_id=agent)
+            return json.loads(self.run_map(cmd))
+
+        def finish(agent, report):
+            response = {'status':{agent:{'completed':json.dumps(report)}}, 'timed_out':False}
+            self.tool('PostToolUse', 'multi_agent_v1wait_agent', agent+'-wait', {'targets':[agent]},
+                      tool_response=json.dumps(response))
+
+        dispatch('initial')
+        checked = dict(requirement=product, criteria=['AC-1'], verdict='PASS', artifact='answer.txt',
+                       observation='The complete file contains correct.', counterexample=None)
+        missing = dict(requirement=approval, criteria=[], verdict='PASS',
+                       observation='PRIVATE_OBSERVATION', counterexample=None)
+        finish('initial', dict(coverage=[checked, missing]))
+        correction = dispatch('correction')
+        self.assertIn('keep the assigned requirement verbatim', correction['instructions'])
+        self.assertNotIn('PRIVATE_OBSERVATION', json.dumps(correction))
+        self.assertEqual(correction['review_evidence']['approval']['artifact'], '.goal/goal.md')
+        replacement = dict(missing, verdict='UNVERIFIABLE', artifact=None,
+                           observation='The reviewer cannot substantiate this approval.')
+        finish('correction', dict(answers=dict(R2=replacement)))
+        child, = [r for r in host.attempts(host.folder(self.root)[1]) if r.get('supplement')]
+        self.assertEqual(list(child['supplement_questions']), ['R2'])
+        self.assertEqual(child['supplement_questions']['R2']['requirement'], approval)
+        rows = child['review_result']['coverage']
+        self.assertEqual([r['verdict'] for r in rows], ['PASS', 'UNVERIFIABLE'])
+        self.assertEqual(rows[0]['observation'], checked['observation'])
+        self.assertNotIn('deliver', context.show(self.root, True)['submissions'])
 
     def test_named_collaboration_keeps_ticket_uuid_and_native_task_path_together(self):
         self.finish_review(named=True)
@@ -493,6 +572,9 @@ class CodexGoal(unittest.TestCase):
         self.tool('PreToolUse','Bash','ready',{'command':ticket['ready_command']},agent_id='reader')
         ready = json.loads(self.run_map(ticket['ready_command']))
         self.assertIn(self.request,ready['assignment'])
+        self.assertIn('Include permission clauses in coverage', ready['instructions'])
+        self.assertIn('counterexample=null', ready['instructions'])
+        self.assertIn('set artifact to one inspected project-relative file', ready['instructions'])
         self.assertEqual(ready['project_texts']['basis.tsv']['text'], basis.read_text())
         self.assertEqual(ready['project_texts']['answer.txt']['text'], 'correct')
         frozen, = (state/'evidence/host').glob('review-process-*.jsonl')
@@ -509,6 +591,13 @@ class CodexGoal(unittest.TestCase):
         dispatch_record = project/ready['dispatch_evidence']
         dispatch_bytes = dispatch_record.read_bytes()
         self.assertEqual(json.loads(dispatch_bytes)['payload']['reviewer'], 'reader')
+        modes = json.loads((ROOT/'assets/ordinary-advice.json').read_bytes())
+        self.assertEqual('review_evidence' in ready, bool(modes['review-handoff']))
+        if modes['review-handoff']:
+            materials = ready['review_evidence']
+            self.assertEqual(materials['dispatch']['text'].encode(), dispatch_bytes)
+            self.assertEqual(materials['approval']['artifact'], '.goal/goal.md')
+            self.assertIn(materials['approval']['text'], (state/'goal.md').read_text().splitlines())
         self.assertEqual(self.tool('PreToolUse','Bash','inspect',{'command':'cat answer.txt'},agent_id='reader'),{})
         for target in (frozen,dispatch_record,state/'goal.md'):
             self.assertEqual(self.tool('PreToolUse','Bash','bound-read',

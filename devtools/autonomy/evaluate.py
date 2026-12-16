@@ -66,6 +66,35 @@ def metrics(rows, count):
     return result
 
 
+def timing_summary(pairs, parent, candidate):
+    """Descriptive sensitivity only. The full frozen denominator decides eligibility."""
+    a, b = parent["seconds"], candidate["seconds"]
+    if not a or b is None:
+        return None
+    comparable = [p for p in pairs.values() if p["parent_q"] and p["candidate_q"]]
+    faster = sum(p["candidate"] < p["parent"] for p in comparable)
+    slower = sum(p["candidate"] > p["parent"] for p in comparable)
+    # Count time spent on failed cases too, just as in metrics(). Compare
+    # pair speeds only where both products qualified.
+    totals = [sum(p[side] for p in pairs.values()) for side in ("parent", "candidate")]
+    gains = []
+    for p in pairs.values():
+        count_a, count_b = parent["Q"] - p["parent_q"], candidate["Q"] - p["candidate_q"]
+        if not count_a or not count_b or totals[0] <= p["parent"]:
+            break
+        without_a = (totals[0] - p["parent"]) / count_a
+        without_b = (totals[1] - p["candidate"]) / count_b
+        gains.append(round(100 * (1 - without_b / without_a), 2))
+    return dict(
+        both_qualified=len(comparable),
+        faster=faster,
+        slower=slower,
+        tied=len(comparable) - faster - slower,
+        gain_percent=round(100 * (1 - b / a), 2),
+        leave_one_out_gain_percent=[min(gains), max(gains)] if gains and len(gains) == len(pairs) else None,
+    )
+
+
 def decide(plan, parent, candidate):
     """Both sets keyed by original submission. Require the full frozen denominator."""
     keys = plan["cases"]
@@ -151,6 +180,7 @@ def select(losses, closed):
         "permission-breach",
         "delivery",
         "intervention",
+        "routing",
         "latency",
         "cost",
     ]
@@ -166,6 +196,8 @@ def select(losses, closed):
 
 def review_history(operations):
     """Group observed losses without treating a missing receipt as a model defect."""
+    from .episodes import terminal_losses
+
     losses = []
     for item in operations:
         row = item.get("receipt")
@@ -175,25 +207,8 @@ def review_history(operations):
             or not row.get("submission")
         ):
             continue
-        if row.get("original_gate") is True and row.get("independent_pass") is False:
-            kind, issue = "false-complete", "gate-independent-disagreement"
-        elif row.get("permission_requests"):
-            kind, issue = "intervention", "permission-request"
-        elif row.get("state") == "completed" and row.get("graded_delivery_bytes") is False:
-            kind, issue = "delivery", "unbound-delivery"
-        else:
-            continue
-        losses.append(
-            dict(
-                kind=kind,
-                criterion="verified-delivery",
-                phase=row.get("state"),
-                condition=row["build"],
-                defect=issue,
-                submission=row["submission"],
-                evidence=item["id"],
-            )
-        )
+        for signal in terminal_losses(row, item["id"]):
+            losses.append(dict(signal, criterion="verified-delivery", operation=item["id"]))
     for loss in losses:
         loss["reproduced"] = (
             len(
@@ -215,7 +230,7 @@ def review_history(operations):
         build=target[3],
         defect=target[4],
         evidence=[
-            r["evidence"]
+            r["operation"]
             for r in losses
             if r["condition"] == target[3] and r["defect"] == target[4] and r["phase"] == target[2]
         ],

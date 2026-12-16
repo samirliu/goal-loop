@@ -416,13 +416,33 @@ def cited_versions(root, report):
     return versions
 
 
-def supplement_questions(root, scope, original, parent):
+def uncited_pass(row):
+    """A signed positive claim with no file, distinct from a changed citation or an adverse finding."""
+    return (isinstance(row, dict) and row.get('verdict') == 'PASS' and row.get('counterexample') is None
+            and (not isinstance(row.get('artifact'), str) or not row['artifact'].strip()))
+
+
+def missing_pass_file(questions):
+    """Detect the same omission in a partial row and in a full replacement."""
+    return any(key.startswith('R') and uncited_pass(item.get('row', item.get('replace')))
+               for key, item in questions.items())
+
+
+def supplement_questions(root, scope, original, parent, *, codex_hooks=False):
     items = dict(parent['items'])
     current = cited_versions(root, original)
+    ordinary = 'process_basis' in scope or codex_hooks
     for index, row in enumerate(original['coverage'], 1):
         if not isinstance(row, dict):
             continue
         name = row.get('artifact')
+        clause = row.get('requirement')
+        if (ordinary and scope.get('coverage_version') == 2 and uncited_pass(row)
+                and isinstance(clause, str) and clause.strip() and clause in scope['request']):
+            # Filling just the path would force the reader to endorse the
+            # previous PASS. Reopen its exact clause, preserving every other row.
+            items[f'R{index}'] = dict(replace=row, requirement=clause)
+            continue
         if isinstance(name, str) and (not current.get(name) or current[name] != parent.get('cited_versions', {}).get(name)):
             key = f'R{index}'
             if 'as_written' not in items.get(key, {}):
@@ -555,6 +575,9 @@ def apply_supplement(scope, original, items, answers):
         if 'replace' in item or 'requirement' in item:
             require('kind' not in answer and 'row' not in answer,
                     'review-supplement: expected a direct coverage row for '+key)
+        if 'requirement' in item:
+            require(answer.get('requirement') == item['requirement'],
+                    'review-supplement: cover the assigned original wording for '+key)
         if 'replace' in item:
             if reading := item.get('as_written'):
                 prior = item['replace']
@@ -569,8 +592,6 @@ def apply_supplement(scope, original, items, answers):
             rows[int(key[1:])-1] = answer
             continue
         if 'requirement' in item:
-            require(answer.get('requirement') == item['requirement'],
-                    'review-supplement: cover the assigned original wording for '+key)
             rows.append(answer)
             continue
         kind = answer.get('kind')
@@ -656,6 +677,7 @@ def coverage_rows(root, scope, rows, *, complete=True):
             continue
         require(start >= 0, 'review-coverage: quote the original request')
         require(artifact is not None or verdict != 'PASS', 'review-coverage: PASS needs a reviewed file')
+        require(artifact is None or isinstance(artifact, str), 'quality-evidence-path: use a project-relative file')
         if verdict == 'PASS' and artifact in CLOSE_VIEWS:
             raise QualityError('review-coverage: '+artifact+' changes during close. Cite the frozen review-process '
                                'file for a process claim or the reviewed product for a product claim. '

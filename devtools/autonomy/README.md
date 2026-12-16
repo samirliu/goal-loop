@@ -296,6 +296,41 @@ separate.
 
 ## Develop and assess a candidate
 
+### Audit without launching a developer
+
+Use an unused output directory and existing private experiment exports at
+their original paths. The audit reads the supplied histories and runs only
+registered local regression tests from the trusted checkout.
+
+```sh
+python3 -B -m devtools.self_improvement_trials "$lab/audit" \
+  --audit-only --history "$lab/accounting" "$lab/wait"
+```
+
+`episodes.json` keeps one row per decision and defect, with the original
+submission, build, phase, action, consequence, evidence digest and available
+reproducer. Several real failures in one submission remain visible. Importing
+the same receipt twice earns no extra support. `independent_submissions`
+counts affected submissions for each defect. Its counts can overlap.
+`opportunities.json` records what the history catalog could replay on the
+current build. Empty selection means the catalog found nothing eligible.
+The panel below can test a separate set of ordinary controller changes.
+
+A disagreement between the Gate and a grader needs investigation of both.
+A permission request disqualifies zero-intervention delivery even when nobody
+answered. Provider refusal, a real second dispatch on the refused route and
+unobserved model identity have different meanings. For a repeated check the
+reader requires bound tool calls, unchanged artifacts and matching named
+failures. A shrinking failure set earns no repeat penalty.
+On completed, route-bound sessions the audit can recover individual HTTP 429
+or timeout observations from local traces. A truncated, checksummed preview
+can establish a host error but leaves `verified_request=false`. These
+service observations cannot commission a plugin change, prove quota exhaustion
+or remove elapsed time from the comparison. Missing traces leave this
+diagnostic incomplete.
+
+### Reproduce a scoped repair from history
+
 ```sh
 python3 -B -m devtools.self_improvement_trials "$lab/proposal" --history "$lab/wait"
 ```
@@ -362,6 +397,8 @@ into a failed comparison.
   and no supplied check. Only the original request and input go to the worker.
 * `--observations DIR` can supply complete owner-approved ordinary sessions at
   `DIR/<discovery key>` or `DIR/baseline-<discovery key>`, never both.
+  A JSON file can instead map every discovery key to its original absolute
+  session directory. An index avoids copying or relocating bound receipts.
   The original prompt, inputs, grader, model, installed
   version, transcript, native events, Gate, and current bytes are checked again.
   Older observations can nominate a loss. A fresh reproduction on the current
@@ -404,6 +441,144 @@ into a failed comparison.
   result file appeared. Keep the original evidence for reconciliation.
   No result changes the checkout, default installation, trust or active engine.
 
+### Measure one ordinary efficiency change
+
+Prepare a fresh owner-reviewed panel. The small extension panel above
+cannot establish an efficiency gain. Each `panel.json` key names a directory
+with `project/<input>`, `task.json` and a trusted independent `grade.py`.
+Each definition has `role`, `family`, `input` and `method` (`recompute`,
+`source` or `browser`). The task names its source in `objective`, declares
+`files` and has `checks: []`. Supply at least two discovery cases, then at
+least ten different held-out cases across three or more other families.
+Mark one or more held-out cases `affected` and at least one `neighbor`.
+The owner checks semantic novelty and supplies every previous exposed panel.
+The driver checks exact source and request digests and family overlap.
+
+```sh
+python3 -B -m devtools.self_improvement_trials "$lab/measure" \
+  --efficiency --panel "$lab/fresh-panel" --observations "$lab/exports.json" \
+  --prior-panel "$lab/earlier-exposed-run" --model go/deepseek-v4.1-flash
+```
+
+Omit `--prior-panel` for a first experiment. Without `--observations` the
+driver pays for one ordinary session per discovery case. Ten complete
+pairs with archived discovery use one development session and twenty
+business sessions. Each can invoke independent reviewers.
+
+The driver selects one reproducible action supported by two distinct
+qualified submissions on a comparable build. The developer may choose
+predefined fragments in one empty list in `assets/ordinary-advice.json`.
+The default lists are empty. Four choices affect initial reading,
+work-plan ordering, check format and repeat diagnosis. Two concern the
+handoff to the independent reviewer.
+The developer receives the JSON and a public checker. The protected validator
+checks the entire byte difference before running isolated tests. A shorter
+review invitation earns credit only when the native dispatch and independent
+review transcript prove delivery of the complete protected assignment.
+If the reviewer requested a supplement, both native returns must match
+their checksums and reviewer identities. The supplemental verdict must link
+to the initial ticket for the same session, run, project and review scope.
+
+#### Measure the cost of handing off a review
+
+`review-copy` measures the controller repeating a long assignment. When
+the reader also fetched the contract or its own dispatch in a separate
+tool call, the same ticket can support `review-handoff`. Each ticket
+nominates one intervention. Repeated calls inside a single submission
+cannot qualify one for development.
+
+The `reader-evidence` option gives the mapped controller a header. The
+reader still receives the complete protected assignment. Its first tool
+can supply the exact approval line of a small contract and the dispatch
+record for its own ticket. The reader can independently inspect more
+evidence. Neither document proves the product meets its requirements.
+Only a verified marker from the bound contract can be shown. Large
+contracts and ambiguous or absent markers require direct inspection.
+Codex keeps its native dispatch message and can use the same evidence
+at readiness. The paired field driver currently measures cc-haha.
+
+Ordinary corrections for a missing PASS citation receive these excerpts even
+with the trial switches off. Correcting a quote alone adds no such material.
+When a positive row omits its file, leaves it empty or supplies `null`,
+the reader can reassess the exact quoted clause. This lets the reader report
+a defect or insufficient evidence without losing other valid rows. Every
+PASS still requires an inspected file. A passing boundary example belongs
+in `observation` with `counterexample=null`. A real counterexample still
+blocks delivery even when the reviewer also wrote PASS.
+
+The host saves the readiness timestamp and all shown file hashes in one
+write. A retry can publish the same interrupted dispatch. Changed evidence
+invalidates the review. Both the invitation and the child assignment use
+the persisted ticket. For historical revisions, the evaluator recognizes
+the exact original pre-save ordering of `receipt`, `changed` and `obligations`
+on the controller side only. The reader must still have received the exact
+persisted assignment.
+
+The evaluator matches each child call and result to its parent call,
+reviewer, transcript and native event. The `review_counts` section reports
+initial reviews, packets received, additional contract and dispatch reads,
+tool counts, supplemented reviews and missing-file corrections. A dispatched
+reader with a partial trace leaves the action unverified, even if another
+review succeeded. A prepared ticket without a native reader is excluded.
+Every initial candidate handoff must
+provide the bound evidence. A qualifying change must eliminate the extra
+fetch on an affected case, reduce total such reads and avoid any increase
+in supplements for a PASS missing its file. The delivery criteria still apply.
+
+Use three diagnostics to distinguish fewer tool calls from less work.
+`project_rereads` counts successful reads or searches of files already
+supplied in full, which can be appropriate when checking context.
+`followup_tool_turns` counts distinct assistant messages issuing tools after
+readiness. `evidence_only_turns` counts the subset spent exclusively fetching
+the contract or dispatch. Parallel tools in a single response count once
+for turns. If message identity is unavailable, the turn counts are unknown.
+These diagnostics do not change the registered primary measure or thresholds.
+
+#### Check draft criteria before approval
+
+For ordinary goals the controller uses the initial observation of the named
+outputs. The cc-haha process receipt and Codex's adopted prompt supply that
+observation for their respective hosts. When a draft check spans multiple
+lines, the edit handoff points to the affected AC before suggesting a stamp.
+Move the assertions into a check script and keep its invocation on one line.
+The original Gate still checks direct submissions.
+
+When the request explicitly requires running an existing checker before
+and after the edit, keep its exact command in the contract. A missing
+required checkpoint must be resolved before freezing the draft. In both
+ordinary hosts, the next action after approval is `verify-initial-checkpoint`
+until the starting revision has been observed. Use `verify_current` then
+and after the repair. A witnessed native check against the original inputs
+already supplies the baseline. The draft smoke alone cannot supply it.
+
+When authorized, exercise checks on the first draft of a new file. Compute
+expected results independently from the original sources. A failure that
+only reports a missing new output cannot calibrate a newly authored inline
+program that names it. The contract stays pending for correction. Preserve
+user-provided checks and required before-edit failures. An intentional red
+baseline uses `| initial: fail |` before `check:` and must still pass at
+delivery. These checks cannot prove that a draft and its checker do not
+share a business error. Keep the independent review and external grader.
+
+#### Decide whether to retain the parent
+
+`commission.json` freezes the cases, primary measure and guards before
+development. The field plan binds the resulting builds before the first
+business call. Parent and candidate take turns going first. Read
+`assessment-1.json` for the matched actions, times and quality counts.
+Each side's time per qualified delivery is total measured elapsed time
+over all cases divided by qualified deliveries. Eligibility requires a
+verified change on an affected case, at least 10% less time, no decrease
+in independent passes (`I`), qualified deliveries (`Q`) or zero-intervention
+qualified deliveries (`Z`), and no such loss on any protected neighbor.
+`timing` counts faster, slower and tied pairs where both deliveries
+qualified. The leave-one-out range shows how sensitive the aggregate gain
+is to each pair. It never changes the decision or supplies a confidence level.
+Missing proof cannot earn adoption. Even an eligible result leaves
+`activated=false`. Recovery, withdrawal and exposure rules above still apply.
+
+[Review handoff experiment](../../docs/evidence/ordinary-review-handoff.md) ·
+[Ordinary efficiency experiment](../../docs/evidence/ordinary-decision-efficiency.md) ·
 [Live panel results](../../docs/evidence/objective-improvement-panel.md) ·
 [Evidence and limits](../../docs/evidence/objective-v23-acceptance.md) ·
 [Design and acceptance](../../docs/architecture/continuous-self-improvement.md)
@@ -411,5 +586,5 @@ into a failed comparison.
 ```sh
 python3 -B -m unittest tests.test_objective_execution tests.test_worker_handoff \
   tests.test_continuous tests.test_autonomy_driver tests.test_autonomy_evidence tests.test_autonomy_cases \
-  tests.test_improvement_cycle
+  tests.test_improvement_cycle tests.test_loss_episodes tests.test_action_trials
 ```

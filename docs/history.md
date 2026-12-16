@@ -4,7 +4,11 @@
 
 ## 4.7 目标执行实测
 
-4.7.5 的架构图随包提供。源码仓库另有单目标执行规格和冻结业务样例。跨场景实测报告保留了各构建的零接手交付、限流、权限中断和未关 Gate 的任务。更早的 v23 桌面三笔交付归属构建 `04508095…`。[4.7.5 交互图](architecture/goal-loop.html) · [跨场景收尾](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/cross-business-close.md) · [运费结算双宿主验证](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-local-source-reuse.md) · [v23 验收记录](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-acceptance.md)
+[审阅交接与校准](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-handoff.md)记录了三笔独立普通目标实测和另一批因授权等待中断的试验。[逐决策效率试验](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-decision-efficiency.md)记录两批配对结果。实测结果属于报告中列明的构建，部署后复验需要使用新构建的指纹。
+
+[4.7.10 隔离自用试验](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/objective-improvement-panel.md) · [4.7.9 执行自主性验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-execution-autonomy.md) · [权限与审阅复测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md)
+
+当前版本的中英文架构图随包提供。源码仓库另有单目标执行规格和冻结业务样例。跨场景实测报告保留了各构建的零接手交付、限流、权限中断和未关 Gate 的任务。更早的 v23 桌面三笔交付归属构建 `04508095…`。[中文交互图](architecture/goal-loop.html) · [English diagram](architecture/goal-loop.en.html) · [跨场景收尾](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/cross-business-close.md) · [运费结算双宿主验证](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-local-source-reuse.md) · [v23 验收记录](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/v23-acceptance.md)
 
 4.6.x 图稿和早期的一次性实施计划可在旧提交中查阅。[封存架构目录](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/architecture) · [早期实施计划](https://github.com/samirliu/goal-loop/tree/aace7dfa0f22d4e6952a4e77e65dae4723195f23/docs/superpowers)
 

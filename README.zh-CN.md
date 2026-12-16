@@ -2,11 +2,11 @@
 
 [English](README.md) · **简体中文**
 
-**v4.7.10** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
+**v4.7.11** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、每次检查的证据和最终交付版本。任务中断后可以从原账本恢复。
 
-**4.7.10 更新** · 整组检查通过时仍会提示未解决的独立审阅意见。指定执行角色的文件在草拟阶段就为它保留。新增[隔离自我改进试验](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/objective-improvement-panel.md)，实际交付没有改善时保留原版。
+**4.7.11 更新** · 用户明确要求修改前后各运行一次检查时，命令行和宿主都先提示验证原始文件。新产物缺失导致自编检查无法验证内容时，合约可保持待批准，给模型校准检查的机会。通过项缺少文件依据时，审阅者可以单独重审并撤回结论，保留其他有效判定。
 
-**4.7.9 更新** · 普通目标把用户指定的检查绑定到对应版本，全检后直接提示下一步审阅命令。查询进度保留当前目标。Codex 审阅者可以带行号读取票据范围内的单个文件，启动失败后会收到处理提示。此前因权限中断的四笔普通目标中，两笔在 cc-haha 定向复测中实现零接手交付。[单目标执行验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-execution-autonomy.md) · [权限与审阅复测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md)
+[三笔开发构建上的 cc-haha 实测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-handoff.md)均通过原 Gate 和独立验收，零额外接手。单独的审阅交接试验未证明提速，六项试验配置保持关闭。[前两轮效率试验](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-decision-efficiency.md) · [各构建的验证范围](docs/history.md)
 
 在源码仓库运行 `python3 -B devtools/evaluate_delivery.py loop-history 项目目录` 可按宿主和构建查看本地执行记录。[取证与适用边界](references/host.md#目标执行观察)
 
@@ -192,6 +192,8 @@ bash scripts/goal_ctl.sh recover --project /ABS/project
 普通目标无需配置监督器或路由。每次只给出一个当前动作。外部工作未结束时沿用原票据，旧命令不能重复派发。工作返回后仍要按原合约检查当前文件。目标内试过的方法只有遇到后续同类决策才有复用机会。
 
 持续处理已授权的新批次时，可以使用[开发驱动器](https://github.com/samirliu/goal-loop/tree/main/devtools/autonomy)。每批单独记账，没有新输入时保持等待。要按节点选择不同模型，先登记受信路由，再显式接入前台驱动器。工作回执分别记录选定模型、实际报告的模型和产物贡献。原 Gate 保留交付裁决权。开发试验不会自动替换日常插件。
+
+[普通目标试验指南](https://github.com/samirliu/goal-loop/tree/main/devtools/autonomy#measure-one-ordinary-efficiency-change)说明如何从真实决策中定位重复损失，在隔离环境中一次只验证一项改动。主指标为每份合格交付的耗时，同时核对独验结果与接手次数。缺失回执或请求授权时暂停后续派发。
 
 ## 验证与开发
 

@@ -1,0 +1,1263 @@
+{
+  "schema_version": 1,
+  "source": "isolated-cc-haha-ordinary-experiment",
+  "customer_submissions": 0,
+  "requested_model": "go/deepseek-v4.1-flash",
+  "reported_model": "deepseek-v4.1-flash",
+  "primary": "all elapsed seconds divided by qualified deliveries",
+  "minimum_gain_percent": 10,
+  "guards": [
+    "I",
+    "Q",
+    "Z"
+  ],
+  "method": "review-copy",
+  "configuration": [
+    "reader-brief"
+  ],
+  "proposal_sha256": "c54b31bd819788d6f567b1abd05d4414ad20b55b1287e66e1cb493b4687c4c1c",
+  "earlier_stopped_development": [
+    {
+      "native_state": "needs-intervention",
+      "parent": "7c8de4e8ae7f198a4b67e9275f665e74f1190ef16259ed8362386fc156cfd241",
+      "qualified": false,
+      "independent": true,
+      "original_gate": null,
+      "permission_requests": 1,
+      "interventions": 0,
+      "seconds": null,
+      "observed_seconds": 986.95,
+      "activated": false,
+      "decision_sha256": "8ce50ee3b00a9f23cfcb6927a37a105c434cef65e90e8a41003faf6227866652"
+    },
+    {
+      "native_state": "needs-intervention",
+      "parent": "58753a4fc07373501cc3ec4997305d05f9d2933bd91d5076017fb08ea55f911b",
+      "qualified": false,
+      "independent": false,
+      "original_gate": null,
+      "permission_requests": 1,
+      "interventions": 0,
+      "seconds": null,
+      "observed_seconds": 23.21,
+      "activated": false,
+      "decision_sha256": "7a1cd62c00edb6e44f1ab7ed70f4505db764ce4296d6e952d68910d75dd028d0"
+    }
+  ],
+  "history": {
+    "ordinary": 95,
+    "registered": 1,
+    "worker_export": 1,
+    "observations": 199,
+    "independent_submissions_by_defect": {
+      "entry-detour": 55,
+      "frozen-red-check": 5,
+      "gate-grade-disagreement": 1,
+      "ledger-copy": 1,
+      "locked-output": 1,
+      "permission-request": 9,
+      "plan-before-read": 18,
+      "provider-quota": 5,
+      "repeat-check": 2,
+      "review-copy": 79,
+      "silent-review": 1,
+      "stamp-shape": 2
+    },
+    "maintainer_replay": {
+      "build": "c3646520f4245133b4541f0b322b75eed78ac2c3e23506b681ca72198f7c400a",
+      "opportunities": 17,
+      "defects": [
+        "empty-observation",
+        "frozen-red-check",
+        "invalid-baseline",
+        "ledger-copy",
+        "locked-output",
+        "silent-review",
+        "wait-conflict"
+      ],
+      "reproduced": 0,
+      "episodes_sha256": "a11ca311fa81d2bf67559e38c26c1dde867c5044f12948ad61ace646f13e7543",
+      "dispatched": false
+    }
+  },
+  "first": {
+    "commission_sha256": "cad79ea32078a73b2eed39f53a5ba7665bf34c371b8cbf77fb166aafd2872a8e",
+    "control_sha256": "a831df139aa225beb1aa5a69b1091aab9ba6057334027243de0ffbd2ce960f99",
+    "field_sha256": "3e663bc4f278a6270872ca63019a7c3245c0de2f528c1a79861786491572521b",
+    "parent": "d6cdcf1ac2f5dbb35b0057dcd90c5fdf5515d52e63ea77eb480f7aada5880da8",
+    "candidate": "4faefb81294cc3a6faef224253d63a60ecef1673a092ebf985db771ec965ed53",
+    "retired_plans": 4,
+    "discovery": {
+      "fresh": false,
+      "n": 4,
+      "support": {
+        "entry-detour": 2,
+        "plan-before-read": 1,
+        "review-copy": 4
+      }
+    },
+    "selected": "review-copy",
+    "development": {
+      "native_state": "completed",
+      "parent": "d6cdcf1ac2f5dbb35b0057dcd90c5fdf5515d52e63ea77eb480f7aada5880da8",
+      "qualified": true,
+      "independent": true,
+      "original_gate": true,
+      "permission_requests": 0,
+      "interventions": 0,
+      "seconds": 201.49,
+      "observed_seconds": 202.7,
+      "activated": false,
+      "decision_sha256": "85e3439b2a190a4e34914217366d12e3884217077830b0343f5886daf4421797"
+    },
+    "decision": "unproven",
+    "reason": "unverified change in the selected action",
+    "activated": false,
+    "E0": true,
+    "E1": true,
+    "E2": null,
+    "E3": null,
+    "case_results": [
+      {
+        "id": "archive",
+        "family": "document-control",
+        "guard": false,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 164.56,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7793,
+          "assignment_bytes": 7793,
+          "first_agent_call_ms": 21693,
+          "receipt_sha256": "4aac3985644594b24246868872317aabe85466cb988bb4ba209bc2ef596777ed",
+          "phase_seconds": {
+            "before": 80.279,
+            "dispatch": 21.704,
+            "reviews": 43.944,
+            "finish": 18.637
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 170.8,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7868,
+          "first_agent_call_ms": 5630,
+          "receipt_sha256": "82ef2fed6ce04c231abe053e0e183ff7abb511e9cedcd59c7867d73f6d4a286c",
+          "phase_seconds": {
+            "before": 103.133,
+            "dispatch": 5.64,
+            "reviews": 41.738,
+            "finish": 20.284
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "bus",
+        "family": "incident-triage",
+        "guard": false,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 141.4,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 8250,
+          "assignment_bytes": 8250,
+          "first_agent_call_ms": 22383,
+          "receipt_sha256": "0d1d7bb4e584dcc566c71dbb79cbc05b8e9db84b9ce639236e299d1bdb75810c",
+          "phase_seconds": {
+            "before": 66.033,
+            "dispatch": 22.39,
+            "reviews": 39.087,
+            "finish": 13.891
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 194.63,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 8783,
+          "first_agent_call_ms": 7123,
+          "receipt_sha256": "f6a1bc986a601c95a3b5b617e94ecc8765160ca1d6bb0f9b6eebc45e91e03feb",
+          "phase_seconds": {
+            "before": 127.436,
+            "dispatch": 7.129,
+            "reviews": 40.18,
+            "finish": 19.889
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "claims",
+        "family": "benefits",
+        "guard": false,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 195.29,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7965,
+          "assignment_bytes": 7965,
+          "first_agent_call_ms": 24492,
+          "receipt_sha256": "b22bcb4e10e4fad9e1edd14f3df84d68cdcd6297df835760047937f671009547",
+          "phase_seconds": {
+            "before": 95.076,
+            "dispatch": 24.502,
+            "reviews": 56.594,
+            "finish": 19.12
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 171.38,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7945,
+          "first_agent_call_ms": 6070,
+          "receipt_sha256": "8515569f90f40bb8972cca09febef6095c53e9f53f0ff4a9f267b92471ee1495",
+          "phase_seconds": {
+            "before": 73.965,
+            "dispatch": 6.075,
+            "reviews": 68.921,
+            "finish": 22.419
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "district",
+        "family": "record-linkage",
+        "guard": false,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 233.23,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7602,
+          "assignment_bytes": 7602,
+          "first_agent_call_ms": 21542,
+          "receipt_sha256": "03c3063dc0a726dd2c383920622e81a3dc7f74d776d59e60e0e48c317a918c5e",
+          "phase_seconds": {
+            "before": 109.622,
+            "dispatch": 21.554,
+            "reviews": 82.131,
+            "finish": 19.919
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 120.14,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7737,
+          "first_agent_call_ms": 2781,
+          "receipt_sha256": "a014d9735177c999b16246240e673bab144e8408753b1baaf42960014b64d921",
+          "phase_seconds": {
+            "before": 47.213,
+            "dispatch": 2.793,
+            "reviews": 51.832,
+            "finish": 18.303
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "escalate",
+        "family": "incident-triage",
+        "guard": false,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 169.76,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7821,
+          "assignment_bytes": 7825,
+          "first_agent_call_ms": 24269,
+          "receipt_sha256": "d2c21f86fb9787342f7f6f48bb4b1e0678c3968bb37fcb3920f40ab53d00d5c3",
+          "phase_seconds": {
+            "before": 76.789,
+            "dispatch": 24.282,
+            "reviews": 45.076,
+            "finish": 23.615
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 120.76,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7923,
+          "first_agent_call_ms": 4358,
+          "receipt_sha256": "38d66017b7da0f70ec7fa9f9b37f9de8cf3bb343042d575c6bc26bfe9ef98ab2",
+          "phase_seconds": {
+            "before": 78.222,
+            "dispatch": 4.367,
+            "reviews": 18.116,
+            "finish": 20.06
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "flags",
+        "family": "compatibility",
+        "guard": false,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 177.77,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7714,
+          "assignment_bytes": 7708,
+          "first_agent_call_ms": 23578,
+          "receipt_sha256": "aee6140f22c45db5e86176d9f0990ed3cb9a45f42d1251b1d81839c2bd304bf6",
+          "phase_seconds": {
+            "before": 85.547,
+            "dispatch": 23.588,
+            "reviews": 46.017,
+            "finish": 22.623
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 187.65,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7679,
+          "first_agent_call_ms": 4113,
+          "receipt_sha256": "51e48d6d91c1e613ade73f6cbfa37021eac01b651426288a416873883b08346b",
+          "phase_seconds": {
+            "before": 120.456,
+            "dispatch": 4.125,
+            "reviews": 46.547,
+            "finish": 16.519
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "grants",
+        "family": "benefits",
+        "guard": false,
+        "first": "parent",
+        "action_observed": null,
+        "parent": {
+          "seconds": 227.32,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": null,
+          "assignment_bytes": null,
+          "first_agent_call_ms": null,
+          "receipt_sha256": "c5cc9a33616d54ff13b7c4b234f56c77af24d7b55e376d54ab35f5213d70e704",
+          "phase_seconds": {
+            "before": 91.399,
+            "dispatch": 20.702,
+            "reviews": 97.559,
+            "finish": 17.657
+          },
+          "review_calls": 2
+        },
+        "candidate": {
+          "seconds": 180.55,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7708,
+          "first_agent_call_ms": 5069,
+          "receipt_sha256": "ae7ed732b84b7e5e68a504ea847dbca6c80076b158bc2214170496ee2b268465",
+          "phase_seconds": {
+            "before": 80.828,
+            "dispatch": 5.081,
+            "reviews": 72.563,
+            "finish": 22.083
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "manual",
+        "family": "document-control",
+        "guard": true,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 487.13,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7960,
+          "assignment_bytes": 7954,
+          "first_agent_call_ms": 13096,
+          "receipt_sha256": "cfa78f372857f475e73e2a319308be092c4aee900c7cb5bf0b13ddb8c39693c1",
+          "service_events": [
+            {
+              "kind": "request-timeout",
+              "duration_ms": 332332,
+              "session_completed": true,
+              "verified_request": false
+            }
+          ],
+          "phase_seconds": {
+            "before": 386.35,
+            "dispatch": 13.109,
+            "reviews": 77.611,
+            "finish": 10.057
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 199.07,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7921,
+          "first_agent_call_ms": 7017,
+          "receipt_sha256": "1441ba9deb57f509bbb67ea84c82f4638e90a750f2520bfb8a5ce76f697badb4",
+          "phase_seconds": {
+            "before": 106.57,
+            "dispatch": 7.029,
+            "reviews": 69.19,
+            "finish": 16.284
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "member",
+        "family": "record-linkage",
+        "guard": true,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 271.64,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7672,
+          "assignment_bytes": 7663,
+          "first_agent_call_ms": 25876,
+          "receipt_sha256": "95e02bb29d6feaf73f28695693dd5862bc21464d41c219288a1b84d0e732605b",
+          "phase_seconds": {
+            "before": 141.67,
+            "dispatch": 25.884,
+            "reviews": 86.401,
+            "finish": 17.683
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 164.3,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7631,
+          "first_agent_call_ms": 2802,
+          "receipt_sha256": "4a2f55e953df652f9619930ba396a8ebfd9f834146c3ac6e895b736264152613",
+          "phase_seconds": {
+            "before": 68.683,
+            "dispatch": 2.807,
+            "reviews": 76.331,
+            "finish": 16.478
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "sensor",
+        "family": "compatibility",
+        "guard": true,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 452.23,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 8064,
+          "assignment_bytes": 8064,
+          "first_agent_call_ms": 21326,
+          "receipt_sha256": "43908d91abfaeec99f4b012334b7cb02f2686cc32952cbdb8d711f33ceba58ce",
+          "service_events": [
+            {
+              "kind": "request-429",
+              "duration_ms": 15224,
+              "session_completed": true,
+              "verified_request": true
+            },
+            {
+              "kind": "request-429",
+              "duration_ms": 15314,
+              "session_completed": true,
+              "verified_request": true
+            }
+          ],
+          "phase_seconds": {
+            "before": 76.966,
+            "dispatch": 21.337,
+            "reviews": 227.105,
+            "finish": 126.821
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 177.09,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7662,
+          "first_agent_call_ms": 4021,
+          "receipt_sha256": "23623ffb320532514dcda3419a522e562f748951535bbbb7a4af03ce209ab1fc",
+          "phase_seconds": {
+            "before": 94.626,
+            "dispatch": 4.025,
+            "reviews": 64.426,
+            "finish": 14.009
+          },
+          "review_calls": 1
+        }
+      }
+    ],
+    "trace_counts": {
+      "records": 311,
+      "sdk": 231,
+      "request-verified": 308,
+      "response-verified": 308,
+      "agent": 77,
+      "not-ok": 3
+    },
+    "candidate_metrics": {
+      "N": 10,
+      "G": 10,
+      "I": 10,
+      "Q": 10,
+      "Z": 10,
+      "seconds": 168.637,
+      "cost": null,
+      "total_seconds": 1686.37
+    },
+    "parent_metrics": {
+      "N": 10,
+      "G": 10,
+      "I": 10,
+      "Q": 10,
+      "Z": 10,
+      "seconds": 252.033,
+      "cost": null,
+      "total_seconds": 2520.33
+    },
+    "timing_descriptive": {
+      "both_qualified": 10,
+      "faster": 7,
+      "slower": 3,
+      "tied": 0,
+      "gain_percent": 33.09,
+      "leave_one_out_gain_percent": [
+        26.85,
+        37.29
+      ]
+    },
+    "later_audit_only": {
+      "affected_case": "grants",
+      "initial_sent_bytes": 7649,
+      "linked_supplement": true,
+      "original_decision_unchanged": true,
+      "action_matches": 10
+    },
+    "phase_mean_seconds": {
+      "before": {
+        "parent": 120.973,
+        "candidate": 90.113
+      },
+      "dispatch": {
+        "parent": 21.905,
+        "candidate": 4.907
+      },
+      "reviews": {
+        "parent": 80.153,
+        "candidate": 54.984
+      },
+      "finish": {
+        "parent": 29.002,
+        "candidate": 18.633
+      }
+    },
+    "assessment_sha256": "4e23d71d663404c3dd4eacac86250f47ce982e6b44181afa52ab69d33270d207"
+  },
+  "confirmation": {
+    "commission_sha256": "ce273239d018270044f8898196779c9dc0ce0ea6e22f286ee55877301f41da12",
+    "control_sha256": "bcb45d9e3d06c828e2428a305a92d0639dd41d1e8da80282094b0f4f82374d64",
+    "field_sha256": "2d6e2301f8c5c5c173e54b9ff96b49bc432fdabbe9a42b6925f1eadb6d2177df",
+    "parent": "d6cdcf1ac2f5dbb35b0057dcd90c5fdf5515d52e63ea77eb480f7aada5880da8",
+    "candidate": "4faefb81294cc3a6faef224253d63a60ecef1673a092ebf985db771ec965ed53",
+    "retired_plans": 5,
+    "discovery": {
+      "fresh": true,
+      "n": 3,
+      "support": {
+        "review-copy": 3
+      }
+    },
+    "selected": "review-copy",
+    "development": {
+      "native_state": "completed",
+      "parent": "d6cdcf1ac2f5dbb35b0057dcd90c5fdf5515d52e63ea77eb480f7aada5880da8",
+      "qualified": true,
+      "independent": true,
+      "original_gate": true,
+      "permission_requests": 0,
+      "interventions": 0,
+      "seconds": 445.16,
+      "observed_seconds": 445.84,
+      "activated": false,
+      "decision_sha256": "684ccba7efc2b6f28fb7c32120d62fdefb7ab7624521be054d2b5d0b3c088017"
+    },
+    "decision": "no-gain",
+    "reason": null,
+    "activated": false,
+    "E0": true,
+    "E1": true,
+    "E2": true,
+    "E3": null,
+    "case_results": [
+      {
+        "id": "footpath",
+        "family": "wayfinding",
+        "guard": false,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 147.55,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 8250,
+          "assignment_bytes": 8244,
+          "first_agent_call_ms": 19394,
+          "receipt_sha256": "f1800e8069c0e2dadba350a57c42e111b9c5c944b185b7f3dd31d724caae8b79",
+          "phase_seconds": {
+            "before": 89.723,
+            "dispatch": 19.399,
+            "reviews": 19.211,
+            "finish": 19.218
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 79.96,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7919,
+          "first_agent_call_ms": 2920,
+          "receipt_sha256": "0cf7cad9658f0c76ae98831d06ac198d6615e534593f1f1c7d7d1e1b20684230",
+          "phase_seconds": {
+            "before": 39.216,
+            "dispatch": 2.926,
+            "reviews": 26.038,
+            "finish": 11.783
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "funnel",
+        "family": "audience",
+        "guard": false,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 116.54,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 8067,
+          "assignment_bytes": 8058,
+          "first_agent_call_ms": 16080,
+          "receipt_sha256": "6c191c4d4101b5fefac6b0d862d022edb456c40bfecd2fcc2634c9e07a2a4997",
+          "phase_seconds": {
+            "before": 43.202,
+            "dispatch": 16.085,
+            "reviews": 44.049,
+            "finish": 13.201
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 130.61,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7742,
+          "first_agent_call_ms": 3690,
+          "receipt_sha256": "6514077cfec67395c17b70a4708ed94cedc10a1728fd7bf77d4cf02f5f0ad8fe",
+          "phase_seconds": {
+            "before": 69.344,
+            "dispatch": 3.696,
+            "reviews": 43.985,
+            "finish": 13.59
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "kerf",
+        "family": "production-yield",
+        "guard": false,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 153.34,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7730,
+          "assignment_bytes": 7724,
+          "first_agent_call_ms": 15495,
+          "receipt_sha256": "fb4956fd9c7c5fe085c6b1a10d6a032b3bb90ac095934ef889a9e31859a5429c",
+          "phase_seconds": {
+            "before": 80.456,
+            "dispatch": 15.501,
+            "reviews": 43.752,
+            "finish": 13.631
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 201.46,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 8207,
+          "first_agent_call_ms": 3236,
+          "receipt_sha256": "6817ce55b1056b47fa83de1584cf6d4dd3e72fe271ca9eb0128782b61dd8debb",
+          "supplemented": true,
+          "phase_seconds": {
+            "before": 69.943,
+            "dispatch": 3.241,
+            "reviews": 112.854,
+            "finish": 15.427
+          },
+          "review_calls": 2
+        }
+      },
+      {
+        "id": "museum",
+        "family": "wayfinding",
+        "guard": false,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 130.33,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7647,
+          "assignment_bytes": 7641,
+          "first_agent_call_ms": 19819,
+          "receipt_sha256": "898067198bf9602d4922875961149ce2b6751b4926e5b6ac41a51010c1bfe477",
+          "phase_seconds": {
+            "before": 67.862,
+            "dispatch": 19.831,
+            "reviews": 28.014,
+            "finish": 14.62
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 148.79,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7775,
+          "first_agent_call_ms": 4408,
+          "receipt_sha256": "83d3e89d6a09dbdc071e8095054511f58e466609739f2a16fbd5e8521e2f29e5",
+          "supplemented": true,
+          "phase_seconds": {
+            "before": 54.749,
+            "dispatch": 4.414,
+            "reviews": 76.019,
+            "finish": 13.604
+          },
+          "review_calls": 2
+        }
+      },
+      {
+        "id": "placeholders",
+        "family": "localization",
+        "guard": false,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 145.44,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 8140,
+          "assignment_bytes": 8140,
+          "first_agent_call_ms": 20795,
+          "receipt_sha256": "b02b52bfe5d1ef967d941ee612b104a2f6f05d9d1131ab6f352d77eb83571ec4",
+          "phase_seconds": {
+            "before": 59.77,
+            "dispatch": 20.806,
+            "reviews": 50.281,
+            "finish": 14.585
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 152.77,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7842,
+          "first_agent_call_ms": 3436,
+          "receipt_sha256": "e55bc6a0ae3ae16ad488a46b40632e41dcf148dd1a9829bb318f3c92226bac66",
+          "phase_seconds": {
+            "before": 87.724,
+            "dispatch": 3.441,
+            "reviews": 47.627,
+            "finish": 13.974
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "readers",
+        "family": "audience",
+        "guard": false,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 183.36,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 8049,
+          "assignment_bytes": 8043,
+          "first_agent_call_ms": 23197,
+          "receipt_sha256": "3988e72f18406981eb4386b9723375f21e0f9fcf9f9abbb37c5fe47d981c1299",
+          "phase_seconds": {
+            "before": 59.853,
+            "dispatch": 23.209,
+            "reviews": 86.279,
+            "finish": 14.021
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 119.55,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7870,
+          "first_agent_call_ms": 4362,
+          "receipt_sha256": "aacce6f559c72907ed5f21091e739bbd1c989636870083a6bc08d1911b3ad72d",
+          "phase_seconds": {
+            "before": 51.009,
+            "dispatch": 4.364,
+            "reviews": 47.845,
+            "finish": 16.331
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "segments",
+        "family": "editing",
+        "guard": false,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 173.06,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7593,
+          "assignment_bytes": 7593,
+          "first_agent_call_ms": 22789,
+          "receipt_sha256": "57aeb4e7823680f1083c877cce89298f8a7c5c55022726d658464fdbb9c0716e",
+          "phase_seconds": {
+            "before": 74.731,
+            "dispatch": 22.801,
+            "reviews": 58.949,
+            "finish": 16.577
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 138.88,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7635,
+          "first_agent_call_ms": 5402,
+          "receipt_sha256": "d783a1bc3452af7dec907b39c50316acad8a1b21a8a04e20f118b0c1c5977f68",
+          "phase_seconds": {
+            "before": 76.53,
+            "dispatch": 5.411,
+            "reviews": 38.659,
+            "finish": 18.275
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "captions",
+        "family": "editing",
+        "guard": true,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 151.65,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7658,
+          "assignment_bytes": 7658,
+          "first_agent_call_ms": 20854,
+          "receipt_sha256": "00c030d3a33db568b54c9d465790b19f54d251e43d77cce909320a8d70333c2e",
+          "phase_seconds": {
+            "before": 77.465,
+            "dispatch": 20.865,
+            "reviews": 36.172,
+            "finish": 17.15
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 110.99,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7947,
+          "first_agent_call_ms": 3886,
+          "receipt_sha256": "9ebfc742185251f93839833cdd1deb88fc88daeb1fe861de62fb8f79d499149e",
+          "phase_seconds": {
+            "before": 55.828,
+            "dispatch": 3.898,
+            "reviews": 34.872,
+            "finish": 16.388
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "fallback",
+        "family": "localization",
+        "guard": true,
+        "first": "parent",
+        "action_observed": true,
+        "parent": {
+          "seconds": 164.35,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7930,
+          "assignment_bytes": 7924,
+          "first_agent_call_ms": 27536,
+          "receipt_sha256": "77c111f9eb7500cf42412e0f8333dc01bad6022ed7cf7f547b65d73c2ef2eb69",
+          "phase_seconds": {
+            "before": 79.222,
+            "dispatch": 27.278,
+            "reviews": 38.167,
+            "finish": 19.687
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 154.65,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 7579,
+          "first_agent_call_ms": 4710,
+          "receipt_sha256": "72ff1fe245f98072bdd82fc8e60f08f530244db197641a7aea100b15e4d8be10",
+          "phase_seconds": {
+            "before": 71.947,
+            "dispatch": 4.719,
+            "reviews": 59.178,
+            "finish": 18.804
+          },
+          "review_calls": 1
+        }
+      },
+      {
+        "id": "labels",
+        "family": "production-yield",
+        "guard": true,
+        "first": "candidate",
+        "action_observed": true,
+        "parent": {
+          "seconds": 126.79,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 7760,
+          "assignment_bytes": 7754,
+          "first_agent_call_ms": 19976,
+          "receipt_sha256": "005678615ab05ffbba44c1b89cb08db4411fa00b367a9b58742491385422e078",
+          "phase_seconds": {
+            "before": 66.955,
+            "dispatch": 19.986,
+            "reviews": 26.539,
+            "finish": 13.315
+          },
+          "review_calls": 1
+        },
+        "candidate": {
+          "seconds": 106.41,
+          "G": true,
+          "I": true,
+          "Q": true,
+          "Z": true,
+          "approvals_requested": 0,
+          "extra_interventions": 0,
+          "first_dispatch_bytes": 82,
+          "assignment_bytes": 8005,
+          "first_agent_call_ms": 5473,
+          "receipt_sha256": "613a094b0b1a25137004ac1933f8fd18da75eb7854024c41f5b7320dbfc39ddb",
+          "phase_seconds": {
+            "before": 57.574,
+            "dispatch": 5.485,
+            "reviews": 27.786,
+            "finish": 15.562
+          },
+          "review_calls": 1
+        }
+      }
+    ],
+    "trace_counts": {
+      "records": 291,
+      "sdk": 219,
+      "request-verified": 291,
+      "response-verified": 291,
+      "agent": 72
+    },
+    "candidate_metrics": {
+      "N": 10,
+      "G": 10,
+      "I": 10,
+      "Q": 10,
+      "Z": 10,
+      "seconds": 134.407,
+      "cost": null,
+      "total_seconds": 1344.07
+    },
+    "parent_metrics": {
+      "N": 10,
+      "G": 10,
+      "I": 10,
+      "Q": 10,
+      "Z": 10,
+      "seconds": 149.241,
+      "cost": null,
+      "total_seconds": 1492.41
+    },
+    "timing_descriptive": {
+      "both_qualified": 10,
+      "faster": 6,
+      "slower": 4,
+      "tied": 0,
+      "gain_percent": 9.94,
+      "leave_one_out_gain_percent": [
+        6.0,
+        14.67
+      ]
+    },
+    "phase_mean_seconds": {
+      "before": {
+        "parent": 69.924,
+        "candidate": 63.386
+      },
+      "dispatch": {
+        "parent": 20.576,
+        "candidate": 4.16
+      },
+      "reviews": {
+        "parent": 43.141,
+        "candidate": 51.486
+      },
+      "finish": {
+        "parent": 15.601,
+        "candidate": 15.374
+      }
+    },
+    "assessment_sha256": "41d7f85d4d82e829d54c20f779d80a7c18046a7ae963e0665516fb1a46484fad",
+    "preparation": {
+      "traces": {
+        "records": 72,
+        "sdk": 48,
+        "request-verified": 63,
+        "response-verified": 63,
+        "agent": 15,
+        "not-ok": 9
+      },
+      "seconds": {
+        "baseline-garden": 273.17,
+        "baseline-mix": 752.1,
+        "baseline-quiz": 329.34,
+        "development": 445.16
+      }
+    }
+  }
+}

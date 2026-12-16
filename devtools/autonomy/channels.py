@@ -37,7 +37,7 @@ GUARDS = tuple(
 )
 
 
-def freeze_panel(folder):
+def freeze_panel(folder, *, efficiency=False):
     """The grader, source and task are trusted operator inputs outside the development workspace."""
     if folder.resolve(strict=True) != folder:
         raise ValueError("redirected panel")
@@ -64,7 +64,7 @@ def freeze_panel(folder):
             or not task["files"]
             or any(not re.fullmatch(r"[\w-]+\.[\w-]+", name) for name in task["files"])
             or row["input"] not in task["objective"]
-            or row["input"] in task["files"]
+            or row["input"] in task["files"] and not (efficiency and row["role"] == "discover")
             or {p.name for p in (case / "project").iterdir()} != {row["input"]}
             or not (case / "project" / row["input"]).is_file()
         ):

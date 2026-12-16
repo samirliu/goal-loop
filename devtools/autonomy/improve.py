@@ -1,7 +1,7 @@
 """Run a finite, restartable improvement commission outside the installation.
 
-No daily pointer or production files are writable. The initial live capability is
-limited to additive format advice. Only an operator-approved panel may contain
+No daily pointer or production files are writable. Interventions affect only
+ordinary advice or its presentation. Only an operator-approved panel may contain
 grading programs. Exported histories supply data, never code or model prompts.
 """
 
@@ -13,10 +13,10 @@ import subprocess
 from scripts.goal_model_route import digest
 from devtools import trial_route
 
-from . import candidate, channels, engineering, field, promotion
+from . import actions, candidate, channels, engineering, episodes, field, promotion
 from .artifacts import development_digest, tree, development_files
 from .engineering import UnresolvedCall, create
-from .evaluate import facts
+from .evaluate import facts, metrics, timing_summary
 from .hosts import ROOT, cc_command
 from .supervisor import read
 
@@ -57,7 +57,7 @@ def fixed(path, data):
     return data
 
 
-def field_run(work, case, key, source, build, model, expected, *, plan_sha=None):
+def field_run(work, case, key, source, build, model, expected, *, plan_sha=None, efficiency=False):
     """Persist intent before a paid call. A lost return cannot grant another call."""
     out = work / key
     operation = work / (key + ".intent.json")
@@ -68,6 +68,8 @@ def field_run(work, case, key, source, build, model, expected, *, plan_sha=None)
         intent["trial_route"] = route
     if plan_sha:
         intent["plan_sha"] = plan_sha
+    if efficiency:
+        intent["measurement"] = "qualified-delivery-seconds"
     if tree(case) != expected or candidate.identity(source) != build:
         raise ValueError("trial identity changed")
     if held.exists() or held.is_symlink():
@@ -89,9 +91,15 @@ def field_run(work, case, key, source, build, model, expected, *, plan_sha=None)
         if out.exists() or out.is_symlink():
             raise ValueError("unexpected native workspace")
         check_stop(work)
+        # Match the live driver's ownership precondition before consuming
+        # an intent. A later missing receipt must still forbid redispatch.
+        owner = work / "commission.json"
+        if (work.resolve() != work or out.parent != work or owner.is_symlink() or not owner.is_file()
+                or os.environ.get("GOAL_DEVELOPMENT_SCOPE")):
+            raise ValueError("unbound improvement owner")
         create(operation, intent)
         command = cc_command(case, out, model)
-        # The two copies differ only in a previously verified literal set.
+        # The two copies differ only in a previously verified literal.
         command[2] = str(source / "devtools/cc_haha_live_task.py")
         with (work / (key + ".log")).open("xb") as stream:
             done = subprocess.run(
@@ -122,7 +130,7 @@ def field_run(work, case, key, source, build, model, expected, *, plan_sha=None)
     if hold:
         fixed(held, dict(intent=digest(intent), result=digest(result), reason=hold))
         raise_hold(key, hold)
-    receipt = field.observe(case, out, build, model)
+    receipt = field.observe(case, out, build, model, efficiency=efficiency)
     if receipt.get("trial_route") != route:
         raise ValueError("changed provider or response identity")
     if plan_sha:
@@ -146,6 +154,7 @@ def bind_versions(parent, child, method, suffix, proof):
     # Reject extra modules, hidden startup files, symlinks, mode changes and modified drivers.
     # tree() also rejects unexpected filesystem object types.
     inventory = {k for k, _ in development_files(ROOT)}
+    target = actions.TARGET if suffix is None else channels.TARGET
     for root in (parent, child):
         tree(root)
         if {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} != inventory:
@@ -153,9 +162,11 @@ def bind_versions(parent, child, method, suffix, proof):
     for name in inventory:
         a, b = parent / name, child / name
         if a.stat().st_mode != b.stat().st_mode or (
-            name != channels.TARGET and a.read_bytes() != b.read_bytes()
+            name != target and a.read_bytes() != b.read_bytes()
         ):
             raise ValueError("unauthorized candidate change")
+    if suffix is None:
+        return actions.verify_scope(parent, child, method)
     return channels.verify_scope(parent, child, method, suffix)
 
 
@@ -206,6 +217,8 @@ def compare(plan, rows, proofs):
         compared.append(checked)
     if manifests[0]["adapter_sha"] != manifests[1]["adapter_sha"]:
         raise ValueError("host entry changed")
+    if plan["kind"] == "efficiency":
+        return efficiency_decision(plan, compared, manifests, proofs)
     for key in keys:
         old, new = before[key], after[key]
         guard = key in plan["guards"]
@@ -231,14 +244,58 @@ def compare(plan, rows, proofs):
     return dict(E2=e2, matched=matched, **assessment)
 
 
+def efficiency_decision(plan, compared, manifests, proofs):
+    before, after = compared
+    keys = plan["cases"]
+    if (plan["primary"] != "seconds" or plan.get("minimum_gain_percent") != 10
+            or plan.get("denominator") != "qualified-deliveries" or plan.get("protect") != ["I", "Q", "Z"]
+            or not plan.get("alternate_order") or not plan["guards"]):
+        raise ValueError("changed efficiency criterion")
+    matched = {k: actions.witness(plan["method"], before[k], after[k]) for k in keys}
+    affected = set(keys) - set(plan["guards"])
+    e2 = (any(matched[k] for k in affected) if None not in matched.values() else None)
+    extra = {}
+    citation_regression = False
+    if plan["method"] == "review-handoff":
+        if plan.get("handoff_guards") != actions.HANDOFF_GUARDS:
+            raise ValueError("changed handoff guard")
+        old, new = [actions.review_counts(rows) for rows in compared]
+        extra["review_counts"] = dict(parent=old, candidate=new)
+        if not old or not new or new["inline"] != new["initial"]:
+            e2 = None
+        else:
+            citation_regression = new["missing_pass_file"] > old["missing_pass_file"]
+            if e2 is True:
+                e2 = new["extra_evidence_reads"] < old["extra_evidence_reads"]
+    for k in keys:
+        after[k]["triggered"] = k in affected and matched[k] is True
+    stats = [metrics(list(side.values()), len(keys)) for side in compared]
+    paired = {k: dict(parent=before[k]["seconds"], candidate=after[k]["seconds"],
+                      parent_q=facts(before[k])["Q"], candidate_q=facts(after[k])["Q"]) for k in keys}
+    decision = promotion.assessment(plan, *compared, *manifests, dict(proofs, E2=e2))
+    if citation_regression:
+        decision = dict(decision="reject", reason="more supplements for unsupported PASS citations")
+    if any(facts(before[k])[metric] is True and facts(after[k])[metric] is False
+           for k in plan["guards"] for metric in plan["protect"]):
+        decision = dict(decision="reject", reason="protected regression")
+    elif e2 is not True and decision["decision"] == "unproven":
+        decision["reason"] = "unverified change in the selected action"
+    return dict(E2=e2, matched=matched, paired=paired, metrics=dict(parent=stats[0], candidate=stats[1]),
+                timing=timing_summary(paired, *stats), **extra, **decision)
+
+
 def evaluation(plan, panel, method, suffix, proof):
-    cases = channels.panels_for(panel, method, suffix)
+    if plan.get("kind") == "efficiency":
+        cases = actions.protocol(panel, plan["retired"])
+        if cases != plan["protocol"] or method not in actions.ACTIONS or suffix is not None:
+            raise ValueError("changed measurement or intervention")
+    else:
+        group = channels.panels_for(panel, method, suffix)
+        cases = dict(**group, kind="correctness", primary="Z") if group else None
     if not cases:
         raise ValueError("missing protected cases")
     data = dict(
         **cases,
-        kind="correctness",
-        primary="Z",
         shared=False,
         must_report=True,
         inputs={k: panel[k]["input_sha"] for k in cases["cases"]},
@@ -258,9 +315,11 @@ def assess(work, panel_path, plan, trial, index):
     stage = work / f"check-{index}"
     frozen = read(trial / "freeze.json")
     decision = read(trial / "decision.json")
+    efficiency = plan.get("kind") == "efficiency"
+    capability = actions if efficiency else channels
     if (
         frozen.get("evaluation") != digest(plan)
-        or frozen["target"] != channels.TARGET
+        or frozen["target"] != capability.TARGET
         or frozen["model"] != plan["model"]
         or frozen.get("trial_route") != plan.get("trial_route")
         or frozen["parent"] != plan["parent"]
@@ -268,15 +327,21 @@ def assess(work, panel_path, plan, trial, index):
         or decision["activated"]
     ):
         raise ValueError("unbound assessment")
-    _, method, extension = frozen["test"].split(".")
-    suffix = "." + extension
+    if efficiency:
+        method = frozen["test"].removeprefix("action.")
+        if method not in actions.ACTIONS or frozen["test"] != "action." + method:
+            raise ValueError("unregistered action")
+        suffix = None
+    else:
+        _, method, extension = frozen["test"].split(".")
+        suffix = "." + extension
     if not stage.exists():
-        proof = candidate.validate(ROOT, trial, stage, channels.GUARDS)
+        proof = candidate.validate(ROOT, trial, stage, capability.GUARDS)
     elif not (stage / "verdict.json").exists():
         raise UnresolvedCall("incomplete protected replay; no redispatch")
     else:
         try:
-            current, returned, archive = candidate.development_inputs(ROOT, trial, channels.GUARDS)
+            current, returned, archive = candidate.development_inputs(ROOT, trial, capability.GUARDS)
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise UnresolvedCall("development evidence missing or changed; no redispatch") from error
         if archive is None or current != frozen or returned != decision:
@@ -289,7 +354,7 @@ def assess(work, panel_path, plan, trial, index):
     if (
         not decision["original_gate"]
         or not decision["independent"]
-        or version["tests"] != [frozen["test"], *channels.GUARDS]
+        or version["tests"] != [frozen["test"], *capability.GUARDS]
         or [(p["scope"], p["case"], p["exit"]) for p in proof["proofs"]]
         != [
             ("parent", "counterexample", 1),
@@ -301,7 +366,7 @@ def assess(work, panel_path, plan, trial, index):
         or version["candidate"] != proof["candidate"]
         or version["source"] != tree(parent)
         or version["parent"] != plan["parent"]
-        or field.file_sha(child / channels.TARGET) != decision["after"]["input_sha"]
+        or field.file_sha(child / capability.TARGET) != decision["after"]["input_sha"]
         or any(field.file_sha(stage / p["log"]) != p["sha"] for p in proof["proofs"])
     ):
         raise ValueError("validation drift")
@@ -321,6 +386,7 @@ def assess(work, panel_path, plan, trial, index):
                 plan["model"],
                 field_plan["inputs"][key],
                 plan_sha=field_plan["sha"],
+                efficiency=efficiency,
             )
     bind_versions(parent, child, method, suffix, proof)
     judged = compare(
@@ -352,7 +418,21 @@ def assess(work, panel_path, plan, trial, index):
     )
 
 
-def execute(work, panel_path, objective, model, limit, observations=None, *, prior=()):
+def exports(path, panel):
+    """An explicit owner index lets independent projects keep their original absolute bindings."""
+    if not path or not path.is_file():
+        return {}
+    registered = read(path)
+    if not isinstance(registered, dict) or set(registered) != {k for k,v in panel.items() if v["role"] == "discover"}:
+        raise ValueError("incomplete discovery index")
+    for value in registered.values():
+        source = Path(value)
+        if not source.is_dir() or source.resolve() != source:
+            raise ValueError("redirected discovery run")
+    return registered
+
+
+def execute(work, panel_path, objective, model, limit, observations=None, *, prior=(), efficiency=False):
     """One owner, one original panel, no backfill. Reopening the same work path reconciles receipts."""
     import tempfile
 
@@ -376,11 +456,14 @@ def execute(work, panel_path, objective, model, limit, observations=None, *, pri
         raise ValueError("private experiment owner required")
     with (work / "owner.lock").open("ab") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        panel = channels.freeze_panel(panel_path)
+        panel = channels.freeze_panel(panel_path, efficiency=efficiency)
+        index_paths = exports(observations, panel)
         retired = channels.retired_cases(panel, prior)
+        capability = actions if efficiency else channels
+        protocol = actions.protocol(panel, retired) if efficiency else None
         available, skipped, reserved = set(), {}, {}
         for key, row in panel.items():
-            if row["role"] != "discover":
+            if efficiency or row["role"] != "discover":
                 continue
             signature = channels.signature(row)
             group = channels.panels_for(panel, *signature)
@@ -395,7 +478,11 @@ def execute(work, panel_path, objective, model, limit, observations=None, *, pri
                 available.add(signature)
         # Exhausting a panel can never authorize another sample or another
         # attempt at the same hypothesis. An empty panel records a wait.
-        if limit is None:
+        if efficiency:
+            if limit not in (None, 1):
+                raise ValueError("one intervention per unexposed efficiency panel")
+            limit = 1
+        elif limit is None:
             limit = max(1, len(available))
         source = candidate.identity(ROOT)
         route = trial_route.binding(model)
@@ -409,18 +496,21 @@ def execute(work, panel_path, objective, model, limit, observations=None, *, pri
                 control=development_digest(ROOT),
                 source="experiment",
                 authority=["develop-copy", "isolated-evaluation"],
-                target=channels.TARGET,
-                method="observed evidence channel",
-                primary="Z",
+                target=capability.TARGET,
+                method="observed ordinary decision" if efficiency else "observed evidence channel",
+                primary="seconds" if efficiency else "Z",
+                **(dict(protocol=protocol, kind="efficiency") if efficiency else {}),
                 limit=limit,
                 model=model,
                 trial_route=route,
                 route_sha=original,
-                guards=list(channels.GUARDS),
+                guards=list(capability.GUARDS),
                 panel=panel,
                 retired=retired,
                 observations=str(observations) if observations else None,
-                selection="matched discovery and blinded pair, one additive advisory suffix per change",
+                **({"exports": index_paths} if index_paths else {}),
+                selection=("one observed decision on two independent deliveries, one presentation rule"
+                           if efficiency else "matched discovery and blinded pair, one additive advisory suffix per change"),
                 activation=False,
             ),
         )
@@ -431,30 +521,39 @@ def execute(work, panel_path, objective, model, limit, observations=None, *, pri
                 continue
             if observations is None:
                 rows[k] = field_run(
-                    work, panel_path / k, "baseline-" + k, ROOT, source, model, definition["input_sha"]
+                    work, panel_path / k, "baseline-" + k, ROOT, source, model, definition["input_sha"],
+                    **({"efficiency": True} if efficiency else {}),
                 )
             else:
                 # An older verified run can nominate work. Only a new counterexample
                 # on this parent can dispatch it; it cannot replace a paired live run.
-                sources = [observations / label for label in (k, "baseline-" + k)]
+                sources = ([Path(index_paths[k])] if index_paths else
+                           [observations / label for label in (k, "baseline-" + k)])
                 matches = [path for path in sources if path.is_dir() and path.resolve() == path]
                 if len(matches) != 1:
                     raise ValueError("missing or ambiguous discovery export")
                 source_run = matches[0]
                 historical_build = read(source_run / "freeze.json")["build"]
-                rows[k] = field.observe(panel_path / k, source_run, historical_build, model)
+                rows[k] = field.observe(panel_path / k, source_run, historical_build, model, efficiency=efficiency)
             if rows[k].get("trial_route") != route:
                 raise ValueError("discovery route differs from commission")
         if len({r["session"] for r in rows.values()}) != len(rows):
             raise ValueError("duplicate observations")
         fixed(work / "baseline.json", rows)
+        losses = None
+        if efficiency:
+            losses = episodes.ledger(item for row in rows.values() for item in row["episode"]["losses"])
+            fixed(work / "episodes.json", losses)
         with tempfile.TemporaryDirectory(dir=work) as temp:
-            probes, notes = channels.discover(panel, rows, Path(temp) / "probes")
+            probes, notes = capability.discover(panel, rows, Path(temp) / "probes")
             fixed(work / "diagnosis.json", {**notes, **skipped})
-            previous = []
+            previous = [trial for root in prior for trial in sorted(root.glob("development-*"))
+                        if efficiency and (trial / "decision.json").is_file() and (trial / "episodes.json").is_file()]
             decisions = []
             for index in range(1, limit + 1):
-                if development_digest(ROOT) != plan["control"] or channels.freeze_panel(panel_path) != panel:
+                if (development_digest(ROOT) != plan["control"]
+                        or channels.freeze_panel(panel_path, efficiency=efficiency) != panel
+                        or index_paths != exports(observations, panel)):
                     raise ValueError("changed owner, source or panel")
                 trial = work / f"development-{index}"
                 if not trial.exists():
@@ -465,9 +564,10 @@ def execute(work, panel_path, objective, model, limit, observations=None, *, pri
                         probes,
                         model=model,
                         closed=engineering.consumed(previous),
-                        guards=channels.GUARDS,
+                        guards=capability.GUARDS,
                         evaluation=digest(plan),
-                        private=[panel_path, *prior] + ([observations] if observations else []),
+                        episodes=losses,
+                        private=[panel_path, *prior, *index_paths.values()] + ([observations] if observations else []),
                     )
                 elif not (trial / "decision.json").exists():
                     raise UnresolvedCall("unresolved development; no redispatch")
@@ -497,7 +597,9 @@ def execute(work, panel_path, objective, model, limit, observations=None, *, pri
                 decisions.append({k: v for k, v in outcome.items() if k != "rows"})
                 if outcome["decision"] in ("eligible", "reject"):
                     break
-        if development_digest(ROOT) != plan["control"] or channels.freeze_panel(panel_path) != panel:
+        if (development_digest(ROOT) != plan["control"]
+                or channels.freeze_panel(panel_path, efficiency=efficiency) != panel
+                or index_paths != exports(observations, panel)):
             raise ValueError("source or panel changed")
         return fixed(
             work / "result.json",

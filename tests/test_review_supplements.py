@@ -158,6 +158,48 @@ class ReviewSupplement(unittest.TestCase):
         self.assertEqual(view['findings-1']['claim_to_verify'],'unsupported date')
         self.assertNotIn(marker,quality.format_issue('project-relative '+marker))
 
+    def test_permission_needs_a_citation_and_does_not_discharge_a_required_step(self):
+        permission = 'Automatic approval is authorized.'
+        required = 'Confirm its source.'
+        scope = dict(self.scope, request=permission+' '+required, review_phrases=[permission, required])
+        contract = self.root/'.goal/goal.md'
+        contract.parent.mkdir()
+        contract.write_text('Approved under the original request.')
+        row = dict(self.row, requirement=permission, artifact=None,
+                   observation='The contract records approval within the granted scope.')
+        with self.assertRaisesRegex(quality.QualityError, 'PASS needs a reviewed file'):
+            quality.coverage_rows(self.root, scope, [row, self.source])
+        row['artifact'] = '.goal/goal.md'
+        with self.assertRaisesRegex(quality.QualityError, 'missing original wording'):
+            quality.coverage_rows(self.root, scope, [row])
+        observed = quality.coverage_rows(self.root, scope, [row, self.source])
+        self.assertEqual([item['verdict'] for item in observed], ['PASS', 'UNVERIFIABLE'])
+
+    def test_ordinary_pass_without_a_file_can_be_withdrawn_only_on_the_assigned_clause(self):
+        scope = dict(self.scope, process_basis='bound')
+        missing = dict(self.row)
+        del missing['artifact']
+        for row in [missing, dict(self.row, artifact=None), dict(self.row, artifact='')]:
+            report = dict(coverage=[row, self.source])
+            parent = dict(items=quality.supplement_items(scope, report, root=self.root),
+                          cited_versions=quality.cited_versions(self.root, report))
+            items = quality.supplement_questions(self.root, scope, report, parent)
+            self.assertEqual(set(items), {'R1'})
+            public = quality.public_questions(scope, items, {})
+            self.assertEqual(public, {'R1':dict(requirement=self.row['requirement'], criteria=['AC-1'], replace=True)})
+            with self.assertRaisesRegex(quality.QualityError, 'assigned original wording'):
+                quality.apply_supplement(scope, report, items, {'R1': self.source})
+            for verdict in ('PASS', 'UNVERIFIABLE', 'FAIL'):
+                fixed = dict(self.row, verdict=verdict)
+                if verdict=='UNVERIFIABLE':
+                    fixed.update(artifact=None, observation='The file cannot establish this claim.')
+                if verdict=='FAIL':
+                    fixed.update(counterexample=dict(subject='answer', expected='yes', actual='no'))
+                merged, _ = quality.apply_supplement(scope, report, items, {'R1': fixed})
+                self.assertEqual(merged['coverage'], [fixed, self.source])
+                observed = quality.coverage_rows(self.root, scope, merged['coverage'])
+                self.assertEqual(observed[0]['verdict'], verdict)
+
     def test_only_the_positive_citation_that_close_would_invalidate_needs_replacement(self):
         for name in quality.CLOSE_VIEWS:
             path = self.root/name

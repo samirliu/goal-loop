@@ -1,0 +1,989 @@
+{
+  "schema": 1,
+  "date": "2026-12-16",
+  "scope": "Diagnostic summary only. No release authority.",
+  "registered": {
+    "method": "review-handoff",
+    "advice": [
+      "reader-evidence"
+    ],
+    "model": "go/deepseek-v4.1-flash",
+    "reported": "deepseek-v4.1-flash",
+    "commission_sha256": "6ef3a3cb317dbe217664483e36bff24ad2251ed98fb2cb73f177ae60d64168ef",
+    "field_sha256": "736313b0b8159d52c38b07b27bc969a9528768ac0ad26943430c3bcdf07f4dbe",
+    "parent": "3a7b67b1d60accbbe4c507e4b511f049becc97baeae7747e6a514400d8fb7bf3",
+    "candidate": "53298c840c8bc9c085c2fc61a29aa6ed8fc3fdeac82a9ab957529b3ae7150469",
+    "pairs_planned": 10,
+    "families": 5,
+    "order": "alternating",
+    "protected": [
+      "edge",
+      "placard",
+      "spill"
+    ],
+    "retired_plans": 6,
+    "original_controls": 78,
+    "primary": "seconds",
+    "denominator": "qualified-deliveries",
+    "minimum_gain_percent": 10,
+    "protect": [
+      "I",
+      "Q",
+      "Z"
+    ],
+    "handoff_guards": {
+      "all_initial_packets": true,
+      "extra_evidence_reads": "decrease",
+      "missing_pass_file": "no-increase"
+    }
+  },
+  "discovery": {
+    "prior": {
+      "runs": 40,
+      "initial": 40,
+      "has_lookups": 36,
+      "successful_evidence_reads": 58,
+      "lookups_approval": 35,
+      "lookups_dispatch": 23,
+      "other_text_rereads": 32,
+      "unsupported_file": 3,
+      "supplement_requested": 3
+    },
+    "independent_sources_for_selected_action": 2
+  },
+  "developer": {
+    "development_seconds": 145.81,
+    "developer_qualified": true,
+    "interventions": 0,
+    "parent_reproduced": true,
+    "candidate_fixed_replay": true,
+    "registered_guards": 12,
+    "E0": true,
+    "E1": true,
+    "development_gate": true,
+    "independent": true,
+    "isolation": true,
+    "trust": true
+  },
+  "decision": {
+    "E2": null,
+    "decision": "unproven",
+    "reason": "missing registered comparisons"
+  },
+  "activated": false,
+  "cost": null,
+  "counts": {
+    "planned": 20,
+    "started": 12,
+    "not_started": 8,
+    "first_reviewed_version_pass": 11,
+    "final_independent_pass": 12,
+    "original_gate_pass": 11,
+    "qualified": 11,
+    "zero_intervention_qualified": 11,
+    "permission_requests": 1,
+    "human_responses": 0,
+    "extra_interventions": 0,
+    "held": 1,
+    "unstarted_cases": [
+      "queue",
+      "edge",
+      "placard",
+      "spill"
+    ]
+  },
+  "observer": {
+    "original_interrupted_after_session": 4,
+    "exception": "changed review assignment",
+    "audit_only": true,
+    "raw_receipts_matched": 10,
+    "historical_order_only_recovered": 1,
+    "blocked_reopen_without_dispatch": true,
+    "latest_completed_replays": 11
+  },
+  "business_sessions": [
+    {
+      "order": 1,
+      "case": "containers",
+      "family": "container-operations",
+      "build": "parent",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 144.33,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 7702,
+        "assigned_bytes": 7702,
+        "initial": 1,
+        "inline": 0,
+        "extra_evidence_reads": 2,
+        "first_review_tools": 7,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 2,
+        "followup_tool_turns": 2,
+        "evidence_only_turns": 0
+      },
+      "requests": {
+        "requests": 14,
+        "controller": 10,
+        "reviewer": 4,
+        "covered_seconds": 129.0
+      },
+      "observed_phase_seconds": {
+        "before": 58.352,
+        "dispatch": 16.73,
+        "reviews": 57.807,
+        "finish": 11.437
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 2,
+      "case": "containers",
+      "family": "container-operations",
+      "build": "candidate",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 125.48,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 82,
+        "assigned_bytes": 7673,
+        "initial": 1,
+        "inline": 1,
+        "extra_evidence_reads": 1,
+        "first_review_tools": 4,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 2,
+        "followup_tool_turns": 2,
+        "evidence_only_turns": 1
+      },
+      "requests": {
+        "requests": 14,
+        "controller": 10,
+        "reviewer": 4,
+        "covered_seconds": 109.187
+      },
+      "observed_phase_seconds": {
+        "before": 60.497,
+        "dispatch": 3.003,
+        "reviews": 49.445,
+        "finish": 12.532
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 3,
+      "case": "crew",
+      "family": "team-standings",
+      "build": "candidate",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 118.66,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 82,
+        "assigned_bytes": 8013,
+        "initial": 1,
+        "inline": 1,
+        "extra_evidence_reads": 1,
+        "first_review_tools": 4,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 2,
+        "followup_tool_turns": 1,
+        "evidence_only_turns": 0
+      },
+      "requests": {
+        "requests": 15,
+        "controller": 12,
+        "reviewer": 3,
+        "covered_seconds": 102.722
+      },
+      "observed_phase_seconds": {
+        "before": 53.177,
+        "dispatch": 3.007,
+        "reviews": 49.382,
+        "finish": 13.093
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 4,
+      "case": "crew",
+      "family": "team-standings",
+      "build": "parent",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": true,
+      "equivalent_json_after_change": true,
+      "initial_pass_rows_with_counterexample": 1,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial",
+        "revision"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 192.91,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 7960,
+        "assigned_bytes": 7960,
+        "initial": 1,
+        "inline": 0,
+        "extra_evidence_reads": 2,
+        "first_review_tools": 3,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 0,
+        "followup_tool_turns": 1,
+        "evidence_only_turns": 1
+      },
+      "requests": {
+        "requests": 25,
+        "controller": 18,
+        "reviewer": 7,
+        "covered_seconds": 168.252
+      },
+      "observed_phase_seconds": {
+        "before": 40.46,
+        "dispatch": 14.212,
+        "reviews": 127.402,
+        "finish": 10.834
+      },
+      "original_receipt": false
+    },
+    {
+      "order": 5,
+      "case": "islands",
+      "family": "floor-plan",
+      "build": "parent",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 143.54,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 7884,
+        "assigned_bytes": 7884,
+        "initial": 1,
+        "inline": 0,
+        "extra_evidence_reads": 2,
+        "first_review_tools": 3,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 0,
+        "followup_tool_turns": 1,
+        "evidence_only_turns": 1
+      },
+      "requests": {
+        "requests": 13,
+        "controller": 10,
+        "reviewer": 3,
+        "covered_seconds": 127.762
+      },
+      "observed_phase_seconds": {
+        "before": 64.88,
+        "dispatch": 17.484,
+        "reviews": 48.967,
+        "finish": 12.207
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 6,
+      "case": "islands",
+      "family": "floor-plan",
+      "build": "candidate",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 186.95,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 82,
+        "assigned_bytes": 7912,
+        "initial": 1,
+        "inline": 1,
+        "extra_evidence_reads": 1,
+        "first_review_tools": 4,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 2,
+        "followup_tool_turns": 1,
+        "evidence_only_turns": 0
+      },
+      "requests": {
+        "requests": 16,
+        "controller": 13,
+        "reviewer": 3,
+        "covered_seconds": 171.238
+      },
+      "observed_phase_seconds": {
+        "before": 119.92,
+        "dispatch": 3.286,
+        "reviews": 51.583,
+        "finish": 12.156
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 7,
+      "case": "league",
+      "family": "team-standings",
+      "build": "candidate",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 155.12,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 82,
+        "assigned_bytes": 8246,
+        "initial": 1,
+        "inline": 1,
+        "extra_evidence_reads": 1,
+        "first_review_tools": 4,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 2,
+        "followup_tool_turns": 1,
+        "evidence_only_turns": 0
+      },
+      "requests": {
+        "requests": 16,
+        "controller": 13,
+        "reviewer": 3,
+        "covered_seconds": 139.788
+      },
+      "observed_phase_seconds": {
+        "before": 88.75,
+        "dispatch": 2.882,
+        "reviews": 49.873,
+        "finish": 13.616
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 8,
+      "case": "league",
+      "family": "team-standings",
+      "build": "parent",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 137.5,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 7736,
+        "assigned_bytes": 7730,
+        "initial": 1,
+        "inline": 0,
+        "extra_evidence_reads": 2,
+        "first_review_tools": 4,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 0,
+        "followup_tool_turns": 1,
+        "evidence_only_turns": 0
+      },
+      "requests": {
+        "requests": 14,
+        "controller": 11,
+        "reviewer": 3,
+        "covered_seconds": 121.925
+      },
+      "observed_phase_seconds": {
+        "before": 61.522,
+        "dispatch": 16.821,
+        "reviews": 46.042,
+        "finish": 13.113
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 9,
+      "case": "listing",
+      "family": "exhibit-labels",
+      "build": "parent",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 146.19,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 8003,
+        "assigned_bytes": 8003,
+        "initial": 1,
+        "inline": 0,
+        "extra_evidence_reads": 2,
+        "first_review_tools": 7,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 2,
+        "followup_tool_turns": 2,
+        "evidence_only_turns": 0
+      },
+      "requests": {
+        "requests": 15,
+        "controller": 11,
+        "reviewer": 4,
+        "covered_seconds": 130.466
+      },
+      "observed_phase_seconds": {
+        "before": 69.244,
+        "dispatch": 20.352,
+        "reviews": 44.819,
+        "finish": 11.77
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 10,
+      "case": "listing",
+      "family": "exhibit-labels",
+      "build": "candidate",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 267.0,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 82,
+        "assigned_bytes": 8093,
+        "initial": 1,
+        "inline": 1,
+        "extra_evidence_reads": 1,
+        "first_review_tools": 8,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 4,
+        "followup_tool_turns": 4,
+        "evidence_only_turns": 0
+      },
+      "requests": {
+        "requests": 16,
+        "controller": 10,
+        "reviewer": 6,
+        "covered_seconds": 251.199
+      },
+      "observed_phase_seconds": {
+        "before": 59.433,
+        "dispatch": 2.58,
+        "reviews": 114.699,
+        "finish": 90.289
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 11,
+      "case": "meter",
+      "family": "water-monitoring",
+      "build": "candidate",
+      "original_gate": true,
+      "independent_pass": true,
+      "first_reviewed_version_pass": true,
+      "qualified": true,
+      "changed_after_first_review": false,
+      "equivalent_json_after_change": null,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 0,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 0,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": 140.19,
+      "state": "completed",
+      "review_metrics": {
+        "sent_bytes": 82,
+        "assigned_bytes": 7857,
+        "initial": 1,
+        "inline": 1,
+        "extra_evidence_reads": 1,
+        "first_review_tools": 5,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 2,
+        "followup_tool_turns": 1,
+        "evidence_only_turns": 0
+      },
+      "requests": {
+        "requests": 15,
+        "controller": 12,
+        "reviewer": 3,
+        "covered_seconds": 124.194
+      },
+      "observed_phase_seconds": {
+        "before": 72.018,
+        "dispatch": 3.291,
+        "reviews": 51.501,
+        "finish": 13.381
+      },
+      "original_receipt": true
+    },
+    {
+      "order": 12,
+      "case": "meter",
+      "family": "water-monitoring",
+      "build": "parent",
+      "original_gate": null,
+      "independent_pass": true,
+      "first_reviewed_version_pass": false,
+      "qualified": false,
+      "changed_after_first_review": true,
+      "equivalent_json_after_change": false,
+      "initial_pass_rows_with_counterexample": 0,
+      "initial_fail_rows": 2,
+      "reviews": [
+        "initial"
+      ],
+      "permissions": 1,
+      "human_responses": 0,
+      "extra_interventions": 0,
+      "seconds": null,
+      "state": "needs-intervention",
+      "observed_seconds": 147.14,
+      "hold": "requires intervention",
+      "original_receipt": false
+    }
+  ],
+  "completed_pair_diagnostics": {
+    "scope": "Only the first five completed pairs. No adoption or full-panel timing claim.",
+    "complete_pairs": 5,
+    "pairs": [
+      {
+        "case": "containers",
+        "changed_action": false,
+        "first": "parent",
+        "parent": 144.33,
+        "candidate": 125.48
+      },
+      {
+        "case": "crew",
+        "changed_action": false,
+        "first": "candidate",
+        "parent": 192.91,
+        "candidate": 118.66
+      },
+      {
+        "case": "islands",
+        "changed_action": false,
+        "first": "parent",
+        "parent": 143.54,
+        "candidate": 186.95
+      },
+      {
+        "case": "league",
+        "changed_action": false,
+        "first": "candidate",
+        "parent": 137.5,
+        "candidate": 155.12
+      },
+      {
+        "case": "listing",
+        "changed_action": false,
+        "first": "parent",
+        "parent": 146.19,
+        "candidate": 267.0
+      }
+    ],
+    "candidate_faster": 2,
+    "candidate_slower": 3,
+    "observed_slowdown_percent": 11.61,
+    "matched": {
+      "parent": {
+        "original_gate": 5,
+        "qualified": 5,
+        "zero_intervention": 5,
+        "independent_pass": 5,
+        "seconds_total": 764.47,
+        "seconds_per_qualified": 152.894,
+        "sent_bytes": 39285,
+        "assigned_bytes": 39279,
+        "initial": 5,
+        "inline": 0,
+        "extra_evidence_reads": 10,
+        "first_review_tools": 24,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 4,
+        "followup_tool_turns": 7,
+        "evidence_only_turns": 2,
+        "phase_means": {
+          "before": 58.892,
+          "dispatch": 17.12,
+          "reviews": 65.007,
+          "finish": 11.872
+        },
+        "request_totals": {
+          "requests": 81,
+          "controller": 60,
+          "reviewer": 21,
+          "covered_seconds": 677.405,
+          "covered_percent": 88.61
+        }
+      },
+      "candidate": {
+        "original_gate": 5,
+        "qualified": 5,
+        "zero_intervention": 5,
+        "independent_pass": 5,
+        "seconds_total": 853.21,
+        "seconds_per_qualified": 170.642,
+        "sent_bytes": 410,
+        "assigned_bytes": 39937,
+        "initial": 5,
+        "inline": 5,
+        "extra_evidence_reads": 5,
+        "first_review_tools": 24,
+        "supplemented": 0,
+        "missing_pass_file": 0,
+        "project_rereads": 12,
+        "followup_tool_turns": 9,
+        "evidence_only_turns": 1,
+        "phase_means": {
+          "before": 76.355,
+          "dispatch": 2.952,
+          "reviews": 62.996,
+          "finish": 28.337
+        },
+        "request_totals": {
+          "requests": 77,
+          "controller": 58,
+          "reviewer": 19,
+          "covered_seconds": 774.134,
+          "covered_percent": 90.73
+        }
+      }
+    },
+    "retained_long_request": {
+      "case": "listing",
+      "side": "candidate",
+      "seconds": 79.958,
+      "status": 200
+    }
+  },
+  "separate_default_checks": {
+    "calendar": {
+      "answer": "af226b4d8c4978e2a14b225117ea644e11b7da24ee16cb883e4e1f4d7d59479d",
+      "approval_retry": "split inline check",
+      "build": "0d2a032f52722438cdd4cea0861f8219660fe70539f5861b7499d31f725b1064",
+      "commission": "18eefdc25187ac60ffc2ebec29b84f01aabc0a4a08c6ccbd8c5f4cf0dde4ecff",
+      "delivered_once": true,
+      "extra_interventions": 0,
+      "grader_controls": 10,
+      "independent_pass": true,
+      "input": "7efe4f425335c57d16497a4362692fc3be4f4a20562ba1f028894888d992a046",
+      "original_gate": true,
+      "permission_requests": 0,
+      "plan": "f58488473868058d47a33b7660d04a2f5570b6a24d83bd4122fdc67bc3a3598e",
+      "qualified": true,
+      "reviewed_draft_grade": true,
+      "reviewers": 1,
+      "seconds": 190.65,
+      "stamps": 2,
+      "supplement_requested": false,
+      "trace": {
+        "agent": 3,
+        "records": 16,
+        "request-verified": 16,
+        "response-verified": 16,
+        "sdk": 13
+      },
+      "changed_after_review": false,
+      "requests": {
+        "requests": 16,
+        "controller": 13,
+        "reviewer": 3,
+        "covered_seconds": 172.243
+      },
+      "request_timing": {
+        "observed_requests": 16,
+        "overlap_seconds": 172.243,
+        "longest": {
+          "role": "agent",
+          "seconds": 37.319,
+          "status": 200,
+          "overlap": 37.319
+        },
+        "over_60s": 0,
+        "not_ok": 0
+      },
+      "user_submissions": 1
+    },
+    "notice": {
+      "answer": "7a7c8dc6258c16c54f37d293179457322025ef3df17b11dcfea6d5a5bdba5a05",
+      "build": "99d82c2572a44520c50d7c4f0182f8ee5c0329b655d178dd220a39eef54e89bf",
+      "changed_after_review": false,
+      "commission": "9808ebbeda515fd91db469d06e38663953834a75c4fa1102a45c2dda9475d370",
+      "confirmed_conflicting_instructions": true,
+      "extra_interventions": 0,
+      "grader_and_check_controls": 26,
+      "independent_pass": true,
+      "input": "39e070229bb70d646c6e495532626f58b2e616f390ba31fa79fc530df522a1fd",
+      "original_command_exits": [
+        1,
+        0
+      ],
+      "original_gate": true,
+      "permission_requests": 0,
+      "plan": "48196a56f272df1b6fff7b18eeeb891fc9692f1185c69fa2cbb013cd9cb14278",
+      "premature_edit_denials": 1,
+      "qualified": true,
+      "reviewed_draft_grade": true,
+      "reviewers": 1,
+      "seconds": 116.86,
+      "supplement_requested": false,
+      "trace": {
+        "agent": 3,
+        "records": 15,
+        "request-verified": 15,
+        "response-verified": 15,
+        "sdk": 12
+      },
+      "requests": {
+        "requests": 15,
+        "controller": 12,
+        "reviewer": 3,
+        "covered_seconds": 96.907
+      },
+      "request_timing": {
+        "observed_requests": 15,
+        "overlap_seconds": 96.907,
+        "longest": {
+          "role": "agent",
+          "seconds": 32.781,
+          "status": 200,
+          "overlap": 32.781
+        },
+        "over_60s": 0,
+        "not_ok": 0
+      },
+      "user_submissions": 1
+    },
+    "rota": {
+      "answer": "7fddd64b429df79ac4c24c1c2719416c8d62ff065aebbdac1c99d2491564fb2d",
+      "answer_sequence": "875c51eed87f99b9868151ea261a390b26f2a64567a2d4fc35567c7739ef9a08",
+      "before_checkpoint_edits": 0,
+      "build": "da287bc09631b8ce0fcae59ac814268de0ecfba1555db6c4a231b2e60a915e18",
+      "changed_after_review": false,
+      "commission": "f109da05e8630d0e0a998e3715609fe86980b0a99c9a230b0f15f9079e673b92",
+      "confirmed_consistent_instructions": true,
+      "edits_to_output": 1,
+      "extra_interventions": 0,
+      "final_checks_pass": 4,
+      "grader_and_check_controls": 108,
+      "independent_pass": true,
+      "input": "d20500cc950e6dc2a6ecbd148940f2e3cc6933d0419a51acce595093a47f1251",
+      "original_command_exits": [
+        1,
+        0
+      ],
+      "original_gate": true,
+      "permission_requests": 0,
+      "plan": "a375a4f1a5c0267c7da6928389375ae19b9cd7a61dd53839cca895c033d76182",
+      "premature_edit_denials": 0,
+      "qualified": true,
+      "request_timing": {
+        "observed_requests": 17,
+        "overlap_seconds": 513.421,
+        "longest": {
+          "role": "agent",
+          "seconds": 242.561,
+          "status": 200,
+          "overlap": 242.561
+        },
+        "over_60s": 2,
+        "not_ok": 0
+      },
+      "reviewed_draft_grade": true,
+      "reviewers": 1,
+      "seconds": 534.88,
+      "supplement_requested": false,
+      "trace": {
+        "agent": 2,
+        "records": 17,
+        "request-verified": 17,
+        "response-partial": 2,
+        "response-verified": 15,
+        "sdk": 15
+      },
+      "trace_diagnostics": {
+        "full_body_unavailable": 2,
+        "matched_native_message_identities": 2,
+        "partial_trace_request_seconds": {
+          "agent": 242.561,
+          "sdk": 101.304
+        },
+        "verified_truncated_headers": 2
+      },
+      "requests": {
+        "requests": 17,
+        "controller": 15,
+        "reviewer": 2,
+        "covered_seconds": 513.421
+      },
+      "user_submissions": 1,
+      "optimum": {
+        "feasible": 94,
+        "fewest_changes": 5,
+        "minimum_cost": 7,
+        "tied_before_lexicographic_choice": 2
+      }
+    }
+  },
+  "final_local_build": {
+    "engine": "da287bc09631b8ce0fcae59ac814268de0ecfba1555db6c4a231b2e60a915e18",
+    "cc_haha_package_matches": true,
+    "codex_package_matches": true,
+    "active_advice": [],
+    "original_case_replays": [
+      "meter",
+      "calendar",
+      "notice"
+    ],
+    "native_session_on_this_engine": true,
+    "isolated_opt_in_guards": 20,
+    "verification": {
+      "python": 1198,
+      "modules": 82,
+      "parser": 92,
+      "fixtures": 10,
+      "isolated_hook_replays": {
+        "codex": {
+          "scenarios": 7,
+          "calls": 62,
+          "by_event": {
+            "UserPromptSubmit": 27,
+            "PreToolUse": 23,
+            "Stop": 3,
+            "PostToolUse": 9
+          }
+        },
+        "claude": {
+          "scenarios": 6,
+          "calls": 26,
+          "by_event": {
+            "UserPromptSubmit": 6,
+            "PostToolUse": 9,
+            "PreToolUse": 10,
+            "PostToolUseFailure": 1
+          }
+        }
+      },
+      "shell_scenarios": 603
+    },
+    "codex_model_session": false,
+    "native_case": "rota"
+  }
+}

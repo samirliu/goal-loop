@@ -1229,6 +1229,8 @@ def compile_view(root, state, fd, auto=False, *, driver_basis=False):
         submissions[action] = dict(command=shlex.join(command),
             template={name: None for name, value in template.items() if value is None},
             source='Actual controller judgments; original checks, approval, recovery and Gate still apply.')
+        if action == 'stamp' and len(ordinary) == 1:
+            submissions[action].update(draft_advice(root, state, ordinary[0], acceptance, plan))
         if action == 'close':
             submissions[action]['source'] += (' Supply only the missing judgments in submissions.close.template. '
                                               'Do not copy the separate close_input file template.')
@@ -1341,11 +1343,13 @@ def compile_view(root, state, fd, auto=False, *, driver_basis=False):
                               exit_policy=next((line for line in contract.splitlines() if line.startswith('exit:')), None),
                               method_scope='goal' if any(s.get('method_scope') == 'goal' for s in ordinary) else None)
         value['objective_view'] = objective_view
-        if (objective_view.get('route',{}).get('node')=='implementation' and not driver_basis
-                and next_step=='implement-or-dispatch' and not (loop_feedback or {}).get('observations')
+        initial_work = (objective_view.get('route',{}).get('node') == 'implementation'
+                        or (ordinary and not configuration.get('routing') and not value.get('execution_route')
+                            and not paused and not rounds['exhausted'] and 'verify_current' in value))
+        if (initial_work and not driver_basis and value['next']=='implement-or-dispatch'
+                and not (loop_feedback or {}).get('observations')
                 and len(controllers := [s for s in sessions if s.get('active')])==1
-                and (required := driver_host.checkpoint_requirement(root, controllers[0]))
-                and not driver_host.witnessed_initial(root,controllers[0],*required)):
+                and driver_host.pending_checkpoint(root, controllers[0])):
             objective_view.pop('route',None)
             objective_view['action']='verify'
             value.update(next='verify-initial-checkpoint',submissions={},
@@ -1605,6 +1609,8 @@ def verify_with_feedback(root, state, fd, command, value):
         summary['action'] = selected['action']
         if event.get('guidance'):
             summary['instruction'] = event['guidance']
+            if selected['reason_code'] == 'repeat-unchanged' and controllers and controllers[0].get('review_transcript'):
+                summary['instruction'] += controller_host().module('goal_ordinary').repeat_advice(selected)
         recent = dict(recent,action=selected['action'])
         save_verification(path, run, binding['contract'], [*history, event])
         summary.update(artifact=artifact, decision=event['id'], verify=value['verify_current'],
@@ -1759,30 +1765,95 @@ def check_draft_imports(root, acceptance, output):
                              'all assertions and original commands, then submit the updated draft.')
 
 
-def check_new_output_baseline(root, state, acceptance, output):
-    """Disambiguate a red baseline from an uncalibrated check on a new delivery."""
-    failed = set(re.findall(r'^GATE: VERIFY (AC-\d+)\|FAIL\|', output, re.M))
-    local = [ac.split()[1] for ac in acceptance if ac.split()[1] in failed
-             and re.search(r'\|\s*check:\s*`[^`]*\.goal/checks/', ac)
-             and re.search(r'\|\s*expected:\s*exit\s*=\s*0\s*$', ac)
-             and not re.search(r'\|\s*initial:\s*fail\s*\|\s*check:', ac)]
-    if not local:
-        return
+def draft_output_checks(acceptance, request, targets):
+    """Local check scripts and newly written inline programs that name a planned product."""
+    for ac in acceptance:
+        match = re.search(r'\|\s*check:\s*`([^`]+)`\s*\|\s*expected:\s*exit\s*=\s*0\s*$', ac)
+        if not match or re.search(r'\|\s*initial:\s*fail\s*\|\s*check:', ac):
+            continue
+        command = match[1]
+        if '.goal/checks/' in command:
+            yield ac.split()[1]
+            continue
+        if command in request or not any(re.search(r'(?<![\w.-])'+re.escape(n)+r'(?![\w.-])', command)
+                                        for n in targets):
+            continue
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            continue
+        if (argv and re.fullmatch(r'python(?:3(?:\.\d+)?)?|node|ruby|perl|php|bash|sh', Path(argv[0]).name)
+                and any(flag in ('-c','-e','-r','--eval') for flag in argv[1:-1])):
+            yield ac.split()[1]
+
+
+def planned_outputs(root, state, session):
+    """Use the entry observation, never a later guess about which files were new."""
     host = controller_host()
-    sessions, _ = controller_view(root, state)
-    active = [s for s in sessions if s.get('active') and s.get('project') == str(root)]
-    if len(active) != 1:
-        return
-    path = host.history.record_path(root, active[0]['run'])
-    record = host.load(path) if path.exists() else {}
+    if session.get('codex_hooks'):
+        # Codex has no cc-haha process transcript. Its adopted prompt owns
+        # the same entry observations, including after a controller resume.
+        runner = budget.runner_data((state/'runner.json').read_bytes())
+        record = host.origin_prompt(root, runner) if runner['run'] == session['run'] else {}
+    else:
+        path = host.history.record_path(root, session['run'])
+        record = host.load(path) if path.exists() else {}
     # Internal instruments may be listed alongside their products in the
     # same task. They are frozen separately and are never project outputs.
     targets = {name for name in planned_files(state)
                if not Path(name).is_relative_to('.goal/checks')}
+    missing = {name for name, observed in (record.get('initial_files') or {}).items()
+               if observed == 'missing' and name in targets and host.history.local_name(name)}
+    return record, targets, missing
+
+
+def draft_advice(root, state, session, acceptance, plan):
+    """Point out a split command immediately. The original Gate remains authoritative."""
+    split = [line.split()[1] for line in acceptance if re.search(r'\|\s*check:\s*`[^`]*$', line)]
+    if split:
+        return dict(repair_before_stamp=(
+            'Close the check command for '+', '.join(split)+'. Keep the complete command and expected field '
+            'on the same AC line. For multiline code, put the original assertions in a named script under '
+            '.goal/checks/ and reference it from that line. Preserve every requirement and keep approval '
+            'PENDING. Refresh the map after saving the draft.'))
+    host = controller_host()
+    if required := host.pending_checkpoint(root, session):
+        command, _ = required
+        source = host.history.check_source(root, session['request'], command, draft_hint=True)
+        if not source or not source.startswith('AC-'):
+            return dict(missing_checkpoint=command, repair_before_stamp=(
+                'Include the exact required before-edit command in a check field before approval. '
+                'Keep all original requirements. The requested command is '+command))
+        return dict(initial_checkpoint=source, before_approval=(
+            'Keep the starting files unchanged until the required verification after approval. '))
+    if not plan:
+        return {}
+    _, _, missing = planned_outputs(root, state, session)
+    absent = {name for name in missing if not (root/name).exists() and not (root/name).is_symlink()}
+    if absent and any(draft_output_checks(acceptance, session.get('request') or '', absent)):
+        return dict(before_approval=(
+            'Before stamping, derive expected results independently from the original inputs. '
+            'When permitted, save the authorized first draft so the checks exercise its contents. '
+            'If the task requires a red baseline, insert | initial: fail | before the check field. '))
+    return {}
+
+
+def check_new_output_baseline(root, state, acceptance, output):
+    """Disambiguate a red baseline from an uncalibrated check on a new delivery."""
+    failed = set(re.findall(r'^GATE: VERIFY (AC-\d+)\|FAIL\|', output, re.M))
+    if not failed or not (state/'work-plan.md').is_file():
+        return
+    sessions, _ = controller_view(root, state)
+    active = [s for s in sessions if s.get('active') and s.get('project') == str(root)]
+    if len(active) != 1:
+        return
+    record, targets, missing = planned_outputs(root, state, active[0])
     if not targets:
         return
-    missing = {name for name, observed in record.get('initial_files', {}).items()
-               if observed == 'missing' and name in targets and host.history.local_name(name)}
+    local = [key for key in draft_output_checks(acceptance, active[0].get('request') or '', targets)
+             if key in failed]
+    if not local:
+        return
     # A check can handle a missing file yet crash as soon as there is a
     # product. Only act on an explicit missing-file diagnostic for a named
     # new output. A requested red baseline can still be frozen deliberately.
@@ -1794,6 +1865,8 @@ def check_new_output_baseline(root, state, acceptance, output):
             if (re.search(r'(?<![\w.-])'+re.escape(name)+r'(?![\w.-])', line)
                     and re.search(r'\b(missing|not found|no such file|does not exist)\b', line, re.I)):
                 raise ValueError(key+' observed only a missing '+name+'. Approval remains PENDING. '
+                                 'Derive computed expectations independently from the original inputs in the '
+                                 'check. Copying planned output can freeze the same error in both places. '
                                  'When permitted, save the authorized draft and submit again to test the actual '
                                  'output. If a failing baseline is intentional, calibrate the full checker '
                                  'including input parsing and case reporting, then add | initial: fail | before '
@@ -1804,7 +1877,7 @@ def check_new_output_baseline(root, state, acceptance, output):
     fresh = targets <= missing and all(
         (root/name).is_file() and (root/name).resolve() == root/name for name in targets)
     if not fresh and initial is not None:
-        current = host.history.project_files(root)
+        current = controller_host().history.project_files(root)
         fresh = current is not None and targets <= set(current) - set(initial)
     if fresh:
         raise ValueError(', '.join(local) + ' failed on newly created deliverables. Approval remains PENDING. '
@@ -1825,6 +1898,11 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
         if action == 'stamp':
             crew.require(not request, 'stamp submission takes no judgment fields')
             guard_draft(value)
+            stamp = value['submissions']['stamp']
+            if stamp.get('missing_checkpoint'):
+                # After approval the edit guard cannot accept a different
+                # check for the original before-edit requirement.
+                raise ValueError(stamp['repair_before_stamp'])
             # Smoke and approval share the existing deadline and write lock.
             # A repair normally starts with failing criteria. A completed
             # FAIL is a valid smoke observation, never a completion claim;
@@ -1848,10 +1926,16 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
                 refresh=shlex.join([sys.executable,'-I',str(HERE/'goal_context.py'),'show',str(root),'--brief'])
                 print('CONTEXT: If stamp succeeds, refresh the action map before any edit. '
                       'Use delegate_command for assigned work and collect_command for an existing ticket.\n'+refresh,flush=True)
+            elif value.get('verify_current') and stamp.get('initial_checkpoint'):
+                print('CONTEXT: If stamp succeeds, run this standalone command now, before editing the deliverable. '
+                      'Approval tested the draft. This command records the required baseline. Run it again '
+                      'after the repair.\n'+value['verify_current'], flush=True)
             elif value.get('verify_current') and (state/'runner.json').is_file():
                 print('CONTEXT: If stamp exits successfully, the contract is frozen. '
                       'The checks above describe the starting files. Repair open items under the original plan. '
-                      'For staged work, verify the initial version before editing. This runs ALL frozen checks, including inline criteria. Do not invoke them separately unless the user requests it. Run this standalone command '
+                      'For a required baseline still missing, verify the initial version before editing. '
+                      'This runs ALL frozen checks, including inline criteria. Do not invoke them separately '
+                      'unless the user requests it. Run this standalone command '
                       'at each requested checkpoint and after the final edit:\n'+value['verify_current'], flush=True)
         else:
             counters = dict(line.split('=', 1) for line in (state/'state.rec').read_text().splitlines() if '=' in line)

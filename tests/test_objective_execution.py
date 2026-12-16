@@ -218,6 +218,17 @@ class ObjectiveExecution(unittest.TestCase):
                 [sys.executable, "-I", str(ROOT / "scripts/goal_context.py"), "show", str(project), "--brief"]
             )
             self.assertIsNone(command(show))
+            enter = shlex.join(
+                [sys.executable, "-I", str(ROOT / "scripts/goal_host.py"), "enter", str(project)]
+            )
+            for options in (" --context --brief", " 120 --context --brief", " --context --backend claude --session s"):
+                self.assertIsNone(command(enter + options))
+            copied = enter + " --context --brief first"
+            self.assertIsNone(command(copied, agent_id="reviewer"))
+            denied = command(copied)["hookSpecificOutput"]
+            self.assertEqual(denied["permissionDecision"], "deny")
+            self.assertEqual(denied["permissionDecisionReason"].splitlines()[-1], show)
+            self.assertNotIn("updatedInput", denied)
             # The sidecar matches literal path spellings. A real controller
             # reconstructed a sibling path from cwd and triggered a prompt.
             verify = shlex.join(

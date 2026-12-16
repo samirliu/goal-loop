@@ -496,7 +496,21 @@ class Commission(unittest.TestCase):
         self.assertTrue((self.work / "first.hold.json").is_file())
         self.assertFalse((self.work / "first.receipt.json").exists())
 
+    def test_unbound_field_owner_does_not_consume_a_native_attempt(self):
+        call = (self.work, self.panel_dir / "stock", "first", ROOT, candidate.identity(ROOT),
+                "fixed", self.panel["stock"]["input_sha"])
+        with patch.object(improve.subprocess, "run", side_effect=AssertionError("unowned call")) as invoke:
+            with self.assertRaisesRegex(ValueError, "unbound improvement owner"):
+                improve.field_run(*call)
+            (self.work / "commission.json").symlink_to(self.panel_dir / "panel.json")
+            with self.assertRaisesRegex(ValueError, "unbound improvement owner"):
+                improve.field_run(*call)
+            invoke.assert_not_called()
+        self.assertFalse(list(self.work.glob("first*")))
+
     def test_interrupted_process_cannot_become_a_success_by_reopening(self):
+        engineering.create(self.work / "commission.json", dict(model="fixed", activation=False))
+
         def interrupt(*args, **kwargs):
             out = self.work / "first"
             out.mkdir()
@@ -580,7 +594,7 @@ class Commission(unittest.TestCase):
                 ),
             ]
 
-        def signals(events):
+        def signals(events, decisions=None):
             return field.contract_signals(
                 events,
                 root,
@@ -588,6 +602,7 @@ class Commission(unittest.TestCase):
                 {"product.py", "notes.py"},
                 {"data.csv"},
                 "product.py=11223344;checker.py=12345678;.goal/checks/control.py=87654321;",
+                decisions=decisions,
             )
 
         self.assertFalse(signals(write("checker.py", True) + write("notes.py", True)))
@@ -595,7 +610,10 @@ class Commission(unittest.TestCase):
         self.assertFalse(signals(write(".goal/data.csv") + stamp))
         self.assertFalse(signals(stamp + write(".goal/data.csv", True)))
         self.assertFalse(signals(stamp + write(".goal/another.csv")))
-        self.assertEqual(signals(stamp + write(".goal/data.csv")), {"ledger-copy"})
+        decisions = []
+        self.assertEqual(signals(stamp + write(".goal/data.csv"), decisions), {"ledger-copy"})
+        self.assertEqual(decisions, [(".goal/data.csv", "Edit", "ledger-copy")])
+        self.assertFalse(signals(stamp + [dict(e, parentToolUseId="other") for e in write(".goal/data.csv")]))
         red = deepcopy(stamp)
         red[1]["content"] = "GATE: VERIFY AC-1|FAIL|exit=1"
         correction = write(".goal/checks/control.py", True)

@@ -7,13 +7,14 @@ from pathlib import Path
 import sys
 
 from devtools import trial_route
-from devtools.autonomy.engineering import Probe, consumed, develop
+from devtools.autonomy import episodes
+from devtools.autonomy.engineering import Probe, consumed, create, develop, qualify
 from devtools.autonomy.candidate import validate
 from devtools.autonomy.continuous import sha
-from devtools.autonomy.field import contract_incidents, registered_review_losses
+from devtools.autonomy.field import contract_incidents, history_episodes, registered_review_losses
 from devtools.autonomy.hosts import ROOT
 from devtools.self_cases.grade_wait import normalized
-from devtools.autonomy.supervisor import read
+from devtools.autonomy.supervisor import fingerprint, read
 
 OBJECTIVE = (
     "Continuously improve Goal Loop zero-intervention qualified deliveries on unfamiliar tasks and reduce "
@@ -29,24 +30,32 @@ GUARDS = (
 )
 
 
-def catalog(histories):
+def catalog(histories, *, losses=None):
     # These are observed opportunities to run regressions, not automatic claims
     # that every pending worker caused another native call.
     workers, freeze, empty, locked, copies, red = [], [], [], [], [], []
     silent = set()
-    for history in histories:
+    for history in dict.fromkeys(histories):
         if history.is_symlink() or not history.is_dir():
             raise ValueError("expected explicit history directories")
         stop = read(history / "stop.json") if (history / "stop.json").is_file() else None
+        dispatches = {}
         for path in history.glob("driver/*/*-receipt.json"):
             row = read(path)
+            if path.name != row["dispatch_id"] + "-receipt.json":
+                raise ValueError("unbound dispatch")
             origin = path.with_name(row["dispatch_id"] + "-sending.json")
+            intent = read(origin)
+            if (losses is not None and intent.get("binding") == row.get("binding") and row.get("binding")
+                    and intent["ticket"]["operation"] == row["operation_id"]
+                    and intent["spec"]["model"] == row["requested_model"]):
+                dispatches[row["dispatch_id"]] = row
             proof = row.get("native_receipt") or {}
             if (
                 row.get("execution_status") == "completed"
                 and proof.get("events")
                 and proof.get("turn")
-                and read(origin)["ticket"]["operation"] == row["operation_id"]
+                and intent["ticket"]["operation"] == row["operation_id"]
             ):
                 if stop is not None:
                     if (
@@ -65,6 +74,8 @@ def catalog(histories):
                     ):
                         continue
                 workers.append((row["scope"]["run"], sha(origin.read_bytes() + path.read_bytes())))
+        if losses is not None:
+            losses.extend(episodes.route_losses(dispatches))
         result = history / "result.json"
         if not result.is_file():
             continue
@@ -79,9 +90,14 @@ def catalog(histories):
         events = [json.loads(line) for line in content.splitlines()]
         signals = [entry["event"] for entry in events if entry.get("direction") == "received"]
         key = (row["submission"], raw_sha)
+        if losses is not None:
+            losses.extend(history_episodes(history, row, events, raw_sha))
         for decision in registered_review_losses(history, row, signals):
             silent.add((row["submission"], sha((raw_sha + decision).encode())))
-        incidents = contract_incidents(history, row, signals)
+            if losses is not None:
+                losses.append(episodes.loss(row, raw_sha, decision, "latency", "group-check", "silent-review",
+                                            "verify", "failed-review-not-reported", replay="silent-review"))
+        incidents = contract_incidents(history, row, signals, losses=losses)
         if "locked-output" in incidents:
             locked.append(key)
         if "ledger-copy" in incidents:
@@ -187,6 +203,21 @@ def catalog(histories):
     ]
 
 
+def audit(out, histories):
+    """Write a private diagnostic ledger and replay trusted controls without dispatching."""
+    out = Path(out).resolve()
+    if out.is_relative_to(ROOT) or any(out.is_relative_to(p.resolve()) for p in histories):
+        raise ValueError("independent audit directory required")
+    out.mkdir(mode=0o700, parents=True)
+    entries = []
+    probes = catalog(histories, losses=entries)
+    ledger = episodes.ledger(entries)
+    create(out / "episodes.json", ledger)
+    qualify(probes, out, fingerprint(), set())
+    return dict(status="audited", decisions=len(ledger["observations"]),
+                independent_submissions=ledger["independent_submissions"], dispatched=False)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
@@ -197,6 +228,10 @@ if __name__ == "__main__":
         "--panel", type=Path, help="trusted operator cases and graders for a live advisory trial"
     )
     parser.add_argument("--observations", type=Path, help="existing discovery runs named by the panel")
+    parser.add_argument("--efficiency", action="store_true",
+                        help="freeze time per qualified delivery and one ordinary action on ten or more pairs")
+    parser.add_argument("--audit-only", action="store_true",
+                        help="diagnose approved histories and replay existing controls without model calls")
     parser.add_argument("--prior-panel", type=Path, nargs="+", default=[],
                         help="retire protected pairs frozen in these previous experiment directories")
     bounds = parser.add_mutually_exclusive_group()
@@ -214,6 +249,12 @@ if __name__ == "__main__":
         help="prior decision folders in this commission",
     )
     args = parser.parse_args()
+    if args.audit_only:
+        if (not args.history or args.observations or args.prior_panel or args.max_changes != 1
+                or args.until_idle or args.efficiency or args.previous):
+            parser.error("--audit-only requires histories without a development commission")
+        print(json.dumps(audit(args.out, args.history)))
+        raise SystemExit(0)
     if args.panel:
         if args.previous:
             parser.error("panel trials use the original work directory for recovery")
@@ -231,6 +272,7 @@ if __name__ == "__main__":
                     None if args.until_idle else args.max_changes,
                     args.observations.resolve() if args.observations else None,
                     prior=args.prior_panel,
+                    efficiency=args.efficiency,
                 )
         except (InterruptedError, UnresolvedCall) as error:
             if isinstance(error, InterruptedError):
@@ -243,11 +285,12 @@ if __name__ == "__main__":
             raise SystemExit(2)
         print(json.dumps(report))
         raise SystemExit(0)
-    if args.observations or args.prior_panel or args.max_changes != 1 or args.until_idle:
+    if args.observations or args.prior_panel or args.max_changes != 1 or args.until_idle or args.efficiency:
         parser.error("observations and change bounds require a panel")
-    decision = develop(
-        args.out, OBJECTIVE, catalog(args.history), closed=consumed(args.previous), guards=GUARDS, model=args.model
-    )
+    losses = []
+    probes = catalog(args.history, losses=losses)
+    decision = develop(args.out, OBJECTIVE, probes, closed=consumed(args.previous), guards=GUARDS,
+                       model=args.model, episodes=episodes.ledger(losses))
     if decision and decision["qualified"]:
         verdict = validate(ROOT, args.out, args.out.with_name(args.out.name + "-validation"), GUARDS)
         print(json.dumps(verdict))

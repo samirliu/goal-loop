@@ -90,7 +90,9 @@ def options(root, request, initial):
         return dict(
             channel="recompute",
             instruction=(
-                "Recompute each output from the original records. Compare keys, values and completeness. "
+                "Recompute each output from the original records. Have the checker derive expectations "
+                "independently from the source data. Keep any user-supplied exact values. "
+                "Compare keys, values and completeness. Test a minimal boundary case separately. "
                 "Calibrate with one altered mapping that preserves the aggregate."
             ),
         )

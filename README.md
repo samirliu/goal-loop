@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**v4.7.10** gives Claude Code, cc-haha, and Codex a verifiable way to finish multi-step work. Start with a deliverable and acceptance criteria. The plugin keeps the original request, records checks against the files they ran on, and lets you resume from the project ledger after an interruption.
+**v4.7.11** gives Claude Code, cc-haha, and Codex a verifiable way to finish multi-step work. Start with a deliverable and acceptance criteria. The plugin keeps the original request, records checks against the files they ran on, and lets you resume from the project ledger after an interruption.
 
 - **Keep execution tied to acceptance.** Goal Loop uses open issues and check results to guide the next action. It requests independent review when the original requirements need judgment.
 - **Carry progress between sessions.** The host runs `status`, `pause`, `resume`, and `clear` as commands. `resume --run` explicitly continues work from the saved goal.
@@ -17,17 +17,15 @@ Open the English interactive diagram locally after downloading or cloning the re
 | Stage | What it does |
 | --- | --- |
 | **Loop** | Chooses the next action from the current acceptance criteria and receipts. Ordinary goals run in Claude Code, cc-haha, or Codex. cc-haha also supports registered desktop goals with a preauthorized file scope and check set. |
-| **Evals** | Runs the original checks on the current artifact. When independent review is required, a reviewer checks the original requirements against the deliverable and its recorded evidence. |
+| **Evals** | Runs checks on the required revision. When review is required, a separate reviewer checks the deliverable against the original request. Open defects and missing evidence still block delivery. |
 | **Metrics** | Tracks comparable failures, passes, and regressions. A shrinking set of failures supports continued repair. Repeated failures can prompt a different approach, and regressions prompt rechecking. |
 | **Evolve** | Can reuse a verified source or group equivalent edits within an authorized checkpoint. The plugin uses actual tool actions and original checks to decide whether the trial was adopted, reused, or withdrawn. |
 
 The **original Gate** decides delivery. Ordinary goals must pass the original audit and Gate on the current revision. Registered desktop goals also require the host turn to reach its native terminal state. The offline history and scoring tools help maintainers review delivery quality, handovers, and time to close.
 
-**New in 4.7.10** · A passing check now surfaces any unresolved independent review. Pinned writers keep their assignment during drafting. The isolated [self-improvement experiment](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/objective-improvement-panel.md) compared deliveries and retained the parent when there was no measured gain.
+**New in 4.7.11** · When a goal explicitly requires a check before and after editing, the command line and the host both point to the initial check first. A draft check that only saw a missing new file can stay pending for calibration. Reviewers can revisit a pass that lacks a file citation and withdraw it without redoing valid findings.
 
-**New in 4.7.9** · Ordinary goals keep requested checks tied to the right revision and offer the next review command after verification. Status queries preserve the active goal. Codex reviewers can read a single in-scope file with line numbers and receive guidance if a reviewer fails to start. The focused cc-haha retest delivered two of four previously interrupted tasks without intervention. See the [autonomy validation](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-execution-autonomy.md) and [review and permission retest](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md).
-
-In the 4.7.5 cc-haha trials with MiniMax-M3.1-Flash, five registered goals passed the original Gate and independent business checks without extra handovers. Two ordinary goals stopped at permission prompts. Three registered tasks showed verified adoption and reuse of a method. The final Codex build passed targeted regressions. Its live task evidence comes from development builds. [Trial results and build IDs](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/cross-business-close.md)
+Three [cc-haha tasks on development builds](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-handoff.md) passed the original Gate and independent checks with no extra intervention. The separate review experiment did not establish a speedup. All six experimental settings remain off. [Earlier efficiency trials](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-decision-efficiency.md) · [Evidence by build](docs/history.md)
 
 ## Installation
 
@@ -169,6 +167,8 @@ bash scripts/goal_ctl.sh recover --project /ABS/project
 An ordinary goal needs no supervisor or routing file. The controller follows one current action. A pending worker keeps its ticket across turns, and an older command cannot dispatch it again. After a return, the controller checks the current files against the original contract. A proposed method can be reused within the goal only when another matching decision exists.
 
 For a recurring, explicitly authorized input source, use the [development driver](https://github.com/samirliu/goal-loop/tree/main/devtools/autonomy). It keeps a durable record of each batch and stays idle without new input. To assign models to specific nodes, register a trusted routing policy and explicitly attach the foreground driver. Separate worker receipts identify the requested model, observed model and actual contribution. The original Gate decides delivery. A successful experiment never changes the installed plugin.
+
+The [ordinary goal trial guide](https://github.com/samirliu/goal-loop/tree/main/devtools/autonomy#measure-one-ordinary-efficiency-change) explains how to diagnose repeated losses from real decisions and test one change in isolation. It measures elapsed time per qualified delivery, preserves independent acceptance and counts interventions. Missing results or authorization requests suspend further dispatch.
 
 ## Verification and development
 
