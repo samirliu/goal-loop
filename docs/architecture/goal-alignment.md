@@ -4,7 +4,7 @@
 
 **这一步服务于哪条原始要求？做完后，用什么证据判断离交付更近了？** 控制器在每次决定时都要回答这两个问题。只有剩余工作足以验证新方法的收益，才安排一次局部试用。交付条件齐备，立即请求原 Gate 终验。
 
-本文以 [4.7.12 实现提交 `f3b4047`](https://github.com/samirliu/goal-loop/tree/f3b4047603b6fd2f6c4c175b94daa8c4db5d2095) 与[验收记录](../evidence/agentic-loop-next-acceptance.md)为状态依据，图中 35 处引用固定到该提交。延续[统一执行状态](./goal-execution.md)和[防漂移设计](./continuous-self-improvement.md)。图中的全程目标对齐与独立方向审阅已纳入控制器和审阅边界：普通路径由确定性规则与控制器完成，不额外调用模型；独立方向审阅能力已完成但默认关闭。真实隔离采用和后续开发使用仍只到达 E0/E1。
+本文以 [4.7.13 实现提交 `6fb2b39`](https://github.com/samirliu/goal-loop/tree/6fb2b39a8d9b4c7852270ed0d075306fc5b097db) 与[验收记录](../evidence/agentic-loop-next-acceptance.md)为状态依据，图中 35 处引用固定到该提交。延续[统一执行状态](./goal-execution.md)和[防漂移设计](./continuous-self-improvement.md)。图中的全程目标对齐与独立方向审阅已纳入控制器和审阅边界：普通路径由确定性规则与控制器完成，不额外调用模型；独立方向审阅能力已完成但默认关闭。真实隔离采用和后续开发使用仍只到达 E0/E1。
 
 ## 1. 沿着一个目标读图
 

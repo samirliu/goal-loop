@@ -5,7 +5,7 @@
     "mode": "auto"
   },
   "meta": {
-    "title": "Goal Loop 4.7.12 · Architecture",
+    "title": "Goal Loop 4.7.13 · Architecture",
     "output": "docs/architecture/goal-loop.en.html",
     "quality_profile": "showcase",
     "locale": "en",
@@ -14,7 +14,7 @@
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
       "provider": "github",
-      "revision": "f3b4047603b6fd2f6c4c175b94daa8c4db5d2095"
+      "revision": "6fb2b39a8d9b4c7852270ed0d075306fc5b097db"
     },
     "legend": {
       "mode": "hidden"
@@ -114,24 +114,24 @@
       "label": "Acceptance criteria",
       "sublabel": "Obligations, scope, and order",
       "tag": "Setup",
-      "explanation": "An ordinary goal records each original obligation as an acceptance criterion; a registered goal keeps its authorized scope. Requested before-and-after checks keep their order. A self-authored check that only saw a missing new output can stay pending for calibration. An explicit initial: fail may preserve a required red baseline and must still pass at delivery.",
+      "explanation": "An ordinary goal records each original obligation as an acceptance criterion; a registered goal keeps its authorized scope. Requested before-and-after checks keep their order. A self-authored check that only saw a missing new output can stay pending for calibration. An explicit initial: fail may preserve a required red baseline and must still pass at delivery. Named .goal/checks checkers must exist and calibrate before approval; a draft checker that fails with its own code error is reported as BROKEN and stays repairable instead of being frozen.",
       "sources": [
         {
           "path": "scripts/goal_context.py",
           "line": 1071,
-          "end_line": 1111,
+          "end_line": 1112,
           "label": "Record the objective and criteria"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1969,
-          "end_line": 1980,
-          "label": "Preserve requested check order"
+          "line": 1973,
+          "end_line": 2017,
+          "label": "Require named checkers and preserve order"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 2147,
-          "end_line": 2213,
+          "line": 2186,
+          "end_line": 2252,
           "label": "Calibration for new outputs"
         }
       ],
@@ -166,8 +166,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1330,
-          "end_line": 1340,
+          "line": 1331,
+          "end_line": 1341,
           "label": "Ordinary view projects the controller decision"
         }
       ],
@@ -224,8 +224,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1754,
-          "end_line": 1803,
+          "line": 1755,
+          "end_line": 1804,
           "label": "Bind checks to revision, decision, and receipt"
         },
         {
@@ -294,8 +294,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1800,
-          "end_line": 1838,
+          "line": 1801,
+          "end_line": 1839,
           "label": "Settle prior decision and bind checks"
         }
       ],
@@ -310,7 +310,7 @@
       "label": "Evolve · Local trial",
       "sublabel": "Same criterion and unit",
       "tag": "Conditional",
-      "explanation": "Settle the previous decision first, then propose a reversible method only for the controller-selected criterion and work unit. Real tool actions show use and reuse; later original checks establish gain and protect passing criteria. A mismatched proposal is discarded, and a regression restores the verified method and rechecks affected work.",
+      "explanation": "Settle the previous decision first, then propose a reversible method only for the controller-selected criterion and work unit. Real tool actions show use and reuse; later original checks establish gain and protect passing criteria. A mismatched proposal is discarded, and a regression restores the verified method and rechecks affected work. Deeper generations require a real reuse of the parent in another work unit; a regression withdraws descendants and rechecks affected work.",
       "sources": [
         {
           "path": "scripts/goal_methods.py",
@@ -346,8 +346,8 @@
       "sources": [
         {
           "path": "scripts/goal_gate.sh",
-          "line": 1049,
-          "end_line": 1078,
+          "line": 1058,
+          "end_line": 1087,
           "label": "Evidence, review, and Gate verdict"
         },
         {

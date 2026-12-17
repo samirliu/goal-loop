@@ -2,13 +2,13 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Goal Loop 4.7.12 · 目标对齐与递归改进架构",
+    "title": "Goal Loop 4.7.13 · 目标对齐与递归改进架构",
     "locale": "zh-CN",
     "output": "docs/architecture/goal-alignment.html",
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
-      "revision": "f3b4047603b6fd2f6c4c175b94daa8c4db5d2095"
+      "revision": "6fb2b39a8d9b4c7852270ed0d075306fc5b097db"
     },
     "legend": {
       "mode": "auto",
@@ -50,8 +50,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1859,
-          "end_line": 1866,
+          "line": 1860,
+          "end_line": 1867,
           "label": "普通目标冻结原文与验收项"
         },
         {
@@ -196,8 +196,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1330,
-          "end_line": 1340,
+          "line": 1331,
+          "end_line": 1341,
           "label": "执行入口只投影当前决定"
         }
       ],
@@ -219,14 +219,14 @@
       "sources": [
         {
           "path": "scripts/goal_context.py",
-          "line": 1754,
-          "end_line": 1803,
+          "line": 1755,
+          "end_line": 1804,
           "label": "绑定检查版本及回执"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1825,
-          "end_line": 1848,
+          "line": 1826,
+          "end_line": 1849,
           "label": "证据缺口与修复定位"
         },
         {
@@ -285,7 +285,7 @@
       "type": "frontend",
       "label": "Evolve 局部试用",
       "sublabel": "可测、可退、有复用机会",
-      "explanation": "仅在仍有必要工作、父方法有实测损失、动作可授权撤销且尚有复用机会时试一处改变。由 Loop 在现有交付预算内派发。效果不足就结束试用，出现退化则恢复父方法并复验。",
+      "explanation": "仅在仍有必要工作、父方法有实测损失、动作可授权撤销且尚有复用机会时试一处改变。由 Loop 在现有交付预算内派发。效果不足就结束试用，出现退化则恢复父方法并复验。 更深的改进必须经过父版在另一工作单元的真实复用；退化时撤回后代、恢复最近有效父版并复验。",
       "sources": [
         {
           "path": "docs/architecture/goal-execution.md",
@@ -295,8 +295,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1871,
-          "end_line": 1888,
+          "line": 1872,
+          "end_line": 1889,
           "label": "普通目标的试用选择"
         },
         {
@@ -400,8 +400,8 @@
         },
         {
           "path": "scripts/goal_gate.sh",
-          "line": 1049,
-          "end_line": 1078,
+          "line": 1058,
+          "end_line": 1087,
           "label": "质量复核与最终判词"
         }
       ],
