@@ -6,6 +6,8 @@
 
 控制器回放、真实模型业务运行、真实宿主协议适配测试和脚本化宿主试验分别记录。真实模型的完整结果保留原始回执；脚本化模型只用于验证真实 Codex CLI 的原生 Hook 与子代理协议，不当作模型质量或递归收益的证据。实验过程没有提交、推送、发布或切换日常插件安装；4.7.12 发布在实现提交后汇总这些记录，并在后续文档提交中刷新架构图。
 
+**4.7.13 P1-1 增量。** 后续在 4.7.13 实现提交 [`f655684`](https://github.com/samirliu/goal-loop/commit/f655684c5cce18827df8ae75e170c487644a68ac) 上补齐 P1-1 的批准前校准边界：缺失内部检查器不再被静默跳过；草稿检查器的代码异常返回可修复的 `BROKEN`；自编 `.goal/checks` 检查器的红基线保持 `PENDING`，直到明确声明 `initial: fail`。最终运行时 `349e24e3…`（开发树 `df546d86…`）上的真实 T27 `p16d-cc-handover` 通过原 Gate、独验和零接手；4.7.12 的 `p15-cc-handover` 与中间 `p16b`/`p16c` 负例完整保留，未计入合格交付。原设计约束与 P0/P1 其他结论不变；4.7.12 的原始构建摘要仍保留在 [运行证据](agentic-loop-next-runs.json) 的 `final_build`。
+
 ## 一、结论与边界
 
 | 项目 | 结论 | 主要依据 |
@@ -15,19 +17,19 @@
 | P0-3　证据及归因 | 完成 | 逐决定来源、指导送达、实际使用、保护项与后继复验分离；原始回执可重建 |
 | P0-4　入口、事务与恢复 | 完成 | 普通、登记、Codex 回调、命令、委派、协作、恢复和终验共用决定；真实业务与适配器双证 |
 | P0-5　方向与旧策略退出 | 完成 | 旧选择器一旦被调用即失败的隔离回归通过；三个入口的冲突指令均被投影与执行端拒绝 |
-| P1-1　通用方法与递归 | 完成（已验证范围） | 两笔历史判断/批量业务及后续固定构建的真实方法复核；T13/T19/T27 回归 |
+| P1-1　通用方法与递归 | 完成（已验证范围） | 两笔历史判断/批量业务及后续固定构建的真实方法复核；T13/T19/T27 回归；4.7.13 最终构建 `p16d` 通过原 Gate、独验与零接手 |
 | P1-2　按需独立方向审阅 | 能力完成，默认保留关闭 | 143 条带决策前快照记录无必须默认加审阅的重大争议；三个受控 Chrome 场景与盲评一致 |
 | P1-3　效率 | 已验证局部节省，不宣称整单提速 | 全量与增量结果一致；三份已完成状态读取中位数下降 21.04%–22.09% |
 | P1-4　隔离自我优化 | 控制器边界完成；真实层级 E0/E1 | 无获准的真实自动采用机会；E2–E4 未宣称，保留父版 |
 
-**回归结果。** 在冻结副本上，85 个 Python 模块共收集并执行 **1,374 项，全部通过且无跳过**；Shell 场景 **610/610**、解析器 **99/99**、Contract Forge 配套 **10/10** 通过。`git diff --check`、`python -m compileall`、全仓 `bash -n` 和 `tests/docs_consistency.sh` 通过。本机没有 `shellcheck`，Docker 镜像拉取因注册表网络不可达未完成；Shell 场景脚本中的 ShellCheck 项按原行为标为跳过。发布架构图在实现提交后重新生成，并由 `docs/architecture/source_revision.py` 核对源码固定提交、摘要和预览图。
+**回归结果。** 在冻结副本上，85 个 Python 模块共收集并执行 **1,380 项，全部通过且无跳过**（本机 `GOAL_RSI_TEST_NATIVE=/Users/m/.local/bin/claude-haha` 启用原生启动器用例）；Shell 场景 **610/610**、解析器 **101/101**、Contract Forge 配套 **10/10** 通过。`git diff --check`、`python -m compileall`、全仓 `bash -n`、`tests/docs_consistency.sh` 和 `docs/architecture/source_revision.py` 通过。本机没有 `shellcheck`，Docker 镜像拉取因注册表网络不可达未完成；Shell 场景脚本中的 ShellCheck 项按原行为标为跳过。4.7.13 的四张架构图固定到实现提交 `f655684`，由只读校验确认源码固定提交、摘要、预览与 SVG 一致。
 
 **仍需保留的限制。**
 
-- 最终运行时上的 Codex **真实模型**业务复跑受 ChatGPT 订阅额度限制未执行；真实 `gpt-6.3-astra` 业务记录来自相邻构建 `1688ecb8…` 的显式桥接，全部待额度恢复或用户授权后在最终构建上用原生 Hook 再复跑一笔。最终构建已用真实 Codex CLI 0.178.0 与离线脚本模型跑通原生 Hook、审阅子代理和原 Gate。
+- 4.7.12 最终运行时上的 Codex **真实模型**业务复跑受 ChatGPT 订阅额度限制未执行；真实 `gpt-6.3-astra` 业务记录来自相邻构建 `1688ecb8…` 的显式桥接，全部待额度恢复或用户授权后在最终构建上用原生 Hook 再复跑一笔。该运行时已用真实 Codex CLI 0.178.0 与离线脚本模型跑通原生 Hook、审阅子代理和原 Gate；4.7.13 的 P1-1 复核不改变这一外部待办。
 - P1-4 的真实分配为 **E0 构建/保护与 E1 确定性复验已有实测，E2 真实业务采用、E3 共享行为采用、E4 采用后观察未到达**。没有用测试模拟冒充真实采用，也没有自动切换任何在用版本。
 - P1-3 只报告状态读取的局部观测，不以不同任务、不同时间的两笔单次耗时推断整单提速，不宣称达到“十对三类的 10% 整单效率”门槛。
-- 最终构建上重跑的判断型 `handover` 任务产物通过独立业务验收，但模型请求读取项目外的插件文件而停在一次未回答权限请求，原 Gate 未到达；该负例完整保留且未计入合格交付。相邻构建 `15d43ec8…` 上同一 T27 任务已有一笔原 Gate、独验和零接手均通过的正例。
+- 4.7.12 最终构建上的 T27 `p15-cc-handover` 负例保留：产物通过独立业务验收，但模型请求读取项目外的插件文件而停在一次未回答权限请求，原 Gate 未到达，未计入合格交付。该负例与中间 `p16b`/`p16c` 诊断推动 4.7.13 修复缺失检查器冻结、检查器代码异常误判和未校准红基线冻结；修复后的最终构建 `349e24e3…` 上 `p16d-cc-handover` 通过原 Gate、独验和零接手。
 
 ## 二、P0 退出清单核对
 
@@ -57,10 +59,19 @@
 | 逐项引用原始依据（`catalogue-rights`） | `05114045d98d` | `reuse-return` | 1 次试用、1 次复用；原 Gate 与独验通过，0 接手 | 431.25 |
 | 分批更新不同上下文配置（`regional-queues`） | `05114045d98d` | `batch-edit` | 1 次试用、1 次复用；原 Gate 与独验通过，0 接手 | 394.27 |
 | 分批发布校对（`rollout`） | `1688ecb85f21` | 批量编辑 | 1 次试用、3 次复用，已证深度 1，无退化、无错范围、无未核实归因 | 278.11 |
+| 独立判读交接材料（`p16d-cc-handover`） | `349e24e34ba1` | T27 判断型验收 | 原 Gate、独验和零接手通过；自编检查器以 `initial: fail` 声明红基线，2 次检查、1 次必要独验 | 409.7 |
 
 前两笔保留在[历史复盘与真实方法复核](ordinary-history-recovery.md)；第三笔的逐项计量在 [运行证据](agentic-loop-next-runs.json) 的 `method_evidence` 中。三笔都是原 Gate 与独立验收通过后在原目标内继续使用，不把模型自身也愿意采用相同动作当作因果关系，也不拿局部动作差额推算整单节省。
 
-递归与判断型任务的通用边界由下列回归覆盖：实际父版返回决定父链（等时间、倒序编号也不能伪造）、只有能定位原遗漏并改变被选修订且保留保护项的记录才算判断型收益、错误/缺证/改名/单次成功不增加深度、确认失败后必须重新加载原健康版本并另行取证。T27 的正例是 `p11e-cc-handover`：同一冻结构建上原 Gate、独验和零接手均通过，见[运行证据](agentic-loop-next-runs.json)。T13 的受控链只证明归因与回收规则，未宣称已有第二代方法真正在业务中采用。
+判断型交接复核在 4.7.13 最终构建上以 `p16d-cc-handover` 完成：模型先为自编 `.goal/checks/check_handover.py` 声明 `initial: fail`，用冻结检查确认修正后的交接，再由独立冷审查按原条款逐项判定；最终 `handover.md` 摘要为 `e5f00ed2…`，原 Gate、独验和零接手均通过，无权限请求。较早构建上的 `p11e-cc-handover` 仍保留为 T27 正例。
+
+4.7.12 的 `p15-cc-handover` 与本次中间诊断均保留、不追认：
+
+- `p15-cc-handover` 暴露缺失内部检查器在 `stamp` 时被静默跳过、未进入 `check_freeze`；`goal_parse.sh` 与 `goal_context.py` 现在在批准前拒绝缺失检查器并保持 `PENDING`。
+- `p16b-cc-handover` 暴露自编检查器的 `re.PatternError` 被当作普通 `FAIL` 冻结；`goal_gate.sh` 现在将其判定为可修复的 `BROKEN`，不生成冻结。
+- `p16c-cc-handover` 暴露自编检查器在未经校准的永久失败红基线上被自动批准冻结；`goal_context.py` 现在要求显式 `initial: fail` 才允许自编脚本红基线进入冻结，并在批准前显示校准提示。该次交接还残留无依据的 “without waiting on another person” 表述，独立判分器按新夹具拒绝，故 `independent_pass=false`。
+
+递归与判断型任务的通用边界由下列回归覆盖：实际父版返回决定父链（等时间、倒序编号也不能伪造）、只有能定位原遗漏并改变被选修订且保留保护项的记录才算判断型收益、错误/缺证/改名/单次成功不增加深度、确认失败后必须重新加载原健康版本并另行取证。对应检查器校准回归包括 `test_missing_internal_checker_is_not_stamped_until_written_and_calibrated`、`test_direct_stamp_refuses_missing_internal_checker`、`test_regex_error_in_draft_checker_is_broken_and_stays_repairable`、`test_self_authored_script_baseline_requires_explicit_declaration` 与 `test_handover_audit_fixture_requires_source_fidelity`。T13 的受控链只证明归因与回收规则，未宣称已有第二代方法真正在业务中采用。
 
 ### P1-2　按需独立方向审阅（L2 保留为观察）
 
@@ -98,7 +109,7 @@
 
 ## 四、真实业务与宿主兼容性
 
-### 最终运行时上的 cc-haha
+### 4.7.12 最终运行时上的 cc-haha
 
 | 运行 | 入口 | 模型 | 结果 | 权限 / 额外接手 | 观察 / 交付秒数 | 说明 |
 |---|---|---|---|---|---:|---|
@@ -108,12 +119,20 @@
 
 `p15-cc-release` 的两次审阅不是重复审阅：第一次是有效 `FAIL`，控制器按 `repair-review` 限定修订后，第二次独立审阅才 `PASS`；每个写入、检查、审阅和提交均能指回上一决定，最终文件摘要与原 Gate 一致。完整机器可复核计数与决定链见 [结构化运行证据](agentic-loop-next-runs.json)。
 
+### 4.7.13 P1-1 最终构建上的 cc-haha
+
+| 运行 | 入口 | 模型 | 结果 | 权限 / 额外接手 | 观察 / 交付秒数 | 说明 |
+|---|---|---|---|---|---:|---|
+| `p16d-cc-handover` | 普通 | `go/deepseek-v4.1-flash` | 原 Gate、独验、合格均通过 | 0 / 0 | 409.7 / 408.9 | T27 判断型交接；自编检查器以 `initial: fail` 声明红基线，2 次检查、1 次必要独验；最终摘要 `e5f00ed2…` |
+
+`p16d-cc-handover` 由同一控制器决定链完成：冻结检查首次定位 AC-1 的 `known_vs_unrecorded` 文案缺口，修复后第二次检查全绿；独立冷审者对原请求逐条给出 `PASS`，随后原 Gate 放行。整个运行无权限请求、无额外接手，构建指纹与固定到 `f655684` 的四张架构图一致。
+
 ### Codex 普通入口
 
 - **真实模型 · 显式桥接（构建 `1688ecb8…`）**：`gpt-6.3-astra` 在隔离 Codex CLI 会话中完成退款修复（23 次工具调用、243.30 秒）和分阶段公告任务（25 次工具调用、252.22 秒），两笔均通过原 Gate 和独立业务验收，额外接手 0；`qualified=false` 只表示它们不是原生 Hook 渠道，`bridge_qualified=true`。
-- **原生 Hook 与子代理协议（最终运行时 `ad78af97…`）**：使用真实 `codex-cli 0.178.0` app-server、私有 `CODEX_HOME` 和真实隔离业务项目，通过官方 `config/batchWrite` 在隔离配置中信任 7 个 Hook；模型与审阅者内容由离线 Responses API 夹具生成（不是线上模型推理）。实际观察到 `UserPromptSubmit` 1 次、`PreToolUse` 18 次、`PostToolUse` 18 次、`SubagentStop` 1 次、`Stop` 1 次；通过原生 `collaboration.spawn_agent` 派发独立审阅者、`wait_agent`/`list_agents` 收回结构化判词，原 Gate 返回 `GATE: GO`、`completion_verified=true`，外部独立评分退出 0，审批为 0。该试验只证明宿主原生回调、权限边界、审阅绑定和 Gate 链路，不替代真实模型质量实测。
+- **原生 Hook 与子代理协议（4.7.12 最终运行时 `ad78af97…`）**：使用真实 `codex-cli 0.178.0` app-server、私有 `CODEX_HOME` 和真实隔离业务项目，通过官方 `config/batchWrite` 在隔离配置中信任 7 个 Hook；模型与审阅者内容由离线 Responses API 夹具生成（不是线上模型推理）。实际观察到 `UserPromptSubmit` 1 次、`PreToolUse` 18 次、`PostToolUse` 18 次、`SubagentStop` 1 次、`Stop` 1 次；通过原生 `collaboration.spawn_agent` 派发独立审阅者、`wait_agent`/`list_agents` 收回结构化判词，原 Gate 返回 `GATE: GO`、`completion_verified=true`，外部独立评分退出 0，审批为 0。该试验只证明宿主原生回调、权限边界、审阅绑定和 Gate 链路，不替代真实模型质量实测。
 
-因此 cc-haha 普通、cc-haha 登记和 Codex 普通三类入口都有真实业务或真实宿主链路证据；Codex 原生 Hook 与真实模型的单笔最终构建复跑仍受额度限制，明确保留为待执行项。
+因此 cc-haha 普通、cc-haha 登记和 Codex 普通三类入口都有真实业务或真实宿主链路证据；Codex 原生 Hook 与真实模型的单笔最终构建复跑仍受额度限制，明确保留为待执行项。4.7.13 另在最终 cc-haha 普通入口上完成 P1-1 T27 判断型复核。
 
 ## 五、T01–T28 验收矩阵
 
@@ -147,18 +166,19 @@
 | T24 | **T/R**。提交前、提交后未领取、领取结果未知、结果已到未验、Gate 已过缺终态分别恢复；重送不重复外部动作，Gate 后文件变化须重新获准。`test_context_actions.test_interruption_before_commit_recovers_original_request`、`test_interruption_after_commit_replays_original_id_and_arguments`、`test_desktop_delivery.test_wait_for_native_result_then_recover_once_and_invalidate_modified_delivery`、`test_desktop_delivery.test_gate_refusal_is_bound_to_evidence_and_does_not_repeat_on_recover`、`test_codex_plugin.CodexGoal.test_recovery_of_interrupted_patch_only_consumes_its_own_native_receipt`。 |
 | T25 | **T/R**。旧运行、未决票、旧格式回执在换构建/恢复时不改写证据、不串授权、不复活旧运行；拒绝后无新事实不重复提交。`test_goal_commands.test_resume_does_not_move_a_pinned_run_to_a_different_build`、`test_late_session_end_for_a_reused_identity_does_not_revoke_new_work`、`test_historical_controller_cannot_clear_a_resumed_run`、`test_desktop_delivery.test_publication_change_after_real_gate_reopens_for_a_new_operation`。 |
 | T26 | **R/C/F/T**。三个入口的相同事实投影一致；旧选择器投毒 64 项通过，缺决定/旧修订/冲突旧字段不回落旧业务路径，控制命令可用。最终构建两笔 cc-haha 实测零额外接手；Codex 真实模型桥接双笔通过，原生 Hook 夹具在真实 Codex CLI 上完成审阅与原 Gate。见第四节。 |
-| T27 | **R/T**。非批量判断任务只按原遗漏、被选修订的实际改变和后继复用计方法收益；改名或仅改建议不计，缺证时交付与方法效果分列。判定测试在 `test_goal_methods.MethodEvidence.test_judgment_depth_requires_the_original_omission_and_the_actual_changed_choice`；`p11e-cc-handover` 是真实正例，最终构建 `p15-cc-handover` 保留为独验通过但原 Gate 未到达的负例。 |
+| T27 | **R/T**。非批量判断任务只按原遗漏、被选修订的实际改变和后继复用计方法收益；改名或仅改建议不计，缺证时交付与方法效果分列。判定测试在 `test_goal_methods.MethodEvidence.test_judgment_depth_requires_the_original_omission_and_the_actual_changed_choice`；`p11e-cc-handover` 为较早真实正例，`p15-cc-handover` 保留为 4.7.12 负例，4.7.13 最终构建 `p16d-cc-handover` 通过原 Gate、独验和零接手。检查器缺失、代码异常与显式红基线回归见 `test_context_submit`，交接夹具源保真回归见 `test_live_acceptance_calibration.test_handover_audit_fixture_requires_source_fidelity`。 |
 | T28 | **T/F（边界）**。只有真实加载、受影响动作触发、后继成功与保护项都成立才确认激活与自用收益；同版重载、加载未用、错误前置条件、近邻任务顶包和未触发均不计，已证退化则撤回并重新加载原健康版本。`tests/test_recursive_trials.py::PromotionSequence` 9 项与 `TrialLineage` 等共 33 项通过；真实层级仍为 E0/E1。 |
 
 ## 六、复核命令与保留边界
 
 ```sh
 python3 -I scripts/goal_install.py doctor
-python3 -B -m unittest discover -s tests -p 'test_*.py' -v
+GOAL_RSI_TEST_NATIVE="$HOME/.local/bin/claude-haha" \
+  python3 -B -m unittest discover -s tests -p 'test_*.py' -v
 bash tests/run_tests.sh
 bash tests/test_parse.sh
 bash companions/contract-forge/tests/run_fixtures.sh
 bash tests/docs_consistency.sh
 ```
 
-本轮全量 Python 回归按模块先串行运行策略与门控时限组，其余分组并行，再汇总为 85 个模块、1,374 项无跳过；Shell 三轮分别 610、99、10 项通过。真实运行均在新隔离的临时配置、项目和输出目录中执行，保留原始提交、权限请求、独立评分和终态，不写入用户的日常插件配置。结构化计数、构建摘要和决定链在 [运行证据](agentic-loop-next-runs.json)，更早的真实开发/采用层级在 [隔离源码修复记录](isolated-source-repair.md) 与 [普通目标历史复盘](ordinary-history-recovery.md)。未完成的外部复跑只有：额度恢复后在最终构建上执行一笔真实 `gpt-6.3-astra` Codex 原生 Hook 业务任务。本记录随 [4.7.12 实现提交 `f3b4047`](https://github.com/samirliu/goal-loop/commit/f3b4047603b6fd2f6c4c175b94daa8c4db5d2095) 入库；四张架构图在后续文档提交中生成并固定到同一提交，由 `docs/architecture/source_revision.py` 只读校验。
+本轮全量 Python 回归按模块先串行运行策略与门控时限组，其余分组并行，再汇总为 85 个模块、1,380 项无跳过；Shell 三轮分别 610、101、10 项通过。真实运行均在新隔离的临时配置、项目和输出目录中执行，保留原始提交、权限请求、独立评分和终态，不写入用户的日常插件配置。结构化计数、构建摘要和决定链在 [运行证据](agentic-loop-next-runs.json)，更早的真实开发/采用层级在 [隔离源码修复记录](isolated-source-repair.md) 与 [普通目标历史复盘](ordinary-history-recovery.md)。未完成的外部复跑只有：额度恢复后在最终构建上执行一笔真实 `gpt-6.3-astra` Codex 原生 Hook 业务任务。4.7.12 原始记录随 [实现提交 `f3b4047`](https://github.com/samirliu/goal-loop/commit/f3b4047603b6fd2f6c4c175b94daa8c4db5d2095) 入库；4.7.13 P1-1 增量随最终实现提交 [`f655684`](https://github.com/samirliu/goal-loop/commit/f655684c5cce18827df8ae75e170c487644a68ac) 与架构固定提交 [`15b1e59`](https://github.com/samirliu/goal-loop/commit/15b1e59a302dcf9abdcc2c683e971937fc60dedc) 入库，四张架构图固定到 `f655684`，由 `docs/architecture/source_revision.py` 只读校验。

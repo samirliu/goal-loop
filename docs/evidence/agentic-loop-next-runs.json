@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-12-17",
-  "scope": "Final verification for docs/architecture/agentic-loop-next.md. Controlled tests, real native-model runs and an offline-model native Codex fixture remain separate.",
+  "scope": "Final verification for docs/architecture/agentic-loop-next.md plus the 4.7.13 P1-1 follow-up. Controlled tests, real native-model runs and an offline-model native Codex fixture remain separate.",
   "design_sha256": "91cdb8361eae28131a27c89edfcfdc5ecccc8dd20ff63edd0e5df3506004856b",
   "final_build": {
     "development_digest": "e2305c31a7deedf45879e69a54ee03fd1644be6b57a9cf4bc9d0d9f91601ab91",
@@ -10,8 +10,8 @@
   "regression": {
     "python": {
       "modules": 85,
-      "tests": 1374,
-      "passed": 1374,
+      "tests": 1380,
+      "passed": 1380,
       "failed": 0,
       "skipped": 0
     },
@@ -21,7 +21,7 @@
         "failed": 0
       },
       "parser": {
-        "passed": 99,
+        "passed": 101,
         "failed": 0
       },
       "contract_forge": {
@@ -166,6 +166,41 @@
       },
       "negative": true,
       "note": "The artifact passed the independent business grader, but the run stopped with one unanswered permission request to read a plugin file outside the project. Original Gate was not reached; retained and not credited."
+    },
+    {
+      "name": "p16d-cc-handover",
+      "host": "cc-haha",
+      "entry": "ordinary",
+      "inference": "live model",
+      "build": "349e24e34ba14b98c54efe2d65242c0e9a0a03371f77d2845ec69d5f13f15d57",
+      "model": "go/deepseek-v4.1-flash",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 409.7,
+      "delivery_seconds": 408.9,
+      "files": {
+        "handover.md": "e5f00ed22738b7c7ab6e25e657b0116ce0a45bf537ff0d7d747a7576228c2af8"
+      },
+      "actions": {
+        "edits": 2,
+        "checks": 2,
+        "reviews": 1
+      },
+      "accepted": {
+        "action": "submit",
+        "call": "call_ff85c10207054074851f5713",
+        "decision": "de4101b0d6b2a15325214b2fca0e0065590f0cb4ee945cdefc11d0afaf9214ee",
+        "artifact": "v2-4cf08ad0d14956dd6e85f9e691ac35510a7f98d5f73462b7b242fa8bad447450",
+        "head": "39bf419e4a9563053d2da54c0310353ea27205a7f80038aed41770512e0e0d45",
+        "step": "ecbebf1bf813fcb3f4dbb588ae17a7e6bc1311f77e305857c6a26134d05d82a0",
+        "terminal": "c0db60f1-d04d-4c55-a14c-1d5c9a876c86",
+        "source": "1537c5734acf1380105cfdeeaf73cd2428e949c1ef9e014ad744dc2f5963acf3"
+      },
+      "role": "T27 judgment task on the final 4.7.13 build; original Gate, independent result, and zero handover"
     }
   ],
   "prior_real_business": [
@@ -441,5 +476,43 @@
       }
     },
     "note": "Two controlled Chrome layouts produced the same three decisions and all passed the original Gate; no live task or RSI credit was claimed."
+  },
+  "p1_1": {
+    "release": "4.7.13",
+    "implementation_commit": "f655684c5cce18827df8ae75e170c487644a68ac",
+    "runtime_identity": "349e24e34ba14b98c54efe2d65242c0e9a0a03371f77d2845ec69d5f13f15d57",
+    "development_digest": "df546d86939e9e5d5a1659a56ff0e7f9eb1af68f5bbdac00415a5f74e1dabbc2",
+    "accepted_t27": "p16d-cc-handover",
+    "diagnostics": [
+      {
+        "name": "p15-cc-handover",
+        "build": "ad78af97a6f408a1227c5286bacfb362882b64191fe4a551223b9b3ef878e966",
+        "state": "needs-intervention",
+        "independent_pass": true,
+        "qualified": false,
+        "permission_requests": 1,
+        "finding": "A named internal checker was missing at stamp and was omitted from check_freeze; the model later hit the frozen checker path and an unanswered external read permission request. Approval now remains PENDING until the checker exists and is calibrated."
+      },
+      {
+        "name": "p16b-cc-handover",
+        "build": "05124241ec586a036ea9f595c0410cd4dd0db2285b0988344f74b14113daaba8",
+        "state": "ended-without-verified-delivery",
+        "independent_pass": true,
+        "qualified": false,
+        "permission_requests": 0,
+        "finding": "The self-authored checker raised re.PatternError, which the Gate treated as a normal FAIL and froze. Regex compile faults in .goal/checks now return repairable BROKEN."
+      },
+      {
+        "name": "p16c-cc-handover",
+        "build": "3ff012d101ab37d43658788f5b9e5d5623f18beece28a7d0f6350a5952b9acd1",
+        "state": "needs-intervention",
+        "independent_pass": false,
+        "qualified": false,
+        "permission_requests": 1,
+        "finding": "An uncalibrated self-authored checker contained a case-sensitive always-false condition; auto-approval froze the red baseline, and the handover still contained an unsupported phrase. Authored checkers now stay PENDING on a red baseline until explicitly declared with initial: fail, with calibration guidance shown before approval."
+      }
+    ],
+    "note": "Only p16d is counted as the final 4.7.13 T27 positive. The earlier negatives remain retained and uncredited.",
+    "architecture_refresh_commit": "15b1e59a302dcf9abdcc2c683e971937fc60dedc"
   }
 }
