@@ -1,0 +1,593 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Goal Loop 4.7.12 · 目标对齐与递归改进架构",
+    "locale": "zh-CN",
+    "output": "docs/architecture/goal-alignment.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/samirliu/goal-loop.git",
+      "revision": "f3b4047603b6fd2f6c4c175b94daa8c4db5d2095"
+    },
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": {
+          "label": "用户与交付"
+        },
+        "backend": {
+          "label": "执行与度量"
+        },
+        "security": {
+          "label": "控制与裁决"
+        },
+        "database": {
+          "label": "目标状态"
+        },
+        "frontend": {
+          "label": "条件分支"
+        }
+      }
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "request",
+      "type": "external",
+      "label": "原始目标",
+      "sublabel": "要求、约束与授权",
+      "explanation": "保留原话与用户批准的变更。把每项交付义务和证据要求写入契约。后续计划变更不能抹去原要求。",
+      "sources": [
+        {
+          "path": "docs/architecture/continuous-self-improvement.md",
+          "line": 92,
+          "end_line": 94,
+          "label": "目标与契约"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1859,
+          "end_line": 1866,
+          "label": "普通目标冻结原文与验收项"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 342,
+          "end_line": 351,
+          "label": "登记目标原授权与原文"
+        }
+      ],
+      "pos": [
+        407,
+        40
+      ],
+      "size": [
+        136,
+        60
+      ]
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "统一目标状态",
+      "sublabel": "产物、方法与回执",
+      "explanation": "从原有账本投影当前有效事实。已通过的产物版本与已验证的方法版本分别记录，通过真实动作关联。审阅和等待回执进入下一次决定，过期回执只能核销旧操作。",
+      "sources": [
+        {
+          "path": "docs/architecture/goal-execution.md",
+          "line": 45,
+          "end_line": 57,
+          "label": "两类版本记录"
+        },
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 733,
+          "end_line": 786,
+          "label": "决定前事实快照"
+        },
+        {
+          "path": "docs/architecture/continuous-self-improvement.md",
+          "line": 127,
+          "end_line": 134,
+          "label": "回执去重与绑定"
+        }
+      ],
+      "pos": [
+        387,
+        165
+      ],
+      "size": [
+        176,
+        74
+      ]
+    },
+    {
+      "id": "align",
+      "type": "security",
+      "label": "目标对齐",
+      "sublabel": "每次决定核对原要求",
+      "explanation": "已落地。立约、计划动作、改变方法、接收回执和提交前均核对原要求、版本、权限和预期变化。普通判断由代码和控制器完成。遇到证据冲突或重大偏移风险才选择独立方向审阅；该能力默认关闭。",
+      "sources": [
+        {
+          "path": "docs/architecture/continuous-self-improvement.md",
+          "line": 540,
+          "end_line": 548,
+          "label": "已落地的目标对齐边界"
+        },
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 184,
+          "end_line": 330,
+          "label": "每次决定核对控制、缺口与反例"
+        },
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 544,
+          "end_line": 600,
+          "label": "唯一决定与方向边界"
+        }
+      ],
+      "pos": [
+        407,
+        310
+      ],
+      "size": [
+        136,
+        60
+      ]
+    },
+    {
+      "id": "control",
+      "type": "backend",
+      "label": "Loop 控制器",
+      "sublabel": "唯一业务派发方",
+      "explanation": "先收回执，再选一个授权动作。按原要求推进，修复回归，补齐缺证，或在有收益依据时改变下一项真实工作的方法。暂停与撤权优先。交付就绪即走原 Gate。",
+      "sources": [
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 544,
+          "end_line": 600,
+          "label": "唯一业务派发方"
+        },
+        {
+          "path": "docs/architecture/continuous-self-improvement.md",
+          "line": 127,
+          "end_line": 134,
+          "label": "统一决策约束"
+        },
+        {
+          "path": "docs/architecture/goal-execution.md",
+          "line": 30,
+          "end_line": 39,
+          "label": "工作与提交优先级"
+        }
+      ],
+      "pos": [
+        387,
+        441
+      ],
+      "size": [
+        176,
+        78
+      ]
+    },
+    {
+      "id": "work",
+      "type": "backend",
+      "label": "执行与修复",
+      "sublabel": "用当前方法完成工作",
+      "explanation": "按控制器的同一条指令执行。可直接交付、修复缺陷、做一次有区分力的诊断或执行获准试用。工具回执保留本次操作和产物身份。",
+      "sources": [
+        {
+          "path": "docs/architecture/goal-execution.md",
+          "line": 22,
+          "end_line": 25,
+          "label": "执行与证据职责"
+        },
+        {
+          "path": "docs/architecture/continuous-self-improvement.md",
+          "line": 131,
+          "end_line": 134,
+          "label": "宿主派发及复核"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1330,
+          "end_line": 1340,
+          "label": "执行入口只投影当前决定"
+        }
+      ],
+      "pos": [
+        42,
+        450
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "eval",
+      "type": "backend",
+      "label": "Evals 证据判定",
+      "sublabel": "原检查与必要的独验",
+      "explanation": "同时核对结果、受保护项和方法是否实际使用。每项记录通过、失败或待证。检查程序损坏时先恢复测量，不把缺证误判为产物缺陷。",
+      "sources": [
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1754,
+          "end_line": 1803,
+          "label": "绑定检查版本及回执"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1825,
+          "end_line": 1848,
+          "label": "证据缺口与修复定位"
+        },
+        {
+          "path": "docs/architecture/goal-execution.md",
+          "line": 22,
+          "end_line": 26,
+          "label": "原检查与审阅"
+        }
+      ],
+      "pos": [
+        42,
+        310
+      ],
+      "size": [
+        160,
+        60
+      ]
+    },
+    {
+      "id": "measure",
+      "type": "backend",
+      "label": "Metrics 进展度量",
+      "sublabel": "收益、成本和退化",
+      "explanation": "比较同一组义务和输入的失败集合及原指标。原有通过项退化优先处理。方法的局部收益和整项目标的交付效率分别核算。",
+      "sources": [
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 1100,
+          "end_line": 1186,
+          "label": "可比进展与退化"
+        },
+        {
+          "path": "docs/architecture/goal-execution.md",
+          "line": 51,
+          "end_line": 57,
+          "label": "方法结算与后继动作"
+        },
+        {
+          "path": "scripts/goal_methods.py",
+          "line": 782,
+          "end_line": 841,
+          "label": "方法采用、归因与回退"
+        }
+      ],
+      "pos": [
+        40,
+        172
+      ],
+      "size": [
+        164,
+        60
+      ]
+    },
+    {
+      "id": "method",
+      "type": "frontend",
+      "label": "Evolve 局部试用",
+      "sublabel": "可测、可退、有复用机会",
+      "explanation": "仅在仍有必要工作、父方法有实测损失、动作可授权撤销且尚有复用机会时试一处改变。由 Loop 在现有交付预算内派发。效果不足就结束试用，出现退化则恢复父方法并复验。",
+      "sources": [
+        {
+          "path": "docs/architecture/goal-execution.md",
+          "line": 63,
+          "end_line": 67,
+          "label": "试用资格"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 1871,
+          "end_line": 1888,
+          "label": "普通目标的试用选择"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 1725,
+          "end_line": 1740,
+          "label": "登记入口为同一决定选择方法"
+        }
+      ],
+      "pos": [
+        220,
+        588
+      ],
+      "size": [
+        156,
+        60
+      ]
+    },
+    {
+      "id": "review",
+      "type": "frontend",
+      "label": "独立方向审阅",
+      "sublabel": "高风险时只读复核",
+      "explanation": "复用独立读者的票据机制，检查下一步能否改变原始验收结果。只回传证据和建议。不能改目标、发业务指令、批准交付或替代原要求的质量审阅。",
+      "sources": [
+        {
+          "path": "docs/architecture/continuous-self-improvement.md",
+          "line": 540,
+          "end_line": 548,
+          "label": "按需方向复核的落地边界"
+        },
+        {
+          "path": "scripts/goal_host.py",
+          "line": 3286,
+          "end_line": 3307,
+          "label": "复用独立审阅票据"
+        },
+        {
+          "path": "scripts/goal_quality.py",
+          "line": 278,
+          "end_line": 304,
+          "label": "方向意见不能充当交付判词"
+        }
+      ],
+      "pos": [
+        229,
+        310
+      ],
+      "size": [
+        136,
+        60
+      ]
+    },
+    {
+      "id": "hold",
+      "type": "frontend",
+      "label": "等待与恢复",
+      "sublabel": "保留原票与恢复条件",
+      "explanation": "暂停、撤权、外部结果未定或没有可执行动作时，保留明确的恢复条件。独立且已获授权的其他工作可以继续。收到有效的新证据或控制变化后重算。",
+      "sources": [
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 184,
+          "end_line": 230,
+          "label": "等待、控制与独立工作"
+        },
+        {
+          "path": "docs/architecture/continuous-self-improvement.md",
+          "line": 507,
+          "end_line": 517,
+          "label": "控制优先与停止空转"
+        },
+        {
+          "path": "scripts/goal_commands.py",
+          "line": 373,
+          "end_line": 434,
+          "label": "恢复保留原预算与在途状态"
+        }
+      ],
+      "pos": [
+        585,
+        310
+      ],
+      "size": [
+        136,
+        60
+      ]
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "原 Gate 终验",
+      "sublabel": "按批准的契约裁决",
+      "explanation": "检查当前产物和全部必需证据。拒绝时把具体原因交还控制器。通过才允许对应版本结算。方向审阅不能授予通过，方法试用也不能延迟已合格交付。",
+      "sources": [
+        {
+          "path": "docs/architecture/goal-execution.md",
+          "line": 34,
+          "end_line": 39,
+          "label": "交付与拒绝路径"
+        },
+        {
+          "path": "scripts/goal_gate.sh",
+          "line": 1049,
+          "end_line": 1078,
+          "label": "质量复核与最终判词"
+        }
+      ],
+      "pos": [
+        760,
+        450
+      ],
+      "size": [
+        136,
+        60
+      ]
+    },
+    {
+      "id": "delivery",
+      "type": "external",
+      "label": "交付结果",
+      "sublabel": "版本与宿主完成凭证",
+      "explanation": "交付通过 Gate 的确切版本。普通目标和登记目标各保留原始宿主完成凭证。另有独立业务验收时，继续按同版本单独记录。",
+      "sources": [
+        {
+          "path": "docs/architecture/continuous-self-improvement.md",
+          "line": 448,
+          "end_line": 454,
+          "label": "各宿主的完成凭证"
+        },
+        {
+          "path": "docs/architecture/goal-execution.md",
+          "line": 22,
+          "end_line": 26,
+          "label": "独立业务验收"
+        },
+        {
+          "path": "scripts/goal_delivery.py",
+          "line": 2509,
+          "end_line": 2545,
+          "label": "匹配最终文件、Gate 与宿主终态"
+        }
+      ],
+      "pos": [
+        760,
+        588
+      ],
+      "size": [
+        136,
+        60
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "request-state",
+      "from": "request",
+      "to": "state",
+      "label": "立约",
+      "variant": "emphasis"
+    },
+    {
+      "id": "state-align",
+      "from": "state",
+      "to": "align",
+      "label": "有效事实",
+      "variant": "emphasis"
+    },
+    {
+      "id": "align-control",
+      "from": "align",
+      "to": "control",
+      "label": "方向与依据",
+      "variant": "emphasis"
+    },
+    {
+      "id": "control-work",
+      "from": "control",
+      "to": "work",
+      "label": "直接推进",
+      "variant": "emphasis"
+    },
+    {
+      "id": "work-eval",
+      "from": "work",
+      "to": "eval",
+      "label": "真实回执",
+      "variant": "emphasis"
+    },
+    {
+      "id": "eval-measure",
+      "from": "eval",
+      "to": "measure",
+      "label": "有效判定",
+      "variant": "emphasis"
+    },
+    {
+      "id": "measure-state",
+      "from": "measure",
+      "to": "state",
+      "label": "更新进展",
+      "variant": "emphasis"
+    },
+    {
+      "id": "control-method",
+      "from": "control",
+      "to": "method",
+      "label": "满足试用条件",
+      "variant": "default"
+    },
+    {
+      "id": "method-work",
+      "from": "method",
+      "to": "work",
+      "label": "原票试用",
+      "variant": "default"
+    },
+    {
+      "id": "control-review",
+      "from": "control",
+      "to": "review",
+      "label": "重大疑点",
+      "variant": "default"
+    },
+    {
+      "id": "review-state",
+      "from": "review",
+      "to": "state",
+      "label": "复核意见",
+      "variant": "default"
+    },
+    {
+      "id": "control-hold",
+      "from": "control",
+      "to": "hold",
+      "label": "暂不可做",
+      "variant": "default"
+    },
+    {
+      "id": "hold-state",
+      "from": "hold",
+      "to": "state",
+      "label": "条件恢复",
+      "variant": "default"
+    },
+    {
+      "id": "control-gate",
+      "from": "control",
+      "to": "gate",
+      "label": "证据齐备",
+      "variant": "security"
+    },
+    {
+      "id": "gate-state",
+      "from": "gate",
+      "to": "state",
+      "label": "拒绝原因",
+      "variant": "default"
+    },
+    {
+      "id": "gate-delivery",
+      "from": "gate",
+      "to": "delivery",
+      "label": "通过",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "主线 · 只做有依据的工作",
+      "items": [
+        "先找一项未完成的原要求，再选能改变结果的动作。",
+        "执行、验证、度量后回到同一份目标状态。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "方向 · 已落地的控制职责",
+      "items": [
+        "核对原要求贯穿决策。高风险时才选择独立方向审阅。",
+        "普通路径由控制器和规则完成，独立方向审阅默认关闭。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "试用 · 有条件地改进方法",
+      "items": [
+        "用原任务中的真实机会验证，退化就回退并复验。",
+        "验收就绪即交付，原 Gate 保留最终裁决权。"
+      ]
+    }
+  ]
+}

@@ -1,33 +1,37 @@
 {
   "archify_version": "3.3.4",
-  "plugin_version": "4.7.11",
+  "plugin_version": "4.7.12",
+  "index": "README.md",
   "entry": "goal-loop.html",
   "specification": "goal-execution.md",
-  "source_revision": "0acf63e9582731d4b7419e4df0fbcf8ad486b2a4",
+  "source_revision": "f3b4047603b6fd2f6c4c175b94daa8c4db5d2095",
   "sources": {
-    "scripts/goal_host.py": "d8896651875b35309cf84bfcca7db0755981b1066938658ffe7eb2c9ea5d1336",
-    "scripts/goal_delivery.py": "aee4969fa19dcbc40565eb4bc78909d960ccb040bc967236b487bd3471fffec0",
-    "scripts/goal_context.py": "52d557d33c49edfd61623dbbd68ec7b59f128f75ff5525365b2807d302bc2be2",
-    "scripts/goal_feedback.py": "58932b77b2514d342b6d8f12951b23e0afede5b848f35b1f383a0763cc161b69",
-    "scripts/goal_model_route.py": "785ab8fde80da1f28a28e97d7a52e1dfde766594dd08d762b21b7d079c8276d5",
-    "scripts/goal_delegate.py": "a27e915faa718935f9147cfd76d877fa124fd27965d845f683878670d072a069",
-    "scripts/goal_quality.py": "216468c52a75422d0bd788582ccbf6dd2b76498349a1c8ae9c61c8fae64b7a6c",
-    "scripts/goal_methods.py": "f403433f516547ea194dc194add682e584ba649789df347b3369d789c7723593",
-    "scripts/goal_gate.sh": "74c5e64e471cedfe421e94b8ad8e6c705d5e6dc33ec267b8eb39e3772d2609b4",
-    "devtools/autonomy/evaluate.py": "2053619850c9a72fe6b2e73aea56a214ed9270fc159ed96d88a9f40c73b5b5e8",
-    "devtools/autonomy/episodes.py": "e99a61c9d912e961238543db4a071c4dac9dbd250de9c4a1443930a49fc1740f",
     "devtools/autonomy/actions.py": "1e901eddfb9c17c0cd5aca6fcac41e0dfba9714a86f539dbe7d4e383a29db671",
-    "devtools/autonomy/improve.py": "5d885aa9c85dfff9fe5cde606b5f83e99bf2cf6d6e25a87dbd234bb08f2b757c",
-    "scripts/goal_commands.py": "d0c0bc3c432189b26a5ac24781c323d3a19afea1720019f32b25cd2bddb13079"
+    "devtools/autonomy/episodes.py": "9a4ca850f0849f220c7c94520d8092b25e2ff7b3b937c61cdfdb39546b723cee",
+    "devtools/autonomy/evaluate.py": "2053619850c9a72fe6b2e73aea56a214ed9270fc159ed96d88a9f40c73b5b5e8",
+    "devtools/autonomy/improve.py": "05303b7ecec917a1d83b74b350e407a42c10c9302fec611bd4b33f63c4f14aa0",
+    "devtools/delivery_metrics.py": "0c6ac6182f800cf33b3fb72d974699f081321372fc80bdd09ccac56170d8a31f",
+    "docs/architecture/continuous-self-improvement.md": "a6d8149e20869f56a200dadcab1a47f8e2da6019f5704086b2c0c11a4ff4797f",
+    "docs/architecture/goal-execution.md": "db444251e64218038233dde63703210018cd91b5907bf5525b29366c27e72fa4",
+    "scripts/goal_commands.py": "73c0587d025a5e52dc5b856a5809300f841a8e0e8dd1e9741ddd4955fee32c65",
+    "scripts/goal_context.py": "0a1fc27a06c0bb7e8e67340e3b85d4fdc39fb0703bab7b2c7692684b7f37f200",
+    "scripts/goal_delegate.py": "5751af92bc18e7d93b762fc3d58b540b3ea720debf8fad8464bc8610716fc40c",
+    "scripts/goal_delivery.py": "60a282a7bba2b99ce07114f8799c8cb9ea3bd8973431b981d99d72f04ad6461d",
+    "scripts/goal_feedback.py": "789ec32f10e8851acb170842f686e6172ccd28d69c0d2165b50e39d497f46e5c",
+    "scripts/goal_gate.sh": "74c5e64e471cedfe421e94b8ad8e6c705d5e6dc33ec267b8eb39e3772d2609b4",
+    "scripts/goal_host.py": "5ddf6c0d591b95ddfa7a5c55f7e21eae8daf1d64929755260c264cbfed6490be",
+    "scripts/goal_methods.py": "c7b97c2083d4a6433066cfe1b85f0d04a1127ef3d61beb15148b239c60f87f23",
+    "scripts/goal_model_route.py": "790999fe805173ea4541ca710c233c058cc970a14c39218cc7b8430bcf91f801",
+    "scripts/goal_quality.py": "b3600b9d795ae0441fc70ade2f691624971857e797f682cc0deb18c8d4830438"
   },
   "diagrams": {
     "goal-loop": {
       "type": "architecture",
       "locale": "zh-CN",
       "definition": "src/goal-loop.json",
-      "definition_sha256": "4119a1458b1bb5d760858d6744fa32ffe75c96d6afe107ceec026dcf19b96c01",
+      "definition_sha256": "14b7e5756d5c48a71078ba6fc27f1716b6fc64b53e7e8ffe97704316f2cb3b74",
       "html": "goal-loop.html",
-      "html_sha256": "084734b873cc5b464c4cfa792fff5946cd5bfe4dda23c2daf219e78cffe6725b",
+      "html_sha256": "c06e1fe0b406623d0fe23dd8ca4135b2fd06964c70acc0b188f372f6e8ca3b10",
       "source_references": 36,
       "gates": {
         "validate": "pass",
@@ -35,11 +39,12 @@
         "check": "pass",
         "browser-check": "pass"
       },
+      "doc": "README.zh-CN.md",
       "preview": {
         "path": "goal-loop-preview.png",
-        "sha256": "78d798b26ef11a143911887a84b9be1b19e8a19d8cdf4aa93cb57f9256ec4c50",
+        "sha256": "4bb103c3e518cb02c5c1f96d0ba818397c2d48b9da426e8bde6cb83400f9111c",
         "source_capture": "goal-loop.visual-check.1440x900.light.png",
-        "source_sha256": "7d8e65cfa31cc42d478ede701ddc836876545fdd6a6a384fb2cbe73195ce78cb",
+        "source_sha256": "e61c1242b4f08cd330b6794ce3b31520f3b115e4709ddb8316b3c07e3a27c032",
         "crop": {
           "x": 188,
           "y": 97,
@@ -59,9 +64,9 @@
       "type": "architecture",
       "locale": "en",
       "definition": "src/goal-loop.en.json",
-      "definition_sha256": "6381885564fab0fdae03226942de89d7698332d543b5be3911705ba2282ba7cb",
+      "definition_sha256": "5c9f385be8dcc497549d0e2f8dea27518aace46cf19266123df7da754246cfff",
       "html": "goal-loop.en.html",
-      "html_sha256": "a2b8d670913143bbf2b422ad54ebe96f13eab38c394b70e4859310303a69495e",
+      "html_sha256": "a0c19df6b7454a3acb46a34139999c3ddf56abcc4e1ced365cec287ab2f59c71",
       "source_references": 36,
       "gates": {
         "validate": "pass",
@@ -69,11 +74,12 @@
         "check": "pass",
         "browser-check": "pass"
       },
+      "doc": "README.md",
       "preview": {
         "path": "goal-loop.en-preview.png",
-        "sha256": "e202f8cf5061e0a24f6a605f1b239d38a730a396b9258d7075eb560c1e22ac9d",
+        "sha256": "2a57b6a05beb14df9029c8b8cbc8a04af825b9b52e20df9cc6a3066d33ece2f0",
         "source_capture": "goal-loop.en.visual-check.1440x900.light.png",
-        "source_sha256": "6b9b1b115c3c3992e5c31dd229d9faf3c45d4aa08ab46a5dbe74cb228d3258c6",
+        "source_sha256": "49267819d7715ebd8faeab223256e630afbb90eaf0f41098d23cf2117ab88f75",
         "crop": {
           "x": 186,
           "y": 97,
@@ -88,13 +94,71 @@
           "captures": "pass"
         }
       }
+    },
+    "agentic-loop-next": {
+      "type": "architecture",
+      "locale": "zh-CN",
+      "definition": "src/agentic-loop-next.json",
+      "definition_sha256": "c1ae18338f67a09ba639d66853d6a75b76f4973bdafcc5bb1cf3a901b00843d8",
+      "html": "agentic-loop-next.html",
+      "html_sha256": "b97497dd499971e18de578d9fb608eb0c3fdd9d24cedd8fbe0929fd80668f7d6",
+      "source_references": 35,
+      "gates": {
+        "validate": "pass",
+        "deliver": "pass",
+        "check": "pass",
+        "browser-check": "pass"
+      },
+      "doc": "agentic-loop-next.md",
+      "svg": "agentic-loop-next.svg",
+      "svg_sha256": "9209cbd9531a27b82de085deb2b1342832b3dc640e59d43815560e030a2a58cc",
+      "visual": {
+        "source_capture": "agentic-loop-next.visual-check.1440x900.light.png",
+        "source_sha256": "74dea2d56916bdcb010ae5c7282a2e6d73fda599483bcf65c1dfb06d241f9a0f",
+        "checks": {
+          "containment": "pass",
+          "readability": "pass",
+          "viewerChrome": "pass",
+          "themeStates": "pass",
+          "captures": "pass"
+        }
+      }
+    },
+    "goal-alignment": {
+      "type": "architecture",
+      "locale": "zh-CN",
+      "definition": "src/goal-alignment.json",
+      "definition_sha256": "50d9ff71051f0c45442ef710f6b86895249bafb28431f26944b8f4523928fd46",
+      "html": "goal-alignment.html",
+      "html_sha256": "57171eb46340b296858838cc130a08d3145a70622fd3d73fe8ca19a69aee9349",
+      "source_references": 35,
+      "gates": {
+        "validate": "pass",
+        "deliver": "pass",
+        "check": "pass",
+        "browser-check": "pass"
+      },
+      "doc": "goal-alignment.md",
+      "svg": "goal-alignment.svg",
+      "svg_sha256": "3d7aa8485c6e3c8d831a918dc1f5e6b943f961e64f39f6beec44ccff68237ce6",
+      "visual": {
+        "source_capture": "goal-alignment.visual-check.1440x900.light.png",
+        "source_sha256": "653ebe93aa5b50640cdd85acd75a918c7b54e0b11cc24de2c97491bcc38ca407",
+        "checks": {
+          "containment": "pass",
+          "readability": "pass",
+          "viewerChrome": "pass",
+          "themeStates": "pass",
+          "captures": "pass"
+        }
+      }
     }
   },
   "preview": {
     "path": "goal-loop-preview.png",
-    "sha256": "78d798b26ef11a143911887a84b9be1b19e8a19d8cdf4aa93cb57f9256ec4c50",
+    "sha256": "4bb103c3e518cb02c5c1f96d0ba818397c2d48b9da426e8bde6cb83400f9111c",
     "source_capture": "goal-loop.visual-check.1440x900.light.png",
-    "source_sha256": "7d8e65cfa31cc42d478ede701ddc836876545fdd6a6a384fb2cbe73195ce78cb",
+    "source_sha256": "e61c1242b4f08cd330b6794ce3b31520f3b115e4709ddb8316b3c07e3a27c032",
     "crop": {
       "x": 188,
       "y": 97,

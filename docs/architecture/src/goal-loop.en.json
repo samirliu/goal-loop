@@ -5,7 +5,7 @@
     "mode": "auto"
   },
   "meta": {
-    "title": "Goal Loop 4.7.11 · Architecture",
+    "title": "Goal Loop 4.7.12 · Architecture",
     "output": "docs/architecture/goal-loop.en.html",
     "quality_profile": "showcase",
     "locale": "en",
@@ -14,7 +14,7 @@
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
       "provider": "github",
-      "revision": "0acf63e9582731d4b7419e4df0fbcf8ad486b2a4"
+      "revision": "f3b4047603b6fd2f6c4c175b94daa8c4db5d2095"
     },
     "legend": {
       "mode": "hidden"
@@ -33,7 +33,7 @@
           "metrics",
           "gate"
         ],
-        "note": "Check each revision against the request. Only the original Gate can accept delivery."
+        "note": "Every entry projects the same decision. Check each revision against the original request; only the original Gate can accept delivery."
       },
       {
         "id": "evidence",
@@ -45,7 +45,7 @@
           "review",
           "gate"
         ],
-        "note": "Passing checks leave any required review and missing evidence to resolve."
+        "note": "Delivery review checks the original text and preserves valid findings; direction review is shown in the dedicated diagram."
       },
       {
         "id": "local",
@@ -57,7 +57,7 @@
           "metrics",
           "evolve"
         ],
-        "note": "Use the actual action and the next original check to assess a method."
+        "note": "A method is bound to the selected criterion and work unit; actual actions and later original checks decide adoption, reuse, or withdrawal."
       },
       {
         "id": "audit",
@@ -67,7 +67,7 @@
           "score",
           "experiment"
         ],
-        "note": "Score independent acceptance separately. An authorized trial cannot change a past delivery."
+        "note": "Recompute delivery and decision attribution offline. Isolated trials need separate authorization and never change the daily installation."
       }
     ]
   },
@@ -75,27 +75,27 @@
     {
       "id": "entry",
       "type": "frontend",
-      "label": "Original request",
-      "sublabel": "Ordinary or registered",
+      "label": "Original request and entries",
+      "sublabel": "Ordinary hosts or registered desktop",
       "tag": "Intake",
-      "explanation": "Claude Code, cc-haha and Codex accept ordinary goals. A registered desktop goal in cc-haha requires an authorized objective, writable files and checks. The host handles management commands before it starts any goal work.",
+      "explanation": "Ordinary goals start in Claude Code, cc-haha, or Codex. cc-haha also supports registered desktop goals with an authorized objective, writable files, and checks. The host handles management commands first. Every entry supplies attributable facts to the same controller and projects the same decision.",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 3990,
-          "end_line": 4018,
+          "line": 4004,
+          "end_line": 4091,
           "label": "Native command handling"
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 4116,
-          "end_line": 4154,
-          "label": "Ordinary and registered entry"
+          "line": 4324,
+          "end_line": 4360,
+          "label": "Native entry detection and command routing"
         },
         {
           "path": "scripts/goal_delivery.py",
-          "line": 269,
-          "end_line": 300,
+          "line": 331,
+          "end_line": 359,
           "label": "Registered session binding"
         }
       ],
@@ -112,27 +112,27 @@
       "id": "contract",
       "type": "security",
       "label": "Acceptance criteria",
-      "sublabel": "Scope and check order",
+      "sublabel": "Obligations, scope, and order",
       "tag": "Setup",
-      "explanation": "Registered goals use the authorized scope. An ordinary draft can stay pending when its check sees only a missing new file or fails on a fresh deliverable. An explicit before-and-after check needs a measured initial version. A draft smoke test alone cannot prove that baseline.",
+      "explanation": "An ordinary goal records each original obligation as an acceptance criterion; a registered goal keeps its authorized scope. Requested before-and-after checks keep their order. A self-authored check that only saw a missing new output can stay pending for calibration. An explicit initial: fail may preserve a required red baseline and must still pass at delivery.",
       "sources": [
         {
           "path": "scripts/goal_context.py",
-          "line": 1810,
-          "end_line": 1840,
-          "label": "Draft and checkpoint guidance"
+          "line": 1071,
+          "end_line": 1111,
+          "label": "Record the objective and criteria"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1841,
-          "end_line": 1888,
+          "line": 1969,
+          "end_line": 1980,
+          "label": "Preserve requested check order"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 2147,
+          "end_line": 2213,
           "label": "Calibration for new outputs"
-        },
-        {
-          "path": "scripts/goal_context.py",
-          "line": 1898,
-          "end_line": 1935,
-          "label": "Preflight and baseline instructions"
         }
       ],
       "pos": [
@@ -147,28 +147,28 @@
     {
       "id": "loop",
       "type": "backend",
-      "label": "Loop · Next action",
-      "sublabel": "Act, repair, wait or submit",
+      "label": "Loop · One decision",
+      "sublabel": "Pick one action or wait",
       "tag": "Live",
-      "explanation": "The controller uses the goal, current files, open criteria and pending work to select one action. Pause, stale ownership, exhausted budgets or pending permission take precedence. Resolve measurement gaps first. Only demonstrably independent checks may advance while an external dependency is pending.",
+      "explanation": "goal_feedback.decide reads bound facts, handles pause, in-flight work, regressions, missing evidence, and delivery readiness first, and selects one business intent. Ordinary views, registered callbacks, Codex, delegation, and crew project that execution_route instead of selecting another action. Independent direction review is optional in disputed cases and adds no model call on the normal path.",
       "sources": [
         {
           "path": "scripts/goal_feedback.py",
-          "line": 51,
-          "end_line": 95,
-          "label": "Action priority and independent work"
+          "line": 184,
+          "end_line": 330,
+          "label": "Select one intent from controls, gaps, progress"
+        },
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 544,
+          "end_line": 600,
+          "label": "Single decision entry and execution route"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1317,
-          "end_line": 1363,
-          "label": "Baseline, pending work and dispatch"
-        },
-        {
-          "path": "scripts/goal_context.py",
-          "line": 1944,
-          "end_line": 1977,
-          "label": "Revision-bound submission"
+          "line": 1330,
+          "end_line": 1340,
+          "label": "Ordinary view projects the controller decision"
         }
       ],
       "pos": [
@@ -182,25 +182,25 @@
       "label": "Host tools and routing",
       "sublabel": "Host or assigned worker",
       "tag": "Action",
-      "explanation": "The host runs the action by default. A separate worker needs an authorized route, matching capabilities and an attached driver. Reuse its ticket while it runs. Follow configured fallback or wait if the route is unavailable. Verify the returned files. The host blocks an edit if the required baseline is missing.",
+      "explanation": "The current host executes by default. Node routing only chooses an executor or wait; it cannot select another business objective, and work in flight keeps its ticket. Delegation, crew, and external executors recheck the decision, authority, capabilities, and revision before claiming. Returned files are verified. An edit is blocked if the original required baseline is missing.",
       "sources": [
         {
           "path": "scripts/goal_model_route.py",
-          "line": 169,
-          "end_line": 227,
-          "label": "Node capabilities and fallback"
+          "line": 174,
+          "end_line": 232,
+          "label": "Routing narrows by capability and fallback"
         },
         {
           "path": "scripts/goal_delegate.py",
-          "line": 247,
-          "end_line": 284,
-          "label": "Dispatch, collect and recheck"
+          "line": 218,
+          "end_line": 259,
+          "label": "Dispatch or collect the authorized ticket"
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 2245,
-          "end_line": 2289,
-          "label": "Edit guard for the original baseline"
+          "line": 2412,
+          "end_line": 2459,
+          "label": "Edit guard for the original scope and baseline"
         }
       ],
       "pos": [
@@ -212,27 +212,27 @@
       "id": "evals",
       "type": "security",
       "label": "Evals · Check files",
-      "sublabel": "Original checks by revision",
+      "sublabel": "Checks bound by revision",
       "tag": "Check",
-      "explanation": "The plugin runs the original checks against the selected artifact and verifies the contract and ledger revision. A witnessed check on the original inputs can establish a required baseline. Passing checks still leave plan items, pending work and required review to resolve.",
+      "explanation": "Original checks run against the current artifact. Each result is bound to its revision, decision, and call origin, and settles the prior decision. A witnessed original command over unchanged inputs can establish a required baseline; pre-approval smoke tests are recorded separately. Passing checks still leave plan items, in-flight work, missing evidence, or required review to resolve.",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 2173,
-          "end_line": 2227,
-          "label": "Initial files and observed commands"
+          "line": 2369,
+          "end_line": 2389,
+          "label": "Bind the initial pre-edit checkpoint"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1489,
-          "end_line": 1533,
-          "label": "Bind checks to the current artifact"
+          "line": 1754,
+          "end_line": 1803,
+          "label": "Bind checks to revision, decision, and receipt"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1402,
-          "end_line": 1454,
-          "label": "Review and delivery readiness"
+          "line": 235,
+          "end_line": 280,
+          "label": "Bind receipts to the current artifact"
         }
       ],
       "pos": [
@@ -246,24 +246,24 @@
       "label": "Independent review",
       "sublabel": "Check each original clause",
       "tag": "If required",
-      "explanation": "A native reviewer claims a ticket bound to the task and revision. The receipt records the files shown. For an ordinary goal, a pass without a file citation can reopen just the assigned clause. The reviewer may withdraw it. Other valid findings remain. An unresolved defect or missing evidence blocks delivery.",
+      "explanation": "A delivery ticket binds the original request, contract, artifact, and reviewer, and records the digest of material shown. A pass without a file citation can reopen just that original clause while other valid findings remain. Direction review uses a separate purpose and receipt and cannot serve as a delivery verdict; the dedicated diagram covers its default-off boundary.",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 3000,
-          "end_line": 3056,
-          "label": "Reader identity and receipt"
+          "line": 3286,
+          "end_line": 3307,
+          "label": "Bind review materials to the ticket"
         },
         {
           "path": "scripts/goal_quality.py",
-          "line": 419,
-          "end_line": 451,
+          "line": 405,
+          "end_line": 448,
           "label": "Reopen the exact uncited clause"
         },
         {
           "path": "scripts/goal_quality.py",
-          "line": 569,
-          "end_line": 606,
+          "line": 632,
+          "end_line": 704,
           "label": "Merge the replacement finding"
         }
       ],
@@ -276,27 +276,27 @@
       "id": "metrics",
       "type": "database",
       "label": "Metrics · Progress",
-      "sublabel": "Cases and regressions",
+      "sublabel": "Cases, regressions, attribution",
       "tag": "Feedback",
-      "explanation": "Compare observations within the same scope. A shrinking set of failures on comparable cases supports continued repair. Regressions take priority. Repeated failures on unchanged files can call for diagnosis. Records distinguish the decision, subsequent action and observed result.",
+      "explanation": "Decision inputs, actual actions, and later outcomes stay separate. Failures, guards, and environment are compared under the same goal, contract, checks, and inputs. A shrinking fixed suite supports repair, regressions are checked first, and incomparable evidence cannot buy progress. Method credit requires consistent decision, guidance, action, and original checks.",
       "sources": [
         {
           "path": "scripts/goal_feedback.py",
-          "line": 136,
-          "end_line": 179,
-          "label": "Preserve the decision basis"
+          "line": 733,
+          "end_line": 786,
+          "label": "Preserve decision basis and comparable history"
         },
         {
           "path": "scripts/goal_feedback.py",
-          "line": 436,
-          "end_line": 490,
+          "line": 1043,
+          "end_line": 1195,
           "label": "Measure partial progress and regression"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1555,
-          "end_line": 1616,
-          "label": "Connect actions, trials and outcomes"
+          "line": 1800,
+          "end_line": 1838,
+          "label": "Settle prior decision and bind checks"
         }
       ],
       "pos": [
@@ -308,27 +308,27 @@
       "id": "evolve",
       "type": "backend",
       "label": "Evolve · Local trial",
-      "sublabel": "Testable and reversible",
+      "sublabel": "Same criterion and unit",
       "tag": "Conditional",
-      "explanation": "A trial needs comparable work left, a measurable benefit and a way back. Examples include reusing verified source evidence or grouping equivalent edits. Actual tool actions and a later original check distinguish adoption, reuse and no gain. Revert a regressing method and recheck its affected work.",
+      "explanation": "Settle the previous decision first, then propose a reversible method only for the controller-selected criterion and work unit. Real tool actions show use and reuse; later original checks establish gain and protect passing criteria. A mismatched proposal is discarded, and a regression restores the verified method and rechecks affected work.",
       "sources": [
         {
           "path": "scripts/goal_methods.py",
-          "line": 230,
-          "end_line": 285,
+          "line": 339,
+          "end_line": 368,
           "label": "Actual use and reuse of grouped edits"
         },
         {
           "path": "scripts/goal_methods.py",
-          "line": 541,
-          "end_line": 591,
-          "label": "Revert a regression"
+          "line": 782,
+          "end_line": 841,
+          "label": "Keep use, attribution, and rollback independent"
         },
         {
           "path": "scripts/goal_methods.py",
-          "line": 791,
-          "end_line": 870,
-          "label": "Assess eligibility and later opportunities"
+          "line": 1208,
+          "end_line": 1268,
+          "label": "Propose or withdraw for selected criterion"
         }
       ],
       "pos": [
@@ -340,26 +340,26 @@
       "id": "gate",
       "type": "security",
       "label": "Original Gate",
-      "sublabel": "Accept verified work",
+      "sublabel": "Accept current evidence",
       "tag": "Final check",
-      "explanation": "The original Gate checks evidence for the submitted revision, including required review. Registered desktop delivery also verifies the native terminal result, final files and Gate digest. Local method trials, model judgments and offline scores have no independent authority to approve delivery.",
+      "explanation": "The original Gate checks the current revision, source evidence, and required review. A registered desktop task also verifies the native terminal result, final files, and Gate digest. Direction review, method gains, model self-assessment, and offline scores cannot replace the Gate.",
       "sources": [
         {
           "path": "scripts/goal_gate.sh",
-          "line": 1045,
+          "line": 1049,
           "end_line": 1078,
-          "label": "Evidence, review and Gate verdict"
+          "label": "Evidence, review, and Gate verdict"
         },
         {
           "path": "scripts/goal_delivery.py",
-          "line": 1967,
-          "end_line": 1995,
-          "label": "Registered terminal state"
+          "line": 2442,
+          "end_line": 2487,
+          "label": "Registered terminal observation and verification"
         },
         {
           "path": "scripts/goal_delivery.py",
-          "line": 2020,
-          "end_line": 2049,
+          "line": 2509,
+          "end_line": 2545,
           "label": "Match final files and Gate digest"
         }
       ],
@@ -372,27 +372,27 @@
       "id": "score",
       "type": "external",
       "label": "Offline evaluation",
-      "sublabel": "Time and interventions",
+      "sublabel": "Time and decision quality",
       "tag": "Developer tool",
-      "explanation": "Developer tools reconcile Gate results with independent acceptance and native tool records. A qualified delivery needs both checks. Measure permissions, interventions and elapsed time per qualified delivery separately. Replay binds review tickets to tool requests and results. Missing proof stays unknown.",
+      "explanation": "Replay the original Gate, independent acceptance, actual actions, and pre-decision snapshots in the source repository. Qualified and zero-intervention delivery are reported separately. Blind labels record allowed actions, observed actions, and later evidence; unjudged decisions remain unknown.",
       "sources": [
         {
           "path": "devtools/autonomy/evaluate.py",
           "line": 6,
-          "end_line": 64,
-          "label": "Delivery, intervention and time"
+          "end_line": 66,
+          "label": "Delivery, intervention, and time"
+        },
+        {
+          "path": "devtools/delivery_metrics.py",
+          "line": 612,
+          "end_line": 652,
+          "label": "Blind review by decision and attribution"
         },
         {
           "path": "devtools/autonomy/episodes.py",
-          "line": 123,
-          "end_line": 197,
-          "label": "Review receipts and follow-up calls"
-        },
-        {
-          "path": "devtools/autonomy/episodes.py",
-          "line": 610,
-          "end_line": 673,
-          "label": "Reconstruct actions and losses"
+          "line": 784,
+          "end_line": 864,
+          "label": "Reconstruct actions, reviews, and losses"
         }
       ],
       "pos": [
@@ -406,7 +406,7 @@
       "label": "Isolated trial",
       "sublabel": "Opt in · no auto-install",
       "tag": "Developer tool",
-      "explanation": "At least two independent qualified deliveries on one build must show the same loss to nominate a change. Test one candidate on paired tasks in isolation. Require a changed action and at least 10% less time per qualified delivery, while preserving independent passes, qualified and hands-off deliveries, and protected cases. No automatic installation follows.",
+      "explanation": "At least two independent qualified deliveries on one build must expose the same loss before a candidate is nominated. A single candidate then runs paired trials in isolation, requiring a changed action, at least 10% lower time per qualified delivery, and intact independent acceptance, qualified delivery, zero-handover, and guard results. Missing evidence retains the parent, and a trial never replaces the installed plugin.",
       "sources": [
         {
           "path": "devtools/autonomy/actions.py",
@@ -416,14 +416,14 @@
         },
         {
           "path": "devtools/autonomy/improve.py",
-          "line": 247,
-          "end_line": 285,
+          "line": 203,
+          "end_line": 277,
           "label": "Action change and delivery safeguards"
         },
         {
           "path": "devtools/autonomy/improve.py",
-          "line": 373,
-          "end_line": 416,
+          "line": 347,
+          "end_line": 451,
           "label": "Paired trials without automatic activation"
         }
       ],
@@ -436,27 +436,27 @@
       "id": "ledger",
       "type": "database",
       "label": "Ledger and recovery",
-      "sublabel": ".goal · State and receipts",
+      "sublabel": ".goal · Control, receipts, and archive",
       "tag": "Commands",
-      "explanation": "The host handles status, pause, resume and clear. Recovery checks ownership, budget and pending work. For an ordinary goal, resume restores the binding and resume --run also continues work. Clear pauses and waits for outstanding workers before archiving the ledger. Project files remain in place.",
+      "explanation": "The host handles status, pause, resume, clear, and related management input before the model turn; business models never perform cleanup. Resume retains the original build, session, budget, and in-flight tickets, and a goal cannot move to another host. Clear pauses and waits for in-flight work, then archives the ledger while preserving project files.",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 3809,
-          "end_line": 3859,
-          "label": "Native management commands"
+          "line": 4143,
+          "end_line": 4201,
+          "label": "Handle management input before the model turn"
         },
         {
           "path": "scripts/goal_commands.py",
-          "line": 370,
-          "end_line": 421,
-          "label": "Check ownership and outstanding work"
+          "line": 373,
+          "end_line": 434,
+          "label": "Resume keeps build, budget, and in-flight state"
         },
         {
           "path": "scripts/goal_commands.py",
-          "line": 545,
-          "end_line": 583,
-          "label": "Pause and archive the ledger"
+          "line": 560,
+          "end_line": 597,
+          "label": "Pause, archive, and preserve project files"
         }
       ],
       "pos": [
@@ -483,7 +483,7 @@
       "id": "restore",
       "from": "ledger",
       "to": "loop",
-      "label": "Run state",
+      "label": "Current state",
       "variant": "default"
     },
     {
@@ -511,7 +511,7 @@
       "id": "act",
       "from": "loop",
       "to": "work",
-      "label": "Action",
+      "label": "Decision",
       "variant": "emphasis"
     },
     {
@@ -590,34 +590,34 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "Before editing",
+      "title": "Why there is one action",
       "items": [
-        "For a required baseline, run the original check on the starting files. Draft preflight is separate.",
-        "A check that saw only a missing new file may need calibration before approval."
+        "Ordinary views, registered callbacks, Codex, delegation, and crew project one execution_route.",
+        "Legacy business selectors left the production path; control commands and queries remain independent."
       ]
     },
     {
       "dot": "rose",
-      "title": "Why a pass can reopen",
+      "title": "How checks and review return to Loop",
       "items": [
-        "Review checks the original request. A pass without a file citation can reopen just that clause.",
-        "Fix defects or supply missing proof. The original Gate decides delivery."
+        "Settle each check and review receipt under its original decision and ticket, then refresh the facts.",
+        "Missing evidence is supplied and defects are repaired. Direction review only advises; the original Gate still accepts delivery."
       ]
     },
     {
       "dot": "emerald",
-      "title": "How a method earns reuse",
+      "title": "When a method counts",
       "items": [
-        "Compare the same cases. Keep repairing while failures shrink. Recheck regressions first.",
-        "Count adoption and later reuse separately, using real actions and original checks."
+        "Use is proven by a real action on the selected criterion and unit, then settled by a later original check.",
+        "A protected regression withdraws the method and requires rechecking; no opportunity means no artificial trial."
       ]
     },
     {
       "dot": "violet",
-      "title": "What a trial must prove",
+      "title": "Boundaries of isolated trials",
       "items": [
-        "An authorized trial needs a real action change, preserved quality and at least 10% less time per qualified delivery.",
-        "Missing evidence keeps the parent. No automatic switch follows."
+        "Independent qualified deliveries on one build must support the loss, and paired trials must preserve quality guards.",
+        "Missing evidence retains the parent; a trial never automatically replaces the daily plugin."
       ]
     }
   ]

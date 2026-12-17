@@ -5,7 +5,7 @@
     "mode": "auto"
   },
   "meta": {
-    "title": "Goal Loop 4.7.11 · 执行架构",
+    "title": "Goal Loop 4.7.12 · 执行架构",
     "output": "docs/architecture/goal-loop.html",
     "quality_profile": "showcase",
     "locale": "zh-CN",
@@ -14,7 +14,7 @@
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
       "provider": "github",
-      "revision": "0acf63e9582731d4b7419e4df0fbcf8ad486b2a4"
+      "revision": "f3b4047603b6fd2f6c4c175b94daa8c4db5d2095"
     },
     "legend": {
       "mode": "hidden"
@@ -33,7 +33,7 @@
           "metrics",
           "gate"
         ],
-        "note": "按原请求检查每次修改，只有原 Gate 放行的版本才可交付。"
+        "note": "各入口只投影同一决定。按原请求检查每次修改，只有原 Gate 放行的版本才可交付。"
       },
       {
         "id": "evidence",
@@ -45,7 +45,7 @@
           "review",
           "gate"
         ],
-        "note": "检查通过后，仍要解决必需的审阅条款和缺失证据。"
+        "note": "交付审阅按原文取证并保留有效判定；方向复核由专项图展开。"
       },
       {
         "id": "local",
@@ -57,7 +57,7 @@
           "metrics",
           "evolve"
         ],
-        "note": "用实际操作和下一次原检查判断方法是否值得保留。"
+        "note": "方法绑定当前主项和工作单元，以真实动作和后继原检查判断采用、复用或撤回。"
       },
       {
         "id": "audit",
@@ -67,7 +67,7 @@
           "score",
           "experiment"
         ],
-        "note": "独验与原 Gate 分别记录。隔离试验需要额外授权，不改变本次交付。"
+        "note": "离线重算交付和逐决定归因。隔离试验另行授权，不改变日常安装。"
       }
     ]
   },
@@ -75,28 +75,28 @@
     {
       "id": "entry",
       "type": "frontend",
-      "label": "原请求与双入口",
-      "sublabel": "普通目标或登记桌面目标",
+      "label": "原请求与统一入口",
+      "sublabel": "普通目标或登记桌面",
       "tag": "入口",
-      "explanation": "普通目标可从 Claude Code、cc-haha 或 Codex 启动。cc-haha 的登记桌面入口需要预先授权的目标、可写文件与原检查。管理命令由宿主优先处理。只有业务请求进入执行流程。",
+      "explanation": "普通目标可从 Claude Code、cc-haha 或 Codex 启动；cc-haha 还支持预先授权目标、可写文件与原检查的登记桌面目标。管理命令由宿主优先处理。各入口把归属清楚的事实送入同一控制器，只投影同一份决定。",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 3990,
-          "end_line": 4018,
+          "line": 4004,
+          "end_line": 4091,
           "label": "管理命令优先分流"
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 4116,
-          "end_line": 4154,
-          "label": "普通与登记入口"
+          "line": 4324,
+          "end_line": 4360,
+          "label": "原生入口识别与命令分流"
         },
         {
           "path": "scripts/goal_delivery.py",
-          "line": 269,
-          "end_line": 300,
-          "label": "登记授权和会话绑定"
+          "line": 331,
+          "end_line": 359,
+          "label": "登记目标绑定会话"
         }
       ],
       "pos": [
@@ -108,27 +108,27 @@
       "id": "contract",
       "type": "security",
       "label": "合约与检查校准",
-      "sublabel": "核对权限、预期与时序",
+      "sublabel": "原义务、权限与时序",
       "tag": "准备",
-      "explanation": "登记目标使用事先批准的范围。普通目标先确定验收项。自编检查若只观察到新文件缺失，或与新产物相冲突，受支持的检查会留在待批准状态。明确要求修改前后执行同一命令时，先取得初版证据。仅试跑合约不能代替这次验证。",
+      "explanation": "普通目标把原要求逐项写成验收项，登记目标沿用预先授权范围。修改前检查按原请求排序；新产物上只观察到文件缺失的自编检查可先保持待批准并校准。明确声明的 initial: fail 可以保留预期失败，最终仍须通过。",
       "sources": [
         {
           "path": "scripts/goal_context.py",
-          "line": 1810,
-          "end_line": 1840,
-          "label": "提示断行和缺失的检查"
+          "line": 1071,
+          "end_line": 1111,
+          "label": "记录原目标与验收项"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1841,
-          "end_line": 1888,
+          "line": 1969,
+          "end_line": 1980,
+          "label": "保留原请求的修改前时序"
+        },
+        {
+          "path": "scripts/goal_context.py",
+          "line": 2147,
+          "end_line": 2213,
           "label": "新产物检查的校准条件"
-        },
-        {
-          "path": "scripts/goal_context.py",
-          "line": 1898,
-          "end_line": 1935,
-          "label": "批准前试跑与首次验证指令"
         }
       ],
       "pos": [
@@ -139,28 +139,28 @@
     {
       "id": "loop",
       "type": "backend",
-      "label": "Loop · 选择下一步",
-      "sublabel": "推进、修复、等待或提交",
+      "label": "Loop · 唯一决定",
+      "sublabel": "先定义务，再选动作",
       "tag": "在线",
-      "explanation": "控制器读取当前目标、验收项、版本和在途状态。暂停、失效、预算用尽或等待授权时优先等待。测量缺口先补证。若外部依赖尚未就绪，只推进已证明独立的工作。可比结果决定继续修复、诊断或换路。交付前仍需原 Gate 放行。",
+      "explanation": "goal_feedback.decide 读取已绑定事实，先处理暂停、在途、退化、缺证与交付就绪，再选择一个业务意图。普通视图、登记回调、Codex、委派和协作只投影这份 execution_route，不再各自选路。方向存疑时才可选独立复核，普通路径不增加模型调用。",
       "sources": [
         {
           "path": "scripts/goal_feedback.py",
-          "line": 51,
-          "end_line": 95,
-          "label": "动作优先级与独立工作"
+          "line": 184,
+          "end_line": 330,
+          "label": "按控制、缺口和进展选唯一意图"
+        },
+        {
+          "path": "scripts/goal_feedback.py",
+          "line": 544,
+          "end_line": 600,
+          "label": "统一决定入口与执行路由"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1317,
-          "end_line": 1363,
-          "label": "首次验证、等待与派发"
-        },
-        {
-          "path": "scripts/goal_context.py",
-          "line": 1944,
-          "end_line": 1977,
-          "label": "将当前版本交给原结算流程"
+          "line": 1330,
+          "end_line": 1340,
+          "label": "普通视图只投影控制器决定"
         }
       ],
       "pos": [
@@ -172,27 +172,27 @@
       "id": "work",
       "type": "backend",
       "label": "宿主执行与模型路由",
-      "sublabel": "当前模型或授权工作者",
+      "sublabel": "只收窄执行方式，不改主项",
       "tag": "动作",
-      "explanation": "默认由当前宿主执行。按节点切换模型需要可信配置、可用能力和显式接入的驱动器。在途工作沿用原票据。缺能力时按规则等待或选已配置的候补。工作者返回的文件要重新验证。若缺少原请求要求的初版证据，写入会被拦截。",
+      "explanation": "默认由当前宿主执行。按节点切换模型只决定执行者或等待，不能另选业务目标；在途工作沿用原票。委派、Crew 和外部执行器在领取前复核决定、授权、能力与版本，返回文件后重新验证。缺少原请求要求的初版证据时，写入会被拦截。",
       "sources": [
         {
           "path": "scripts/goal_model_route.py",
-          "line": 169,
-          "end_line": 227,
-          "label": "按节点核对能力与候补"
+          "line": 174,
+          "end_line": 232,
+          "label": "路由按能力和候补收窄执行"
         },
         {
           "path": "scripts/goal_delegate.py",
-          "line": 247,
-          "end_line": 284,
-          "label": "派发、原票收取与复验"
+          "line": 218,
+          "end_line": 259,
+          "label": "按当前决定派发或领取原票"
         },
         {
           "path": "scripts/goal_host.py",
-          "line": 2245,
-          "end_line": 2289,
-          "label": "修改前核对原始检查证据"
+          "line": 2412,
+          "end_line": 2459,
+          "label": "修改前核对原请求与初版证据"
         }
       ],
       "pos": [
@@ -204,27 +204,27 @@
       "id": "evals",
       "type": "security",
       "label": "Evals · 验证产物",
-      "sublabel": "原命令与当前文件绑定",
+      "sublabel": "回执绑定决定、版本与原件",
       "tag": "检查",
-      "explanation": "模型发起验证，插件用原检查核对当前产物摘要、合约和账本版本。已有符合条件的初版命令凭据可供核对。验证通过后还要处理计划、未决工作或原要求中的独立审阅。缺陷与缺证分别回到修复和取证。",
+      "explanation": "原检查在当前产物上执行，结果写入绑定版本、决定和调用来源的回执，并结算上一决定。已有符合条件、未修改输入上的初版命令记录可以证明基线；批准前试跑单独记账。通过后仍须处理计划、在途工作、缺证或原要求中的独立审阅。",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 2173,
-          "end_line": 2227,
-          "label": "初版检查和原生观测"
+          "line": 2369,
+          "end_line": 2389,
+          "label": "绑定修改前初版证据"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1489,
-          "end_line": 1533,
-          "label": "绑定版本并记录检查结果"
+          "line": 1754,
+          "end_line": 1803,
+          "label": "原检查绑定版本、决定和回执"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1402,
-          "end_line": 1454,
-          "label": "检查后转向补证、审阅或交付"
+          "line": 235,
+          "end_line": 280,
+          "label": "将回执绑定到当前产物"
         }
       ],
       "pos": [
@@ -238,24 +238,24 @@
       "label": "独立审阅与补证",
       "sublabel": "按原文逐条判定",
       "tag": "按需",
-      "explanation": "审阅票绑定原请求、合约、产物与审阅者。领票时记录已展示材料的摘要。普通目标中，没有文件依据的通过项可按该条原文单独重审，允许撤回通过结论。有效的其他行保留，真实反例、仍有缺陷或不可验证的判断不能放行。",
+      "explanation": "交付审阅票绑定原请求、合约、产物与审阅者，领票时记录已展示材料的摘要。通过项缺少文件依据时，可只重审对应原文并允许撤回该通过结论，其余有效判定保留。方向复核使用独立用途与回执，不能充当交付判词；专项图展开其默认关闭的边界。",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 3000,
-          "end_line": 3056,
-          "label": "审阅者领票与不可变材料"
+          "line": 3286,
+          "end_line": 3307,
+          "label": "审阅材料与票据绑定"
         },
         {
           "path": "scripts/goal_quality.py",
-          "line": 419,
-          "end_line": 451,
+          "line": 405,
+          "end_line": 448,
           "label": "锁定缺少依据的原始条款"
         },
         {
           "path": "scripts/goal_quality.py",
-          "line": 569,
-          "end_line": 606,
+          "line": 632,
+          "end_line": 704,
           "label": "保留其他判定并合并补审"
         }
       ],
@@ -268,27 +268,27 @@
       "id": "metrics",
       "type": "database",
       "label": "Metrics · 判断进展",
-      "sublabel": "可比用例、退化与停滞",
+      "sublabel": "冻结依据、可比趋势与归因",
       "tag": "反馈",
-      "explanation": "按同一目标、合约和检查范围比较结果。用例集合可比时，失败项持续减少支持继续修复。已通过项退化优先处理。原样重复失败可触发诊断。插件保留当时的决策依据、下一动作和后续结果，供复验及回放。",
+      "explanation": "决定前事实、实际动作和后继结果分开保存。按同一目标、合约、检查范围和输入比较失败集合与环境；固定集合缩小支持继续，保护项退化优先复验，不可比不累计停滞。方法收益只在决定、指导、动作和原验收一致时计入。",
       "sources": [
         {
           "path": "scripts/goal_feedback.py",
-          "line": 136,
-          "end_line": 179,
-          "label": "冻结决策输入和可比历史"
+          "line": 733,
+          "end_line": 786,
+          "label": "冻结决定前事实和可比历史"
         },
         {
           "path": "scripts/goal_feedback.py",
-          "line": 436,
-          "end_line": 490,
+          "line": 1043,
+          "end_line": 1195,
           "label": "比较未过项、进展和退化"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1555,
-          "end_line": 1616,
-          "label": "串联动作、方法与验证结果"
+          "line": 1800,
+          "end_line": 1838,
+          "label": "结算原决定并串联验证结果"
         }
       ],
       "pos": [
@@ -300,27 +300,27 @@
       "id": "evolve",
       "type": "backend",
       "label": "Evolve · 目标内试用",
-      "sublabel": "实际使用后再判断收益",
+      "sublabel": "同一主项与工作单元，实际使用后才计",
       "tag": "按条件",
-      "explanation": "同一目标内还有同类机会、收益可测且有回退路径时，才考虑试用方法。例如复用已核实的来源，或把符合条件的等价修改合并。实际工具动作和后续原检查共同证明首次采用、后续复用或无收益。退化时撤回方法并复验受影响内容。",
+      "explanation": "先结算上一决定，再为控制器选定的验收项和工作单元提出可回退方法。真实工具动作证明是否使用和复用，后继原检查确认收益并保护已通过项；范围不匹配时丢弃建议，退化时恢复已验证方法并重新复验受影响内容。",
       "sources": [
         {
           "path": "scripts/goal_methods.py",
-          "line": 230,
-          "end_line": 285,
+          "line": 339,
+          "end_line": 368,
           "label": "合并编辑的真实采用与复用"
         },
         {
           "path": "scripts/goal_methods.py",
-          "line": 541,
-          "end_line": 591,
-          "label": "退化时撤回并保留回退版本"
+          "line": 782,
+          "end_line": 841,
+          "label": "保留采用、归因与回退状态"
         },
         {
           "path": "scripts/goal_methods.py",
-          "line": 791,
-          "end_line": 870,
-          "label": "核对适用条件与后续机会"
+          "line": 1208,
+          "end_line": 1268,
+          "label": "只为当前主项提出或撤回方法"
         }
       ],
       "pos": [
@@ -332,26 +332,26 @@
       "id": "gate",
       "type": "security",
       "label": "原 Gate · 交付裁决",
-      "sublabel": "验收版本和必需证据",
+      "sublabel": "当前版本与全部必需证据",
       "tag": "终验",
-      "explanation": "原 Gate 核对当前版本、原始证据和要求的独立审阅。登记桌面任务还要核实宿主原生终态、最后文件和 Gate 摘要。通过的方法试验、模型自评或离线评分均不能单独签发交付结果。",
+      "explanation": "原 Gate 核对当前版本、原始证据和必需审阅。登记桌面任务还须核对宿主原生终态、最后文件和 Gate 摘要。方向复核、方法收益、模型自评或离线评分均不能替代原 Gate。",
       "sources": [
         {
           "path": "scripts/goal_gate.sh",
-          "line": 1045,
+          "line": 1049,
           "end_line": 1078,
           "label": "原始证据、审阅与放行"
         },
         {
           "path": "scripts/goal_delivery.py",
-          "line": 1967,
-          "end_line": 1995,
+          "line": 2442,
+          "end_line": 2487,
           "label": "登记任务核对原生终态"
         },
         {
           "path": "scripts/goal_delivery.py",
-          "line": 2020,
-          "end_line": 2049,
+          "line": 2509,
+          "end_line": 2545,
           "label": "确认文件与 Gate 摘要"
         }
       ],
@@ -364,27 +364,27 @@
       "id": "score",
       "type": "external",
       "label": "离线评估与决策复盘",
-      "sublabel": "核对独验、接手和耗时",
+      "sublabel": "独验、接手、耗时与逐决定归因",
       "tag": "开发工具",
-      "explanation": "在源码仓库用离线工具读取原 Gate 结果、独立业务验收和原生工具记录。合格交付需要两类验收都成立。另记权限请求、接手和每份合格交付的耗时。逐条比对审阅票、模型消息、工具输入和结果。缺证记为未知。",
+      "explanation": "在源码仓库回放原 Gate、独立业务验收、实际动作和决定前快照。合格交付与零接手分开计；盲评按决定记录允许动作、实际动作与后继证据，未复核决定保留未知。缺少独立验收或原件时不补造结论。",
       "sources": [
         {
           "path": "devtools/autonomy/evaluate.py",
           "line": 6,
-          "end_line": 64,
+          "end_line": 66,
           "label": "合格交付、接手与耗时"
         },
         {
-          "path": "devtools/autonomy/episodes.py",
-          "line": 123,
-          "end_line": 197,
-          "label": "核对审阅材料与额外调用"
+          "path": "devtools/delivery_metrics.py",
+          "line": 612,
+          "end_line": 652,
+          "label": "逐决定盲评、分母与归因"
         },
         {
           "path": "devtools/autonomy/episodes.py",
-          "line": 610,
-          "end_line": 673,
-          "label": "重建每次决定与损失"
+          "line": 784,
+          "end_line": 864,
+          "label": "重建真实动作、审阅与损失"
         }
       ],
       "pos": [
@@ -398,7 +398,7 @@
       "label": "隔离效率试验",
       "sublabel": "另行授权，默认关闭",
       "tag": "开发工具",
-      "explanation": "同一构建上至少两份独立合格交付暴露同类损失，才可提名干预。单项候选在隔离副本中接受成对实测。要求实际动作改变，每份合格交付耗时至少降低 10%，独验、合格交付、零接手及保护样例不得退化。证据不足时保留原方案。试验不会自动替换日常插件。",
+      "explanation": "同一构建上至少两份独立合格交付暴露同类损失，才可提名干预。单项候选在隔离副本中接受成对实测，要求实际动作改变、每份合格交付耗时至少降低 10%，且独验、合格交付、零接手与保护样例不退化。证据不足时保留原方案，试验不会自动替换日常插件。",
       "sources": [
         {
           "path": "devtools/autonomy/actions.py",
@@ -408,14 +408,14 @@
         },
         {
           "path": "devtools/autonomy/improve.py",
-          "line": 247,
-          "end_line": 285,
+          "line": 203,
+          "end_line": 277,
           "label": "动作改变与交付保护条件"
         },
         {
           "path": "devtools/autonomy/improve.py",
-          "line": 373,
-          "end_line": 416,
+          "line": 347,
+          "end_line": 451,
           "label": "成对运行、裁决与禁止自动激活"
         }
       ],
@@ -427,28 +427,28 @@
     {
       "id": "ledger",
       "type": "database",
-      "label": "项目账本与恢复",
-      "sublabel": ".goal · 状态与凭证",
+      "label": "项目账本与控制恢复",
+      "sublabel": ".goal · 控制、凭证与归档",
       "tag": "宿主命令",
-      "explanation": "宿主直接处理 status、pause、resume 和 clear。恢复前核对控制权、预算和待结算工作。普通目标的 resume 恢复绑定，resume --run 还会继续执行。clear 先暂停，等待在途工作结束后归档账本，保留业务文件。",
+      "explanation": "宿主直接处理 status、pause、resume、clear 等管理命令，业务模型不参与清理。恢复保留原构建、会话、预算和在途票；同一目标不转移到另一宿主。clear 先暂停并等待在途工作，再归档账本且保留项目文件。",
       "sources": [
         {
           "path": "scripts/goal_host.py",
-          "line": 3809,
-          "end_line": 3859,
-          "label": "命令由宿主直接处理"
+          "line": 4143,
+          "end_line": 4201,
+          "label": "管理输入在模型回合前处理"
         },
         {
           "path": "scripts/goal_commands.py",
-          "line": 370,
-          "end_line": 421,
-          "label": "恢复前核对预算与在途工作"
+          "line": 373,
+          "end_line": 434,
+          "label": "恢复核对原构建、预算与在途状态"
         },
         {
           "path": "scripts/goal_commands.py",
-          "line": 545,
-          "end_line": 583,
-          "label": "暂停与账本归档"
+          "line": 560,
+          "end_line": 597,
+          "label": "暂停后归档并保留业务文件"
         }
       ],
       "pos": [
@@ -471,7 +471,7 @@
       "id": "restore",
       "from": "ledger",
       "to": "loop",
-      "label": "当前状态",
+      "label": "当前有效状态",
       "variant": "default"
     },
     {
@@ -485,21 +485,21 @@
       "id": "bind",
       "from": "contract",
       "to": "loop",
-      "label": "按约执行",
+      "label": "按原约决策",
       "variant": "emphasis"
     },
     {
       "id": "act",
       "from": "loop",
       "to": "work",
-      "label": "执行或修复",
+      "label": "唯一动作决定",
       "variant": "emphasis"
     },
     {
       "id": "observe",
       "from": "work",
       "to": "evals",
-      "label": "产物与回执",
+      "label": "回执与原检查",
       "variant": "emphasis"
     },
     {
@@ -513,7 +513,7 @@
       "id": "finding",
       "from": "review",
       "to": "loop",
-      "label": "判词或缺口",
+      "label": "判词、方向或缺口",
       "variant": "default"
     },
     {
@@ -527,7 +527,7 @@
       "id": "advance",
       "from": "metrics",
       "to": "loop",
-      "label": "进展或停滞",
+      "label": "可比进展或停滞",
       "variant": "emphasis"
     },
     {
@@ -541,7 +541,7 @@
       "id": "method",
       "from": "evolve",
       "to": "loop",
-      "label": "试用或撤回",
+      "label": "提案、使用或撤回",
       "variant": "default"
     },
     {
@@ -555,7 +555,7 @@
       "id": "grade",
       "from": "gate",
       "to": "score",
-      "label": "结算凭证",
+      "label": "交付与决定凭证",
       "variant": "dashed"
     },
     {
@@ -569,34 +569,34 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "改动前先查什么",
+      "title": "为什么只有一个动作",
       "items": [
-        "明确要求先测初版时，用原命令绑定起始文件。批准前的试跑单独记账。",
-        "新文件尚未生成时，自编检查可能只测到缺失。此时先校准检查。"
+        "普通视图、登记回调、Codex、委派和协作都投影同一份 execution_route。",
+        "旧业务选择器退出生产路径，控制命令和查询仍独立处理。"
       ]
     },
     {
       "dot": "rose",
-      "title": "为何检查全过仍要返工",
+      "title": "检查和审阅如何回到 Loop",
       "items": [
-        "独立审阅按原文核对证据。通过项缺少文件依据时，可单独重审该条。",
-        "缺陷回到修复。证据不足则补证。原 Gate 仍负责交付。"
+        "原检查与审阅回执先按原决定和原票结算，再重取状态。",
+        "缺证补证，缺陷修复；方向复核只给建议，原 Gate 仍决定交付。"
       ]
     },
     {
       "dot": "emerald",
-      "title": "怎样判断方法改进",
+      "title": "方法何时算有效",
       "items": [
-        "比较同组用例。失败减少可继续，重复失败可换路，退化优先复验。",
-        "目标内首次采用和复用分开记账，以真实操作和原检查为准。"
+        "只在选定主项和工作单元上，以真实动作证明使用，再用后继原检查结算。",
+        "保护项退化就撤回并重验；没有后续机会不制造试用。"
       ]
     },
     {
       "dot": "violet",
-      "title": "隔离试验如何判定",
+      "title": "隔离试验的边界",
       "items": [
-        "另行授权后成对验收。单位合格交付耗时至少降低 10%，还须证明实际动作改变并保住质量。",
-        "缺证保留原方案。试验不会自动换版。"
+        "同一构建上至少两份独立合格交付支持损失，成对实测还要保住质量与保护项。",
+        "证据不足时保留原方案；试验不会自动替换日常插件。"
       ]
     }
   ]

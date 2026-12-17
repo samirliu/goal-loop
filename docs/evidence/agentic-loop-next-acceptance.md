@@ -161,4 +161,4 @@ bash companions/contract-forge/tests/run_fixtures.sh
 bash tests/docs_consistency.sh
 ```
 
-本轮全量 Python 回归按模块先串行运行策略与门控时限组，其余分组并行，再汇总为 85 个模块、1,374 项无跳过；Shell 三轮分别 610、99、10 项通过。真实运行均在新隔离的临时配置、项目和输出目录中执行，保留原始提交、权限请求、独立评分和终态，不写入用户的日常插件配置。结构化计数、构建摘要和决定链在 [运行证据](agentic-loop-next-runs.json)，更早的真实开发/采用层级在 [隔离源码修复记录](isolated-source-repair.md) 与 [普通目标历史复盘](ordinary-history-recovery.md)。未完成的外部复跑只有：额度恢复后在最终构建上执行一笔真实 `gpt-6.3-astra` Codex 原生 Hook 业务任务。本记录随 4.7.12 发布提交入库；架构图在实现提交后刷新并固定到该提交。
+本轮全量 Python 回归按模块先串行运行策略与门控时限组，其余分组并行，再汇总为 85 个模块、1,374 项无跳过；Shell 三轮分别 610、99、10 项通过。真实运行均在新隔离的临时配置、项目和输出目录中执行，保留原始提交、权限请求、独立评分和终态，不写入用户的日常插件配置。结构化计数、构建摘要和决定链在 [运行证据](agentic-loop-next-runs.json)，更早的真实开发/采用层级在 [隔离源码修复记录](isolated-source-repair.md) 与 [普通目标历史复盘](ordinary-history-recovery.md)。未完成的外部复跑只有：额度恢复后在最终构建上执行一笔真实 `gpt-6.3-astra` Codex 原生 Hook 业务任务。本记录随 [4.7.12 实现提交 `f3b4047`](https://github.com/samirliu/goal-loop/commit/f3b4047603b6fd2f6c4c175b94daa8c4db5d2095) 入库；四张架构图在后续文档提交中生成并固定到同一提交，由 `docs/architecture/source_revision.py` 只读校验。
