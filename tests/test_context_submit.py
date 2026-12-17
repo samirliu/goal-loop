@@ -2948,6 +2948,26 @@ class ContextEntry(unittest.TestCase):
         self.assertIn('AC-1|FAIL|',fixed.stdout)
         self.assertTrue(self.f.view()['stamped'])
 
+    def test_regex_error_in_draft_checker_is_broken_and_stays_repairable(self):
+        self.author(self.entry(), check='python3 -I .goal/checks/check.py')
+        helper = self.f.state/'checks/check.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('import re\nre.search(r"(?i)one|(?i)two", "one")\n')
+        contract = self.f.state/'goal.md'
+        original = contract.read_bytes()
+        broken = self.stamp(self.f.view())
+        self.assertNotEqual(broken.returncode, 0, broken.stdout+broken.stderr)
+        self.assertIn('AC-1|BROKEN|', broken.stdout)
+        self.assertIn('PatternError', broken.stdout)
+        self.assertIn('line 2', broken.stdout)
+        self.assertEqual(contract.read_bytes(), original)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        helper.write_text('from pathlib import Path\nassert Path("answer").read_text() == "ok"\n')
+        repaired = self.stamp(self.f.view())
+        self.assertEqual(repaired.returncode, 0, repaired.stdout+repaired.stderr)
+        self.assertIn('AC-1|FAIL|', repaired.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+
     def test_fresh_output_does_not_silently_freeze_a_contradictory_local_check(self):
         self.begin_review_session('Create only answer. Automatic approval is authorized.')
         self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/rows.py')
@@ -3408,6 +3428,17 @@ class ContextEntry(unittest.TestCase):
         self.assertIn('AC-1|FAIL|',result.stdout)
         self.assertIn('KeyError',result.stdout)
 
+    def test_application_regex_error_is_not_a_checker_crash(self):
+        self.author(self.entry(), check='python3 .goal/checks/integration.py')
+        helper = self.f.state/'checks/integration.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('import runpy\nrunpy.run_path("app.py")\n')
+        (self.f.project/'app.py').write_text('import re\nre.search(r"(?i)one|(?i)two", "one")\n')
+        result = self.stamp(self.f.view())
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('AC-1|FAIL|', result.stdout)
+        self.assertIn('PatternError', result.stdout)
+
     def test_isolated_inline_import_fails_before_approval_and_preserves_the_cause(self):
         module = self.f.project/'invoice_math.py'
         module.write_text('net = 7\n')
@@ -3424,6 +3455,56 @@ class ContextEntry(unittest.TestCase):
         fixed = """python3 -BI -c "import runpy; assert runpy.run_path('invoice_math.py')['net'] == 7" """
         contract.write_text(contract.read_text().replace(inline, fixed.strip()))
         self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+
+    def test_missing_internal_checker_is_not_stamped_until_written_and_calibrated(self):
+        root, state = self.f.project, self.f.state
+        self.begin_review_session('Repair answer. Automatic approval is authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/verify.py')
+        (state/'work-plan.md').write_text(
+            '- [ ] T1 answer | owner=controller | files=answer,.goal/checks/verify.py\n')
+        view = self.f.view()
+        issue = view['submissions']['stamp']['repair_before_stamp']
+        self.assertIn('.goal/checks/verify.py', issue)
+        self.assertIn('PENDING', issue)
+        self.assertFalse((state/'check_freeze').exists())
+        draft = (state/'goal.md').read_bytes()
+        refused = self.stamp(view)
+        self.assertNotEqual(refused.returncode, 0, refused.stdout+refused.stderr)
+        self.assertIn('.goal/checks/verify.py', refused.stderr)
+        self.assertEqual((state/'goal.md').read_bytes(), draft)
+        self.assertFalse((state/'check_freeze').exists())
+        helper = state/'checks/verify.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nassert Path("answer").read_bytes() == b"correct"\n')
+        current = self.f.view()
+        self.assertNotIn('repair_before_stamp', current['submissions']['stamp'])
+        stamped = self.stamp(current)
+        self.assertEqual(stamped.returncode, 0, stamped.stdout+stamped.stderr)
+        self.assertIn('.goal/checks/verify.py=', (state/'check_freeze').read_text())
+        self.assertEqual(self.f.execute(self.f.view(), 'verify').returncode, 0)
+
+    def test_direct_stamp_refuses_missing_internal_checker(self):
+        root, state = self.f.project, self.f.state
+        first = self.f.view()
+        self.assertEqual(first['next'], 'initialize-ledger')
+        self.f.execute(first, 'init')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/verify.py')
+        (state/'work-plan.md').write_text(
+            '- [ ] T1 answer | owner=controller | files=answer,.goal/checks/verify.py\n')
+        draft = (state/'goal.md').read_bytes()
+        command = ['bash', str(ROOT/'scripts/goal_ctl.sh'), 'stamp', '--project', str(root)]
+        refused = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        self.assertNotEqual(refused.returncode, 0, refused.stdout+refused.stderr)
+        self.assertIn('.goal/checks/verify.py', refused.stderr)
+        self.assertIn('PENDING', refused.stderr)
+        self.assertEqual((state/'goal.md').read_bytes(), draft)
+        self.assertFalse((state/'check_freeze').exists())
+        helper = state/'checks/verify.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nassert Path("answer").read_bytes() == b"correct"\n')
+        accepted = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        self.assertEqual(accepted.returncode, 0, accepted.stdout+accepted.stderr)
+        self.assertIn('.goal/checks/verify.py=', (state/'check_freeze').read_text())
 
     def test_isolated_business_assertion_and_missing_deliverable_can_still_be_repaired(self):
         self.author(self.entry(), check='python3 -BI -c "import runpy; runpy.run_path(\'later.py\')"')

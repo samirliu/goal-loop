@@ -437,10 +437,21 @@ for line in sys.stdin:
 # outputs: creating the named file would also change the freeze. Read existing
 # contracts with the original rules, independent of subsequent plan edits.
 root = Path(sys.argv[1])
+instruments = (root/".goal/checks").resolve()
+stamp = sys.argv[2] == "--stamp"
+if stamp:
+    missing = []
+    for path in sorted(paths):
+        target = (root/path).resolve()
+        if target.is_relative_to(instruments) and not target.is_file():
+            missing.append(path)
+    if missing:
+        sys.exit("A named internal checker is missing at approval: " + ", ".join(missing)
+                 + ". Write and calibrate it before stamping; creating it after approval would change the "
+                 "frozen instrument set. Approval remains PENDING.")
 plan = root/".goal/work-plan.md"
-if paths and sys.argv[2] == "--stamp" and plan.is_file() and not plan.is_symlink():
+if paths and stamp and plan.is_file() and not plan.is_symlink():
     pending = re.findall(r"^- \[ \] T[0-9]+\b[^\n]*?\bfiles[=:] *([^|\n]+)", plan.read_text(), re.M)
-    instruments = (root/".goal/checks").resolve()
     products = {(root/p.strip()).resolve() for row in pending for p in row.split(",") if p.strip()}
     for path in sorted(paths):
         target = (root/path).resolve()

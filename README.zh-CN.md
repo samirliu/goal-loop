@@ -2,11 +2,11 @@
 
 [English](README.md) · **简体中文**
 
-**v4.7.12** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、决定绑定的事实、实际动作与检查证据，并保留最终交付版本。任务中断后可以从原账本恢复。
+**v4.7.13** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、决定绑定的事实、实际动作与检查证据，并保留最终交付版本。任务中断后可以从原账本恢复。
 
-**4.7.12 更新** · 普通目标、cc-haha 登记桌面目标与 Codex hook 现在都投影同一个控制器决定，不再由各入口自行选第二个动作。每个决定绑定原始要求、观测结果、真实工具动作与后续原检查；方法只有在实际使用后才计数，保护项退化时撤回并重新复验。普通路径由规则和控制器完成目标对齐，独立方向审阅能力可用但默认关闭。[单目标控制器改造验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/agentic-loop-next-acceptance.md)区分已验证范围和剩余限制。
+**4.7.13 更新** · P1-1 加固方法与判断型交付的批准前校准。验收项命名的 `.goal/checks` 脚本必须在盖戳前存在；草稿检查器若因自身代码错误（例如无效正则表达式）退出，会被报告为 `BROKEN` 并保持可修复，不会被冻结。T27 交接夹具会拒绝无依据的条件与推断。详见[单目标控制器改造验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/agentic-loop-next-acceptance.md)。
 
-在已验收开发构建上，两笔 cc-haha 任务（一笔普通、一笔登记）通过原 Gate 和独立验收，零额外接手。第三笔普通任务产物合格，但停在一次读取项目外插件文件的未回答权限请求，保留为负例。真实 Codex CLI 的原生 Hook、审阅子代理与原 Gate 已用离线脚本模型跑通；真实 `gpt-6.3-astra` 原生 Hook 复跑仍待额度恢复。隔离自我优化只到达 E0/E1，没有真实自动采用。[各构建的验证范围](docs/history.md)
+在 4.7.12 验收记录中，两笔 cc-haha 任务（一笔普通、一笔登记）通过原 Gate 和独立验收，零额外接手。第三笔普通交接任务产物合格，但停在一次读取项目外插件文件的未回答权限请求，保留为负例。真实 Codex CLI 的原生 Hook、审阅子代理与原 Gate 已用离线脚本模型跑通；真实 `gpt-6.3-astra` 原生 Hook 复跑仍待额度恢复。隔离自我优化只到达 E0/E1，没有真实自动采用。[各构建的验证范围](docs/history.md)
 
 在源码仓库运行 `python3 -B devtools/evaluate_delivery.py loop-history 项目目录` 可按宿主和构建查看本地执行记录。[取证与适用边界](references/host.md#目标执行观察)
 
@@ -14,7 +14,7 @@ cc-haha 和 Codex 的管理命令由宿主直接执行。`resume` 恢复原目�
 
 ## 目标怎样执行
 
-[![Goal Loop 4.7.12 执行架构，包含统一控制器、验收校准、独立审阅、目标内方法试用、原 Gate 与离线试验。](docs/architecture/goal-loop-preview.png)](docs/architecture/goal-loop.html)
+[![Goal Loop 4.7.13 执行架构，包含统一控制器、验收校准、独立审阅、目标内方法试用、原 Gate 与离线试验。](docs/architecture/goal-loop-preview.png)](docs/architecture/goal-loop.html)
 
 下载或克隆仓库后，用浏览器打开 **`docs/architecture/goal-loop.html`**。点击节点查看职责和对应源码。右上角是离线评估分支，启动隔离试验需要另行授权。[交互图文件](docs/architecture/goal-loop.html) · [目标模板](docs/objective-template.md)
 
@@ -189,7 +189,7 @@ bash scripts/goal_ctl.sh recover --project /ABS/project
 
 ## 开发版的可选执行方式
 
-普通目标无需配置监督器或路由。各视图与执行入口只投影同一个控制器决定，不能另选业务动作；该决定绑定原义务与观测结果。外部工作未结束时沿用原票据，旧命令不能重复派发。工作返回后仍要按原合约检查当前文件。目标内试过的方法只有遇到后续同类决策和工作单元才有复用机会。
+普通目标无需配置监督器或路由。各视图与执行入口只投影同一个控制器决定，不能另选业务动作；该决定绑定原义务与观测结果。外部工作未结束时沿用原票据，旧命令不能重复派发。工作返回后仍要按原合约检查当前文件。目标内试过的方法只有遇到后续同类决策和工作单元才有复用机会。更深的改进必须经过父版的真实复用；发生退化时会撤回后代、恢复最近有效的父版并复验受影响内容。命名的内部检查器必须在批准前存在并完成校准。
 
 持续处理已授权的新批次时，可以使用[开发驱动器](https://github.com/samirliu/goal-loop/tree/main/devtools/autonomy)。每批单独记账，没有新输入时保持等待。要按节点选择不同模型，先登记受信路由，再显式接入前台驱动器。工作回执分别记录选定模型、实际报告的模型和产物贡献。原 Gate 保留交付裁决权。开发试验不会自动替换日常插件。
 

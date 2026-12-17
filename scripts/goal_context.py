@@ -1080,8 +1080,9 @@ def author_contract(state):
                            'original materials. Skip optional shell probes, system inventory and temporary files. '
                            'Put authorized read-only checks on AC lines. The stamp command runs all of them. '
                            'Checks start at the project root. In .goal/checks use Path.cwd() for project files. '
-                           'The Gate freezes script paths named on a check command line. Read unfinished '
-                           'script outputs as data inside a separate checker. '
+                           'The Gate freezes script paths named on a check command line. Write any named '
+                           '.goal/checks script before approval and calibrate it; a missing internal checker '
+                           'keeps approval PENDING. Read unfinished script outputs as data inside a separate checker. '
                            'Use verify_current after editing. Skip standalone reruns of those checks. '
                            'Calibrate against a known good result and a plausible near miss in memory. '
                            'Exercise the full output path, including parsing and case reporting. '
@@ -1966,9 +1967,45 @@ def require_current_action(root, value, revision, action):
                          'Inspect the current map and recheck the request before resubmitting.\n'+refresh)
 
 
+CHECK_SCRIPT_SUFFIXES = ('.sh', '.py', '.rb', '.js', '.mjs', '.cjs')
+
+
+def missing_internal_checkers(root, acceptance):
+    """Return contract ACs naming .goal/checks scripts that do not exist yet."""
+    root = Path(root)
+    instruments = (root/'.goal/checks').resolve()
+    missing = []
+    for line in acceptance or ():
+        key = next((part for part in line.split() if re.fullmatch(r'AC-[0-9]+', part)), None)
+        if not key:
+            continue
+        for field in re.findall(r'(?:^|\|)\s*(?:check|probe|external):\s*`([^`]*)`', line):
+            try:
+                argv = shlex.split(field)
+            except ValueError:
+                continue
+            for token in argv:
+                if not token.endswith(CHECK_SCRIPT_SUFFIXES):
+                    continue
+                path = Path(token)
+                target = (path if path.is_absolute() else root/path).resolve()
+                if target.is_relative_to(instruments) and not target.is_file():
+                    missing.append((key, token))
+    return sorted(set(missing), key=lambda row: (int(row[0].split('-')[1]), row[1]))
+
+
+def missing_checker_instruction(missing):
+    places = ', '.join(key+' ('+path+')' for key, path in missing)
+    return ('Before approval, write and calibrate the missing internal checker: '+places+'. '
+            'A named .goal/checks script must exist at stamp; creating it after approval would change '
+            'the frozen instrument set. Approval remains PENDING. Refresh the map after saving the checker.')
+
+
 def guard_draft(value):
     if value.get('stamped'):
         return
+    if missing := missing_internal_checkers(value.get('project', ''), value.get('acceptance', ())):
+        raise ValueError(missing_checker_instruction(missing))
     for owner in value.get('binding', {}).get('host_sessions', []):
         request = owner.get('request') or ''
         if not request:
@@ -2122,6 +2159,8 @@ def draft_advice(root, state, session, acceptance, plan):
             'on the same AC line. For multiline code, put the original assertions in a named script under '
             '.goal/checks/ and reference it from that line. Preserve every requirement and keep approval '
             'PENDING. Refresh the map after saving the draft.'))
+    if missing := missing_internal_checkers(root, acceptance):
+        return dict(repair_before_stamp=missing_checker_instruction(missing))
     host = controller_host()
     if required := host.pending_checkpoint(root, session):
         command, _ = required

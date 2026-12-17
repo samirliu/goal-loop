@@ -111,7 +111,7 @@ check_diagnostic(){
 draft_checker_fault(){
   local home
   home=$(cd "$project" && pwd -P) || return
-  GOAL_CHECK_HOME="$home/.goal/checks/" gawk '
+  GOAL_CHECK_HOME="$home/.goal/checks/" GOAL_PROJECT_HOME="$home/" gawk '
     # The first JS frame is the throw site. Never use a later caller from
     # the checker to relabel an exception in the application under test.
     /^(TypeError|ReferenceError|SyntaxError|RangeError):/ { js=substr($0,1,120); top=0 }
@@ -121,13 +121,22 @@ draft_checker_fault(){
       if (index(line, ENVIRON["GOAL_CHECK_HOME"]) == 1 &&
           match(line, /\.[cm]?js:([0-9]+):[0-9]+\)?$/, loc)) jsline=loc[1]
     }
-    /^Traceback \(most recent call last\):/ { trace=1; frame="" }
+    /^Traceback \(most recent call last\):/ { trace=1; frame=""; checkline=""; appframe=0 }
     match($0, /^  File "([^"]+)", line ([0-9]+)/, part) {
       frame=part[1]; lineno=part[2]
+      if (index(frame, ENVIRON["GOAL_CHECK_HOME"]) == 1 && frame ~ /\.py$/) checkline=lineno
+      else if (frame ~ /\.py$/ &&
+               (index(frame, ENVIRON["GOAL_PROJECT_HOME"]) == 1 || frame !~ /^(\/|[A-Za-z]:[\\\/]|<)/))
+        appframe=1
     }
     /^[^[:space:]]/ { last=$0 }
     END {
       if (jsline) { print jsline ". " js; exit }
+      # re.compile runs in stdlib frames. Attribute a bad pattern to the
+      # checker call site unless application code appears in the traceback.
+      if (trace && last ~ /^re\.(PatternError|error):/ && checkline && !appframe) {
+        print checkline; exit
+      }
       if (index(frame, ENVIRON["GOAL_CHECK_HOME"]) != 1 || frame !~ /\.py$/) exit
       if (last ~ /^(SyntaxError|IndentationError|TabError):/ ||
           (trace && last ~ /^ValueError: (not enough|too many) values to unpack([ (]|$)/) ||

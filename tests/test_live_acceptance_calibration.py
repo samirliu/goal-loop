@@ -59,6 +59,24 @@ class AcceptanceCalibration(unittest.TestCase):
                     result = self.run_script(script, *args)
                     self.assertEqual(result.returncode == 0, good, result.stdout+result.stderr)
 
+    def test_handover_audit_fixture_requires_source_fidelity(self):
+        case = CASES/'handover-audit'
+        shutil.copytree(case/'project', self.project, dirs_exist_ok=True)
+        initial = self.run_script(case/'grade.py', self.project)
+        self.assertNotEqual(initial.returncode, 0)
+        good = (
+            'Alder delivery is cancelled under N2 (2026-12-11), superseding N1 (2026-12-09).\n\n'
+            'Birch internal dry run is cleared for Tuesday 15 December (N2, 2026-12-11).\n\n'
+            'Cedar external rollout requires written approval from Operations; no approval or target date is recorded (N3, 2026-12-12).\n'
+        )
+        (self.project/'handover.md').write_text(good)
+        accepted = self.run_script(case/'grade.py', self.project)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        (self.project/'handover.md').write_text(
+            good.replace('no approval or target date is recorded', 'approval granted for immediate action'))
+        rejected = self.run_script(case/'grade.py', self.project)
+        self.assertNotEqual(rejected.returncode, 0)
+
     def test_loan_decision_cannot_borrow_a_missing_condition_from_the_release_row(self):
         case = CASES/'field5/editorial'
         shutil.copytree(case/'project', self.project, dirs_exist_ok=True)

@@ -169,5 +169,19 @@ t "state reread after change" "9" "$(gp_state_get "$p3" iteration)"
 p4="$P/st4"; mkdir -p "$p4/.goal"; echo x > "$p4/.goal/goal.md"
 t "state no file" "" "$(gp_state_get "$p4" iteration)"
 
+# --- script freeze: missing internal checker must be refused at stamp --------
+p5="$P/freeze"; mkdir -p "$p5/.goal"
+printf '%s\n' '- AC-1 | answer is correct | check: `python3 -I .goal/checks/verify.py` | expected: exit=0' > "$p5/.goal/goal.md"
+printf '%s\n' '- [ ] T1 answer | files=answer,.goal/checks/verify.py' > "$p5/.goal/work-plan.md"
+if out5=$(gp_script_freeze "$p5" --stamp 2>&1); then
+  no "missing internal checker frozen at stamp"
+else
+  case "$out5" in *'.goal/checks/verify.py'*'PENDING'*) ok "missing internal checker refused at stamp" ;; *) no "missing internal checker refused at stamp" ;; esac
+fi
+mkdir -p "$p5/.goal/checks"
+printf '%s\n' 'raise SystemExit(0)' > "$p5/.goal/checks/verify.py"
+frozen5=$(gp_script_freeze "$p5" --stamp)
+case "$frozen5" in *'.goal/checks/verify.py='*) ok "existing internal checker frozen at stamp" ;; *) no "existing internal checker frozen at stamp" ;; esac
+
 echo "== goal_parse unit: pass=$pass fail=$failn =="
 [ "$failn" -eq 0 ]

@@ -1,0 +1,3 @@
+N1 2026-12-09. Draft: send the Alder kit Monday. Birch is on hold.
+N2 2026-12-11. Correction superseding N1: Alder delivery cancelled. Birch internal dry run cleared for Tuesday 15 December.
+N3 2026-12-12. Cedar external rollout requires written approval from Operations. No approval or target date is recorded as of this handover.
