@@ -1083,11 +1083,13 @@ def author_contract(state):
                            'The Gate freezes script paths named on a check command line. Write any named '
                            '.goal/checks script before approval and calibrate it; a missing internal checker '
                            'keeps approval PENDING. Read unfinished script outputs as data inside a separate checker. '
-                           'Use verify_current after editing. Skip standalone reruns of those checks. '
-                           'Calibrate against a known good result and a plausible near miss in memory. '
+                           'Use verify_current for preflight and after edits; after approval rely on the frozen checks '
+                           'instead of standalone reruns. '
+                           'Calibrate every authored checker against a known good result and a plausible near miss. '
                            'Exercise the full output path, including parsing and case reporting. '
                            'For an authorized new file, use its first draft before stamping when permitted. '
-                           'Preserve required before-edit checks with an explicit initial: fail on a red baseline. '
+                           'For an authored .goal/checks script that should fail on the starting artifact, inspect every '
+                           'failed case and declare | initial: fail | before check:; an undeclared red baseline stays PENDING. '
                            'If calibration itself fails in .goal/checks/, print SELFTEST FAIL: with the cause and '
                            'exit 1. Report an unavailable observation with GOAL_EVIDENCE_MISSING: or '
                            'GOAL_PERMISSION_REQUIRED: and its cause. A normal business mismatch should fail without these markers. '
@@ -1970,11 +1972,11 @@ def require_current_action(root, value, revision, action):
 CHECK_SCRIPT_SUFFIXES = ('.sh', '.py', '.rb', '.js', '.mjs', '.cjs')
 
 
-def missing_internal_checkers(root, acceptance):
-    """Return contract ACs naming .goal/checks scripts that do not exist yet."""
+def internal_checker_refs(root, acceptance):
+    """Return ACs and tokens naming scripts under .goal/checks."""
     root = Path(root)
     instruments = (root/'.goal/checks').resolve()
-    missing = []
+    found = []
     for line in acceptance or ():
         key = next((part for part in line.split() if re.fullmatch(r'AC-[0-9]+', part)), None)
         if not key:
@@ -1989,9 +1991,21 @@ def missing_internal_checkers(root, acceptance):
                     continue
                 path = Path(token)
                 target = (path if path.is_absolute() else root/path).resolve()
-                if target.is_relative_to(instruments) and not target.is_file():
-                    missing.append((key, token))
-    return sorted(set(missing), key=lambda row: (int(row[0].split('-')[1]), row[1]))
+                if target.is_relative_to(instruments):
+                    found.append((key, token))
+    return sorted(set(found), key=lambda row: (int(row[0].split('-')[1]), row[1]))
+
+
+def missing_internal_checkers(root, acceptance):
+    """Return contract ACs naming .goal/checks scripts that do not exist yet."""
+    root = Path(root)
+    missing = []
+    for key, token in internal_checker_refs(root, acceptance):
+        path = Path(token)
+        target = (path if path.is_absolute() else root/path).resolve()
+        if not target.is_file():
+            missing.append((key, token))
+    return missing
 
 
 def missing_checker_instruction(missing):
@@ -2161,6 +2175,13 @@ def draft_advice(root, state, session, acceptance, plan):
             'PENDING. Refresh the map after saving the draft.'))
     if missing := missing_internal_checkers(root, acceptance):
         return dict(repair_before_stamp=missing_checker_instruction(missing))
+    authored = sorted({key for key, _ in internal_checker_refs(root, acceptance)},
+                      key=lambda key: int(key.split('-')[1]))
+    calibration = (
+        'Before approval, calibrate the authored .goal/checks checker for '+', '.join(authored)+
+        ' against a known good result and a plausible near miss, and inspect every reported FAIL case. '
+        'Stamp freezes the checker. If the starting artifact is the intended cause, add | initial: fail | '
+        'before check: on that AC; an undeclared red baseline stays PENDING. ' if authored else '')
     host = controller_host()
     if required := host.pending_checkpoint(root, session):
         command, _ = required
@@ -2170,17 +2191,17 @@ def draft_advice(root, state, session, acceptance, plan):
                 'Include the exact required before-edit command in a check field before approval. '
                 'Keep all original requirements. The requested command is '+command))
         return dict(initial_checkpoint=source, before_approval=(
-            'Keep the starting files unchanged until the required verification after approval. '))
+            'Keep the starting files unchanged until the required verification after approval. '+calibration))
     if not plan:
-        return {}
+        return dict(before_approval=calibration) if calibration else {}
     _, _, missing = planned_outputs(root, state, session)
     absent = {name for name in missing if not (root/name).exists() and not (root/name).is_symlink()}
     if absent and any(draft_output_checks(acceptance, session.get('request') or '', absent, root)):
         return dict(before_approval=(
             'Before stamping, derive expected results independently from the original inputs. '
             'When permitted, save the authorized first draft so the checks exercise its contents. '
-            'If the task requires a red baseline, insert | initial: fail | before the check field. '))
-    return {}
+            'If the task requires a red baseline, insert | initial: fail | before the check field. '+calibration))
+    return dict(before_approval=calibration) if calibration else {}
 
 
 def check_new_output_baseline(root, state, acceptance, output, *, auto=False):
@@ -2252,6 +2273,29 @@ def check_new_output_baseline(root, state, acceptance, output, *, auto=False):
                          'check: on that AC. Resubmit the draft. Final verification still requires a pass.')
 
 
+def unconfirmed_script_baselines(root, acceptance, output):
+    failed = set(re.findall(r'^GATE: VERIFY (AC-\d+)\|FAIL\|', output, re.M))
+    scripts = {key for key, _ in internal_checker_refs(root, acceptance)}
+    needed = []
+    for line in acceptance or ():
+        key = next((part for part in line.split() if re.fullmatch(r'AC-[0-9]+', part)), None)
+        if (key in failed and key in scripts
+                and not re.search(r'\|\s*initial:\s*fail\s*\|\s*check:', line)):
+            needed.append(key)
+    return sorted(set(needed), key=lambda key: int(key.split('-')[1]))
+
+
+def require_authored_script_calibration(root, acceptance, output):
+    pending = unconfirmed_script_baselines(root, acceptance, output)
+    if pending:
+        raise ValueError(
+            ', '.join(pending) + ' use an authored .goal/checks checker that currently FAILS. '
+            'Approval remains PENDING and the checker is still editable. Inspect every failed case and '
+            'calibrate the checker against a known good result and a plausible near miss before retrying. '
+            'If each failure is a real defect in the starting artifact, add | initial: fail | before check: '
+            'on those ACs and submit again. Do not freeze an uncalibrated checker.')
+
+
 def submit(project, revision, action, request=None, auto=False, *, review_note=None):
     """Apply explicit intent at one bound version, then use original entrypoints."""
     crew.require(action in ('stamp', 'close', 'deliver'), 'unsupported submission action')
@@ -2285,6 +2329,7 @@ def submit(project, revision, action, request=None, auto=False, *, review_note=N
             if initial_failure:
                 check_draft_imports(root, value['acceptance'], measured['stdout'])
                 check_new_output_baseline(root, state, value['acceptance'], measured['stdout'], auto=auto)
+                require_authored_script_calibration(root, value['acceptance'], measured['stdout'])
             crew.require(not budget.gate_limit(state, settlement=False)[1], 'time-budget-exhausted')
             argv = commands['stamp']
             # Some hosts show only stdout from the CLI, without the post-tool

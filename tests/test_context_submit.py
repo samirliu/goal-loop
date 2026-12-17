@@ -2943,6 +2943,13 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(contract.read_bytes(),original)
         self.assertFalse((self.f.state/'check_freeze').exists())
         helper.write_text('from pathlib import Path\nassert Path("answer").read_text() == "ok"\n')
+        pending = self.stamp(self.f.view())
+        self.assertNotEqual(pending.returncode,0)
+        self.assertIn('AC-1|FAIL|',pending.stdout)
+        self.assertIn('initial: fail',pending.stderr)
+        self.assertFalse(self.f.view()['stamped'])
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        contract.write_text(contract.read_text().replace('| check:', '| initial: fail | check:'))
         fixed = self.stamp(self.f.view())
         self.assertEqual(fixed.returncode,0,fixed.stdout+fixed.stderr)
         self.assertIn('AC-1|FAIL|',fixed.stdout)
@@ -2963,10 +2970,48 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(contract.read_bytes(), original)
         self.assertFalse((self.f.state/'check_freeze').exists())
         helper.write_text('from pathlib import Path\nassert Path("answer").read_text() == "ok"\n')
+        pending = self.stamp(self.f.view())
+        self.assertNotEqual(pending.returncode, 0, pending.stdout+pending.stderr)
+        self.assertIn('AC-1|FAIL|', pending.stdout)
+        self.assertIn('initial: fail', pending.stderr)
+        self.assertFalse(self.f.view()['stamped'])
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        contract.write_text(contract.read_text().replace('| check:', '| initial: fail | check:'))
         repaired = self.stamp(self.f.view())
         self.assertEqual(repaired.returncode, 0, repaired.stdout+repaired.stderr)
         self.assertIn('AC-1|FAIL|', repaired.stdout)
         self.assertTrue(self.f.view()['stamped'])
+
+    def test_self_authored_script_baseline_requires_explicit_declaration(self):
+        self.begin_review_session('Repair answer. Automatic approval is authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/check.py')
+        helper = self.f.state/'checks/check.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('from pathlib import Path\nassert Path("answer").read_text() == "fixed"\n')
+        contract = self.f.state/'goal.md'
+        notice = self.f.view()['submissions']['stamp']['before_approval']
+        self.assertIn('calibrate', notice)
+        self.assertIn('initial: fail', notice)
+        draft = contract.read_bytes()
+        pending = self.stamp(self.f.view())
+        self.assertNotEqual(pending.returncode, 0, pending.stdout+pending.stderr)
+        self.assertIn('AC-1|FAIL|', pending.stdout)
+        self.assertIn('AC-1', pending.stderr)
+        self.assertIn('initial: fail', pending.stderr)
+        self.assertIn('PENDING', pending.stderr)
+        self.assertEqual(contract.read_bytes(), draft)
+        self.assertFalse((self.f.state/'check_freeze').exists())
+        self.assertEqual(self.native_hook('PreToolUse', tool_name='Edit',
+                                          tool_input=dict(file_path=str(helper),
+                                                          old_string='fixed', new_string='repaired')), {})
+        helper.write_text(helper.read_text().replace('fixed', 'repaired'))
+        contract.write_text(contract.read_text().replace('| check:', '| initial: fail | check:'))
+        accepted = self.stamp(self.f.view())
+        self.assertEqual(accepted.returncode, 0, accepted.stdout+accepted.stderr)
+        self.assertIn('AC-1|FAIL|', accepted.stdout)
+        self.assertTrue(self.f.view()['stamped'])
+        (self.f.project/'answer').write_text('repaired')
+        self.assertEqual(self.f.execute(self.f.view(), 'verify').returncode, 0)
 
     def test_fresh_output_does_not_silently_freeze_a_contradictory_local_check(self):
         self.begin_review_session('Create only answer. Automatic approval is authorized.')
@@ -3015,6 +3060,8 @@ class ContextEntry(unittest.TestCase):
         helper.write_text('from pathlib import Path\nassert Path("report.json").read_text() == "[1]"\n')
         (self.f.state/'work-plan.md').write_text(
             '- [ ] T1 report | owner=controller | files=report.json, .goal/checks/rows.py\n')
+        contract = self.f.state/'goal.md'
+        contract.write_text(contract.read_text().replace('| check:', '| initial: fail | check:'))
         stamped = self.stamp(self.f.view())
         self.assertEqual(stamped.returncode, 0, stamped.stdout+stamped.stderr)
         self.assertIn('AC-1|FAIL|', stamped.stdout)
@@ -3073,6 +3120,11 @@ class ContextEntry(unittest.TestCase):
         helper = state/'checks/validate.py'
         helper.parent.mkdir(exist_ok=True)
         helper.write_text('assert open("existing.json").read() == "1"\n')
+        pending = self.stamp(self.f.view())
+        self.assertNotEqual(pending.returncode, 0)
+        self.assertIn('initial: fail', pending.stderr)
+        self.assertFalse((state/'check_freeze').exists())
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
         result = self.stamp(self.f.view())
         self.assertEqual(result.returncode, 0, 'existing-file baseline was blocked in a mixed plan')
         self.assertIn('AC-1|FAIL|', result.stdout)
@@ -3237,6 +3289,8 @@ class ContextEntry(unittest.TestCase):
         self.assertFalse((self.f.state/'check_freeze').exists())
         helper.write_text('from pathlib import Path\nassert Path("answer").read_text()=="correct"\n')
         (self.f.project/'answer').write_text('wrong')
+        goal = self.f.state/'goal.md'
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
         result = mapped()
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertEqual(result.stdout.count('GATE: VERIFY AC-1|FAIL|'),1)
@@ -3254,6 +3308,8 @@ class ContextEntry(unittest.TestCase):
             self.assertIn('unpack',result.stdout)
             self.assertFalse((self.f.state/'check_freeze').exists())
         # The same exception from the product remains a valid red baseline.
+        goal = self.f.state/'goal.md'
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
         (self.f.project/'app.py').write_text('key, value = " ".split()\n')
         helper.write_text('import runpy\nrunpy.run_path("app.py")\n')
         result = self.stamp(self.f.view())
@@ -3280,6 +3336,10 @@ class ContextEntry(unittest.TestCase):
         helper.write_text('from pathlib import Path\nassert "value=1" in Path("a module.py").read_text()\n')
         goal = self.f.state/'goal.md'
         goal.write_text(goal.read_text().replace(command,'python3 -I .goal/checks/verify.py'))
+        first = self.stamp(self.f.view())
+        self.assertNotEqual(first.returncode,0)
+        self.assertIn('initial: fail',first.stderr)
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
         self.assertEqual(self.stamp(self.f.view()).returncode,0)
         self.assertNotIn('a module.py=',(self.f.state/'check_freeze').read_text())
         self.assertEqual(self.native_hook('PreToolUse', tool_name='Edit',
@@ -3338,6 +3398,8 @@ class ContextEntry(unittest.TestCase):
         self.assertIn('AC-1|BROKEN|', result.stdout)
         self.assertIn('TypeError', result.stdout)
         self.assertFalse(self.f.view()['stamped'])
+        goal = self.f.state/'goal.md'
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
         helper.write_text("const assert = require('node:assert'); assert(false, 'product failed')\n")
         result = self.stamp(self.f.view())
         self.assertIn('AC-1|FAIL|', result.stdout)
@@ -3373,7 +3435,7 @@ class ContextEntry(unittest.TestCase):
         self.assertNotEqual(direct.returncode,0)
         self.assertIn('AC-1',direct.stderr)
         self.assertFalse(self.f.view()['stamped'])
-        goal.write_text(draft)
+        goal.write_text(draft.replace('| check:', '| initial: fail | check:'))
         helper.write_text('print("GOAL_CASES all=tap failed=tap")\nraise SystemExit(1)\n')
         result=self.stamp(self.f.view())
         self.assertIn('AC-1|FAIL|',result.stdout)
@@ -3389,6 +3451,8 @@ class ContextEntry(unittest.TestCase):
             self.assertIn('AC-1|BROKEN|', result.stdout)
             self.assertIn('GOAL_CASES', result.stdout)
             self.assertFalse(self.f.view()['stamped'])
+        goal = self.f.state/'goal.md'
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
         helper.write_text('print("GOAL_CASES all=x,y failed=y")\nraise SystemExit(1)\n')
         result = self.stamp(self.f.view())
         self.assertIn('AC-1|FAIL|', result.stdout)
@@ -3423,6 +3487,8 @@ class ContextEntry(unittest.TestCase):
         helper.parent.mkdir(exist_ok=True)
         helper.write_text('import runpy\nrunpy.run_path("app.py")\n')
         (self.f.project/'app.py').write_text('print({}["required"])\n')
+        goal = self.f.state/'goal.md'
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
         result = self.stamp(self.f.view())
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertIn('AC-1|FAIL|',result.stdout)
@@ -3434,6 +3500,8 @@ class ContextEntry(unittest.TestCase):
         helper.parent.mkdir(exist_ok=True)
         helper.write_text('import runpy\nrunpy.run_path("app.py")\n')
         (self.f.project/'app.py').write_text('import re\nre.search(r"(?i)one|(?i)two", "one")\n')
+        goal = self.f.state/'goal.md'
+        goal.write_text(goal.read_text().replace('| check:', '| initial: fail | check:'))
         result = self.stamp(self.f.view())
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('AC-1|FAIL|', result.stdout)

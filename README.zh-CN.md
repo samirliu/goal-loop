@@ -4,7 +4,7 @@
 
 **v4.7.13** 帮助 cc-haha、Claude Code 和 Codex 把一条目标执行到可核验的交付。用户给出交付物和验收条件，宿主模型负责做事，插件保存原请求、决定绑定的事实、实际动作与检查证据，并保留最终交付版本。任务中断后可以从原账本恢复。
 
-**4.7.13 更新** · P1-1 加固方法与判断型交付的批准前校准。验收项命名的 `.goal/checks` 脚本必须在盖戳前存在；草稿检查器若因自身代码错误（例如无效正则表达式）退出，会被报告为 `BROKEN` 并保持可修复，不会被冻结。T27 交接夹具会拒绝无依据的条件与推断。详见[单目标控制器改造验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/agentic-loop-next-acceptance.md)。
+**4.7.13 更新** · P1-1 加固方法与判断型交付的批准前校准。验收项命名的 `.goal/checks` 脚本必须在盖戳前存在。草稿检查器若因自身代码错误（例如无效正则表达式）退出，会被报告为 `BROKEN`；自编检查器出现红基线时会保持 `PENDING`，直到完成校准并用 `initial: fail` 明确声明预期起始失败。T27 交接夹具会拒绝无依据的条件与推断。详见[单目标控制器改造验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/agentic-loop-next-acceptance.md)。
 
 在 4.7.12 验收记录中，两笔 cc-haha 任务（一笔普通、一笔登记）通过原 Gate 和独立验收，零额外接手。第三笔普通交接任务产物合格，但停在一次读取项目外插件文件的未回答权限请求，保留为负例。真实 Codex CLI 的原生 Hook、审阅子代理与原 Gate 已用离线脚本模型跑通；真实 `gpt-6.3-astra` 原生 Hook 复跑仍待额度恢复。隔离自我优化只到达 E0/E1，没有真实自动采用。[各构建的验证范围](docs/history.md)
 
