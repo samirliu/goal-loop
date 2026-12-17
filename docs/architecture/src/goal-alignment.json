@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
-      "revision": "6fb2b39a8d9b4c7852270ed0d075306fc5b097db"
+      "revision": "f655684c5cce18827df8ae75e170c487644a68ac"
     },
     "legend": {
       "mode": "auto",
@@ -50,8 +50,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1860,
-          "end_line": 1867,
+          "line": 1862,
+          "end_line": 1869,
           "label": "普通目标冻结原文与验收项"
         },
         {
@@ -196,8 +196,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1331,
-          "end_line": 1341,
+          "line": 1333,
+          "end_line": 1343,
           "label": "执行入口只投影当前决定"
         }
       ],
@@ -219,14 +219,14 @@
       "sources": [
         {
           "path": "scripts/goal_context.py",
-          "line": 1755,
-          "end_line": 1804,
+          "line": 1757,
+          "end_line": 1806,
           "label": "绑定检查版本及回执"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1826,
-          "end_line": 1849,
+          "line": 1828,
+          "end_line": 1851,
           "label": "证据缺口与修复定位"
         },
         {
@@ -295,8 +295,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1872,
-          "end_line": 1889,
+          "line": 1874,
+          "end_line": 1891,
           "label": "普通目标的试用选择"
         },
         {

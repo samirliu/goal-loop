@@ -14,7 +14,7 @@
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
       "provider": "github",
-      "revision": "6fb2b39a8d9b4c7852270ed0d075306fc5b097db"
+      "revision": "f655684c5cce18827df8ae75e170c487644a68ac"
     },
     "legend": {
       "mode": "hidden"
@@ -110,24 +110,24 @@
       "label": "合约与检查校准",
       "sublabel": "原义务、权限与时序",
       "tag": "准备",
-      "explanation": "普通目标把原要求逐项写成验收项，登记目标沿用预先授权范围。修改前检查按原请求排序；新产物上只观察到文件缺失的自编检查可先保持待批准并校准。明确声明的 initial: fail 可以保留预期失败，最终仍须通过。 命名的 .goal/checks 检查器必须在批准前写好并校准；草稿检查器自身代码故障会返回 BROKEN 并保持可修，不冻结坏仪器。",
+      "explanation": "普通目标把原要求逐项写成验收项，登记目标沿用预先授权范围。修改前检查按原请求排序；新产物上只观察到文件缺失的自编检查可先保持待批准并校准。自编 .goal/checks 检查器出现红基线时会保持 PENDING，直到完成校准并用 initial: fail 明确声明预期起始失败；最终仍须通过。 命名的 .goal/checks 检查器必须在批准前写好并校准；草稿检查器自身代码故障会返回 BROKEN 并保持可修，不冻结坏仪器。",
       "sources": [
         {
           "path": "scripts/goal_context.py",
           "line": 1071,
-          "end_line": 1112,
+          "end_line": 1114,
           "label": "记录原目标与验收项"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1973,
-          "end_line": 2017,
+          "line": 1975,
+          "end_line": 2031,
           "label": "批准前核对命名的内部检查器并保留修改前检查顺序"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 2186,
-          "end_line": 2252,
+          "line": 2207,
+          "end_line": 2274,
           "label": "新产物检查的校准条件"
         }
       ],
@@ -158,8 +158,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1331,
-          "end_line": 1341,
+          "line": 1333,
+          "end_line": 1343,
           "label": "普通视图只投影控制器决定"
         }
       ],
@@ -216,8 +216,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1755,
-          "end_line": 1804,
+          "line": 1757,
+          "end_line": 1806,
           "label": "原检查绑定版本、决定和回执"
         },
         {
@@ -286,8 +286,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1801,
-          "end_line": 1839,
+          "line": 1803,
+          "end_line": 1841,
           "label": "结算原决定并串联验证结果"
         }
       ],

@@ -9,7 +9,7 @@
 
 校验索引：[checks.json](checks.json)
 
-下载或克隆仓库后，用浏览器打开对应的 HTML。图面可离线查看，点击节点可查看职责、触发条件和源码行号；打开 GitHub 上的源码需要联网。四张图都固定到 [4.7.13 实现提交 `6fb2b39`](https://github.com/samirliu/goal-loop/commit/6fb2b39a8d9b4c7852270ed0d075306fc5b097db)，并由只读摘要检查确认图稿、HTML、SVG、预览图和源码引用一致。
+下载或克隆仓库后，用浏览器打开对应的 HTML。图面可离线查看，点击节点可查看职责、触发条件和源码行号；打开 GitHub 上的源码需要联网。四张图都固定到 [4.7.13 实现提交 `f655684`](https://github.com/samirliu/goal-loop/commit/f655684c5cce18827df8ae75e170c487644a68ac)，并由只读摘要检查确认图稿、HTML、SVG、预览图和源码引用一致。
 
 [![Goal Loop 执行主循环、统一决策、独立审阅、目标内方法试用与离线试验](goal-loop-preview.png)](goal-loop.html)
 

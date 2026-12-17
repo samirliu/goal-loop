@@ -14,7 +14,7 @@
     "repository": {
       "url": "https://github.com/samirliu/goal-loop.git",
       "provider": "github",
-      "revision": "6fb2b39a8d9b4c7852270ed0d075306fc5b097db"
+      "revision": "f655684c5cce18827df8ae75e170c487644a68ac"
     },
     "legend": {
       "mode": "hidden"
@@ -114,24 +114,24 @@
       "label": "Acceptance criteria",
       "sublabel": "Obligations, scope, and order",
       "tag": "Setup",
-      "explanation": "An ordinary goal records each original obligation as an acceptance criterion; a registered goal keeps its authorized scope. Requested before-and-after checks keep their order. A self-authored check that only saw a missing new output can stay pending for calibration. An explicit initial: fail may preserve a required red baseline and must still pass at delivery. Named .goal/checks checkers must exist and calibrate before approval; a draft checker that fails with its own code error is reported as BROKEN and stays repairable instead of being frozen.",
+      "explanation": "An ordinary goal records each original obligation as an acceptance criterion; a registered goal keeps its authorized scope. Requested before-and-after checks keep their order. A self-authored check that only saw a missing new output can stay pending for calibration. An authored .goal/checks checker with a red baseline stays PENDING until calibrated and explicitly marked initial: fail; the final check must still pass at delivery. Named .goal/checks checkers must exist and calibrate before approval; a draft checker that fails with its own code error is reported as BROKEN and stays repairable instead of being frozen.",
       "sources": [
         {
           "path": "scripts/goal_context.py",
           "line": 1071,
-          "end_line": 1112,
+          "end_line": 1114,
           "label": "Record the objective and criteria"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1973,
-          "end_line": 2017,
+          "line": 1975,
+          "end_line": 2031,
           "label": "Require named checkers and preserve order"
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 2186,
-          "end_line": 2252,
+          "line": 2207,
+          "end_line": 2274,
           "label": "Calibration for new outputs"
         }
       ],
@@ -166,8 +166,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1331,
-          "end_line": 1341,
+          "line": 1333,
+          "end_line": 1343,
           "label": "Ordinary view projects the controller decision"
         }
       ],
@@ -224,8 +224,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1755,
-          "end_line": 1804,
+          "line": 1757,
+          "end_line": 1806,
           "label": "Bind checks to revision, decision, and receipt"
         },
         {
@@ -294,8 +294,8 @@
         },
         {
           "path": "scripts/goal_context.py",
-          "line": 1801,
-          "end_line": 1839,
+          "line": 1803,
+          "end_line": 1841,
           "label": "Settle prior decision and bind checks"
         }
       ],
