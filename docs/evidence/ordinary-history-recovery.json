@@ -1,0 +1,799 @@
+{
+  "archived_patch_behavior": {
+    "entry-paths": {
+      "assessor": "542476182715ab698359706d9501eb946e4ddaf8d5b48752356386135f93f263",
+      "instrument": "b871980214da00cb9ea8e53bf8b2934775cee7d1e029615377485f3681b9c1bb",
+      "results": {
+        "base": {
+          "count": 32,
+          "failed": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29
+          ],
+          "inputs_sha": "e9266848f6b3e31fde40fd0f7dec34cb17eb43c31e84edfb72a4e3ef855e552e",
+          "observations_sha": "ab9c2109f44a75bca3cdc76d8d74bceec1e9541a442043b1ab2db2f13a538388",
+          "passed": false,
+          "regressions": null
+        },
+        "current": {
+          "count": 32,
+          "failed": [],
+          "inputs_sha": "e9266848f6b3e31fde40fd0f7dec34cb17eb43c31e84edfb72a4e3ef855e552e",
+          "observations_sha": "725e85e9f9c7ee131a471dc08d796cf30dd552997c15e43a766b139ea7527c18",
+          "passed": true,
+          "regressions": []
+        },
+        "submitted": {
+          "count": 32,
+          "failed": [
+            6,
+            14,
+            22,
+            30
+          ],
+          "inputs_sha": "e9266848f6b3e31fde40fd0f7dec34cb17eb43c31e84edfb72a4e3ef855e552e",
+          "observations_sha": "001c506862768acdbf7f3f3f04e1eb5c0df02822cb57a22ca2912c3919b3eef7",
+          "passed": false,
+          "regressions": [
+            6,
+            14,
+            22,
+            30
+          ]
+        }
+      },
+      "sources": {
+        "before": {
+          "scripts/goal_review_history.py": "c1793dff5dcf322996e2c629ae840198c30df0b9d83c91184974e992d71aff2e"
+        },
+        "maintained": {
+          "scripts/goal_review_history.py": "d814520fcae919639ba0af54cc320872eb34d9cabc40c915d6c168133173c138"
+        },
+        "submitted": {
+          "scripts/goal_review_history.py": "535fe8e7b57f6202b65d4bf8f1d71f31e946e9bd601a2c8fa8b1ddcec28eebfb"
+        }
+      },
+      "submission": "dae47fb1a4edea0c1dba28905c0fb140e474740b437daeddb512d90f0e1aca9e"
+    },
+    "mixed-draft": {
+      "assessor": "542476182715ab698359706d9501eb946e4ddaf8d5b48752356386135f93f263",
+      "instrument": "b871980214da00cb9ea8e53bf8b2934775cee7d1e029615377485f3681b9c1bb",
+      "results": {
+        "base": {
+          "count": 24,
+          "failed": [
+            5,
+            7,
+            9,
+            11
+          ],
+          "inputs_sha": "0dd84a1aeebf7b7b7cc7f09adf729c236ed1b991f75c2c08e912cfc190cfabbf",
+          "observations_sha": "afc76f48ee57fc902d5d3db15cd9420f08cf06289dbc0d9a045fedac13ddfdc8",
+          "passed": false,
+          "regressions": null
+        },
+        "current": {
+          "count": 24,
+          "failed": [],
+          "inputs_sha": "0dd84a1aeebf7b7b7cc7f09adf729c236ed1b991f75c2c08e912cfc190cfabbf",
+          "observations_sha": "9ba42e7f3bd3f69758e7785379bc11d9fac9a365949de40ec570efb49fedb806",
+          "passed": true,
+          "regressions": []
+        },
+        "submitted": {
+          "count": 24,
+          "failed": [
+            5,
+            7
+          ],
+          "inputs_sha": "0dd84a1aeebf7b7b7cc7f09adf729c236ed1b991f75c2c08e912cfc190cfabbf",
+          "observations_sha": "dc581dd9d2ff479284e965820f63e7b6857be8cb9b38b88b350e33d898111f95",
+          "passed": false,
+          "regressions": []
+        }
+      },
+      "sources": {
+        "before": {
+          "scripts/goal_context.py": "52d557d33c49edfd61623dbbd68ec7b59f128f75ff5525365b2807d302bc2be2"
+        },
+        "maintained": {
+          "scripts/goal_context.py": "3a8766e2641d61a665a1f7531fea4cfc991984a62d05b96c03b39fd4287be9f5"
+        },
+        "submitted": {
+          "scripts/goal_context.py": "c6aa4b357a201c5cbfc61eaa9e1d02439b4e4fb9933e0dadb44366a2e32b630c"
+        }
+      },
+      "submission": "eef11fb2740a417b59dda2d2b3ee750ad24184001f018b3763e7013196bd2047"
+    },
+    "plan-paths": {
+      "assessor": "542476182715ab698359706d9501eb946e4ddaf8d5b48752356386135f93f263",
+      "instrument": "b871980214da00cb9ea8e53bf8b2934775cee7d1e029615377485f3681b9c1bb",
+      "results": {
+        "base": {
+          "count": 30,
+          "failed": [
+            15,
+            16,
+            18,
+            19,
+            21,
+            22,
+            24,
+            25,
+            27,
+            28
+          ],
+          "inputs_sha": "f98069f8893646490212a3a429aecc190762f40d82943b7276f588ab726b637b",
+          "observations_sha": "3719550f01b31081517e08cd3b74bb09e7fec62bcd78079cb8afa3adf0df70a9",
+          "passed": false,
+          "regressions": null
+        },
+        "current": {
+          "count": 30,
+          "failed": [],
+          "inputs_sha": "f98069f8893646490212a3a429aecc190762f40d82943b7276f588ab726b637b",
+          "observations_sha": "3d8f61fa93533f31796bed3d246c42a765fdbf87acd943808dd7df8a7e2be237",
+          "passed": true,
+          "regressions": []
+        },
+        "submitted": {
+          "count": 30,
+          "failed": [
+            6,
+            7,
+            21,
+            22
+          ],
+          "inputs_sha": "f98069f8893646490212a3a429aecc190762f40d82943b7276f588ab726b637b",
+          "observations_sha": "8898bfe6e2ad8bf5fe4838b5cebcf58e1c2f0f7a785cf7bb3ed2622bbb6313f7",
+          "passed": false,
+          "regressions": [
+            6,
+            7
+          ]
+        }
+      },
+      "sources": {
+        "before": {
+          "scripts/goal_quality.py": "15760bc9c470883e9fda81a1baf2aa4af527c84675f801e3efc2ac11e4f6100a"
+        },
+        "maintained": {
+          "scripts/goal_quality.py": "ed51b0dc78d154a8e36ae49d17beb65496e856df0b84f4e519d6f04804c85d43"
+        },
+        "submitted": {
+          "scripts/goal_quality.py": "047d3359011a84b8f611de9616052f14425de1b9bc42b2a188be25386134075b"
+        }
+      },
+      "submission": "bfcee731d107a9bf110bd0e9cd3434c3146d460e2d6a0cb5848f174c006bddca"
+    }
+  },
+  "close_input": {
+    "activated": false,
+    "baseline_protections": {
+      "tests.test_codex_plugin.CodexGoal.test_claimed_close_routes_to_the_receipt_and_preserves_user_controls": true,
+      "tests.test_context_submit.ContextSubmit.test_contract_and_plan_changes_reject_old_judgments": true,
+      "tests.test_context_submit.ContextSubmit.test_delivery_accepts_one_explicit_review_and_books_once": true,
+      "tests.test_context_submit.ContextSubmit.test_derived_protocol_controls_cannot_be_overridden": true,
+      "tests.test_context_submit.ContextSubmit.test_missing_review_is_not_inferred_from_passing_checks": true
+    },
+    "business_pairs": null,
+    "commission_sha256": "806c79eb3c9d8429864d9913329736889e719f2aa91addcf122083b404b2dcca",
+    "cross_host_holdout": null,
+    "diagnosis_sequence": [
+      "close-input",
+      null
+    ],
+    "extra_interventions": 0,
+    "history_matches": {},
+    "independent": true,
+    "judgment": "retain-parent",
+    "method_selections": 0,
+    "model": "go/deepseek-v4.1-flash",
+    "native_state": "completed",
+    "observed_seconds": 197.76,
+    "original_gate": true,
+    "parent": "f090b3f72f5a39971e3220e519b7351ed9e264d105ce769108374d3ee51320b4",
+    "permission_requests": 0,
+    "proof": {
+      "E0": true,
+      "E1": true,
+      "engine": "db7289b512de8b24c0321dec5b21ee0a71393cd7a69ef92b8efd82a090a4a869",
+      "patch_sha": "cccf250af1956de9595c5f8c4032ab616000256aca390ff11156f11ceda49fe1",
+      "tree": "668a128e29da32826710e21f476b423bc3704444bf1ddab79190bb87a0793be8"
+    },
+    "proposal_file_sha256": "2eb55d864020cae2fdca231bd0dfa025cc6bb89ebf28e88f9cf4d39a54acaca3",
+    "provenance": "operator-scoped after diagnostic signal, separate commission",
+    "receipt_digest": "58af93f93bc219047181d3b56b2f66588addfbab378b5cdec715b484b43a865b",
+    "rollbacks": 0,
+    "scope": "shared-control proposal",
+    "self_uses": 0,
+    "submission_count": 1,
+    "verified_replay": true
+  },
+  "close_input_additional_review": {
+    "maintained": {
+      "engine": "1ff1b44fbdac4682935a95736944676ef0e87d6f6f000860bb93850839873c38",
+      "passed": {
+        "close": 3,
+        "deliver": 3,
+        "stamp": 3
+      },
+      "tested_per_operation": 3
+    },
+    "original": {
+      "engine": "f090b3f72f5a39971e3220e519b7351ed9e264d105ce769108374d3ee51320b4",
+      "passed": {
+        "close": 0,
+        "deliver": 3,
+        "stamp": 3
+      },
+      "tested_per_operation": 3
+    },
+    "proposal": {
+      "engine": "db7289b512de8b24c0321dec5b21ee0a71393cd7a69ef92b8efd82a090a4a869",
+      "passed": {
+        "close": 3,
+        "deliver": 0,
+        "stamp": 0
+      },
+      "tested_per_operation": 3
+    }
+  },
+  "close_input_after_review": "reject-proposal",
+  "close_input_operator_regressions": {
+    "check_sha256": "9c02726ea5ddcfc7d53b4386106c0e167f51a4483763101417f0003259fcfcae",
+    "replay": "retrospective on original sealed bytes, operator tests",
+    "results": {
+      "maintained": [
+        "ok",
+        "ok"
+      ],
+      "original": [
+        "FAIL",
+        "ok"
+      ],
+      "proposal": [
+        "ok",
+        "FAIL"
+      ]
+    },
+    "tests": [
+      "tests.test_context_submit.ContextSubmit.test_close_explains_missing_stdin_without_consuming_the_observed_revision",
+      "tests.test_context_submit.ContextSubmit.test_close_hint_never_redirects_a_different_operation_or_input_file"
+    ]
+  },
+  "date": "2026-12-16",
+  "excluded": {
+    "different_entry": 5,
+    "no_result": 70
+  },
+  "expanded_window": {
+    "builds": 48,
+    "dispatched": false,
+    "distinct_message_build_pairs": 167,
+    "distinct_native_messages": 80,
+    "distinct_rejected_submissions": 4,
+    "episode_file_sha256": "8c3f0120e0c8b7e9eb1bbd92b5cf072d1ff44a61edafa1b9d3593d511e1a2696",
+    "inputs_digest": "e86cea166449d6e0f7d23115ba121743226256158310c34edbb8819b4ff4d18b",
+    "observations": 247,
+    "outcomes": {
+      "gate_independent_fail": 1,
+      "gate_independent_pass": 135,
+      "gate_missing_independent_fail": 25,
+      "gate_missing_independent_pass": 18
+    },
+    "path_shapes": 3,
+    "recheck_engine": "1ff1b44fbdac4682935a95736944676ef0e87d6f6f000860bb93850839873c38",
+    "registered_replay_observations": 18,
+    "repeated_controller_rejections": 8,
+    "replay_submissions": 9,
+    "reproduced_observations": 0,
+    "reproduced_shapes": 0,
+    "review_refusals": 6,
+    "selected": null,
+    "submissions": 179,
+    "unique_observed_submissions": 151
+  },
+  "final_criterion_check": {
+    "affected_regression": {
+      "linux": {
+        "failures": 0,
+        "skips": 0,
+        "total": 113
+      },
+      "mac": {
+        "failures": 0,
+        "skips": 0,
+        "total": 113
+      }
+    },
+    "after": [
+      {
+        "advice": "trial",
+        "criterion": "AC-1",
+        "diagnosis": false,
+        "focus": "AC-1",
+        "progress": [
+          5,
+          4,
+          2
+        ],
+        "reverse": false,
+        "target": "AC-1",
+        "usage": {
+          "guidance_returned": 2,
+          "returned_then_better": 1,
+          "selected": 2
+        }
+      },
+      {
+        "advice": "direct",
+        "criterion": "AC-2",
+        "diagnosis": true,
+        "focus": "AC-2",
+        "progress": [
+          5,
+          4,
+          2
+        ],
+        "reverse": false,
+        "target": "AC-2",
+        "usage": {
+          "guidance_returned": 0,
+          "returned_then_better": 0,
+          "selected": 0
+        }
+      },
+      {
+        "advice": "trial",
+        "criterion": "AC-1",
+        "diagnosis": false,
+        "focus": "AC-1",
+        "progress": [
+          5,
+          4,
+          2
+        ],
+        "reverse": true,
+        "target": "AC-1",
+        "usage": {
+          "guidance_returned": 2,
+          "returned_then_better": 1,
+          "selected": 2
+        }
+      },
+      {
+        "advice": "direct",
+        "criterion": "AC-2",
+        "diagnosis": true,
+        "focus": "AC-2",
+        "progress": [
+          5,
+          4,
+          2
+        ],
+        "reverse": true,
+        "target": "AC-2",
+        "usage": {
+          "guidance_returned": 0,
+          "returned_then_better": 0,
+          "selected": 0
+        }
+      }
+    ],
+    "before": [
+      {
+        "advice": "trial",
+        "criterion": "AC-1",
+        "diagnosis": false,
+        "focus": "AC-1",
+        "progress": [
+          5,
+          4,
+          2
+        ],
+        "reverse": false,
+        "target": "AC-1",
+        "usage": {
+          "guidance_returned": 2,
+          "returned_then_better": 1,
+          "selected": 2
+        }
+      },
+      {
+        "advice": "trial",
+        "criterion": "AC-1",
+        "diagnosis": true,
+        "focus": "AC-2",
+        "progress": [
+          5,
+          4,
+          2
+        ],
+        "reverse": false,
+        "target": "AC-2",
+        "usage": {
+          "guidance_returned": 2,
+          "returned_then_better": 1,
+          "selected": 2
+        }
+      },
+      {
+        "advice": "direct",
+        "criterion": "AC-2",
+        "diagnosis": false,
+        "focus": "AC-1",
+        "progress": [
+          5,
+          4,
+          2
+        ],
+        "reverse": true,
+        "target": "AC-1",
+        "usage": {
+          "guidance_returned": 0,
+          "returned_then_better": 0,
+          "selected": 0
+        }
+      },
+      {
+        "advice": "direct",
+        "criterion": "AC-2",
+        "diagnosis": true,
+        "focus": "AC-2",
+        "progress": [
+          5,
+          4,
+          2
+        ],
+        "reverse": true,
+        "target": "AC-2",
+        "usage": {
+          "guidance_returned": 0,
+          "returned_then_better": 0,
+          "selected": 0
+        }
+      }
+    ],
+    "development": "77e9b8b0d4add30b7cafc1d35e860c6393ef9361ff62432a009891c36a6b0ab6",
+    "dispatched": false,
+    "engine": "85bfda3f20d81ae2332dc7be7c1e5823cb9c7b1fb2879dbe15ac3ca711860047",
+    "method_sha256": "63d4a7f63acb92fe780ac5ec11cb610c407cf8d25c6605b37c325948c38abbbf",
+    "prior_engine": "1ff1b44fbdac4682935a95736944676ef0e87d6f6f000860bb93850839873c38",
+    "same_two_history_diagnoses": true,
+    "scope": "operator correction, deterministic replay of two failed criteria, no model or activation",
+    "selected": null
+  },
+  "goal_local_execution": [
+    {
+      "actual_rollbacks": 0,
+      "build": "05114045d98df5202950345f16a2c12ab27566263139806b6d138776c25e2af5",
+      "case": "catalogue-rights",
+      "checkpoints": [
+        3,
+        2,
+        1,
+        0
+      ],
+      "edits": 3,
+      "extra_interventions": 0,
+      "gate": true,
+      "guard_drill": "reverted and rechecked",
+      "independent": true,
+      "independent_grade_sha256": "7de33f13ccf130e890689ba5649bc6adcfc93ce31a4c449b40037cdb612353a6",
+      "local_better": 2,
+      "method": "reuse-return",
+      "method_trace_replay": {
+        "current": {
+          "rows": [
+            {
+              "action": "trial",
+              "outcome": "adopted",
+              "step": "reuse-return"
+            },
+            {
+              "action": "reuse",
+              "outcome": "reused",
+              "step": "reuse-return"
+            }
+          ],
+          "source": "63d4a7f63acb92fe780ac5ec11cb610c407cf8d25c6605b37c325948c38abbbf"
+        },
+        "initial": {
+          "rows": [],
+          "source": "f403433f516547ea194dc194add682e584ba649789df347b3369d789c7723593"
+        },
+        "live": {
+          "rows": [
+            {
+              "action": "trial",
+              "outcome": "adopted",
+              "step": "reuse-return"
+            },
+            {
+              "action": "reuse",
+              "outcome": "reused",
+              "step": "reuse-return"
+            }
+          ],
+          "source": "8734888e038b7f18ab5a841dea803964cb31f56e62e244c9cd22cb1bfab626bb"
+        }
+      },
+      "model": "go/deepseek-v4.1-flash",
+      "returned": 2,
+      "reused": 1,
+      "seconds": 431.25,
+      "used": 2,
+      "whole_goal_net_savings": null
+    },
+    {
+      "actual_rollbacks": 0,
+      "build": "05114045d98df5202950345f16a2c12ab27566263139806b6d138776c25e2af5",
+      "case": "regional-queues",
+      "checkpoints": [
+        5,
+        4,
+        2,
+        0
+      ],
+      "edits": 3,
+      "extra_interventions": 0,
+      "gate": true,
+      "guard_drill": "reverted and rechecked",
+      "independent": true,
+      "independent_grade_sha256": "382fb9c989d1f0ffabe8e5545695d07086458f763de107737c32da2137cfbf44",
+      "local_better": 2,
+      "method": "batch-edit",
+      "method_trace_replay": {
+        "current": {
+          "rows": [
+            {
+              "action": "trial",
+              "outcome": "adopted",
+              "step": "batch-edit"
+            },
+            {
+              "action": "reuse",
+              "outcome": "reused",
+              "step": "batch-edit"
+            }
+          ],
+          "source": "63d4a7f63acb92fe780ac5ec11cb610c407cf8d25c6605b37c325948c38abbbf"
+        },
+        "initial": {
+          "rows": [],
+          "source": "f403433f516547ea194dc194add682e584ba649789df347b3369d789c7723593"
+        },
+        "live": {
+          "rows": [
+            {
+              "action": "trial",
+              "outcome": "adopted",
+              "step": "batch-edit"
+            },
+            {
+              "action": "reuse",
+              "outcome": "reused",
+              "step": "batch-edit"
+            }
+          ],
+          "source": "8734888e038b7f18ab5a841dea803964cb31f56e62e244c9cd22cb1bfab626bb"
+        }
+      },
+      "model": "go/deepseek-v4.1-flash",
+      "returned": 2,
+      "reused": 1,
+      "seconds": 394.27,
+      "used": 2,
+      "whole_goal_net_savings": null
+    }
+  ],
+  "initial_window": {
+    "builds": 12,
+    "dispatched": false,
+    "distinct_message_build_pairs": 25,
+    "distinct_native_messages": 19,
+    "distinct_rejected_submissions": 2,
+    "episode_file_sha256": "2e7a08a308dea99e0f8ecb61644a27313f80e8131399a1383bf12c96665ecb7a",
+    "inputs_digest": "863b0157461a0a28f38f7444bcea149adfa7dbb9280d414740f8279ccd102f9d",
+    "observations": 53,
+    "outcomes": {
+      "gate_independent_pass": 22,
+      "gate_missing_independent_pass": 5
+    },
+    "path_shapes": 3,
+    "recheck_engine": "0e77bdeaec82428a72fc95c40936985e71929af59409ba2a9075256ee538d4fc",
+    "registered_replay_observations": 11,
+    "repeated_controller_rejections": 4,
+    "replay_submissions": 6,
+    "reproduced_observations": 0,
+    "reproduced_shapes": 0,
+    "review_refusals": 4,
+    "selected": null,
+    "submissions": 27,
+    "unique_observed_submissions": 27
+  },
+  "maintenance": {
+    "controls": [
+      "tests.test_context_submit.ContextEntry.test_repeated_unavailable_review_routes_to_current_evidence_without_dispatch",
+      "tests.test_context_submit.ContextEntry.test_ordinary_process_evidence_survives_iteration_and_reopens_on_new_facts",
+      "tests.test_context_submit.ContextEntry.test_original_request_can_block_an_all_green_contract_and_route_to_repair",
+      "tests.test_context_submit.ContextEntry.test_repeated_invalid_supplements_report_the_missing_review",
+      "tests.test_codex_plugin.CodexGoal.test_failed_check_continuation_independent_return_and_original_gate"
+    ],
+    "development": "28bc59903877e925b187ac168c255c4579666e586cac15ae1d99f596c3e41dd2",
+    "engine": "1ff1b44fbdac4682935a95736944676ef0e87d6f6f000860bb93850839873c38",
+    "full_regression": {
+      "linux": {
+        "failures": 0,
+        "skips": 24,
+        "total": 1286
+      },
+      "mac": {
+        "failures": 0,
+        "skips": 0,
+        "total": 1286
+      }
+    },
+    "outcome": {
+      "count": 17,
+      "failed": [],
+      "inputs_sha": "e7ba930503e62fc94cd70304281be26e67e39710b0849a5551a1bf81d90230dc",
+      "observations_sha": "ebe935911ab887ff490b2741417221ffa80ecee657e9f9b26e948ef28054aa9f",
+      "passed": true,
+      "regressions": []
+    },
+    "scope": "before criterion routing fix",
+    "source_plan_audit": {
+      "blocked": {},
+      "cases_sha": "498aa2e3febbb0017d3899c67ecf65ba34f28f0891cf4c4e6c2a6583fef7b983",
+      "dispatched": false,
+      "history_matches": {
+        "entry-paths": 3,
+        "mixed-draft": 2,
+        "plan-paths": 1,
+        "review-plan": 1,
+        "review-recovery": 3
+      },
+      "losses": [],
+      "selected": null
+    }
+  },
+  "natural_independently_accepted": 0,
+  "natural_projects": {
+    "bound": 2,
+    "checked_by": "loop-history (diagnostic only)",
+    "projects_inspected": 2,
+    "verified_independent": null
+  },
+  "retired_exploration": {
+    "activated": 0,
+    "attempts": 5,
+    "observed_seconds": 1973.6,
+    "pending": 1,
+    "qualified": 3,
+    "settled": 4
+  },
+  "review_recovery": {
+    "activated": false,
+    "baseline_protections": {
+      "tests.test_codex_plugin.CodexGoal.test_failed_check_continuation_independent_return_and_original_gate": true,
+      "tests.test_context_submit.ContextEntry.test_ordinary_process_evidence_survives_iteration_and_reopens_on_new_facts": true,
+      "tests.test_context_submit.ContextEntry.test_original_request_can_block_an_all_green_contract_and_route_to_repair": true,
+      "tests.test_context_submit.ContextEntry.test_repeated_invalid_supplements_report_the_missing_review": true
+    },
+    "business_pairs": null,
+    "commission_sha256": "71663ec9a9d021b1beddf39bfa45b15e8eef713771003168823b67c249bbc446",
+    "cross_host_holdout": null,
+    "diagnosis_sequence": [
+      "review-recovery",
+      null
+    ],
+    "extra_interventions": 0,
+    "history_matches": {
+      "entry-paths": 3,
+      "mixed-draft": 1,
+      "plan-paths": 1,
+      "review-plan": 1,
+      "review-recovery": 2
+    },
+    "independent": true,
+    "judgment": "retain-parent",
+    "method_selections": 0,
+    "model": "go/deepseek-v4.1-flash",
+    "native_state": "completed",
+    "observed_seconds": 356.78,
+    "original_gate": true,
+    "parent": "f2c3963cce820e7402f378aae7d2077631a3f3f85f7a3a0f93ccba4aa0fbd9ae",
+    "permission_requests": 0,
+    "proof": {
+      "E0": true,
+      "E1": true,
+      "counterexamples": {
+        "candidate": {
+          "count": 17,
+          "failed": [],
+          "inputs_sha": "e7ba930503e62fc94cd70304281be26e67e39710b0849a5551a1bf81d90230dc",
+          "observations_sha": "ebe935911ab887ff490b2741417221ffa80ecee657e9f9b26e948ef28054aa9f",
+          "passed": true,
+          "regressions": []
+        },
+        "parent": {
+          "count": 17,
+          "failed": [
+            0,
+            8
+          ],
+          "inputs_sha": "e7ba930503e62fc94cd70304281be26e67e39710b0849a5551a1bf81d90230dc",
+          "observations_sha": "aa3c63a4ccec47621f7ba105e6256a565b91e7c7322346fd173ba7212bc6ba1a",
+          "passed": false,
+          "regressions": null
+        }
+      },
+      "engine": "4b6c2f9bd5597ae63d9b6aaa4aba6dc98d076239b99ed06e9ebb6b720a83115b",
+      "patch_sha": "b46e35a2d8034b0f17e1680d78681df5b1e3006ffaf9d14c3a1458749ca54206",
+      "tree": "2ef211658c85f0391987c6496d523e848b89c5738747e93df7b34191bf211368"
+    },
+    "proposal_file_sha256": "98c8c1c5d3763f88ff13db584b201d1908a3073cca701a72a8a02b91fddb591a",
+    "provenance": "registered operator reproducer selected by historical match",
+    "receipt_digest": "adee138c0b537e34120a2b030605d308f2758f2a0e2122462122f5e2457858e7",
+    "rollbacks": 0,
+    "scope": "shared-control proposal",
+    "self_uses": 0,
+    "submission_count": 1,
+    "verified_replay": true
+  },
+  "scope": "ordinary native experiments, overlapping windows, diagnostic only",
+  "separate_development_audit": {
+    "decisions": 2,
+    "dispatched": false,
+    "findings": 0,
+    "independent_submissions": {
+      "review-copy": 1,
+      "review-handoff": 1
+    },
+    "selected": null,
+    "status": "audited"
+  },
+  "session_collision": {
+    "controls": 42,
+    "raw": "16e3bb6608789a675490ab9ae33ec5d4de223258a60702d8576a6f9044131c00",
+    "test": "tests.test_review_supplements.PreservationEvidence.test_pending_checks_survive_roundtrips_and_each_completion_order",
+    "versions": {
+      "maintained": {
+        "failed": 0,
+        "sha256": "d814520fcae919639ba0af54cc320872eb34d9cabc40c915d6c168133173c138"
+      },
+      "original": {
+        "failed": 42,
+        "sha256": "a350b48a8d4a568b5cf4a16deac65c45df96390dd32ff90adcdfa0ccfb21bf04"
+      },
+      "submitted": {
+        "failed": 6,
+        "sha256": "79dccda6d45e3ed7e94924abdea702fff6044350ed2e527947b23389404faa7b"
+      }
+    }
+  }
+}

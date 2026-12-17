@@ -221,7 +221,21 @@ def product(event):
 
 
 def pending_trial(rows):
-    return next((row for row in reversed(rows) if row.get('local_trial') and 'result' not in row['local_trial']), None)
+    pending = [row for row in rows if row.get('local_trial') and 'result' not in row['local_trial']]
+    return pending[0] if len(pending) == 1 else None
+
+
+def returned_diagnostic(origin):
+    trial = origin['local_trial']
+    delivery = trial.get('delivery') or {}
+    route = origin.get('execution_route') or {}
+    fb = module('goal_feedback')
+    return (origin.get('tool_use_id') and delivery.get('call') == origin['tool_use_id']
+            and delivery.get('decision') == origin['id'] and fb.permits(route, 'diagnose')
+            and route.get('diagnostic_id') == trial['selection']['policy']
+            and fb.diagnostic_matches(trial, route.get('target'), route['expected_observation'].get('case'), origin)
+            and delivery.get('instruction') == fb.decision_digest(origin.get('guidance'))
+            and delivery.get('binding') == fb.decision_digest([trial['selection'],trial['action'],trial['before_sha256']]))
 
 
 def close_trial(rows, owner, terminal):
@@ -246,16 +260,30 @@ def settle_trial(root, origin, event):
         return
     if event['checks'] != origin['checks'] or event.get('selection') != origin.get('selection') or event.get('evidence'):
         return
+    if event.get('predecessor') != (trial['repeats'] or [origin['id']])[-1]:
+        end_unproven(origin, event, 'unresolved-predecessor')
+        return
+    if not returned_diagnostic(origin):
+        end_unproven(origin, event, 'missing-return')
+        return
     observed = event['observation']
     if observed is None or 'external_pending' in event:
         end_unproven(origin, event, 'incomplete-verification')
         return
-    passed = module('goal_feedback').passed_checks
+    fb = module('goal_feedback')
+    passed = fb.passed_checks
     criterion = trial['criterion']
     before_pass = set(passed(origin['observation']))
     after_pass = set(passed(observed))
+    before_cases, after_cases = fb.case_results(origin['observation']), fb.case_results(observed)
+    if (fb.measurement_scope(origin['observation']) != fb.measurement_scope(observed)
+            or any(key not in after_cases or suite['all'] != after_cases[key]['all']
+                   for key, suite in before_cases.items())):
+        end_unproven(origin, event, 'changed-measurement')
+        return
+    lost = any(set(after_cases[key]['failed']) - set(suite['failed']) for key, suite in before_cases.items())
     same_product = product(origin) == product(event)
-    if same_product and diagnostic_input(origin, criterion) == diagnostic_input(event, criterion):
+    if (not lost and same_product and diagnostic_input(origin, criterion) == diagnostic_input(event, criterion)):
         trial['repeats'].append(event['id'])
         return
     if any(write['path'] not in trial['files'] for write in trial.get('writes', [])):
@@ -287,7 +315,7 @@ def settle_trial(root, origin, event):
         status = 'unused'
     elif not read or not used or same_product:
         status = 'unused' if not read else 'unproven'
-    elif criterion not in after_pass or not before_pass <= after_pass:
+    elif criterion not in after_pass or not before_pass <= after_pass or lost:
         status = 'reverted'
     elif trial['repeats']:
         status = 'no-gain'
@@ -364,7 +392,7 @@ def trial_tool(root, rows, owner, kind, call, relative, phase, *, inputs, native
     calls = trial.get('calls', {})
     request = engine.digest(engine.encode(inputs))
     if phase == 'start':
-        if call in calls or not trial_is_current(root, trial):
+        if call in calls or not trial_is_current(root, trial) or not returned_diagnostic(origin):
             return False
         if kind == 'Read':
             if (not product_current or relative != trial['action']['path'] or trial.get('read') or trial['repeats']
@@ -402,8 +430,9 @@ def trial_tool(root, rows, owner, kind, call, relative, phase, *, inputs, native
         try:
             version = file_version(root, step['path'])
             if (kind == 'Read' and product_current and version == trial['action']['sha256']
+                    and module('goal_methods').initial_read(root, dict(tool_input=inputs, tool_use_id=call, tool_response=response))
                     or kind != 'Read' and version == step['output_sha256']):
-                step.update(ok=True, sha256=version)
+                step.update(ok=True, sha256=version, response_sha256=engine.digest(engine.encode(response)))
                 proof = dict(tool_use_id=call, path=step['path'], sha256=version, input_sha256=request,
                              response_sha256=engine.digest(engine.encode(response)))
                 if kind == 'Read':
@@ -418,6 +447,8 @@ def trial_tool(root, rows, owner, kind, call, relative, phase, *, inputs, native
 def local_check(root, rows, event, run, contract, *, ledger_fd=None, allow_offer=True, publish=None):
     """Settle on a real check return and offer only qualification-bound diagnostic Reads."""
     pending = pending_trial(rows)
+    if pending is None and any(r.get('local_trial') and 'result' not in r['local_trial'] for r in rows):
+        return None
     if pending:
         trial = pending['local_trial']
         with trial_archive(root, trial) as current:
@@ -439,12 +470,16 @@ def local_check(root, rows, event, run, contract, *, ledger_fd=None, allow_offer
 
 def offer_diagnostic(root, rows, event, run, contract, ledger_fd):
     if (event.get('observation') is None or event.get('evidence') or event.get('external_pending')
-            or event.get('action') not in ('repair', 'change-approach', 'diagnose')
             or event.get('trend') == 'advanced' or not (root/CONFIG).is_file()):
+        return None
+    intent = module('goal_feedback').decide(dict(event['before'].get('routing_inputs', {}), **event))
+    if (intent.get('alignment') or intent['action'] not in ('repair','change-approach','diagnose')
+            or intent['reason_code'] == 'independent-local-check'):
         return None
     value, state, _ = config(root)
     plan = value.get('local_trial')
-    if not plan or plan['criterion'] not in event['open_checks'] or value['intent'] != 'improve':
+    if (not plan or plan['criterion'] != intent['target'] or value['intent'] != 'improve'
+            or not set(plan['files']) <= set(event.get('authorized_files', ()))):
         return None
     criterion = plan['criterion']
     baseline = next((row for row in rows if row['id'] == plan['baseline']), None)
@@ -497,7 +532,8 @@ def offer_diagnostic(root, rows, event, run, contract, ledger_fd):
         if (not report or report.get('status') != 'enabled' or report['policies']['candidate'] != selected['policy']
                 or report.get('improvement', {}).get('campaign') != identity):
             return None
-        if not adopted and (not same_decision_owner(baseline, event) or product(event) != product(baseline)):
+        if not adopted and (intent['reason_code'] == 'restore-guards'
+                            or not same_decision_owner(baseline, event) or product(event) != product(baseline)):
             return None
         pair = next(((i, pair) for i, pair in enumerate(report['phases']['development']['pairs'])
                      if pair['case'] == engine.digest(facts) and pair['candidate']['ok']), None)
@@ -515,7 +551,8 @@ def offer_diagnostic(root, rows, event, run, contract, ledger_fd):
                 and all(c in '0123456789abcdef' for c in repair['sha256'])
                 and file_version(root, repair['path']) != repair['sha256'], 'diagnostic repair witness not applicable')
         trial = dict(campaign=identity, selection=selected, parent=report['policies']['baseline'],
-                     criterion=criterion, metric='avoidable-repeated-checks', baseline_count=1,
+                     criterion=criterion, unit=intent['expected_observation'].get('case'),
+                     metric='avoidable-repeated-checks', baseline_count=1,
                      baseline=[baseline['id'], duplicate['id']], action=action, repeats=[], files=plan['files'],
                      archive_head=archive_head,
                      decision=event['id'], before_sha256=event['before_sha256'],

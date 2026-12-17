@@ -22,6 +22,19 @@ t(){ [ "$3" = "$2" ] && ok "$1" || no "$1 (want [$2] got [$3])"; }
 
 echo "== goal_parse.sh unit suite =="
 
+# --- plan paths and --files -------------------------------------------------
+plan="$P/project [one]"
+mkdir -p "$plan/.goal" "$plan/Audio export"
+touch "$plan/Audio export/Chapter 01.json" "$plan/-dash.txt"
+printf -- '- [x] T1 first | files= Audio export/Chapter 01.json,  -dash.txt  | owner=e\r\n- [ ] T2 later | files=unwritten\n- [X] T3 last | files: 结 尾.txt' > "$plan/.goal/work-plan.md"
+t "only completed plan paths, no final newline" "$(printf 'Audio export/Chapter 01.json\n-dash.txt\n结 尾.txt')" "$(gp_ticked_files "$plan")"
+t "literal spaces in comma list" "$(printf 'a b\nc  d')" "$(printf ' a b  , , c  d  ' | gp_file_list)"
+gp_file_landed "$plan" 'Audio export/Chapter 01.json' && ok "space in directory and file" || no "space in directory and file"
+gp_file_landed "$plan" 'Audio export/*.json' && ok "glob in project" || no "glob in project"
+gp_file_landed "$plan" 'Audio export/*.tsv' && no "unmatched glob accepted" || ok "empty glob refused"
+gp_file_landed "$plan" '-dash.txt' && ok "dash-prefixed file" || no "dash-prefixed file"
+(cd "$here" && gp_file_landed "$plan" 'README.md') && no "used caller directory" || ok "caller file cannot satisfy project claim"
+
 # --- validators -------------------------------------------------------------
 for v in 7 7.5 -10 0 -0.25; do
   gp_is_score "$v" && ok "score valid: $v" || no "score valid: $v"

@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "cases": {
+    "session-overlap": {
+      "context": [
+        [
+          "scripts/goal_host.py",
+          "enable_review_history"
+        ],
+        [
+          "scripts/goal_review_history.py",
+          "check_binding"
+        ]
+      ],
+      "edit": [
+        [
+          "scripts/goal_review_history.py",
+          "observation"
+        ]
+      ],
+      "kind": "corruption",
+      "problem": "Review evidence can be credited to the wrong native session. Process history is shared across sessions in one run. Two failures were reproduced.\n* Session A starts a check. A result from B with the same call id and command is incorrectly accepted. A can no longer finish its own check.\n* An older history file has an unfinished check. A result from a new session is incorrectly accepted for it.\nFix check pairing in observation. Multiple sessions can concurrently have the same tool_use_id. The id is an opaque string. Duplicates in a single session must be ignored. Old records have pending[tool_use_id] entries for record['session'] and can still close in that session. The rest of the plugin relies on record['pending'] being empty exactly when there are no outstanding checks and clears it on resume. The history is persisted in JSON. Preserve recorded command, status, output privacy, event schema and other callbacks. No new modules are needed (json is imported). The first read-only function is from the caller module. Only the function in repair.txt is editable.",
+      "protect": [
+        "tests.test_context_submit.ContextEntry.test_status_echo_records_the_business_exit_and_requires_its_native_output",
+        "tests.test_review_supplements.PreservationEvidence.test_unique_shifted_lines_survive_a_local_edit_without_disclosing_the_original",
+        "tests.test_context_submit.ContextEntry.test_ordinary_stage_receipt_must_finish_in_the_same_active_session",
+        "tests.test_review_supplements.PreservationEvidence.test_unmodified_shell_wrapper_requires_its_exact_native_return",
+        "tests.test_review_supplements.PreservationEvidence.test_legacy_call_id_is_not_a_scoped_id"
+      ],
+      "tests": {
+        "tests.test_review_supplements.PreservationEvidence.test_check_result_cannot_settle_a_pending_call_from_another_session": "another session completed the pending check",
+        "tests.test_review_supplements.PreservationEvidence.test_sessions_can_finish_overlapping_checks_and_resume_legacy_history": "legacy result crossed sessions"
+      },
+      "on_regression": {
+        "test": "tests.test_review_supplements.PreservationEvidence.test_legacy_call_id_is_not_a_scoped_id",
+        "signal": "legacy id was mistaken for a scoped check",
+        "observation": "A new session completed an old pending check when the old raw tool id happened to be the serialized pair of the new session and its tool id. Any string can be a legacy id. Preserve the old session's ability to finish its own check."
+      }
+    },
+    "native-checks": {
+      "context": [
+        [
+          "scripts/goal_host.py",
+          "project_action"
+        ],
+        [
+          "scripts/goal_review_history.py",
+          "check_binding"
+        ]
+      ],
+      "edit": [
+        [
+          "scripts/goal_host.py",
+          "hook",
+          "    normalized_action = None",
+          "    if (not desktop and event in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure')"
+        ],
+        [
+          "scripts/goal_host.py",
+          "observe_process_event"
+        ],
+        [
+          "scripts/goal_review_history.py",
+          "observation"
+        ]
+      ],
+      "kind": "delivery",
+      "problem": "The PreToolUse event with input \"cd <quoted-project-root> && python3 -BI check.py manifest\" produced an updatedInput command \"python3 -BI check.py manifest\". A post callback for that same tool id in the same session came back with the original command. The pending check remained open, so the manifest evidence was missing. Both original and returned command are valid for that single transformed call. Preserve failure status as well. A plain pre-call followed by an unrelated wrapped post is NOT a match. The host must not infer other aliases. Ignore different arguments, other working folders, mismatched ids and arbitrary extra post fields.\nKeep unrelated session handling, approval, canonical check commands and other callbacks intact. The first section of repair.txt is a block inside the hook function. Section two belongs to that file. Section three belongs to its history module. All read-only helpers invoked by those sections are available in the real project. No new modules are needed.",
+      "protect": [
+        "tests.test_context_submit.ContextEntry.test_status_echo_records_the_business_exit_and_requires_its_native_output",
+        "tests.test_context_submit.ContextEntry.test_ordinary_stage_receipt_must_finish_in_the_same_active_session",
+        "tests.test_review_supplements.PreservationEvidence.test_unmodified_shell_wrapper_requires_its_exact_native_return",
+        "tests.test_review_supplements.PreservationEvidence.test_legacy_call_id_is_not_a_scoped_id",
+        "tests.test_review_supplements.PreservationEvidence.test_unique_shifted_lines_survive_a_local_edit_without_disclosing_the_original"
+      ],
+      "tests": {
+        "tests.test_context_submit.ContextEntry.test_rewritten_check_matches_only_the_two_spellings_observed_at_dispatch": "matching callback was not settled",
+        "tests.test_context_submit.ContextEntry.test_unquoted_baseline_with_once_keeps_native_check_evidence": "('manifest', 'returned')"
+      }
+    }
+  }
+}

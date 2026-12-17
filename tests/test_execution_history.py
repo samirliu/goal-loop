@@ -78,6 +78,47 @@ class ExecutionHistory(unittest.TestCase):
                 at = datetime.fromtimestamp(self.admission['origin']['epoch']+n, timezone.utc).isoformat()
                 f.write(json.dumps(dict(timestamp=at, type=kind, payload=payload))+'\n')
 
+    def test_claude_receipt_requires_its_own_original_call_and_accepted_version(self):
+        import hashlib
+        self.rollout(standalone='receipt')
+        events = list(map(json.loads,self.transcript.read_text().splitlines()))
+        cmd = json.loads(events[4]['payload']['arguments'])['cmd']
+        content = events[5]['payload']['output'].split('Output:\n',1)[1]
+        session = '720a0a24-1fe7-45be-9833-c449267e7ee5'
+        path = self.profile/'projects'/'project'/(session+'.jsonl')
+        path.parent.mkdir(parents=True)
+        at = self.admission['origin']['epoch']
+        admission = dict(self.admission, native_transcript=str(path),
+                         origin=dict(backend='claude', session=session, epoch=at))
+        run = admission['control_run']
+        folder = self.project/'.goal/evidence/host'
+        host.save(host.session_path(folder,'claude',session,'prompt'), dict(
+            version=1, native_transcript=str(path), release_submission=admission['submission'],request=self.prompt))
+        host.save(host.session_path(folder,'claude',session), dict(
+            version=1,session=session,project=str(self.project),run=run))
+        def row(n,kind,blocks,**kw):
+            return dict(uuid=str(n),parentUuid=str(n-1),sessionId=session,type=kind,cwd=str(self.project),
+                        isSidechain=False,timestamp=datetime.fromtimestamp(at+n,timezone.utc).isoformat(),
+                        message=dict(content=blocks,stop_reason='end_turn'),**kw)
+        rows = [row(0,'user',self.prompt), row(1,'assistant',[dict(
+            type='tool_use', name='Bash', id='gate', input=dict(command=cmd))]),
+            row(2,'user',[dict(type='tool_result',tool_use_id='gate',content=content)],sourceToolAssistantUUID='1'),
+            row(3,'assistant','Delivered')]
+        path.write_text(''.join(json.dumps(r)+'\n' for r in rows))
+        accepted = dict(version=1,run=run,session=session,backend='claude',artifact=self.artifact,
+                        head='f'*64, call='gate', at=at+1.9, build_sha256=admission['build_sha256'],
+                        command=hashlib.sha256(cmd.encode()).hexdigest())
+        marker = folder/('accepted-'+run+'.json')
+        for wrong in (dict(call='different'),dict(session='another'),dict(head='c'*64),
+                      dict(artifact='another'),dict(build_sha256='wrong'),dict(command='different'),
+                      dict(run='other'),dict(at=at-1)):
+            host.save(marker,accepted | wrong)
+            self.assertIsNone(evidence.ordinary_terminal(admission,native,self.names))
+        host.save(marker,accepted)
+        terminal = evidence.ordinary_terminal(admission,native,self.names)
+        self.assertIsNotNone(terminal)
+        self.assertEqual((terminal['artifact'],terminal['gate_result']),(self.artifact,'2'))
+
     def test_matching_original_prompt_command_return_and_final_answer(self):
         self.rollout()
         end = evidence.codex_terminal(self.admission, native, self.names)

@@ -45,10 +45,17 @@ def development_digest(root):
 
 
 def copy_sources(root, target, expected):
+    directories = set()
     for name, src in development_files(root):
         dest = target / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
+        directories.update(p for p in Path(name).parents if p != Path("."))
+    # Builders that copy an entire subtree (notably the Codex skills) preserve
+    # directory modes. A private trial umask must not change the adapter identity.
+    # Keep the top-level trial workspace private.
+    for rel in sorted(directories, key=lambda p: -len(p.parts)):
+        shutil.copymode(root / rel, target / rel)
     if development_digest(target) != expected:
         raise ValueError("development source changed during copy")
 

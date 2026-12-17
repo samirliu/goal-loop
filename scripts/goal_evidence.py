@@ -93,7 +93,7 @@ def options(root, request, initial):
                 "Recompute each output from the original records. Have the checker derive expectations "
                 "independently from the source data. Keep any user-supplied exact values. "
                 "Compare keys, values and completeness. Test a minimal boundary case separately. "
-                "Calibrate with one altered mapping that preserves the aggregate."
+                "Calibrate with an altered mapping that preserves the aggregate. For a reusable check, also try another valid input."
             ),
         )
     if suffixes & {".txt", ".md", ".rst"}:

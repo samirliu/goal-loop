@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**v4.7.11** gives Claude Code, cc-haha, and Codex a verifiable way to finish multi-step work. Start with a deliverable and acceptance criteria. The plugin keeps the original request, records checks against the files they ran on, and lets you resume from the project ledger after an interruption.
+**v4.7.12** gives Claude Code, cc-haha, and Codex a verifiable way to finish multi-step work. Start with a deliverable and acceptance criteria. The plugin keeps the original request, records checks against the files they ran on, and lets you resume from the project ledger after an interruption.
 
 - **Keep execution tied to acceptance.** Goal Loop uses open issues and check results to guide the next action. It requests independent review when the original requirements need judgment.
 - **Carry progress between sessions.** The host runs `status`, `pause`, `resume`, and `clear` as commands. `resume --run` explicitly continues work from the saved goal.
@@ -10,22 +10,22 @@
 
 ## How it works
 
-[![Goal Loop 4.7.11 architecture with the execution loop, independent review, local trials, original Gate and offline evaluation](docs/architecture/goal-loop.en-preview.png)](docs/architecture/goal-loop.en.html)
+[![Goal Loop 4.7.12 architecture with the unified controller, independent review, local trials, original Gate and offline evaluation](docs/architecture/goal-loop.en-preview.png)](docs/architecture/goal-loop.en.html)
 
 Open `docs/architecture/goal-loop.en.html` in a browser after downloading or cloning the repository. Select a node for its responsibilities and source lines. The top-right branch runs offline and requires separate authorization for experiments. [English interactive diagram](docs/architecture/goal-loop.en.html) · [Objective template and examples](docs/objective-template.md)
 
 | Stage | What it does |
 | --- | --- |
-| **Loop** | Chooses the next action from the current acceptance criteria and receipts. Ordinary goals run in Claude Code, cc-haha, or Codex. cc-haha also supports registered desktop goals with a preauthorized file scope and check set. |
-| **Evals** | Runs checks on the required revision. When review is required, a separate reviewer checks the deliverable against the original request. Open defects and missing evidence still block delivery. |
-| **Metrics** | Tracks comparable failures, passes, and regressions. A shrinking set of failures supports continued repair. Repeated failures can prompt a different approach, and regressions prompt rechecking. |
-| **Evolve** | Can reuse a verified source or group equivalent edits within an authorized checkpoint. The plugin uses actual tool actions and original checks to decide whether the trial was adopted, reused, or withdrawn. |
+| **Loop** | One controller chooses the next action from current acceptance criteria, artifact versions, checks, and receipts. Ordinary goals run in Claude Code, cc-haha, or Codex. cc-haha also supports registered desktop goals with a preauthorized file scope and check set. Hosts and workers project that decision instead of selecting a competing action. |
+| **Evals** | Runs checks on the required revision and binds each result to the decision and artifact it measured. When review is required, a separate reviewer checks the deliverable against the original request. Open defects and missing evidence still block delivery. |
+| **Metrics** | Tracks comparable failures, passes, and regressions while keeping each decision basis, actual action, and outcome separate. A shrinking set of failures supports continued repair. Repeated failures can prompt a different approach, and regressions prompt rechecking. |
+| **Evolve** | Proposes a method only for the controller-selected criterion and work unit. The plugin uses actual tool actions and original checks to decide whether it was adopted, reused, or withdrawn; a regression returns to the verified method and rechecks affected work. |
 
-The **original Gate** decides delivery. Ordinary goals must pass the original audit and Gate on the current revision. Registered desktop goals also require the host turn to reach its native terminal state. The offline history and scoring tools help maintainers review delivery quality, handovers, and time to close.
+The **original Gate** decides delivery. Ordinary goals must pass the original audit and Gate on the current revision. Registered desktop goals also require the host turn to reach its native terminal state. A direction review, method result, or offline score never substitutes for the Gate. The offline history and scoring tools help maintainers review delivery quality, handovers, and time to close.
 
-**New in 4.7.11** · When a goal explicitly requires a check before and after editing, the command line and the host both point to the initial check first. A draft check that only saw a missing new file can stay pending for calibration. Reviewers can revisit a pass that lacks a file citation and withdraw it without redoing valid findings.
+**New in 4.7.12** · Ordinary goals, registered cc-haha goals, and Codex hooks now project one controller decision instead of choosing competing next actions. Decisions are bound to the original requirement, observed result, actual tool action, and follow-up check, so a method counts only after real use and is withdrawn when a protected result regresses. Goal Alignment uses deterministic checks on the normal path; an independent direction review is available but stays off by default. The [acceptance record](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/agentic-loop-next-acceptance.md) separates verified scope from remaining limits.
 
-Three [cc-haha tasks on development builds](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-handoff.md) passed the original Gate and independent checks with no extra intervention. The separate review experiment did not establish a speedup. All six experimental settings remain off. [Earlier efficiency trials](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-decision-efficiency.md) · [Evidence by build](docs/history.md)
+On the accepted development build, two cc-haha tasks—one ordinary and one registered—passed the original Gate and an independent check with zero extra handovers. A third ordinary task produced a valid artifact but stopped on one unanswered permission request outside the project and remains a negative example. Real Codex CLI hooks, review subagents, and the original Gate passed with an offline scripted model; a real `gpt-6.3-astra` native-hook rerun is still pending quota. Isolated self-improvement reached E0/E1 only, with no real automatic adoption. [Evidence by build](docs/history.md)
 
 ## Installation
 
@@ -164,7 +164,7 @@ bash scripts/goal_ctl.sh recover --project /ABS/project
 
 ## Optional execution controls in the development tree
 
-An ordinary goal needs no supervisor or routing file. The controller follows one current action. A pending worker keeps its ticket across turns, and an older command cannot dispatch it again. After a return, the controller checks the current files against the original contract. A proposed method can be reused within the goal only when another matching decision exists.
+An ordinary goal needs no supervisor or routing file. Views and executors project one controller decision bound to the original obligation and observed result; they do not reselect business work. A pending worker keeps its ticket across turns, and an older command cannot dispatch it again. After a return, the controller checks the current files against the original contract. A proposed method can be reused within the goal only when another matching decision and work unit exist.
 
 For a recurring, explicitly authorized input source, use the [development driver](https://github.com/samirliu/goal-loop/tree/main/devtools/autonomy). It keeps a durable record of each batch and stays idle without new input. To assign models to specific nodes, register a trusted routing policy and explicitly attach the foreground driver. Separate worker receipts identify the requested model, observed model and actual contribution. The original Gate decides delivery. A successful experiment never changes the installed plugin.
 

@@ -103,6 +103,7 @@ class Crew(unittest.TestCase):
         wave=self.fresh('auto','with-observations')
         decision=crew.load(wave.path)['routing_evidence']
         self.assertEqual(crew.load(wave.path)['execution_route']['mode'],'crew')
+        self.assertEqual(crew.load(wave.path)['execution_route']['target'],'AC-1')
         self.assertEqual((decision['eligible'],decision['actual_mode'],decision['wave_id']),(True,None,wave.path.stem))
         workers=[]
         for task,name,value in [('T1','a.out','A'), ('T2','b.out','B')]:

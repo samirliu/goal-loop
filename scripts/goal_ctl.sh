@@ -391,27 +391,25 @@ case "$cmd" in
     # --files is evidence of what landed (SB-6). A missing path is usually a
     # typo or a scope lie; warn loud but do not refuse the bookkeeping write -
     # the gate's check-mutated-tree already owns the "did it really land" side.
-    miss=0; miss_names=""
-    for f in $(printf '%s' "$files" | tr ',' ' '); do
-      [ -n "$f" ] || continue
-      [ -e "$project/$f" ] || [ -e "$f" ] || { miss=$((miss+1)); miss_names="$miss_names $f"; }
-    done
+    miss=0; miss_names=""; lie=0; ticked=""
+    while IFS= read -r f; do
+      gp_file_landed "$project" "$f" && continue
+      if [ "$miss" -eq 0 ]; then ticked=$(gp_ticked_files "$project"); else miss_names="$miss_names, "; fi
+      miss=$((miss+1))
+      miss_names="$miss_names$f"
+      if grep -Fxq -e "$f" <<< "$ticked"; then lie=1; fi
+    done < <(gp_file_list <<< "$files")
     if [ "$miss" -gt 0 ]; then
       # False-tick tooth: if work-plan has [x] naming a missing path, refuse
       # even a bookkeeping close - the tick is a lie on disk (seen live:
       # ch-001..012 never landed). Unrelated --files stubs stay WARN so
       # non-ticked bookkeeping is not blocked.
-      lie=0
-      for f in $miss_names; do
-        if [ -f "$sd/work-plan.md" ] && grep -E '^- \[x\]' "$sd/work-plan.md" 2>/dev/null | grep -qF "$f"; then
-          lie=1
-        fi
-      done
       if [ "$lie" = 1 ]; then
-        echo "CTL: ERROR missing-claimed-file:${miss_names# } (work-plan [x] names paths that do not exist - untick or land the files)" >&2
+        echo "CTL: ERROR missing-claimed-file:$miss_names (work-plan [x] names paths that do not exist - untick or land the files)" >&2
+        echo "CTL: Use project-relative paths separated by commas in files=. Keep spaces literal, without shell quoting or escapes." >&2
         exit 4
       fi
-      echo "CTL: WARN missing-claimed-file:${miss_names# } (listed in --files but not under $project)" >&2
+      echo "CTL: WARN missing-claimed-file:$miss_names (listed in --files but not under $project)" >&2
       echo "CTL: NOTE files-missing=$miss (bookkeeping continues; fix the list or the artifacts)" >&2
     fi
     # forge bookkeeping: validate BEFORE anything is written - a rc=4 refusal

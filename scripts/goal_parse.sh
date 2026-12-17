@@ -18,6 +18,38 @@
 _gp_parse_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 gp_r(){ tr -d '\r'; }
 
+# The plan and --files use comma-separated project paths. Shell word
+# splitting would both reject "Final Chapters.json" and accept two unrelated
+# files named "Final" and "Chapters.json" in its place.
+gp_file_list(){
+  tr ',' '\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d'
+}
+
+gp_ticked_files(){
+  [ -f "$1/.goal/work-plan.md" ] || return 0
+  sed -nE '/^- \[[xX]\]/s/.*[[:space:]|]files[=:]([^|]*).*/\1/p' "$1/.goal/work-plan.md" | gp_file_list
+}
+
+gp_file_landed(){
+  local name=$2 match
+  case "$name" in
+    /*) [ -e "$name" ] && return 0 ;;
+    *)  [ -e "$1/$name" ] && return 0 ;;
+  esac
+  # Expand explicit globs in the requested project. Keep spaces in every
+  # match and do not count a dangling symlink as a landed file.
+  case "$name" in
+    *'*'*|*'?'*|*'['*)
+      while IFS= read -r match; do
+        case "$match" in
+          /*) [ -e "$match" ] && return 0 ;;
+          *)  [ -e "$1/$match" ] && return 0 ;;
+        esac
+      done < <(CDPATH='' cd -- "$1" && compgen -G "$name") ;;
+  esac
+  return 1
+}
+
 # ---- GNU awk resolution (macOS / BSD) --------------------------------------
 # goal-loop needs GNU awk (3-arg match(re, arr) capture groups). macOS ships
 # BSD awk as /usr/bin/awk and often has gawk off-PATH (Homebrew, ~/.local).

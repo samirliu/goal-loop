@@ -9,6 +9,7 @@ from unittest.mock import patch
 from devtools.autonomy import supervisor as pilot
 from devtools.autonomy.state import State
 from scripts import goal_host
+from scripts import goal_feedback as feedback
 from scripts import goal_model_route as routes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -465,16 +466,23 @@ class ObjectiveExecution(unittest.TestCase):
         ]:
             result = routes.view(dict(v, execution_route=decision), config)
             self.assertNotIn("route", result)
-        v["execution_route"] = {"action": "repair", "target": "AC-1"}
+        v["revision"] = "current"
+        v["binding"]["artifact"] = "saved"
+        v["execution_route"] = feedback.decide(dict(run="g", contract="u", artifact="saved", checks=["AC-1"],
+                                                    open_checks=["AC-1"], scope_revision="current"))
         for condition in [
             {"paused": True},
             {"expired": True},
             {"iteration_budget": {"exhausted": True}},
             {"loop_feedback": {"artifact_current": False}},
+            {"revision":"obsolete"},
+            {"binding":dict(v["binding"], artifact="changed")},
+            {"execution_route":dict(v["execution_route"], steps=[dict(kind="repair", effect_id="stale")])},
+            {"execution_route":dict(v["execution_route"], decision_id="forged")},
         ]:
             self.assertNotIn("route", routes.view(dict(v, **condition), config))
         self.assertNotIn("route", routes.view(v, {}))
-        for choice in (dict(mode="trial"), dict(method_id="local-1"), dict(mode="crew")):
+        for choice in (dict(mode="trial"), dict(method_id="local-1"), dict(mode="crew"), dict(mode="reuse", diagnostic_id='x')):
             stage = dict(v, execution_route=dict(v["execution_route"], **choice))
             self.assertNotIn("route", routes.view(stage, config))
         delivery = dict(

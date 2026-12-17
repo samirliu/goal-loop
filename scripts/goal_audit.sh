@@ -135,32 +135,12 @@ fi
 # A tick is a claim that the wave's files landed. `files=a..b` ranges and
 # missing paths cannot be proven on disk - refuse the tick (seen live: a
 # worker "completed" ch-001..012 that never existed).
-if [ -f "$sd/work-plan.md" ]; then
-  while IFS= read -r wp; do
-    case "$wp" in
-      '- [x]'*|'- [X]'*) ;;
-      *) continue ;;
-    esac
-    fp=$(printf '%s' "$wp" | sed -nE 's/.*files=([^|]*).*/\1/p' | tail -1)
-    [ -n "$fp" ] || continue
-    for f in $(printf '%s' "$fp" | tr ',' ' '); do
-      [ -n "$f" ] || continue
-      case "$f" in
-        *..*) bad "A10 false-tick:unverifiable-range:$f (write concrete paths; ranges cannot be proven on disk)" ;;
-        *)
-          # glob ok only if it matches at least one existing path under $project
-          set +f
-          matched=0
-          for m in $f; do
-            [ -e "$m" ] || [ -e "$project/$m" ] && matched=1
-          done
-          set -f
-          [ "$matched" = 1 ] || bad "A10 false-tick:missing-file:$f"
-          ;;
-      esac
-    done
-  done < "$sd/work-plan.md"
-fi
+while IFS= read -r f || [ -n "$f" ]; do
+  case "$f" in
+    *..*) bad "A10 false-tick:unverifiable-range:$f (write concrete paths; ranges cannot be proven on disk)" ;;
+    *) gp_file_landed "$project" "$f" || bad "A10 false-tick:missing-file:$f" ;;
+  esac
+done < <(gp_ticked_files "$project")
 
 # ---- A11 worker-fault bookkeeping (suffix <-> fault row) -------------------
 # The task= suffix is not a free-text badge: ctl derives it from a declared

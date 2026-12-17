@@ -289,6 +289,9 @@ reads). It is the only work tracker - no second queue, no mirror.
 **A ticked work-plan item is NEVER a GO signal.** A `[x]` is only legal
 after the `files=` paths **exist on disk** (audit **A10** / ctl
 `missing-claimed-file`); `files=a..b` ranges are unverifiable and refused.
+Separate project-relative paths with commas. Keep spaces literal in the plan,
+as in `files=Audio/Final Chapters.json, Edit Totals.json`. In a shell, quote
+the entire argument as `--files 'Audio/Final Chapters.json, Edit Totals.json'`.
 Deadline expired + zero books ⇒ close-iteration or degrade, never a new
 wave. Workers still never touch `.goal/` (R6).
 

@@ -1,9 +1,14 @@
 """Narrow, advisory handoffs for an ordinary controller. Never execute or authorize tools."""
 from pathlib import Path
+import importlib.util
 import json
 import re
 import shlex
 import sys
+
+_spec = importlib.util.spec_from_file_location('projection_feedback', Path(__file__).with_name('goal_feedback.py'))
+feedback = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(feedback)
 
 
 # Advisory presentation only. A trial can select a short ordered list of
@@ -73,6 +78,24 @@ def standalone_words(literal):
     return args
 
 
+def final_close(literal):
+    """Parse the mapped stdin claim without interpreting the JSON body as shell words."""
+    line, newline, body = literal.strip().partition('\n')
+    if not newline or ' close ' not in line:
+        return []
+    try:
+        args = standalone_words(literal)
+        if (len(args) in (9,10) and args[1] == '-I' and args[3] == 'submit'
+                and re.fullmatch('[0-9a-f]{64}', args[5])
+                and args[6:] in (['close','--input','-'], ['close','--auto','--input','-'])
+                and shlex.join(args) == line.rpartition(" <<'")[0]
+                and json.loads(body.rpartition('\n')[0]).get('exit_signal') == 'yes'):
+            return args
+    except (ValueError, RecursionError):
+        pass
+    return []
+
+
 def user_instruction(request):
     return re.sub(r'^\s*(?:/(?:goal-loop-host:)?goal-loop|\$(?:goal-loop:)?goal-loop)\s+', '', request)
 
@@ -107,6 +130,7 @@ def sole_output(request):
     for line in sentences:
         sentence = line.strip().rstrip('.!?')
         for pattern in (r'only '+name+r' may be (?:edited|modified|changed|written)',
+                        r'(?:please )?only (?:edit|modify|change|write) '+name,
                         r'(?:please )?(?:edit|modify|change|write) only '+name,
                         r'(?:请)?(?:只允许|仅允许|只能|仅可)(?:修改|编辑|写入)\s*'+name):
             if match := re.fullmatch(pattern, sentence, re.I):
@@ -148,12 +172,32 @@ def draft_example(request, initial, *, staged_only=False):
                           r'\.\s*run it again after\b', request, re.I)
     matches += re.findall(start+r'(?:请)?修改前和修复后各(?:运行|执行|跑)一次\s*'+literal+
                           r'(?=。|$)', request)
+    # Bind the command to the explicit pre-edit checkpoint. A later mention
+    # of an unrelated starting version is insufficient.
+    required = (r"(?:use|(?:the )?(?:client|user|team|operations|owner|reviewer) requires) "
+                r"the (?:goal['’]s )?(?:full )?original verification of ")
+    baseline = (r'the (?:as[- ]received|initial|original) [\w-]+ before editing'
+                r'(?:,? then | and (?:again )?after )')
+    sequence = (r'(?= on (?:' + baseline + r'|(?:\d+|[a-z]+) saved versions\.\s*'
+                r'(?:check|verify|test) ' + baseline + r'))')
+    matches += re.findall(start + required + literal + sequence, request, re.I)
     # A required starting snapshot plus one check for every version has the
     # same entry obligation as an explicit before-and-after instruction.
     if re.search(r'\b(?:as received|initial(?: version)?|original(?: version)?|baseline) before (?:any |the )?(?:edit|change)', request, re.I):
         matches += re.findall(start+r'(?:record|verify|check|validate) (?:each|every) (?:version|stage|revision) '
                               r'[^.!?\n]{0,100}?(?:using|with|via|verification of|by running) '+literal+
                               r'(?= before (?:editing|changing|the next)\b|[.!?\n]|$)', request, re.I)
+    if re.search(start+r'(?:verify|check|test) (?:as received|the (?:initial|original) version) '
+                 r'before (?:any )?(?:edits|changes|editing)\b', request, re.I):
+        matches += re.findall(start+r'use the (?:(?:original|registered|full) ){0,3}verification of '+literal+
+                              r' on (?:each|every) (?:saved )?(?:snapshot|version|revision|stage)'
+                              r'(?= before\b|[.!?\n]|$)', request, re.I)
+    # A mandatory initial snapshot and an exact check on every snapshot
+    # together establish a pre-edit obligation. Neither one alone does.
+    if re.search(start+r'(?:(?:we |I |the (?:\w+ ){1,3})(?:needs?|requires?) |(?:record|take|verify) )'
+                 r'(?:a |an )?(?:verified )?initial snapshot before (?:edits|editing)\b', request, re.I):
+        matches += re.findall(start+r'run (?:the (?:full )?(?:(?:registered|original) )?check )?'
+                              +literal+r' on (?:each|every) snapshot(?=\.|\n|$)', request, re.I)
     if len(matches) != 1:
         return
     command = matches[0][1]
@@ -195,7 +239,8 @@ def single_check(request, initial, command):
 
 def current_pass(view, rows, criterion):
     """Only a complete current native verdict can replace a redundant optional check."""
-    if (view.get('evidence_gap') or view.get('next') not in
+    if (not feedback.selected(view, 'review','request-review','account','submit')
+            or view.get('evidence_gap') or view.get('next') not in
             ('review-and-submit-close', 'review-remaining-criteria-and-close') or not rows):
         return False
     row = rows[-1]
@@ -208,7 +253,8 @@ def current_pass(view, rows, criterion):
 def reviewed_check(view, rows, criterion):
     """Only the current native verification of a single revision can justify a hint."""
     checks = [r for r in rows if r.get('type') == 'original-check']
-    if len(checks) != 1 or view.get('next') != 'review-and-submit-close' or view.get('pending'):
+    if (len(checks) != 1 or not feedback.selected(view, 'account', 'submit')
+            or view.get('next') != 'review-and-submit-close' or view.get('pending') or view.get('evidence_gap')):
         return False
     row = checks[0]
     return (bool(row.get('native_call')) and row['artifact'] == view['binding']['artifact']
@@ -618,44 +664,67 @@ def stdin_sample(argv, names):
     return False
 
 
-def next_action(view):
+def next_action(view, *, review_only=False):
     """Only suggest an action available on the currently compiled map."""
     if view.get('paused') or view.get('expired') or view.get('iteration_budget', {}).get('exhausted'):
         return
-    if view.get('collect_command'):
-        return 'Collect the existing worker once. Do not relaunch or poll.\n'+view['collect_command']
-    if view.get('delegate_command'):
-        return 'Use the bound external worker for this decision.\n'+view['delegate_command']
-    if view.get('execution_route', {}).get('action')=='wait':
+    # A refused review can explain its own recovery. It must not echo a
+    # worker instruction, expose a different gap or offer a delivery command.
+    if review_only and any(view.get(k) for k in ('pending', 'collect_command', 'delegate_command', 'evidence_gap')):
         return
-    step = view.get('next')
-    if view.get('evidence_gap'):
+    plan = view.get('execution_route') or {}
+    action = plan.get('action')
+    if view.get('collect_command') and feedback.projected(view, 'collect'):
+        return 'Collect the existing worker once. Do not relaunch or poll.\n'+view['collect_command']
+    if view.get('delegate_command') and feedback.projected(view, 'delegate'):
+        return 'Use the bound external worker for this decision.\n'+view['delegate_command']
+    if action == 'report-gap' and feedback.current_plan(view) and view.get('evidence_gap'):
         return view['evidence_gap']['instruction']
+    if not feedback.projected(view, action):
+        return
     coverage = view.get('submissions', {}).get('close', {}).get('review', {}).get('coverage') or {}
-    if step == 'resolve-original-request-evidence' and coverage.get('status') == 'unverifiable':
+    if action == 'repair-review' and coverage.get('status') not in ('failed','unverifiable'):
+        return
+    # A contradictory legacy display may suppress a command or a review-only
+    # hint. It cannot select a new action or replace the current decision.
+    if (action == 'implement' or review_only and action == 'repair-review') and (
+            view.get('next') != feedback.ordinary_step(plan, dict(original_review=coverage))):
+        return
+    if action == 'repair-review' and coverage.get('status') == 'unverifiable':
         return ('Use the reviewer’s cited requirement to collect the missing original evidence. '
                 'If it is unavailable, report that specific gap. Preserve the approved checks.')
-    if step == 'repair-original-request' and coverage.get('status') == 'failed':
+    if action == 'repair-review' and coverage.get('status') == 'failed':
         return ('Repair the cited defect and run the original verification on the changed files. '
                 'Keep the approved checks intact.')
-    if view.get('next_command'):
+    if review_only:
+        return
+    if action in ('submit','receipt') and view.get('next_command'):
         return 'Run the current delivery command on its own.\n'+view['next_command']
-    if step in ('implement-or-dispatch', 'review-and-close-iteration', 'verify-worker-result',
-                'verify-initial-checkpoint') and view.get('verify_current'):
+    if action == 'implement' and view.get('verify_current'):
+        return 'Finish the authorized work, then run the original verification on the saved revision.\n'+view['verify_current']
+    if action == 'verify' and view.get('verify_current'):
         return 'Run the original verification on the saved revision first.\n'+view['verify_current']
-    if step == 'review-and-submit-close' and not view.get('pending'):
+    if action == 'submit' and not view.get('pending'):
         ready = view.get('submissions', {}).get('deliver', {}).get('ready_command')
         if ready:
             return ('The independent review passed. If no defect remains, submit this revision to the Gate.\n'
                     +ready)
-    if step == 'review-and-submit-close' and view.get('pending'):
+    if action == 'account' and view.get('pending'):
         return 'Check the completed items and mark only those [x] in .goal/work-plan.md. Follow the edit handoff.'
-    if step in ('repair-open-check', 'change-approach-on-open-check', 'diagnose-one-open-check'):
-        checks = (view.get('loop_feedback') or {}).get('open_checks', [])
-        return ('Use the saved results for '+', '.join(checks)+' to make the next scoped repair. '
-                'Run the original verification on the next required revision.\n'+view['verify_current']
-                if checks and view.get('verify_current') else None)
-    if step != 'review-remaining-criteria-and-close':
+    if action in ('repair','diagnose','change-approach'):
+        current = view.get('loop_feedback') or {}
+        key = plan.get('target')
+        if key not in current.get('open_checks', []) or not view.get('verify_current'):
+            return
+        focus = current.get('focus') or {}
+        if plan.get('alignment') and (
+                focus.get('criterion') != key or not (focus.get('example') or {}).get('contrast')):
+            return
+        hint = feedback.direction_hint(plan,focus) or current.get('instruction') or (
+            focus.get('probe') if focus.get('criterion') == key else None)
+        return ('Focus on '+key+'. '+(hint or 'Use the saved results to make the next scoped repair.')+
+                ' Run the original verification on the next required revision.\n'+view['verify_current'])
+    if action not in ('review','request-review'):
         return
     if view.get('pending'):
         return 'Check the completed items and mark only those [x] in .goal/work-plan.md. Follow the edit handoff.'

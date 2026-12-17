@@ -3,8 +3,32 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import sys
+
+
+def provider_failure(text):
+    """A hard spending limit takes precedence over an HTTP overload status."""
+    if re.search(r'(?i)insufficient_quota|quota exceeded|usage limit|balance is too low|'
+                 r'用量上限|额度(?:已)?(?:耗尽|用尽)|余额不足', text):
+        return 'quota'
+    if re.search(r'(?i)unsupported model|model (?:is )?not (?:found|supported)|model_not_found', text):
+        return 'unsupported'
+    if re.search(r'(?i)\b(?:429|503|529)\b|temporarily overloaded|rate_limit_error', text):
+        return 'transient'
+    return 'unknown'
+
+
+def native_failure(events):
+    # A terminal output limit calls for a narrower work item, never an
+    # automatic replay, quota wait or change of provider.
+    errors = [e for e in events if e.get('type') == 'error']
+    failure = provider_failure(' '.join(str(e.get(field, '')) for e in errors
+                                        for field in ('code', 'message', 'errorStatus', 'errorMessage')))
+    if failure == 'unknown' and errors and errors[-1].get('code') == 'max_output_tokens':
+        return 'output-limit'
+    return failure
 
 
 def settings():

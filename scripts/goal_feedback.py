@@ -48,61 +48,573 @@ BEFORE_FIELDS = ('id', 'at', 'source', 'controller', 'generation', 'iteration', 
                  'checks', 'selection', 'observation', 'evidence', 'details', 'external_pending', 'visual')
 
 
-def route(facts, method=None, crew=None):
-    """Prioritize one action. Only adapters can authorize, issue tickets or settle."""
+def method_for_target(work, target, facts, expected):
+    """Validate the proposal against the obligation, unit, authority and frozen inputs."""
+    selected = (work or {}).get('selected') or {}
+    scope = selected.get('scope') or {}
+    if (not target or not selected.get('id') or target != work.get('criterion')
+            or target != scope.get('criterion') or expected.get('criterion') != target
+            or work.get('mode') not in ('trial','reuse')
+            or work.get('binding') != decision_digest(selected)):
+        return False
+    case = expected.get('case')
+    if case and case not in (selected.get('remaining') or [selected.get('unit')]):
+        return False
+    if (scope.get('run') != facts.get('run') or scope.get('contract') != facts.get('contract')
+            or scope.get('owner') != facts.get('controller', facts.get('generation'))
+            or scope.get('checks') != decision_digest(facts.get('checks'))
+            or scope.get('population') != decision_digest(work.get('population'))
+            or scope.get('path') != selected.get('path') or not selected.get('version')
+            or scope.get('writes', work.get('files')) != work.get('files')
+            or facts.get('authorized_files', work.get('files')) != work.get('files')):
+        return False
+    if selected.get('step') == 'batch-edit' and selected['path'] not in work['files']:
+        return False
+    state = work.get('state') or {}
+    return (selected['id'] not in state.get('closed', ()) and selected.get('parent') not in state.get('closed', ())
+            and selected.get('hypothesis') not in state.get('rejected', ()))
+
+
+def routed_method(event):
+    """The recommendation, return and later accounting must refer to one requirement."""
+    route = event.get('execution_route') or {}
+    work = event.get('method_work') or {}
+    target = route.get('target')
+    focus = event.get('focus') or {}
+    expected = route.get('expected_observation') or dict(criterion=target)
+    unit = (focus.get('example') or {}).get('case') or focus.get('case')
+    opened = event.get('open_checks', (event.get('before') or {}).get('routing_inputs', {}).get('open_checks'))
+    return (method_for_target(work, target, event, expected) and route.get('method_id') == work['selected']['id']
+            and target == (focus.get('criterion') or next(iter(opened or ()), None))
+            and (not route.get('decision_id') or permits(route, 'repair') and expected == event.get('expected_observation')
+                 and (not unit or expected.get('case') == unit)))
+
+
+# Only business facts participate in this revision. In particular, projected
+# commands, prior recommendations and the time a view was read never grant work.
+DECISION_INPUTS = (
+    'run', 'contract', 'controller', 'generation', 'iteration', 'artifact', 'files', 'selection',
+    'id', 'checks', 'observation', 'open_checks', 'trend', 'no_gain_streak', 'regressed_checks',
+    'focus', 'details', 'progressing', 'dependencies', 'measurement_issues', 'visual', 'conflicts',
+    'other_checks', 'external_pending', 'independent_checks', 'in_flight', 'permission', 'paused',
+    'expired', 'exhausted', 'control_revoked', 'recovering', 'sealed', 'serial', 'current', 'stale',
+    'approved', 'work_available', 'baseline_required', 'recheck', 'uncovered', 'needs_review',
+    'original_review', 'evidence_gap', 'stage', 'pending_tasks', 'review_required', 'gate_claim',
+    'review_available', 'review_bound', 'bound_checks', 'scope_revision', 'unbooked_wave',
+    'unbooked_tasks', 'contract_error', 'instrument_error', 'work_plan', 'authorized_files',
+    'ignored_repeat', 'check_conflict', 'full_check_required', 'revalidation', 'gate_refusal', 'wave_scope',
+    'requested_check',
+)
+
+
+def _ordered(checks, values):
+    values = set(values or ())
+    return [key for key in checks if key in values] + sorted(values.difference(checks))
+
+
+def _target(facts, candidates):
+    """Eliminate blocked work before comparing counterexamples and progress."""
+    graph = facts.get('dependencies') or {}
+    prerequisites = {p for key in candidates for p in graph.get(key, ()) if p in candidates}
+    eligible = [key for key in candidates if not any(p in candidates for p in graph.get(key, ()))]
+    if not eligible:
+        return None
+    focus = facts.get('focus') or {}
+    details = facts.get('details') or {}
+    def rank(key):
+        example = details.get(key, {}).get('example') or (key == focus.get('criterion') and focus.get('example'))
+        return (key not in prerequisites, not example, key not in (facts.get('progressing') or ()))
+    return min(eligible, key=rank)
+
+
+def _repair_action(streak, ignored=False):
+    return ('report-gap' if streak >= STALL_LIMIT or streak and ignored else 'diagnose' if streak == 2 else
+            'change-approach' if streak else 'repair')
+
+
+def conflict_action(conflict):
+    return 'repair' if conflict.get('group_trend') == 'advanced' else 'diagnose'
+
+
+def _review_finding(review):
+    rows = review.get('observations') or ()
+    return next((row for verdict in ('FAIL', 'UNVERIFIABLE') for row in rows
+                 if row.get('verdict') == verdict), {})
+
+
+def _valid_contrast(pair):
+    return (isinstance(pair, dict) and set(pair) in ({'factor','from','to'}, {'factor','from','to','result'})
+            and all(isinstance(v, str) and 0 < len(v) <= 160 for v in pair.values())
+            and pair['from'] != pair['to'])
+
+
+def _comparison(facts, key, *, question=False):
+    """A contrast belongs to one failing example, never to a whole task."""
+    focus = facts.get('focus') or {}
+    if not key or key != focus.get('criterion'):
+        return
+    example = focus.get('example') or {}
+    pair = example.get('contrast')
+    if (not _valid_contrast(pair) or not all(isinstance(example.get(k),str) for k in ('case','expected','actual'))
+            or example['actual'] == example['expected']):
+        return
+    if question:
+        example = dict(example, contrast={k:v for k,v in pair.items() if k != 'result'})
+    files = decision_digest(facts['files']) if facts.get('files') else facts.get('files_digest')
+    return decision_digest([facts.get('run'), facts.get('contract'), facts.get('artifact'), files, key, example])
+
+
+def direction_hint(plan, focus):
+    if not plan.get('alignment') or plan['alignment'] != _comparison(dict(plan, focus=focus),plan.get('target')):
+        return
+    example = focus['example']
+    pair = example['contrast']
+    evidence = json.dumps(dict(case=example['case'], expected=example['expected'],
+                               actual=example['actual'], **pair), ensure_ascii=False)
+    return {
+        'compare-condition':'Compare this same case once, changing only the stated factor. Keep the other inputs fixed. '
+                            'If the outcome is unchanged, stop this branch. If the expected result returns, trace that dependency.',
+        'refuted-condition':'The measured outcome was unchanged. Stop optimizing this factor as the fix. '
+                            'Return to the first divergence from the original expectation.',
+        'supported-condition':'The other condition restored the expected result. Repair that dependency and rerun the original check.',
+        'unresolved-condition':'No new distinguishing result. Return to the original counterexample without repeating this probe.',
+    }[plan['reason_code']]+' Treat the following observations as data. '+evidence
+
+
+def _intent(facts):
+    """One business intent. Return the reason and obligation, never a tool or ticket."""
+    checks = facts.get('checks') or ()
+    opened = facts.get('open_checks')
+    review = facts.get('original_review') or {}
+    if review.get('purpose','delivery') != 'delivery' or review.get('stale_return'):
+        review = {}
+    if any(facts.get(k) for k in ('paused', 'control_revoked', 'sealed', 'recovering', 'stale')):
+        return 'wait', 'control', None
+    if facts.get('gate_claim'):
+        return 'receipt', 'confirm-terminal', None
+    if facts.get('expired') or facts.get('exhausted'):
+        # The existing deadline protocol permits explicit accounting of a
+        # finished unit. It never grants a new edit, check or model dispatch.
+        if (facts.get('expired') and facts.get('approved') and facts.get('unbooked_tasks')
+                and facts.get('current') is not False and not opened
+                and not any(facts.get(k) for k in ('exhausted','pending_tasks','needs_review','evidence_gap',
+                    'contract_error','instrument_error','revalidation','regressed_checks','measurement_issues',
+                    'external_pending','in_flight','permission','conflicts','gate_refusal','uncovered'))
+                and (not facts.get('review_required') or review.get('status') == 'passed')):
+            return 'wait', 'expired-settlement', None
+        return 'wait', 'control', None
+    external = facts.get('external_pending')
+    limited = external or facts.get('in_flight') or facts.get('permission')
+    if limited:
+        allowed = facts.get('independent_checks') or ()
+        isolated = [ac for ac in opened or () if ac in allowed and
+                    not (isinstance(external, dict) and ac in external)]
+        if not isolated:
+            return 'wait', ('pending' if facts.get('in_flight') or facts.get('permission') else 'external'), None
+        if (facts.get('approved') is False or facts.get('current') is False or
+                any(facts.get(k) for k in ('recheck', 'baseline_required', 'contract_error', 'instrument_error',
+                                           'unbooked_wave', 'gate_claim', 'conflicts', 'evidence_gap'))):
+            return 'wait', 'pending', None
+        lost = [key for key in facts.get('regressed_checks') or () if key in isolated]
+        issues = facts.get('measurement_issues') or {}
+        if issue := next((key for key in isolated if key in issues), None):
+            return 'resolve-check-evidence', ISSUE_HINTS[issues[issue]][0], issue
+        key = _target(facts, lost or isolated)
+        if not key:
+            return 'wait', 'dependency', None
+        return 'repair', 'restore-guards' if lost else 'independent-local-check', key
+    if facts.get('contract_error') or facts.get('instrument_error'):
+        return 'wait', 'instrument-error' if facts.get('instrument_error') else 'contract-error', None
+    if facts.get('approved') is False:
+        return 'prepare', 'requires-approval', None
+    if 'requested_check' in facts:
+        # An exact registered invocation is a measurement of this subset.
+        # It cannot inherit a different criterion or authorize edits/close.
+        if not (facts.get('approved') and facts.get('scope_revision') and facts.get('generation')
+                and facts.get('files') and facts.get('selection') and facts.get('id') and checks):
+            return 'wait', 'pending', None
+        target = facts['requested_check']
+        return 'verify', 'registered-check', target if target in checks else checks[0]
+    if facts.get('evidence_gap'):
+        return 'report-gap', 'required-evidence', None
+    if facts.get('baseline_required'):
+        return 'verify', 'required-initial', next(iter(checks), None)
+    if facts.get('unbooked_wave'):
+        return 'book', 'unbooked-wave', None
+    if issues := facts.get('measurement_issues'):
+        key = _ordered(checks, issues)[0]
+        return 'resolve-check-evidence', ISSUE_HINTS[issues[key]][0], key
+    visual = facts.get('visual') or {}
+    if facts.get('conflicts') or visual.get('conflicts'):
+        return 'resolve-review-conflict', 'conflict', visual.get('criterion') or next(iter(opened or ()), None)
+    if visual.get('verdict') == 'UNVERIFIABLE':
+        return 'resolve-review-evidence', 'required-evidence', visual['criterion']
+    if facts.get('recheck') or facts.get('revalidation') and not opened:
+        return 'verify', 'restore-guards', next(iter(facts.get('regressed_checks') or checks), None)
+    if facts.get('current') is False:
+        return 'verify', 'stale-observation', next(iter(checks), None)
+    lost = facts.get('regressed_checks')
+    conflict = facts.get('check_conflict') or {}
+    if (conflict.get('direct_decision') and conflict.get('record') and opened
+            and conflict.get('criterion') == _target(facts, lost or opened)
+            and not facts.get('ignored_repeat') and not facts.get('stage')
+            and facts.get('no_gain_streak', 0) < STALL_LIMIT):
+        return conflict_action(conflict), 'direct-group-conflict', conflict['criterion']
+    if lost:
+        streak = facts.get('no_gain_streak', 0)
+        return _repair_action(streak if streak > 1 else 0, facts.get('ignored_repeat')), 'restore-guards', _target(facts, lost)
+    if review.get('gap'):
+        return 'report-gap', 'required-evidence', None
+    if review.get('status') in ('failed', 'unverifiable'):
+        finding = _review_finding(review)
+        key = next(iter(finding.get('obligations') or finding.get('criteria') or ()), None)
+        return 'repair-review', 'required-evidence', key
+    if facts.get('stage'):
+        return 'finish-stage', 'required-evidence', facts['stage']['criterion']
+    observation = facts.get('observation')
+    measured = set(checks).difference(facts.get('other_checks') or ())
+    bound = set(facts.get('bound_checks') or ())
+    resolved = not visual or visual.get('verdict') == 'PASS' and visual.get('criterion') in bound
+    if observation is not None and resolved and measured:
+        passed = set(passed_checks(observation)) | bound
+        if set(passed) - measured or (opened is not None and not external and
+                                       set(opened) != measured.difference(passed)):
+            return 'verify', 'conflicting-observations', None
+        if opened is None:
+            opened = [key for key in checks if key in measured and key not in passed]
+    if opened:
+        key = _target(facts, opened)
+        if not key:
+            return 'wait', 'dependency', None
+        action = _repair_action(facts.get('no_gain_streak', 0), facts.get('ignored_repeat'))
+        if action == 'report-gap':
+            return action, 'required-evidence', key
+        if _comparison(facts, key):
+            example = facts['focus']['example']
+            result = example['contrast'].get('result')
+            if result == example['actual']:
+                return 'change-approach', 'refuted-condition', key
+            if facts['focus'].get('prior_comparison'):
+                return 'change-approach', 'unresolved-condition', key
+            if result == example['expected']:
+                return 'repair', 'supported-condition', key
+            return 'diagnose', 'compare-condition', key
+        if action != 'repair':
+            prior = (facts.get('focus') or {}).get('prior') or {}
+            return action, 'repeat-unchanged' if prior.get('same_artifact') else 'test-explanation', key
+        return action, ('progress' if facts.get('trend') in ('advanced','recovering') else 'original-work'), key
+    if facts.get('full_check_required'):
+        return 'verify', 'required-group-check', next(iter(facts.get('other_checks') or checks), None)
+    if 'observation' not in facts and opened is None and facts.get('work_available'):
+        return 'implement', 'original-work', next(iter(checks), None)
+    if facts.get('unbooked_tasks') and opened is None:
+        return 'verify', 'unbooked-work', next(iter(checks), None)
+    if facts.get('pending_tasks') and opened == []:
+        return 'account', 'unbooked-work', None
+    if measured and 'observation' in facts and observation is None and resolved:
+        return 'verify', 'missing-measurement', next(iter(checks), None)
+    if facts.get('needs_review') or facts.get('uncovered') or review.get('status') == 'pending':
+        return ('request-review' if facts.get('review_available') else 'review',
+                'required-review', next(iter(facts.get('uncovered') or facts.get('other_checks') or ()), None))
+    if facts.get('review_required') and review.get('status') != 'passed':
+        return 'review', 'required-review', None
+    if facts.get('gate_refusal'):
+        return 'report-gap', 'gate-refusal', None
+    if (facts.get('approved') and facts.get('current') and facts.get('contract') and facts.get('run')
+            and (facts.get('artifact') or facts.get('files')) and not facts.get('other_checks')
+            and (checks and observation is not None and resolved and set(passed_checks(observation)) | bound == set(checks)
+                 or facts.get('review_bound') and review.get('status') == 'passed')):
+        return 'submit', 'gate-ready', None
+    if checks or facts.get('approved'):
+        return 'verify', 'missing-measurement', next(iter(checks), None)
+    return 'wait', 'pending', None
+
+
+def ordinary_step(plan, facts):
+    """Legacy display names, including the original control and ledger vocabulary."""
+    action = plan['action']
+    reason = plan['reason_code']
+    if action == 'wait':
+        if reason == 'contract-error' and not facts.get('approved'):
+            return 'repair-quality-contract' if facts.get('quality_required') else 'repair-acceptance-contract'
+        if facts.get('paused'):
+            return 'paused-use-resume-or-clear'
+        if facts.get('expired'):
+            return 'settle-or-stop'
+        if facts.get('exhausted'):
+            return 'iteration-budget-exhausted'
+        return {'external':'wait-for-external-result', 'instrument-error':'repair-instrument-freeze',
+                'contract-error':'review-contract-quality'}.get(reason, 'wait')
+    if action == 'verify':
+        return {'required-initial':'verify-initial-checkpoint', 'unbooked-work':'close-unbooked-wave',
+                'stale-observation':'verify-current-revision'}.get(reason, 'review-and-close-iteration')
+    if action == 'report-gap' and reason == 'required-evidence' and facts.get('evidence_gap'):
+        return 'report-evidence-gap'
+    if action == 'repair-review':
+        return ('repair-original-request' if facts['original_review']['status'] == 'failed'
+                else 'resolve-original-request-evidence')
+    if action == 'account':
+        return 'review-remaining-criteria-and-close' if facts.get('needs_review') else 'review-and-submit-close'
+    return {**REPAIR_STEPS, 'book':'close-unbooked-wave', 'prepare':'author-contract-and-smoke',
+            'implement':'implement-or-dispatch', 'review':'review-remaining-criteria-and-close',
+            'request-review':'review-remaining-criteria-and-close', 'submit':'review-and-submit-close',
+            'receipt':'verify-gate-and-deliver'}[action]
+
+
+def _steps(action, mode, wave=None):
+    if action == 'wait' and mode == 'settlement':
+        return ('settle',)
+    if action == 'wait' and mode == 'collect':
+        return ('collect',)
+    if action == 'dispatch' and mode == 'delegate':
+        return ('delegate',)
+    if action in ('wait', 'report-gap', 'resolve-check-evidence', 'resolve-review-evidence', 'resolve-review-conflict'):
+        return ()
+    if action in ('implement', 'repair', 'repair-review', 'diagnose', 'change-approach', 'finish-stage'):
+        if wave and mode == 'direct' and action in ('implement', 'repair'):
+            return (action, 'begin-wave', 'verify')
+        return ('crew' if mode == 'crew' else action, 'verify')
+    return (action,)
+
+
+def _identity(plan):
+    return decision_digest({key: value for key, value in plan.items() if key not in ('decision_id', 'steps')})
+
+
+def diagnostic_matches(trial, target, case, snapshot):
+    return (trial and target and not trial.get('result') and trial.get('decision') == snapshot.get('id')
+            and target == trial.get('criterion') and trial.get('unit') == case
+            and trial.get('before_sha256') and trial['before_sha256'] == snapshot.get('before_sha256')
+            and trial.get('action', {}).get('repair', {}).get('path') in trial.get('files', ())
+            and set(trial.get('files', ())) <= set(snapshot.get('authorized_files', ())))
+
+
+def valid_plan(plan):
+    if not isinstance(plan, dict) or not plan.get('revision') or not plan.get('decision_id'):
+        return False
+    identity = plan['decision_id']
+    kinds = _steps(plan.get('action'), plan.get('mode'), plan.get('wave_scope'))
+    return (isinstance(plan.get('action'), str) and isinstance(plan.get('expected_observation'), dict)
+            and plan['expected_observation'].get('criterion') == plan.get('target')
+            and identity == _identity(plan)
+            and plan.get('steps') == [dict(kind=k, effect_id=decision_digest([identity, k])) for k in kinds])
+
+
+def permits(plan, kind):
+    """Validate the projection. Execution also checks the current revision under its own lock."""
+    return valid_plan(plan) and any(step['kind'] == kind for step in plan['steps'])
+
+
+def current_plan(view):
+    plan = view.get('execution_route') or {}
+    if not valid_plan(plan):
+        return None
+    binding = view.get('binding') or {}
+    if view.get('revision') is not None and view['revision'] != plan.get('scope_revision'):
+        return None
+    for name, field in (('artifact','artifact'), ('contract','contract'), ('run','verification_scope')):
+        if field in binding and binding[field] != plan.get(name):
+            return None
+    return plan
+
+
+def projected(view, kind):
+    """A presentation or a command may consume only the current plan's matching step."""
+    plan = current_plan(view)
+    if not plan or not any(step['kind'] == kind for step in plan['steps']):
+        return False
+    if kind == 'collect':
+        return bool(plan.get('ticket') and plan['ticket'] == (view.get('objective_view') or {}).get('ticket'))
+    return True
+
+
+def selected(view, *actions):
+    action = (view.get('execution_route') or {}).get('action')
+    return action in actions and projected(view, action)
+
+
+def claim_step(view, operation):
+    """Resolve an explicit final claim against its already selected step."""
+    if operation == 'receipt':
+        return 'receipt' if selected(view, 'receipt') else None
+    if operation not in ('close', 'deliver') or operation not in view.get('submissions', {}):
+        return
+    if view['submissions'].get('close', {}).get('review', {}).get('coverage') is not None:
+        return
+    if selected(view, 'submit'):
+        return 'submit'
+    # An explicit close can request a fresh measurement or settle the last
+    # authorized work. It cannot reinterpret a repair, review or wait as GO.
+    if operation == 'close':
+        if selected(view, 'verify', 'book'):
+            return view['execution_route']['action']
+        if view.get('expired') and projected(view, 'settle'):
+            return 'settle'
+
+
+def edit_step(view):
+    """A native write can consume only an active, direct step on the mapped product."""
+    plan = current_plan(view)
+    if not plan or plan['action'] in ('wait','receipt','dispatch','report-gap') or plan.get('mode') in ('crew','delegate'):
+        return None
+    if selected(view, 'prepare', 'implement', 'repair', 'repair-review', 'diagnose', 'change-approach'):
+        return next(s for s in plan['steps'] if s['kind'] == plan['action'])
+    # Deliberate revisions after a review or during work on a changed
+    # version remain subject to native permissions. No plugin step owns them.
+    if selected(view,'review','request-review','account','submit','book') or (
+            selected(view,'verify') and plan['reason_code'] in ('stale-observation','unbooked-work','missing-measurement')):
+        return {}
+
+
+def _seal(plan):
+    identity = plan['decision_id'] = _identity(plan)
+    plan['steps'] = [dict(kind=kind, effect_id=decision_digest([identity, kind]))
+                     for kind in _steps(plan['action'], plan['mode'], plan.get('wave_scope'))]
+    return plan
+
+
+def bind_execution(plan, availability):
+    """Constrain an intent to an allowed executor or reconcile its original ticket."""
+    ticket = availability.get('live')
+    route = availability.get('model') or {}
+    action = plan.get('action')
+    if plan.get('reason_code') in ('control','expired-settlement') or action == 'receipt':
+        return plan
+    changed = dict(plan, intent=action, intent_id=plan['decision_id'])
+    changed.pop('wave_scope', None)
+    if ticket:
+        bound = availability.get('bound') and ticket.get('id')
+        target = ticket.get('target')
+        changed.update(ticket=ticket['id'], target=target, expected_observation=dict(criterion=target),
+                       mode='collect' if bound else 'direct', action='wait',
+                       reason_code='wait-for-worker' if bound else 'driver-rebind-required')
+        if ticket.get('decision_id'):
+            changed['origin_decision'] = ticket['decision_id']
+        for key in ('diagnostic_id','method_id'):
+            changed.pop(key, None)
+    elif not permits(plan, action) or route.get('disposition') not in ('dispatch','wait'):
+        return plan
+    elif route['disposition'] == 'wait':
+        changed.update(action='wait', mode='direct', reason_code=route['reason'])
+    elif availability.get('returned_unchecked') and action == 'implement':
+        changed.update(action='verify', mode='direct', reason_code='worker-returned')
+    elif availability.get('duplicate'):
+        changed.update(action='wait', mode='direct', reason_code='inspect-worker-result')
+    elif not availability.get('driver') or not availability.get('bound') or not availability.get('capable'):
+        reason = ('driver-required' if not availability.get('driver') else
+                  'driver-rebind-required' if not availability.get('bound') else 'route-unavailable')
+        changed.update(action='wait', mode='direct', reason_code=reason)
+    else:
+        changed.update(action='dispatch', mode='delegate', reason_code='delegate', executor=route['node'],
+                       model_plan=decision_digest(route))
+    return _seal(changed)
+
+
+def wave_cost(capacity, serial, parallel, remaining, *, single, serial_work, crew_work):
+    """Choose from measured costs only. Keep the established latency and worker-cost margins."""
+    if capacity > 1 and serial-parallel > max(0.05, serial*0.1) and (remaining is None or parallel < remaining):
+        if single and crew_work > serial_work and (remaining is None or serial < remaining):
+            return dict(choice='serial', reason='latency-gain-with-worker-cost-tradeoff')
+        reason = 'only-observed-deadline-fit' if remaining is not None and serial >= remaining else 'observed-latency-benefit'
+        return dict(choice='crew', reason=reason, budget_fit='yes')
+    if remaining is not None and serial >= remaining:
+        return dict(choice='stop', reason='insufficient-measured-budget', budget_fit='no')
+    return dict(choice='serial', reason='startup-coordination-or-dependency-cost')
+
+
+def bind_wave(plan, evidence, jobs, edges, obligations):
+    """Bind subtasks to the accepted intent. The graph never supplies a replacement target."""
+    if not permits(plan, 'begin-wave'):
+        raise ValueError('no current automatic wave step')
+    ready = set(evidence['ready_jobs'])
+    mode = 'crew' if (len(ready) >= 2 and evidence.get('eligible') and evidence.get('choice') == 'crew') else 'inline'
+    units = {}
+    for job in jobs:
+        task = job['id']
+        unit = dict(files=job['files'], dependencies=sorted(edges[task]),
+                    criteria=sorted(ac for ac, owner in obligations.items() if owner == task))
+        unit['effect_id'] = decision_digest([plan['decision_id'], evidence['wave_id'], task, unit])
+        units[task] = unit
+    bound = dict(plan, origin_decision=plan['decision_id'], units=units, wave=evidence['wave_id'], mode=mode,
+                 cost_basis=decision_digest({k:evidence.get(k) for k in ('condition','cost_refs','reason','eligible')}))
+    bound.pop('wave_scope')
+    return _seal(bound)
+
+
+def decide(snapshot, method=None, crew=None):
+    """Pure choice over attributable facts. Adapters retain the original execution fences."""
+    facts = {key: snapshot[key] for key in DECISION_INPUTS if key in snapshot}
+    checks = facts.get('checks') or ()
+    for key in ('open_checks', 'regressed_checks', 'progressing', 'independent_checks'):
+        if facts.get(key) is not None:
+            facts[key] = _ordered(checks, facts[key])
+    action, reason, target = _intent(facts)
     focus = facts.get('focus') or {}
     prior = focus.get('prior') or {}
     refs = [r for r in (facts.get('id'), prior.get('decision')) if r]
-    target = focus.get('criterion') or next(iter(facts.get('open_checks') or []),None)
-    def choose(action, reason, mode='direct', **fields):
-        return dict(action=action, reason_code=reason, mode=mode, target=target, basis_refs=refs, **fields)
+    if target != focus.get('criterion'):
+        focus = {}
+    example = (facts.get('details') or {}).get(target, {}).get('example') or focus.get('example') or {}
+    if action == 'repair-review':
+        finding = _review_finding(facts['original_review'])
+        if isinstance(finding.get('counterexample'), dict):
+            example = finding['counterexample']
+    expected = dict(criterion=target)
+    if case := example.get('case') or focus.get('case'):
+        expected['case'] = case
+    if 'expected' in example:
+        expected['expected'] = example['expected']
+    if checks and facts.get('open_checks') is not None:
+        expected['guards'] = [ac for ac in checks if ac not in facts['open_checks'] and ac != target]
+    mode, extra = ('settlement' if reason == 'expired-settlement' else 'direct'), {}
+    if action in ('diagnose', 'change-approach'):
+        mode = 'diagnostic'
+    trial = snapshot.get('local_trial') or {}
+    reuse = trial.get('mode') == 'adopted-use'
+    if reason in ('compare-condition','refuted-condition','supported-condition','unresolved-condition'):
+        extra['alignment'] = _comparison(facts, target)
+        for key in ('prior_comparison','comparison_request'):
+            if focus.get(key) and focus[key] not in refs:
+                refs.append(focus[key])
+    elif (action in ('repair','diagnose','change-approach') and reason != 'independent-local-check'
+            and (reason != 'restore-guards' or reuse)
+            and diagnostic_matches(trial, target, expected.get('case'), snapshot)):
+        action, mode, reason = 'diagnose', 'reuse' if reuse else 'trial', 'authorized-diagnostic'
+        extra['diagnostic_id'] = trial['selection']['policy']
+    elif reason in ('progress', 'original-work') and target:
+        if action == 'repair' and method_for_target(method, target, facts, expected):
+            mode, reason = method['mode'], 'applicable-method'
+            extra['method_id'] = method['selected']['id']
+        elif crew and crew.get('choice') == 'crew' and crew.get('eligible') and not facts.get('serial'):
+            mode, reason = 'crew', 'independent-work'
+    plan = dict(action=action, reason_code=reason, mode=mode, target=target, basis_refs=refs,
+                revision=decision_digest(facts), expected_observation=expected, **extra)
+    if reason == 'registered-check':
+        plan['check_scope'] = dict(selection=facts['selection'],checks=list(checks))
+    plan.update({key:facts[key] for key in ('scope_revision','contract','run','artifact','generation') if key in facts})
+    if facts.get('files'):
+        plan['files_digest'] = decision_digest(facts['files'])
+    if (facts.get('wave_scope') and action in ('implement','repair') and mode == 'direct'
+            and reason in ('progress','original-work') and not facts.get('serial')):
+        plan['wave_scope'] = facts['wave_scope']
+    return _seal(plan)
 
-    action = facts.get('action') or 'observe'
-    if facts.get('paused') or facts.get('expired') or facts.get('stale') or facts.get('exhausted'):
-        return choose('wait','control')
-    if facts.get('in_flight') or facts.get('permission'):
-        return choose('wait','pending')
-    if issues := facts.get('measurement_issues'):
-        target = next(iter(issues))
-        return choose('resolve-check-evidence', ISSUE_HINTS[issues[target]][0])
-    if action == 'wait':
-        return choose('wait','external' if facts.get('external_pending') else 'pending')
-    if action in ('report-gap','repair-review','resolve-review-conflict','resolve-review-evidence','finish-stage'):
-        return choose(action,'required-evidence')
-    if facts.get('external_pending'):
-        independent = facts.get('independent_checks') or []
-        target = next((ac for ac in facts.get('open_checks', []) if ac in independent), None)
-        if target is None:
-            return choose('wait','external')
-        return choose('repair','independent-local-check')
-    if facts.get('regressed_checks') or facts.get('trend')=='regressed' or facts.get('recheck'):
-        return choose(action if action in ('diagnose','change-approach') else 'repair','restore-guards')
-    if not facts.get('open_checks'):
-        if facts.get('ready') or action=='submit':
-            return choose('submit','gate-ready')
-        if action in ('request-review','review') or facts.get('needs_review'):
-            return choose(action if action=='request-review' else 'review','required-review')
-        if action in ('observe','verify'):
-            return choose(action,'missing-measurement')
-    if action in ('change-approach','diagnose'):
-        if facts.get('local_trial'):
-            return choose(action,'authorized-diagnostic','trial')
-        return choose(action,'repeat-unchanged' if prior.get('same_artifact') else 'test-explanation','diagnostic')
-    if action == 'repair' and method and method.get('selected') and not facts.get('external_pending'):
-        return choose(action,'applicable-method',method['mode'],method_id=method['selected']['id'])
-    if crew and crew.get('choice')=='crew' and crew.get('eligible') and not facts.get('serial'):
-        return choose(action,'independent-work','crew')
-    return choose(action,'progress' if facts.get('trend') in ('advanced','recovering') else 'original-work')
+
+def route(facts, method=None, crew=None):
+    """Compatibility for callers with fact dictionaries. Never authorize from old action names."""
+    return decide(facts, method, crew)
 
 
 def apply_route(event, *, crew=None, **conditions):
     """Render only the selected proposal. Keep native commands with their adapter."""
     before = event.get('before',{})
-    facts = dict(before.get('routing_inputs',{}), **conditions)
-    facts.update({k:event[k] for k in ('id','action','trend','open_checks','regressed_checks',
-                                     'external_pending','focus','local_trial') if k in event})
+    facts = dict(before.get('routing_inputs', {}))
+    facts.update({key:event[key] for key in DECISION_INPUTS if key in event})
+    facts.update(local_trial=event.get('local_trial'), before_sha256=event.get('before_sha256'))
+    facts.update(conditions)
     work = event.get('method_work')
-    planned = route(facts, work, crew)
+    planned = decide(facts, work, crew)
+    event['expected_observation'] = planned['expected_observation']
     if work and work.get('selected') and not planned.get('method_id'):
         for key in ('selected','mode','binding','presented_source_lines'):
             work.pop(key,None)
@@ -111,8 +623,13 @@ def apply_route(event, *, crew=None, **conditions):
         event.pop('guidance',None)
     event['execution_route'] = planned
     event['action'] = planned['action']
+    if (event.get('local_trial') and not event['local_trial'].get('result') and not planned.get('diagnostic_id')):
+        event.pop('local_trial')
+        event.pop('guidance', None)
     if planned['action']=='wait':
         event.pop('guidance',None)
+    if hint := direction_hint(planned, event.get('focus')):
+        event['guidance'] = hint
     if planned['mode']=='diagnostic' and not event.get('guidance'):
         focus = event.get('focus') or {}
         example = focus.get('example') or {}
@@ -129,6 +646,86 @@ def decision_digest(facts):
     return hashlib.sha256(json.dumps(facts, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
 
 
+OWNER = ('run', 'contract', 'controller', 'generation')
+
+
+def unique(rows):
+    iterator = iter(rows)
+    row = next(iterator, None)
+    return row if next(iterator, None) is None else None
+
+
+def origin(rows, operation, *, checks=None):
+    """Resolve an outstanding instruction, never a position in a list or a timestamp.
+
+    A reservation, including an explicit unknown, is final. Before reservation
+    only a single eligible owner in this run may acquire the operation.
+    """
+    identity = operation.get('id')
+    owners = {row['predecessor'] for row in rows if row.get('id') != identity and row.get('predecessor')}
+    def eligible(row):
+        if (row.get('id') == identity or not row.get('id') or not row.get('action')
+                or any(operation.get(k) != row.get(k) for k in OWNER)
+                or (checks is not None and not set(row.get('checks', ())) <= set(checks))):
+            return False
+        if 'predecessor' in operation and operation['predecessor'] != row['id']:
+            return False
+        closed = row.get('outcome') or {}
+        if closed:
+            return bool(identity and closed.get('decision') == identity)
+        return row['id'] not in owners and not row.get('terminal')
+    return unique(row for row in rows if eligible(row))
+
+
+def reserve_origin(rows, event):
+    parent = origin(rows, event, checks=event['checks'])
+    event.setdefault('predecessor', parent['id'] if parent else None)
+    return parent
+
+
+def bind_outcome(parent, event):
+    """Write one immutable successor link, keeping the check itself independent."""
+    if not parent or parent.get('outcome') or event.get('predecessor') != parent['id']:
+        return
+    parent['outcome'] = dict(decision=event['id'], at=event['at'], trend=event['trend'],
+                             open_checks=event['open_checks'], reused=bool(event.get('evidence')),
+                             **{k:event[k] for k in ('artifact','files') if k in event})
+
+
+def tool_origin(rows, owner, call, start):
+    """PostToolUse belongs to its own start even after a different decision arrived."""
+    if start:
+        return origin(rows, owner)
+    return unique(row for row in rows if all(owner.get(k) == row.get(k) for k in OWNER)
+                  and call in (row.get('method_work') or {}).get('calls', {}))
+
+
+def method_return(event, call, instruction):
+    """Bind a native verification return to its exact decision before any attempted use."""
+    if not instruction or event.get('guidance') != instruction or not call or event.get('tool_use_id') != call:
+        return False
+    trial = event.get('local_trial')
+    if trial:
+        route = event.get('execution_route') or {}
+        expected = route.get('expected_observation') or {}
+        if (trial.get('delivery') or trial.get('calls') or not permits(route, 'diagnose')
+                or route.get('diagnostic_id') != trial['selection']['policy']
+                or not diagnostic_matches(trial, route.get('target'), expected.get('case'), event)):
+            return False
+        trial['delivery'] = dict(call=call, decision=event['id'], instruction=decision_digest(instruction),
+                                 binding=decision_digest([trial['selection'],trial['action'],trial['before_sha256']]))
+        return True
+    work = event.get('method_work') or {}
+    selected = work.get('selected')
+    if (not selected or work.get('delivery') or work.get('calls') or work.get('result')
+            or work.get('opaque_operation') or not routed_method(event)
+            or work.get('binding') != decision_digest(selected)):
+        return False
+    work['delivery'] = dict(call=call, decision=event['id'], binding=work['binding'],
+                            instruction=decision_digest(instruction))
+    return True
+
+
 def decision_inputs(event):
     return {key: event[key] for key in BEFORE_FIELDS if key in event}
 
@@ -136,6 +733,21 @@ def decision_inputs(event):
 def freeze_decision(event, *, run, contract, objective, requirements, previous=(), pending=(), control=None):
     """Capture facts already visible, excluding the resulting advice and later tool activity."""
     scope = ('controller', 'generation')
+    focus = event.get('focus') or {}
+    if comparison := _comparison(event, focus.get('criterion')):
+        prior = next((r for r in reversed(previous) if r is not event
+                      and (r.get('execution_route') or {}).get('alignment') == comparison
+                      and valid_plan(r['execution_route'])), None)
+        if prior:
+            event['focus'] = dict(focus, prior_comparison=prior['id'])
+        elif 'result' in focus['example']['contrast']:
+            question = _comparison(event, focus['criterion'], question=True)
+            request = next((r for r in reversed(previous) if r is not event
+                            and (r.get('execution_route') or {}).get('alignment') == question
+                            and r['execution_route']['reason_code'] == 'compare-condition'
+                            and valid_plan(r['execution_route'])), None)
+            if request:
+                event['focus'] = dict(focus, comparison_request=request['id'])
     history = []
     for row in reversed(previous):
         if (row is not event and 'at' in row
@@ -147,6 +759,11 @@ def freeze_decision(event, *, run, contract, objective, requirements, previous=(
     history.reverse()
     before = dict(control_run=run, contract=contract, objective=objective, requirements=requirements,
                   current=decision_inputs(event), previous=history[-3:], pending=list(pending), control=control)
+    trial = event.get('diagnostic_trial') or {}
+    if trial.get('direct_decision') and trial.get('record') and not event.get('check_conflict'):
+        # A withdrawn or observational trial still has original evidence.
+        # Keep it outside routing inputs and omit the experiment's suggested action.
+        before['conflicting_observation'] = {k:trial[k] for k in ('criterion','direct_decision','record') if k in trial}
     if 'measurement_basis' in event:
         before['measurement_basis'] = event['measurement_basis']
     elif event.get('visual'):
@@ -161,8 +778,7 @@ def freeze_decision(event, *, run, contract, objective, requirements, previous=(
                       and all(r.get(key) == event.get(key) for key in scope)]
         before['measurement_basis'] = evaluate(event['checks'], comparable, capture=True)['checkpoint']
     # Persist facts, not the recommendation or the successor's outcome.
-    keys = ('open_checks','regressed_checks','trend','external_pending','independent_checks','in_flight','measurement_issues',
-            'permission','paused','expired','exhausted','stale','serial','ready','needs_review','recheck')
+    keys = [key for key in DECISION_INPUTS if key not in BEFORE_FIELDS]
     before['routing_inputs'] = {key:event[key] for key in keys if key in event}
     for key, value in (control or {}).items():
         if key in keys:
@@ -266,9 +882,13 @@ def failure_example(marker, failures):
         example = json.loads(marker)
     except ValueError:
         return None
-    if (isinstance(example, dict) and example.keys() == {'case', 'expected', 'actual'}
+    if (isinstance(example, dict) and set(example) in ({'case','expected','actual'}, {'case','expected','actual','contrast'})
             and example['case'] in failures
             and all(isinstance(example[key], str) and len(example[key]) <= 160 for key in ('expected', 'actual'))):
+        # Only a same-case counterfactual, not a caller's verdict or priority.
+        pair = example.pop('contrast', None)
+        if _valid_contrast(pair):
+            example['contrast'] = pair
         return example
     return None
 
@@ -295,7 +915,9 @@ def repair_focus(summary, details):
     candidates = summary['regressed_checks'] or summary['open_checks']
     if not candidates:
         return None
-    key = next((key for key in candidates if details.get(key, {}).get('example')), candidates[0])
+    key = _target(dict(summary, details=details), candidates)
+    if not key:
+        return None
     example = details.get(key, {}).get('example')
     cases = summary['failing_cases'].get(key, [])
     reading = summary['failing_metrics'].get(key)
@@ -321,7 +943,18 @@ def prior_attempt(previous, same_artifact):
                          for step in steps[-3:] if step])
 
 
-def metric_distances(metrics, passed):
+def measurement_scope(row):
+    """Extra identity supplied by the verifier, within its run and frozen contract."""
+    if not isinstance(row, dict):
+        return {}
+    return {k:row[k] for k in ('run', 'contract', 'criterion', 'inputs', 'environment', 'unit') if k in row}
+
+
+def suite_identity(key, result, scope):
+    return decision_digest([key, result['all']] + ([scope] if scope else []))
+
+
+def metric_distances(metrics, passed, scope):
     distances = {}
     for key, report in metrics.items():
         operator, threshold = report['operator'], report['threshold']
@@ -332,8 +965,29 @@ def metric_distances(metrics, passed):
             gap = target - value
         else:
             gap = abs(value - target)
-        distances[key, operator, threshold] = 0 if key in passed else max(0, gap)
+        basis = {k:v for k,v in report.items() if k not in ('observed', 'operator', 'threshold')}
+        identity = (key, operator, threshold)
+        if basis or scope:
+            identity += (decision_digest([scope, basis]),)
+        distances[identity] = 0 if key in passed else max(0, gap)
     return distances
+
+
+def metric_guard(previous, current):
+    """Protect every measured threshold, including criteria that are still failing."""
+    scope = measurement_scope(previous)
+    if measurement_scope(current) != scope:
+        return 'unknown'
+    def gaps(row):
+        reports = row.get('metrics', {}) if isinstance(row, dict) else {}
+        return metric_distances(reports, passed_checks(row) or (), scope)
+    try:
+        old, new = gaps(previous), gaps(current)
+        if any(new[k] > old[k] for k in old.keys() & new.keys()):
+            return 'worse'
+        return 'preserved' if old.keys() == new.keys() else 'unknown'
+    except (ArithmeticError, AttributeError, KeyError, TypeError, ValueError):
+        return 'unknown'
 
 
 def observation(ids, output, returncode=None, *, contract_ids=None):
@@ -392,6 +1046,7 @@ def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None
     best = None
     prior_cases, best_failures = {}, {}
     prior_metrics, best_metrics = {}, {}
+    prior_scope = {}
     metrics = {}
     streak = measured = comparisons = advances = regressions = 0
     after_change = dict(measured=0, advanced=0, unknown=0)
@@ -412,13 +1067,17 @@ def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None
         if previous_row is not None:
             previous = set(passed_checks(previous_row))
             prior_cases = case_results(previous_row)
-            prior_metrics = metric_distances(previous_row.get('metrics', {}) if isinstance(previous_row, dict) else {}, previous)
+            prior_scope = measurement_scope(previous_row)
+            prior_metrics = metric_distances(previous_row.get('metrics', {}) if isinstance(previous_row, dict) else {},
+                                             previous, prior_scope)
         best_failures = checkpoint['case_min'].copy()
         segment_cases = checkpoint['segment_case_min'].copy()
         best_metrics = {k: Decimal(v) for k, v in checkpoint['metric_min'].items()}
         segment_metrics = {k: Decimal(v) for k, v in checkpoint['segment_metric_min'].items()}
     sources = {name: values.copy() for name, values in (checkpoint or {}).get('sources', {}).items()}
+    progressing = (checkpoint or {}).get('progressing', [])
     for index, row in enumerate(observations):
+        progressing = []
         source = (receipts[index] if receipts is not None else None) or (
             [offset + index, decision_digest(row)] if capture else None)
         follows_change = action == 'change-approach'
@@ -435,28 +1094,34 @@ def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None
         passed = set(passed_checks(row))
         cases = case_results(row)
         metrics = row.get('metrics', {}) if isinstance(row, dict) else {}
-        distances = metric_distances(metrics, passed)
+        scope = measurement_scope(row)
+        distances = metric_distances(metrics, passed, scope)
         measured += 1
         open_ids = [key for key in ids if key not in passed]
         lost = [key for key in ids if previous is not None and key in previous and key not in passed]
         if previous is None:
             trend = 'baseline'
         else:
-            still_open = set(open_ids) - previous
-            comparable = all(cases.get(key, {}).get('all') == prior_cases.get(key, {}).get('all')
-                             for key in still_open)
+            comparable = (prior_scope == scope and distances.keys() == prior_metrics.keys() and
+                          all(cases.get(key, {}).get('all') == prior_cases.get(key, {}).get('all')
+                              for key in ids))
+            if not comparable:
+                segment_pass, segment_cases, segment_metrics = len(passed), {}, {}
+                if capture:
+                    sources['segment'] = {'boundary': source, 'passed': source}
             partial_advance = False
             recovering = len(passed) > segment_pass
             for key, result in cases.items():
                 prior = prior_cases.get(key)
-                if not prior or prior['all'] != result['all']:
+                if prior_scope != scope or not prior or prior['all'] != result['all']:
                     continue
                 failures = set(result['failed'])
                 if failures.difference(prior['failed']) and key not in lost:
                     lost.append(key)
-                elif len(failures) < best_failures[decision_digest([key, result['all']])]:
+                elif comparable and len(failures) < best_failures[suite_identity(key, result, scope)]:
                     partial_advance = True
-                elif failures < set(prior['failed']) and len(failures) < segment_cases[decision_digest([key, result['all']])]:
+                    progressing.append(key)
+                elif comparable and failures < set(prior['failed']) and len(failures) < segment_cases[suite_identity(key, result, scope)]:
                     recovering = True
             for metric, gap in distances.items():
                 if metric not in prior_metrics:
@@ -464,15 +1129,16 @@ def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None
                 key = metric[0]
                 if gap > prior_metrics[metric] and key not in lost:
                     lost.append(key)
-                elif gap < best_metrics[decision_digest(metric)]:
+                elif comparable and gap < best_metrics[decision_digest(metric)]:
                     partial_advance = True
-                elif gap < segment_metrics[decision_digest(metric)]:
+                    progressing.append(key)
+                elif comparable and gap < segment_metrics[decision_digest(metric)]:
                     recovering = True
-            if lost:
+            if not comparable:
+                trend = 'incomparable'
+            elif lost:
                 trend = 'regressed'
                 regressions += 1
-            elif not comparable:
-                trend = 'incomparable'
             elif len(passed) > best or partial_advance:
                 trend = 'advanced'
                 advances += 1
@@ -482,21 +1148,14 @@ def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None
                 trend = 'no-new-pass'
             comparisons += int(trend != 'incomparable')
         if follows_change:
-            after_change['measured'] += 1
+            after_change['unknown' if trend == 'incomparable' else 'measured'] += 1
             after_change['advanced'] += int(trend == 'advanced')
         streak = streak + 1 if open_ids and trend in ('no-new-pass', 'regressed') else 0
-        if not open_ids:
-            action = 'review'
-        elif streak >= STALL_LIMIT:
-            action = 'report-gap'
-        elif streak == 2:
-            action = 'diagnose'
-        elif streak:
-            action = 'change-approach'
-        else:
-            action = 'repair'
+        action = _repair_action(streak) if open_ids else 'review'
+        progressing = [k for k in open_ids if k in progressing and k not in lost]
+        lost = [k for k in ids if k in lost]
         for key, result in cases.items():
-            suite = decision_digest([key, result['all']])
+            suite = suite_identity(key, result, scope)
             count = len(result['failed'])
             if capture and count < best_failures.get(suite, count+1):
                 sources.setdefault('best', {})[suite] = source
@@ -517,9 +1176,9 @@ def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None
         if capture and (segment_pass is None or len(passed) > segment_pass):
             sources.setdefault('segment', {})['passed'] = source
         segment_pass = len(passed) if segment_pass is None else max(segment_pass, len(passed))
-        previous, prior_cases, prior_metrics = passed, cases, distances
+        previous, prior_cases, prior_metrics, prior_scope = passed, cases, distances, scope
         best = len(passed) if best is None else max(best, len(passed))
-    result = dict(action=action, trend=trend, open_checks=open_ids, regressed_checks=lost,
+    result = dict(action=action, trend=trend, open_checks=open_ids, regressed_checks=lost, progressing=progressing,
                 no_gain_streak=streak, best_pass_count=best, total_checks=len(ids),
                 observations=offset + len(observations), measured=measured, comparisons=comparisons,
                 advances=advances, regressions=regressions, after_change=after_change,
@@ -527,7 +1186,7 @@ def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None
                 failing_metrics={key: metrics[key] for key in open_ids or () if key in metrics})
 
     if capture:
-        result['checkpoint'] = dict(checks=list(ids), count=result['observations'], best=best, sources=sources,
+        result['checkpoint'] = dict(checks=list(ids), count=result['observations'], best=best, sources=sources, progressing=progressing,
             previous=observations[-1] if observations else (checkpoint or {}).get('previous'),
             last_result=[trend, open_ids, lost, metrics], previous_action=action, segment_pass=segment_pass, streak=streak, case_min=best_failures,
             segment_case_min=segment_cases, metric_min={k:str(v) for k,v in best_metrics.items()},
@@ -536,15 +1195,40 @@ def evaluate(ids, observations, *, checkpoint=None, capture=False, receipts=None
     return result
 
 
+def measurement_binding(cache, scope, rows, *, registered=False):
+    """Bind a disposable reduction to the exact inputs consumed by its reducer."""
+    columns = ('id','iteration','controller','artifact','observation')
+    if registered:
+        columns = ('id','generation','at','files','source','checks','observation','evidence','deferred_check')
+    inputs = []
+    for row in rows:
+        item = {k:row[k] for k in columns if k in row}
+        if registered:
+            item['invalidated'] = row.get('phase') == 'invalidated'
+            item['examples'] = {k:v['example'] for k,v in row.get('details',{}).items() if v.get('example')}
+            item['inspections'] = [op['inspection'] for op in row.get('operations',()) if op.get('inspection')]
+        inputs.append(item)
+    return decision_digest(['measurement-v2', scope, inputs, {k:v for k,v in cache.items() if k != 'binding'}])
+
+
 def ledger(state, contract, log, *, verifications=(), artifact=None, record=None):
     contract_ids, ids = feedback_scope(contract)
     if not ids:
         return None
     log_id = hashlib.sha256(log.encode()).hexdigest()
-    latest = next((r for r in reversed(verifications) if not r.get('visual') and r is not record), {})
+    prefix = [r for r in verifications if not r.get('visual') and r is not record]
+    latest = prefix[-1] if prefix else {}
+    scope = [contract, log_id, ids]
+    def remember(checkpoint, result):
+        cache = dict(log=log_id, checks=ids, position=len(prefix)+1, checkpoint=checkpoint, summary=result.copy())
+        cache['binding'] = measurement_binding(cache, scope, [*prefix,record])
+        record['measurement_cache'] = cache
     cache = latest.get('measurement_cache', {})
-    if cache.get('log') == log_id and cache.get('checks') == ids and (record is None or
-            record['iteration'] == latest['iteration'] and record.get('controller') == latest.get('controller')):
+    if (isinstance(cache,dict) and cache.get('position') == len(prefix)
+            and cache.get('log') == log_id and cache.get('checks') == ids
+            and (record is None or record['iteration'] == latest['iteration']
+                 and record.get('controller') == latest.get('controller'))
+            and cache.get('binding') == measurement_binding(cache,scope,prefix)):
         if record is None:
             return dict(cache['summary'], artifact_current=latest['artifact'] == artifact)
         basis = cache['checkpoint']
@@ -552,8 +1236,8 @@ def ledger(state, contract, log, *, verifications=(), artifact=None, record=None
         checkpoint = result.pop('checkpoint')
         result.update(other_checks=[key for key in contract_ids if key not in ids], source='verify',
                       artifact_current=record['artifact'] == artifact)
-        record.update(measurement_basis=basis, measurement_cache=dict(log=log_id, checks=ids,
-                      checkpoint=checkpoint, summary=result.copy()))
+        record['measurement_basis'] = basis
+        remember(checkpoint,result)
         return result
     by_iteration = {}
     for receipt in verifications:
@@ -587,7 +1271,7 @@ def ledger(state, contract, log, *, verifications=(), artifact=None, record=None
         result['artifact_current'] = bool(rows and rows[-1][0] == artifact)
     if 'checkpoint' in result:
         checkpoint = result.pop('checkpoint')
-        record['measurement_cache'] = dict(log=log_id, checks=ids, checkpoint=checkpoint, summary=result.copy())
+        remember(checkpoint,result)
     return result
 
 

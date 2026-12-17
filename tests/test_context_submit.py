@@ -23,6 +23,27 @@ spec.loader.exec_module(fixtures)
 
 
 class ContextSubmit(unittest.TestCase):
+    def test_stamped_status_reads_both_gate_facts_under_one_supervisor_without_running_the_checker(self):
+        from scripts import goal_context as ctx
+        project = self.f.project.resolve()
+        frozen = (self.f.state/'check_freeze').read_bytes()
+        def read():
+            with patch.object(ctx,'protected',wraps=ctx.protected) as supervise:
+                shown = ctx.show(project)
+            self.assertEqual(supervise.call_count,1)
+            self.assertEqual(shown['binding']['artifact'],subprocess.check_output(
+                ['bash',ROOT/'scripts/goal_gate.sh','--digest','--project',project],text=True).strip())
+            self.assertEqual((self.f.state/'check_freeze').read_bytes(),frozen)
+            return shown
+        baseline = read()
+        self.assertEqual(baseline['instruments']['changed'],[])
+        (project/'check.py').write_text('open("unexpected","w").write("ran")\n')
+        changed = read()
+        self.assertEqual(changed['instruments']['changed'],['check.py'])
+        self.assertEqual(changed['execution_route']['action'],'wait')
+        self.assertNotEqual(changed['revision'],baseline['revision'])
+        self.assertFalse((project/'unexpected').exists())
+
     def setUp(self):
         self.f = fixtures.ContextActions()
         self.f.setUp()
@@ -67,13 +88,61 @@ class ContextSubmit(unittest.TestCase):
     def test_emitted_submission_requires_only_actual_judgments(self):
         view=self.f.view(); entry=view['submissions']['close']
         self.assertIn(' submit ', entry['command'])
+        self.assertIn('stdin', entry['source'])
         self.assertEqual(set(entry['template']), set(self.judgment()))
         self.assertTrue(all(value is None for value in entry['template'].values()))
+
+    def test_close_hint_never_redirects_a_different_operation_or_input_file(self):
+        args = [sys.executable, '-I', str(SCRIPT), 'submit', str(self.f.project), self.f.view()['revision']]
+        for op in ('stamp', 'deliver'):
+            for body in ('', '   \n', '{"private note":'):
+                result = subprocess.run([*args, op, '--input', '-'], input=body,
+                                        text=True, capture_output=True, timeout=25)
+                self.assertEqual(result.returncode, 4)
+                self.assertNotIn('submissions.close', result.stderr)
+                self.assertNotIn('private note', result.stderr)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'invalid.json'
+            path.write_text('{"private note":')
+            result = subprocess.run([*args, 'close', '--input', str(path)],
+                                    text=True, capture_output=True, timeout=25)
+            self.assertEqual(result.returncode, 4)
+            self.assertNotIn('stdin', result.stderr)
+            self.assertNotIn('private note', result.stderr)
+
+    def test_close_explains_missing_stdin_without_consuming_the_observed_revision(self):
+        view = self.f.view()
+        entry = view['submissions']['close']
+        args = shlex.split(entry['command'])
+        self.assertEqual(args[-2:], ['--input', '-'])
+        before = (self.f.state/'loop-log.md').read_bytes()
+        for body in ('', '   \n', '{"private note":'):
+            refused = subprocess.run(args, input=body, text=True, capture_output=True, timeout=25)
+            self.assertEqual(refused.returncode, 4)
+            self.assertIn('stdin', refused.stderr.lower(), 'close rejection omitted stdin recovery')
+            self.assertIn('submissions.close.template', refused.stderr)
+            self.assertIn('JSON', refused.stderr)
+            self.assertRegex(refused.stderr.lower(), r'\b(review|evidence|map)\b')
+            self.assertNotIn('private note', refused.stderr)
+            self.assertFalse((self.f.state/'proposals/close-iteration.json').exists())
+            self.assertEqual((self.f.state/'loop-log.md').read_bytes(), before)
+        self.assertEqual(self.f.view()['revision'], view['revision'])
+        accepted = subprocess.run(args, input=json.dumps(self.judgment()), text=True, capture_output=True, timeout=25)
+        self.assertEqual(accepted.returncode, 0, accepted.stdout+accepted.stderr)
+        self.assertTrue(self.receipt(accepted)['completion_verified'])
 
     def test_passing_check_hands_current_submit_command_to_the_controller(self):
         output = self.f.execute(self.f.view(), 'verify').stdout
         offer = json.loads(output.split('CONTEXT: FEEDBACK ')[1])
         self.assertEqual(offer['next'], 'review-and-submit-close')
+        self.assertEqual((offer['action'], offer['execution_route']['action']), ('submit', 'submit'))
+        saved = json.loads((self.f.state/'evidence/verification-feedback.json').read_bytes())['observations'][-1]
+        self.assertEqual(saved['execution_route'], offer['execution_route'])
+        self.assertEqual(saved['execution_route'], self.f.view()['execution_route'])
+        self.assertEqual(saved['origin']['step']['kind'],'verify')
+        self.assertIn(saved['origin']['step'],saved['origin']['execution_route']['steps'])
+        self.assertNotIn('review', offer['submit'])
+        self.assertNotIn('method_id', offer['execution_route'])
         self.assertEqual(self.f.view()['next'], offer['next'])
         self.assertEqual(offer['other_checks'], [])
         self.assertEqual(set(offer['submit']['fields']), set(self.judgment()))
@@ -81,6 +150,55 @@ class ContextSubmit(unittest.TestCase):
                                 text=True, capture_output=True, timeout=25)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertTrue(self.receipt(result)['completion_verified'])
+
+    def test_automatic_exit_rechecks_the_plan_even_with_a_current_legacy_command(self):
+        from scripts import goal_context as ctx, goal_host as host
+        view = self.f.view()
+        self.f.execute(view, 'verify')
+        observed = ctx.show(self.f.project, auto=True)
+        self.assertIn('deliver', observed['submissions'])
+        scope = dict(artifact=observed['binding']['artifact'], auto=True)
+        plan = observed['execution_route']
+        old = ctx.feedback._seal(dict(plan, scope_revision='old'))
+        waiting = ctx.feedback._seal(dict(plan, action='wait', reason_code='pending'))
+        for replacement in (None, old, waiting, dict(plan, steps=[])):
+            with self.subTest(plan=replacement):
+                broken = dict(observed)
+                if replacement is None:
+                    broken.pop('execution_route')
+                else:
+                    broken['execution_route'] = replacement
+                with patch.object(ctx, 'compile_view', return_value=(broken, {})):
+                    summary = dict(action='submit', submit=observed['submissions']['close'], next_command='stale')
+                    ctx.verification_handoff(self.f.project, self.f.state, None, summary, True)
+                    self.assertFalse({'deliver','submit','next_command'} & summary.keys())
+                    handoff = host.review_handoff(self.f.project, scope, 'review', ctx)
+                    self.assertFalse({'deliver','submit','next_command'} & handoff.keys())
+                    with self.assertRaisesRegex(ValueError, 'unavailable'):
+                        ctx.submit(self.f.project, observed['revision'], 'deliver', {}, True,
+                                   review_note='Verified the answer against the original request.')
+                    with patch.object(ctx.os, 'execvpe', side_effect=AssertionError('unexpected close')):
+                        with self.assertRaisesRegex(ValueError, 'unavailable'):
+                            ctx.submit(self.f.project, observed['revision'], 'close', self.judgment(), True)
+        self.assertFalse((self.f.state/'proposals/close-iteration.json').exists())
+
+    def test_saved_file_claim_cannot_bypass_a_missing_stale_or_waiting_decision(self):
+        from scripts import goal_context as ctx
+        saved,_ = self.f.request()
+        with ctx.access(self.f.project,verify=False) as (root,state,fd):
+            observed, commands = ctx.compile_view(root,state,fd,True)
+        self.assertTrue(commands['close'])
+        self.assertEqual(saved['revision'],observed['revision'])
+        plan = observed['execution_route']
+        for broken in (None, ctx.feedback._seal(dict(plan,scope_revision='old')),
+                       ctx.feedback._seal(dict(plan,action='wait',reason_code='pending')), dict(plan,steps=[])):
+            with self.subTest(reason=(broken or {}).get('reason_code')), \
+                    patch.object(ctx,'compile_view',return_value=(dict(observed,execution_route=broken),commands)), \
+                    patch.object(ctx.os,'execvpe',side_effect=AssertionError('unexpected close')) as ran:
+                with self.assertRaisesRegex(ValueError,'unavailable'):
+                    ctx.run(self.f.project, observed['revision'], 'close', True)
+                ran.assert_not_called()
+        self.assertIn('iteration=0\n',(self.f.state/'state.rec').read_text())
 
     def test_delivery_accepts_one_explicit_review_and_books_once(self):
         view = self.f.view()
@@ -297,6 +415,9 @@ class ContextSubmit(unittest.TestCase):
             summary = next(json.loads(line.removeprefix('CONTEXT: FEEDBACK ')) for line in result.stdout.splitlines()
                            if line.startswith('CONTEXT: FEEDBACK '))
             self.assertEqual(summary['next'], next_step)
+            self.assertEqual(summary['execution_route']['target'],'AC-1')
+            self.assertEqual(summary['execution_route']['action'],summary['action'])
+            self.assertEqual(summary['execution_route']['basis_refs'][0], 'close:'+str(index+1))
             if index == 0:
                 self.assertEqual(summary['reported_failures'], 0)
                 self.assertEqual(summary['open_checks'], ['AC-1'])
@@ -307,6 +428,8 @@ class ContextSubmit(unittest.TestCase):
         (self.f.project/'answer').write_text('correct')
         changed = self.f.view()
         self.assertFalse(changed['loop_feedback']['artifact_current'])
+        self.assertEqual(changed['loop_feedback']['action'], changed['execution_route']['action'])
+        self.assertNotIn('instruction', changed['loop_feedback'])
         self.assertNotEqual(changed['next'], 'change-approach-on-open-check')
         result = self.submit(changed)
         self.assertTrue(self.receipt(result)['completion_verified'])
@@ -660,6 +783,66 @@ class ContextEntry(unittest.TestCase):
         subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'pause',
                         '--project', str(self.f.project)], capture_output=True, check=True, timeout=20)
         self.assertEqual(post('Edit', plan), {})
+
+    def test_first_scoped_write_before_the_work_plan_claims_preparation_once(self):
+        root = self.f.project.resolve()
+        target = root/'brief.md'
+        target.write_text('draft')
+        self.begin_review_session('Correct brief.md using the original notes. Automatic approval authorized.')
+        folder = self.f.state/'evidence/host'
+        native = json.loads(next(folder.glob('session-*.json')).read_bytes())['payload']['review_transcript']
+        args = dict(tool_name='Write',tool_input=dict(file_path=str(target),content='correct'),
+                    tool_use_id='draft-write',transcript_path=native)
+        self.assertEqual(self.native_hook('PreToolUse', **args),{})
+        self.assertEqual(self.f.view()['recovery']['pending_writes'],['draft-write'])
+        self.assertIn('deny', str(self.native_hook('PreToolUse',**args)))
+        target.write_text('correct')
+        self.native_hook('PostToolUse',tool_response={},**args)
+        record, = (folder/'turns').glob('edit-*.json')
+        row = json.loads(record.read_bytes())['payload']
+        self.assertEqual(row['execution_route']['action'],'prepare')
+        self.assertEqual(row['step'],row['execution_route']['steps'][0])
+        self.assertEqual(list(row['before']),['brief.md'])
+        self.assertNotEqual(row['before'],row['after'])
+        self.assertTrue(row['ok'])
+        self.assertNotIn('pending_writes',self.f.view().get('recovery',{}))
+        self.assertFalse(self.f.view()['stamped'])
+
+    def test_planned_native_edit_keeps_its_preparation_step_and_cannot_replay_in_recovery(self):
+        self.begin_review_session('Only edit answer. Verify with python3 check.py. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()))
+        root, state = self.f.project.resolve(), self.f.state
+        folder = state/'evidence/host'
+        prompt = json.loads(next(folder.glob('prompt-*.json')).read_bytes())['payload']
+        def edit(kind, name, inputs, call='early', **result):
+            return self.native_hook(kind,tool_name=name,tool_input=inputs,tool_use_id=call,
+                                    transcript_path=prompt['native_transcript'],**result)
+        files = dict(file_path=str(root/'answer'),old_string='correct',new_string='draft')
+        self.assertEqual(edit('PreToolUse','Edit',files),{})
+        (root/'answer').write_text('draft')
+        waiting = self.f.view()
+        self.assertEqual(waiting['execution_route']['action'],'wait')
+        self.assertNotIn('stamp',waiting.get('submissions',{}))
+        self.assertEqual(waiting['recovery']['pending_writes'], ['early'])
+        edit('PostToolUse','Edit',files,tool_response={})
+        receipts = list((folder/'turns').glob('edit-*.json'))
+        self.assertEqual(len(receipts),1)
+        row = json.loads(receipts[0].read_bytes())['payload']
+        self.assertEqual(row['tool_use_id'],'early')
+        self.assertEqual(row['execution_route']['action'],'prepare')
+        self.assertEqual(row['step'],row['execution_route']['steps'][0])
+        self.assertNotEqual(row['before'],row['after'])
+        self.assertTrue(row['ok'])
+        self.assertIn('deny',str(edit('PreToolUse','Edit',files)))
+        self.assertEqual(self.stamp(self.f.view()).returncode,0)
+        (state/'evidence/verification-feedback.json').write_text('{unreadable')
+        for tool, inputs in [('MultiEdit',dict(file_path='answer')),('Edit',files),
+                             ('NotebookEdit',dict(notebook_path='answer')),
+                             ('Bash',dict(command="apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: answer\n@@\n-draft\n+final\n*** End Patch\nPATCH"))]:
+            with self.subTest(tool=tool):
+                refusal = edit('PreToolUse',tool,inputs,call='new-'+tool)
+                self.assertEqual(refusal.get('hookSpecificOutput',{}).get('permissionDecision'),'deny',refusal)
+        self.assertEqual((root/'answer').read_text(),'draft')
 
     def test_write_before_approval_refreshes_stamp_and_stale_error_gives_read_only_map(self):
         self.begin_review_session('Deliver the exact word correct in answer. Verify with python3 check.py.')
@@ -1164,6 +1347,31 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('approved: PENDING', (state/'goal.md').read_text())
 
+    def test_inline_probe_and_observed_write_cannot_resurrect_a_stopped_verifier(self):
+        from scripts import goal_context as ctx, goal_host as host
+        root, state = self.f.project.resolve(), self.f.state
+        self.begin_review_session('Return correct in answer. Verify with python3 check.py.')
+        cmd = 'python3 -BI -c "assert 1"'
+        self.author(dict(context=self.f.view()), check=cmd)
+        path = state/'goal.md'
+        path.write_text(path.read_text().replace('\n## Approval', '\n- AC-2 | user check | check: `python3 check.py` | expected: exit=0\n\n## Approval'))
+        owner = host.active(state/'evidence/host',root)
+        original = host.module
+        probe = dict(tool_name='Bash', tool_input=dict(command=cmd), transcript_path=owner['review_transcript'])
+        edit = dict(tool_name='Edit',tool_input=dict(file_path='answer'), transcript_path=owner['review_transcript'])
+        with patch.object(host, 'module', side_effect=lambda name:ctx if name=='goal_context' else original(name)):
+            for stamped in (False, True):
+                view=ctx.show(root)
+                self.assertTrue(host.verification_hint(root,owner,probe))
+                for inactive in (None, ctx.feedback.decide(dict(paused=True)), dict(view['execution_route'],steps=[])):
+                    stale = dict(view, execution_route=inactive)
+                    with patch.object(ctx,'show',return_value=stale):
+                        self.assertIsNone(host.verification_hint(root,owner,probe))
+                        self.assertIsNone(host.ordinary_handoff(root,owner,edit,'answer'))
+                if not stamped:
+                    self.assertEqual(self.stamp(self.f.view()).returncode,0)
+            self.assertIn(view['verify_current'],str(host.ordinary_handoff(root,owner,edit,'answer')))
+
     def test_extra_sample_handoff_requires_a_witnessed_current_write_and_allows_retry(self):
         explicit = "echo explicit | python3 answer"
         self.begin_review_session('Write answer. Run python3 check.py. Also run `'+explicit+'`.')
@@ -1313,7 +1521,8 @@ class ContextEntry(unittest.TestCase):
         blocked = self.f.view()
         self.assertEqual(blocked['next'], 'report-evidence-gap')
         self.assertEqual(blocked['evidence_gap']['reason'], 'review-format')
-        self.assertEqual(blocked['evidence_gap']['questions'], ['R1'])
+        # The paraphrase fails the row check and leaves BOTH original clauses unreviewed.
+        self.assertEqual(blocked['evidence_gap']['questions'], ['C1', 'C2', 'R1'])
         self.assertEqual(len(blocked['evidence_gap']['attempts']), 2)
         self.assertNotIn('close', blocked.get('submissions', {}))
         command = [sys.executable, '-I', str(ROOT/'scripts/goal_commands.py'), 'status', '--project', str(root)]
@@ -1321,7 +1530,7 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(status['evidence_gap'], blocked['evidence_gap'])
         stopped = subprocess.run(shlex.split(review['prepare_command']), capture_output=True, text=True, timeout=20)
         self.assertNotEqual(stopped.returncode, 0)
-        self.assertIn('missing independent answer for questions R1', stopped.stderr)
+        self.assertIn('missing independent answer for questions C1, C2, R1', stopped.stderr)
         self.assertEqual(len(list((state/'evidence/host').glob('attempt-*.json'))), 3)
         (root/'source.txt').write_text('changed source')
         self.f.execute(self.f.view(), 'verify')
@@ -1607,6 +1816,160 @@ class ContextEntry(unittest.TestCase):
         self.assertFalse(set(ready) & {'project_texts','frozen_process','assignment'})
         self.assertNotIn('review_result', attempt(fresh))
 
+    def test_requested_frozen_checker_is_reviewable_without_opening_the_ledger(self):
+        from scripts import goal_host as host
+        root, state = self.f.project.resolve(), self.f.state.resolve()
+        name = '.goal/checks/accept.py'
+        request = f'Deliver correct in answer. Include the reusable check python3 -I {name}.'
+        self.begin_review_session(request)
+        self.author(dict(context=self.f.view()), check='python3 -I '+name)
+        check = root/name
+        check.parent.mkdir(exist_ok=True)
+        body = (root/'check.py').read_text()
+        check.write_text(body)
+        (check.parent/'other.py').write_text('private')
+        (state/'work-plan.md').write_text('- [x] T1 public report | owner=controller | files=answer\n')
+        stamped = self.stamp(self.f.view())
+        self.assertEqual(stamped.returncode, 0, stamped.stdout+stamped.stderr)
+        self.f.execute(self.f.view(), 'verify')
+        review = self.f.view()['submissions']['close']['review']
+        report = dict(coverage=[dict(requirement=request, criteria=['AC-1'], verdict='PASS',
+            artifact=name, observation='The script checks the exact answer bytes.', counterexample=None)])
+        def inspect(ticket, receipt):
+            self.assertEqual(receipt['project_texts'].get(name),
+                             dict(sha256=sha256(body.encode()).hexdigest(), text=body))
+            self.assertNotIn('other.py', json.dumps(receipt))
+            folder = state/'evidence/host'
+            _, row = host.get(folder,ticket['ticket'])
+            self.assertEqual(row['review_versions'][name], row['sources_shown'][name])
+            self.assertIn('project_texts', receipt['instructions'])
+            self.assertIn(name, receipt['instructions'])
+            self.assertFalse(host.reviewer_path(root, row, check))
+            result = self.native_hook('PreToolUse', tool_name='Read', tool_input=dict(file_path=str(check)),
+                                      tool_use_id='reread-check', agent_id=row['agent_id'])
+            denial = result['hookSpecificOutput']
+            self.assertEqual(denial['permissionDecision'], 'deny')
+            self.assertIn('project_texts', denial['permissionDecisionReason'])
+            self.assertTrue(host.shown_sources_current(root, row, row['sources_shown']))
+            for changed in ('Deliver answer.', 'Deliver answer and inspect .goal/checks/other.py.',
+                            'Do not use ../.goal/checks/accept.py'):
+                other = dict(row, review=dict(row['review'], request=changed))
+                self.assertNotIn(name, host.review_sources(root,other))
+            check.write_text(body+'# new version\n')
+            self.assertFalse(host.shown_sources_current(root, row, row['sources_shown']))
+            self.assertNotIn(name, host.review_sources(root,row))
+            check.write_text(body)
+        self.native_review(review, report, 'checker-review', inspect=inspect)
+
+    def test_unconfirmed_failing_extension_cannot_silently_join_a_supplied_checker(self):
+        root, state = self.f.project, self.f.state
+        (root/'answer').write_text('wrong')
+        (root/'check.py').write_text('from pathlib import Path\nraise SystemExit(0 if Path("answer").read_bytes()==b"correct" else 1)\n')
+        self.begin_review_session('Correct answer. Verify with python3 check.py. Automatic approval is authorized.')
+        self.author(dict(context=self.f.view()))
+        (root/'answer').write_text('wrong')
+        path = state/'goal.md'
+        extra = "- AC-2 | Additional assertion | check: `python3 -BI -c 'assert open(\"answer\").read()==\"other\"'` | expected: exit=0"
+        path.write_text(path.read_text().replace('\n\n## Approval', '\n'+extra+'\n\n## Approval'))
+        draft = path.read_bytes()
+        refused = self.stamp(self.f.view())
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn('AC-2', refused.stderr)
+        self.assertIn('initial: fail', refused.stderr)
+        self.assertEqual(path.read_bytes(), draft)
+        self.assertNotIn('If stamp exits successfully', refused.stdout)
+        calibrated = extra.replace('other','correct').replace('| check:', '| initial: fail | check:')
+        path.write_text(path.read_text().replace(extra, calibrated))
+        approved = self.stamp(self.f.view())
+        self.assertEqual(approved.returncode, 0, approved.stderr)
+        self.assertIn(calibrated, path.read_text())
+        self.assertIn('python3 check.py', path.read_text())
+
+    def test_missing_second_obligation_requires_its_own_evidence_before_delivery(self):
+        from scripts import goal_host as host, goal_quality as quality
+        product = 'Deliver correct in answer.'
+        protect = 'Preserve the labels in slots.csv.'
+        (self.f.project/'slots.csv').write_text('labels\n')
+        self.begin_review_session(product+' '+protect)
+        self.author(dict(context=self.f.view()))
+        (self.f.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer, slots.csv\n')
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        self.f.execute(self.f.view(), 'verify')
+        review = self.f.view()['submissions']['close']['review']
+        first = dict(requirement=product, criteria=['AC-1'], verdict='PASS', artifact='answer',
+                     observation='Contains correct.', counterexample=None)
+        self.native_review(review, dict(coverage=[first]), 'partial')
+        attempt, = host.attempts(self.f.state/'evidence/host')
+        scope = attempt['review']
+        self.assertIn('Copy each complete passage', scope['brief'])
+        self.assertIn(product+'\n'+protect, scope['brief'])
+        def status():
+            return quality.coverage_status(self.f.project, scope['contract'], scope['artifact'], scope['iteration'])
+        self.assertEqual(status()['status'], 'pending')
+        self.assertNotIn('review_phrases', scope)
+        self.assertNotIn('ready_command', self.f.view()['submissions'].get('deliver', {}))
+        self.assertEqual(quality.supplement_items(scope, dict(coverage=[first])), {'C2':dict(requirement=protect)})
+        with self.assertRaisesRegex(quality.QualityError, 'missing original wording'):
+            quality.coverage_rows(self.f.project, scope, [first])
+        second = dict(first, requirement=protect, criteria=[], artifact='slots.csv', observation='The labels are intact.')
+        mapping = quality.coverage_rows(self.f.project, scope, [first, second])
+        self.assertEqual([r['obligations'] for r in mapping], [[item['ref']] for item in scope['obligations']])
+        revision = self.f.view()
+        self.assertEqual(revision['execution_route']['target'], scope['obligations'][1]['ref'])
+        self.native_review(revision['submissions']['close']['review'], dict(answers=dict(C2=second)), 'remaining')
+        self.assertEqual(status()['status'], 'passed')
+        approved = self.f.view()
+        self.assertEqual(approved['binding']['contract'], revision['binding']['contract'])
+        self.assertEqual(approved['iteration_budget'], revision['iteration_budget'])
+        self.assertEqual(approved['execution_route']['action'], 'submit')
+        result = subprocess.run(shlex.split(approved['submissions']['deliver']['ready_command']),
+                                capture_output=True, text=True, timeout=25)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(result.stdout.splitlines()[-1])['completion_verified'])
+
+    def test_explicit_work_plan_has_citable_assignments_that_expire_on_reassignment(self):
+        from scripts import goal_host as host, goal_quality as quality
+        root, state = self.f.project, self.f.state
+        product = 'Deliver correct in answer and preserve slots.csv.'
+        instruction = 'Cover both files together in the work plan.'
+        (root/'slots.csv').write_text('initial\n')
+        self.begin_review_session(product+' '+instruction)
+        self.author(dict(context=self.f.view()))
+        plan = state/'work-plan.md'
+        original = '- [x] T1 PRIVATE_COMMENT | owner=PRIVATE_OWNER | files=answer, slots.csv\n'
+        plan.write_text(original)
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        self.f.execute(self.f.view(), 'verify')
+        review = self.f.view()['submissions']['close']['review']
+        report = dict(coverage=[dict(requirement=product, criteria=['AC-1'], verdict='PASS',
+                                     artifact='answer', observation='Contains correct.', counterexample=None)])
+        def inspect(ticket, receipt):
+            self.assertIn('dispatch', receipt.get('review_evidence', {}), 'missing work plan dispatch evidence')
+            source = receipt['review_evidence']['dispatch']
+            doc = json.loads(source['text'])['payload']
+            self.assertIn('plan_files', doc, 'missing work plan dispatch evidence')
+            self.assertEqual(doc['plan_files'], [dict(task='T1', files=['answer','slots.csv'])])
+            self.assertEqual((root/source['artifact']).read_text(), source['text'])
+            self.assertNotIn('PRIVATE_', source['text'])
+            self.assertNotIn('[x]', source['text'])
+            self.assertIn('plan_files', receipt['instructions'])
+            self.assertFalse(host.reviewer_path(root, dict(id=doc['ticket']), plan))
+            report['coverage'].append(dict(requirement=instruction, criteria=[], verdict='PASS',
+                                           artifact=source['artifact'], counterexample=None,
+                                           observation='T1 lists both files on the frozen dispatch.'))
+        self.native_review(review, report, 'plan-inspection', inspect=inspect)
+        attempt, = host.attempts(state/'evidence/host')
+        scope = attempt['review']
+        def coverage():
+            return quality.coverage_status(root, scope['contract'], scope['artifact'], scope['iteration'])['status']
+        self.assertEqual(coverage(), 'passed')
+        plan.write_text(original.replace('PRIVATE_COMMENT', 'rewritten'))
+        self.assertEqual(coverage(), 'passed')
+        plan.write_text('- [x] T1 one | files=answer\n- [x] T2 two | files=slots.csv\n')
+        self.assertEqual(coverage(), 'pending')
+        with self.assertRaisesRegex(ValueError, 'work plan'):
+            host.validate_review_inputs(root, attempt)
+
     def test_ordinary_map_survives_host_callbacks_and_orders_work_before_review(self):
         root = self.f.project.resolve()
         (root/'input.tsv').write_text('expected\tcorrect\n')
@@ -1655,6 +2018,7 @@ class ContextEntry(unittest.TestCase):
         result = subprocess.run(shlex.split(prepare), capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         attempt = json.loads(next(host.glob('attempt-*.json')).read_text())['payload']
+        self.assertNotIn('plan_files', attempt['review'])
         frozen = (root/attempt['review_history']).read_text()
         self.assertIn('original-check', frozen)
         self.assertIn('after-tick', frozen)
@@ -1681,6 +2045,37 @@ class ContextEntry(unittest.TestCase):
         self.assertIn(str(plan), second)
         self.assertIn(initial['author_contract']['task_line'], second)
         self.assertNotIn('goal_context.py submit', first+second)
+
+    def test_repeated_unavailable_review_routes_to_current_evidence_without_dispatch(self):
+        requirement = 'Record the initial version before editing the answer.'
+        self.begin_review_session(requirement)
+        self.author(dict(context=self.f.view()))
+        (self.f.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer\n')
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        self.f.execute(self.f.view(), 'verify')
+        review = self.f.view()['submissions']['close']['review']
+        observation = dict(requirement=requirement, criteria=[], artifact=None, verdict='UNVERIFIABLE',
+                           observation='Initial version was not recorded.', counterexample=None)
+        self.native_review(review, dict(coverage=[observation]), 'missing-evidence')
+        view = self.f.view()
+        self.assertEqual(view['next'], 'resolve-original-request-evidence')
+        self.assertNotIn('prepare_command', view['submissions']['close']['review'])
+        host = self.f.state/'evidence/host'
+        tickets = {path.name: path.read_bytes() for path in host.glob('attempt-*.json')}
+        self.assertTrue(tickets)
+        attempts = []
+        for _ in range(2):
+            denied = subprocess.run(shlex.split(review['prepare_command']), capture_output=True, text=True)
+            self.assertEqual(denied.returncode, 4)
+            attempts.append(denied.stdout + denied.stderr)
+        self.assertEqual({p.name: p.read_bytes() for p in host.glob('attempt-*.json')}, tickets)
+        self.assertEqual(self.f.view()['next'], view['next'])
+        for message in attempts:
+            self.assertIn('no current independent review to dispatch', message)
+            self.assertNotIn('prepare-review', message)
+            self.assertNotIn('submit ', message)
+            self.assertIn('collect the missing original evidence', message,
+                          'unavailable review lost the current recovery instruction')
 
     def test_original_request_can_block_an_all_green_contract_and_route_to_repair(self):
         requirement = 'Keep the caller’s nonempty string ID exactly as supplied.'
@@ -1813,7 +2208,8 @@ class ContextEntry(unittest.TestCase):
         journal.write_text('First check returned.\n')
         passed = dict(observation, requirement='Use source.csv and draft.txt.', verdict='PASS',
                       artifact=journal.relative_to(root).as_posix(), observation='First pair observed.')
-        self.native_review(review, dict(coverage=[passed, observation]), 'review-first-stage')
+        commands = dict(observation, requirement='Run `python3 check.py` then run `python3 check.py second`.')
+        self.native_review(review, dict(coverage=[passed, commands, observation]), 'review-first-stage')
         journal.write_text('First check returned.\nDuplicate observation.\n')
         view = self.f.view()
         self.assertEqual(view['next'], 'resolve-original-request-evidence')
@@ -1836,7 +2232,8 @@ class ContextEntry(unittest.TestCase):
         check('repeat-b', 'python3 check.py second')
         self.assertEqual(process()['basis'], basis)
         second = json.loads((folder/('attempt-'+next_ticket['ticket'].split(':')[0]+'.json')).read_text())['payload']
-        self.native_review(fresh, dict(coverage=[dict(observation, artifact=second['review_history'])]), 'same-gap')
+        self.native_review(fresh, dict(coverage=[passed, dict(commands, artifact=second['review_history']),
+                           dict(observation, artifact=second['review_history'])]), 'same-gap')
         check('third-b', 'python3 check.py second')
         self.assertEqual(coverage(scope['iteration']), 'unverifiable')
         self.assertEqual(coverage(scope['iteration']+1), 'unverifiable')
@@ -1884,6 +2281,8 @@ class ContextEntry(unittest.TestCase):
                                    tool_input=dict(file_path=str(root/'notice.md')))
         self.assertNotEqual(allowed.get('hookSpecificOutput', {}).get('permissionDecision'), 'deny')
         (root/'notice.md').write_text('new')
+        self.native_hook('PostToolUse',tool_name='Edit',tool_use_id='revise',tool_response={},
+                         tool_input=dict(file_path=str(root/'notice.md')))
         self.f.execute(self.f.view(), 'verify')
         self.assertNotEqual(self.f.view()['next'], 'verify-initial-checkpoint')
 
@@ -1960,6 +2359,45 @@ class ContextEntry(unittest.TestCase):
         record = json.loads(next(folder.glob('ordinary-process-*.json')).read_text())['payload']
         self.assertEqual([(r['tool_use_id'], r['outcome']) for r in record['events']],
                          [('baseline', 'tool-error'), ('manifest', 'returned')])
+
+    def test_rewritten_check_matches_only_the_two_spellings_observed_at_dispatch(self):
+        root = self.f.project.resolve()
+        command = 'python3 -BI check.py manifest'
+        changed = 'python3 -BI check.py counts'
+        self.begin_review_session(f'Run `{command}` and `{changed}`.')
+        folder = self.f.state/'evidence/host'
+        prompt = json.loads(next(folder.glob('prompt-*.json')).read_text())['payload']
+        prefix = 'cd '+shlex.quote(str(root))+' && '
+
+        def send(event, call, cmd, **extra):
+            return self.native_hook(event, cwd=str(root), transcript_path=prompt['native_transcript'],
+                                    tool_name='Bash', tool_input=dict(command=cmd), tool_use_id=call, **extra)
+
+        def record():
+            return json.loads(next(folder.glob('ordinary-process-*.json')).read_text())['payload']
+
+        for call, native in [('raw', prefix+command), ('updated', command), ('failure', prefix+command)]:
+            response = send('PreToolUse', call, prefix+command)
+            self.assertEqual(response['hookSpecificOutput']['updatedInput']['command'], command)
+            for other in (changed, prefix+changed, 'cd / && '+command, command+'; echo $?'):
+                send('PostToolUse', call, other, tool_response={}, rewritten_from=other)
+            send('PostToolUse', call+'-wrong', native, tool_response={})
+            self.assertFalse(any(e['tool_use_id'] == call for e in record()['events']))
+            self.assertEqual(len(record()['pending']), 1)
+            if call == 'failure':
+                send('PostToolUseFailure', call, native, error='Exit code 7\nredacted')
+            else:
+                send('PostToolUse', call, native, tool_response=dict(stdout='stdout-should-stay-out-7491'))
+            self.assertFalse(bool(record()['pending']), 'matching callback was not settled for '+call)
+            send('PostToolUse', call, command, tool_response={})
+        send('PreToolUse', 'plain', command)
+        send('PostToolUse', 'plain', prefix+command, tool_response={}, rewritten_from=prefix+command)
+        rows = record()
+        self.assertEqual(len(rows['pending']), 1)
+        self.assertEqual([(e['tool_use_id'], e['command'], e['outcome']) for e in rows['events']], [
+            ('raw', command, 'returned'), ('updated', command, 'returned'), ('failure', command, 'tool-error')])
+        self.assertEqual(rows['events'][-1]['exit_code'], 7)
+        self.assertNotIn('stdout-should-stay-out-7491', json.dumps(rows['events']))
 
     def test_status_echo_records_the_business_exit_and_requires_its_native_output(self):
         request = 'Run `python3 check.py counts` before writing labels.txt.'
@@ -2073,14 +2511,17 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual(handoff['next_command'], handoff['deliver']['ready_command'])
         self.assertIn(handoff['receipt'], command[-1])
         self.assertEqual(command.count('--review-note'), 1)
-        def edit(name='answer'):
-            return self.native_hook('PreToolUse',tool_name='Edit',tool_use_id=uuid.uuid4().hex,
+        def edit(name='answer',call=None):
+            return self.native_hook('PreToolUse',tool_name='Edit',tool_use_id=call or uuid.uuid4().hex,
                                     tool_input=dict(file_path=str(self.f.project/name)))
         self.assertEqual(edit('other.txt'), {})
         paused = edit()['hookSpecificOutput']
         self.assertEqual(paused['permissionDecision'],'deny')
         self.assertIn(handoff['next_command'],paused['permissionDecisionReason'])
-        self.assertEqual(edit(), {})  # A deliberate repair can proceed.
+        self.assertEqual(edit(call='deliberate'), {})  # A deliberate repair can proceed.
+        self.assertNotIn('deliver',self.f.view().get('submissions',{}))
+        self.native_hook('PostToolUseFailure',tool_name='Edit',tool_use_id='deliberate',
+                         tool_input=dict(file_path=str(product)))
         self.assertEqual(self.f.view()['submissions']['deliver']['ready_command'],handoff['next_command'])
         product.write_text('stale')
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
@@ -2325,6 +2766,10 @@ class ContextEntry(unittest.TestCase):
                             'check: `cat answer` | expected: judged\n\n## Approval'))
         self.assertEqual(self.stamp(self.f.view()).returncode, 0)
         original = (self.f.state/'runner.json').read_bytes()
+        with self.assertRaisesRegex(ValueError, 'no current independent review'):
+            host.prepare_review(root, self.f.view()['revision'], auto=True)
+        (self.f.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer\n')
+        self.f.execute(self.f.view(), 'verify')
         unused = host.prepare_review(root, self.f.view()['revision'], auto=True)
         _, path = host.folder(root)
         for _ in range(2):
@@ -2365,6 +2810,8 @@ class ContextEntry(unittest.TestCase):
         self.assertEqual((prior['call_id'], prior['agent_id']), ('native-call', None))
         host.hook(dict(hook_event_name='SessionEnd', session_id=session, cwd=str(root)), 'claude')
         result, code = commands.resume(root, 'claude', session, with_context=False)
+        self.assertTrue(host.load(owner)['active'])
+        self.assertFalse(Path(prior['cancel_file']).exists())
         self.assertEqual((code, result['resumed']), (3, False))
         self.assertEqual([r['ticket'] for r in result['cancellation_pending']], [second['ticket']])
         self.assertEqual(result['cancellation_pending'][0]['call_id'], 'native-call')
@@ -2382,6 +2829,9 @@ class ContextEntry(unittest.TestCase):
         contract.write_text(contract.read_text().replace('\n## Approval', '\n- AC-2 | judge wording | '
                             'check: `cat answer` | expected: judged\n\n## Approval'))
         self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+        self.assertNotIn('prepare_command', self.f.view()['submissions']['close']['review'])
+        (self.f.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer\n')
+        self.f.execute(self.f.view(), 'verify')
         review = self.f.view()['submissions']['close']['review']
         command = shlex.split(review['prepare_command'])
         ticket = json.loads(subprocess.check_output(command, timeout=20))
@@ -2550,6 +3000,114 @@ class ContextEntry(unittest.TestCase):
         self.assertIn('AC-1|FAIL|', stamped.stdout)
         (root/'report.json').write_text('[1]')
         self.assertEqual(self.f.execute(self.f.view(), 'verify').returncode, 0)
+
+    def test_preserved_input_in_plan_cannot_hide_broken_calibration_on_new_reports(self):
+        root, state = self.f.project, self.f.state
+        source = root/'events.ndjson'
+        source.write_text('{"change":3}\n{"change":-3}\n')
+        self.begin_review_session('Deliver balance.json and invalid.json from events.ndjson. '
+                                  'Keep events.ndjson unchanged. Automatic approval authorized.')
+        command = 'python3 -I .goal/checks/validate.py'
+        self.author(dict(context=self.f.view()), check=command)
+        goal = state/'goal.md'
+        draft = goal.read_text().replace('answer is correct', 'balance.json is the signed total')
+        first = next(line for line in draft.splitlines() if line.startswith('- AC-1 '))
+        second = first.replace('AC-1', 'AC-2').replace(
+            'balance.json is the signed total', 'invalid.json is a different total')
+        goal.write_text(draft.replace(first, first+'\n'+second))
+        (state/'work-plan.md').write_text(
+            '- [x] T1 report | owner=controller | files=balance.json,invalid.json,events.ndjson\n')
+        (root/'balance.json').write_text('0')
+        (root/'invalid.json').write_text('1')
+        helper = state/'checks/validate.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text(
+            'import json\nfrom pathlib import Path\n'
+            'net = sum(json.loads(line)["change"] for line in Path("events.ndjson").read_text().splitlines())\n'
+            'assert json.load(open("balance.json")) == net != json.load(open("invalid.json"))\n'
+            'bad = sum([-3]) != 0\n'
+            'print("GOAL_CASES all=business,boundary failed=" + ("boundary" if bad else "-"))\n'
+            'raise SystemExit(int(bad))\n')
+        failed = self.stamp(self.f.view())
+        self.assertNotEqual(failed.returncode, 0, 'mixed plan froze the new report checker')
+        self.assertIn('AC-1, AC-2', failed.stderr)
+        self.assertIn('PENDING', failed.stderr)
+        self.assertFalse((state/'check_freeze').exists())
+        self.assertIn('approved: PENDING', goal.read_text())
+        helper.write_text(helper.read_text().replace('[-3]', '[3, -3]'))
+        fixed = self.stamp(self.f.view())
+        self.assertEqual(fixed.returncode, 0, fixed.stdout+fixed.stderr)
+        self.assertTrue((state/'check_freeze').exists())
+        (root/'invalid.json').write_text('0')
+        self.assertIn('AC-2|FAIL|', self.f.execute(self.f.view(), 'verify', expected=2).stdout)
+
+    def test_mixed_plan_keeps_a_red_check_that_only_targets_an_existing_file(self):
+        root, state = self.f.project, self.f.state
+        (root/'existing.json').write_text('0')
+        self.begin_review_session('Repair existing.json and add note.txt. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/validate.py')
+        goal = state/'goal.md'
+        goal.write_text(goal.read_text().replace('answer is correct', 'existing.json contains one'))
+        (state/'work-plan.md').write_text('- [ ] T1 repair | owner=controller | files=existing.json,note.txt\n')
+        (root/'note.txt').write_text('Ready')
+        helper = state/'checks/validate.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('assert open("existing.json").read() == "1"\n')
+        result = self.stamp(self.f.view())
+        self.assertEqual(result.returncode, 0, 'existing-file baseline was blocked in a mixed plan')
+        self.assertIn('AC-1|FAIL|', result.stdout)
+        (root/'existing.json').write_text('1')
+        self.assertEqual(self.f.execute(self.f.view(), 'verify').returncode, 0)
+
+    def test_quoted_output_requires_calibration_on_the_exact_ordinary_path(self):
+        root, state = self.f.project, self.f.state
+        name = '出刊 资料/正式 书单.json'
+        (root/'source.tsv').write_text('2\n')
+        self.begin_review_session(f'读取 source.tsv 交付「{name}」。Automatic approval authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/verify.py')
+        goal = state/'goal.md'
+        goal.write_text(goal.read_text().replace('answer is correct', f'Deliver the total in {name}.'))
+        (state/'work-plan.md').write_text(f'- [ ] T1 exports | owner=controller | files=source.tsv,{name}\n')
+        (root/name).parent.mkdir()
+        (root/name).write_text('2')
+        helper = state/'checks/verify.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text(f'assert open("{name}").read() == "3"\n')
+        result = self.stamp(self.f.view())
+        self.assertNotEqual(result.returncode, 0, 'quoted output froze the failing draft checker')
+        self.assertIn('approved: PENDING', goal.read_text())
+        self.assertFalse((state/'check_freeze').exists())
+        helper.write_text(f'assert open("{name}").read() == "2"\n')
+        self.assertEqual(self.stamp(self.f.view()).returncode, 0)
+
+    def test_new_draft_remains_repairable_when_another_output_is_not_yet_written(self):
+        root, state = self.f.project, self.f.state
+        (root/'events.csv').write_text('2\n')
+        self.begin_review_session('Deliver summary.json and notes.txt from events.csv. Automatic approval authorized.')
+        self.author(dict(context=self.f.view()), check='python3 -I .goal/checks/verify.py')
+        goal = state/'goal.md'
+        goal.write_text(goal.read_text().replace('answer is correct', 'Deliver the total in summary.json.'))
+        (state/'work-plan.md').write_text('- [ ] T1 exports | owner=controller | files=summary.json,notes.txt\n')
+        (root/'summary.json').write_text('2')
+        helper = state/'checks/verify.py'
+        helper.parent.mkdir(exist_ok=True)
+        helper.write_text('assert open("summary.json").read() == "3"\n')
+        result = self.stamp(self.f.view())
+        self.assertNotEqual(result.returncode, 0, 'absent sibling hid a failed draft check')
+        self.assertIn('AC-1 failed on newly created', result.stderr)
+        self.assertFalse((state/'check_freeze').exists())
+
+    def test_mixed_draft_matches_only_the_named_project_output(self):
+        from scripts import goal_context as context
+
+        root = self.f.project
+        for path in ('a.json', './a.json', str(root/'a.json')):
+            with self.subTest(path=path):
+                self.assertTrue(context.mentions_output('Read '+path+'.', {'a.json'}, root))
+        for path in ('data.json', 'x.a.json', 'a.json.old', 'a.json/map', 'nested/a.json', '../a.json',
+                     str(root.parent/'a.json'), '.goal/checks/a.json'):
+            with self.subTest(path=path):
+                self.assertFalse(context.mentions_output('Compare '+path+' with the source.', {'a.json'}, root))
 
     def test_unobserved_inline_output_stays_pending_until_a_real_draft_can_be_checked(self):
         root, state = self.f.project, self.f.state

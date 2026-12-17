@@ -30,6 +30,11 @@ def package_binding(folder):
 
 def stage(root, route_sha):
     """Package the trusted checkout only. Candidates need an isolated build worker."""
+    return _stage(root, route_sha, ROOT)
+
+
+def _stage(root, route_sha, source):
+    """Internal. Only the owner may supply a previously verified source snapshot."""
     root = Path(root)
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         payload = Path(tmp)
@@ -37,7 +42,7 @@ def stage(root, route_sha):
             ("scripts/goal_install.py", "cc-haha"),
             ("adapters/codex/build.py", "market"),
         ]:
-            args = [sys.executable, "-BI", str(ROOT / command)]
+            args = [sys.executable, "-BI", str(source / command)]
             if destination == "cc-haha":
                 args.append("plugin")
             subprocess.run(
@@ -50,7 +55,14 @@ def stage(root, route_sha):
         identity = digest(data)
         dest = root / "builds" / identity
         dest.parent.mkdir(exist_ok=True)
-        (payload / "manifest.json").write_text(json.dumps(data, sort_keys=True))
+        manifest = payload / "manifest.json"
+        manifest.write_text(json.dumps(data, sort_keys=True))
+        # The outer manifest used to inherit the caller's umask. Preserve
+        # old metadata on replay without changing the stored build or any
+        # package mode. Publication still compares the entire tree.
+        previous = dest / manifest.name
+        mode = (previous.lstat().st_mode & 0o666) if previous.is_file() else 0o600
+        manifest.chmod(mode)
         publish(payload, dest, tree(payload))
         return identity
 
@@ -88,6 +100,11 @@ class Versions:
         return self.state.db.execute("SELECT * FROM activation ORDER BY id DESC LIMIT 1").fetchone()
 
     def switch(self, version, parent, evidence, *, restore=False):
+        if self.state.config.get("mode") == "recursive":
+            raise ValueError("recursive trials require an independently evaluated transition")
+        return self._switch(version, parent, evidence, restore=restore)
+
+    def _switch(self, version, parent, evidence, *, restore=False):
         verify(self.state.root, version)
         with self.state.transaction():
             self.state.guard()
@@ -118,6 +135,11 @@ class Versions:
             return self.current()["id"]
 
     def observe(self, activation, host, loaded, route_sha, receipt):
+        if self.state.config.get("mode") == "recursive":
+            raise ValueError("recursive trials require a bound native observation")
+        self._observe(activation, host, loaded, route_sha, receipt)
+
+    def _observe(self, activation, host, loaded, route_sha, receipt):
         with self.state.transaction():
             self.state.guard()
             active = self.current()

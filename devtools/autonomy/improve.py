@@ -33,7 +33,7 @@ def check_stop(work):
 def hold_reason(state, permissions, interventions, failure=None):
     if state == "native-error":
         return "native failure: " + (
-            failure if failure in {"quota", "unsupported", "transient"} else "unknown"
+            failure if failure in {"quota", "unsupported", "transient", "output-limit"} else "unknown"
         )
     if permissions or interventions or state == "needs-intervention":
         return "requires intervention"
@@ -57,7 +57,8 @@ def fixed(path, data):
     return data
 
 
-def field_run(work, case, key, source, build, model, expected, *, plan_sha=None, efficiency=False):
+def field_run(work, case, key, source, build, model, expected, *, plan_sha=None, efficiency=False,
+              repair=False, review_model=None, recursive_field=False):
     """Persist intent before a paid call. A lost return cannot grant another call."""
     out = work / key
     operation = work / (key + ".intent.json")
@@ -70,8 +71,18 @@ def field_run(work, case, key, source, build, model, expected, *, plan_sha=None,
         intent["plan_sha"] = plan_sha
     if efficiency:
         intent["measurement"] = "qualified-delivery-seconds"
+    if repair:
+        intent["role"] = "repair"
+    if recursive_field:
+        if repair or efficiency:
+            raise ValueError("mixed field roles")
+        intent["role"] = "recursive-field"
+    if review_model:
+        intent["review_model"] = review_model
     if tree(case) != expected or candidate.identity(source) != build:
         raise ValueError("trial identity changed")
+    if not repair and (preserved := field.preserved_files(case)):
+        intent["preserved_files"] = preserved
     if held.exists() or held.is_symlink():
         if held.is_symlink() or not operation.is_file() or read(held)["intent"] != digest(intent):
             raise ValueError("unbound pending call")
@@ -99,8 +110,10 @@ def field_run(work, case, key, source, build, model, expected, *, plan_sha=None,
             raise ValueError("unbound improvement owner")
         create(operation, intent)
         command = cc_command(case, out, model)
-        # The two copies differ only in a previously verified literal.
+        # The owner binds the approved build before the host sees any input.
         command[2] = str(source / "devtools/cc_haha_live_task.py")
+        if review_model:
+            command.extend(["--review-model", review_model])
         with (work / (key + ".log")).open("xb") as stream:
             done = subprocess.run(
                 [*command, "--mapped-shell"],
@@ -127,10 +140,11 @@ def field_run(work, case, key, source, build, model, expected, *, plan_sha=None,
         result["extra_interventions"],
         result.get("failure_kind"),
     )
-    if hold:
+    if hold and not ((repair or recursive_field) and field.confirmed_nondelivery(out, result, repair=repair)):
         fixed(held, dict(intent=digest(intent), result=digest(result), reason=hold))
         raise_hold(key, hold)
-    receipt = field.observe(case, out, build, model, efficiency=efficiency)
+    receipt = field.observe(case, out, build, model, efficiency=efficiency, repair=repair, review_model=review_model,
+                            preserved=intent.get("preserved_files", ()))
     if receipt.get("trial_route") != route:
         raise ValueError("changed provider or response identity")
     if plan_sha:
@@ -170,11 +184,30 @@ def bind_versions(parent, child, method, suffix, proof):
     return channels.verify_scope(parent, child, method, suffix)
 
 
+def qualified_baseline(plan, rows):
+    """An isolated correctness adoption requires an affected Q failure to turn into a pass."""
+    if (plan.get("stop_on_qualified_parent") is not True or plan["kind"] != "correctness"
+            or plan["primary"] != "Z" or "use" in plan or not plan["guards"]
+            or set(rows) != {"parent", "candidate"} or rows["candidate"]):
+        return False
+    affected = [key for key in plan["cases"] if key not in plan["guards"]]
+    if len(affected) != 1 or list(rows["parent"]) != affected:
+        return False
+    key, = affected
+    row = rows["parent"][key]
+    return (row.get("qualified") is True and facts(row)["Z"] is True
+            and row.get("plan_sha") == plan["sha"] and row.get("input_sha") == plan["inputs"][key]
+            and row.get("engine_sha") == plan["parent"])
+
+
 def compare(plan, rows, proofs):
     """Method correctness and paired delivery gains have different denominators."""
     keys = plan["cases"]
     before, after = rows["parent"], rows["candidate"]
     if any(set(side) != set(keys) for side in (before, after)):
+        if qualified_baseline(plan, rows):
+            return dict(E2=None, decision="unproven", reason="sole affected parent already qualified",
+                        not_run={label: [key for key in keys if key not in side] for label, side in rows.items()})
         return dict(E2=None, decision="unproven", reason="missing registered comparisons")
     route = plan["route_sha"]
     sessions = set()

@@ -356,6 +356,22 @@ for op in (inbox.read_bytes, lambda: inbox.write_text('changed'), lambda: receip
                 self.assertEqual((interval['calls_to_edit'], interval['seconds_to_edit']), expected)
                 self.assertEqual(interval['seconds_to_passing_review'], 7 if count == 8 else None)
 
+    def test_only_a_mapped_standalone_claim_can_supply_a_close_receipt(self):
+        project = '/project'
+        package = Path('/package').resolve()
+        prefix = f"python3 -I {package}/scripts/goal_context.py submit {project} {'a'*64} close "
+        for auto in ('','--auto '):
+            cmd = prefix+auto+"--input - <<'END'\n"+json.dumps(
+                dict(exit_signal='yes', adversarial_note="The reviewer’s note was 'verified'."))+"\nEND"
+            self.assertEqual(evidence.submit_package(cmd,project),package)
+            self.assertIsNone(evidence.receipt_package(cmd,project))
+            for invalid in (cmd.replace('yes','no'), cmd.replace("'END'","END"),
+                            cmd.replace('close ','deliver '), cmd.replace('--input -','--input file'),
+                            cmd.replace('submit','submit && echo'), cmd.replace("'END'\n","'END'\nEND\nfalse\n"),
+                            cmd.replace('<<', '| cat <<'), cmd+'\necho GO', cmd[:-2], cmd.replace('yes','yes\n')):
+                self.assertIsNone(evidence.submit_package(invalid, project))
+            self.assertIsNone(evidence.submit_package(cmd,'/elsewhere'))
+
     def test_display_filter_needs_the_full_original_gate_receipt(self):
         project = '/project'
         package = Path('/package').resolve()
@@ -484,6 +500,17 @@ for op in (inbox.read_bytes, lambda: inbox.write_text('changed'), lambda: receip
         self.assertEqual(live.native_failure([dict(type='error', code='insufficient_quota')]), 'quota')
         self.assertEqual(live.native_failure([dict(type='error', message='model_not_found')]), 'unsupported')
         self.assertEqual(live.native_failure([dict(type='error', message='unexpected', id='429')]), 'unknown')
+
+    def test_output_truncation_is_distinct_from_provider_quota(self):
+        from devtools.autonomy.improve import hold_reason
+        terminal = dict(type='error', code='max_output_tokens',
+                        message="API Error: The model's tool call was truncated at an upstream length limit.")
+        self.assertEqual(live.native_failure([terminal]), 'output-limit')
+        self.assertEqual(hold_reason('native-error', 0, 0, 'output-limit'), 'native failure: output-limit')
+        self.assertEqual(live.native_failure([dict(terminal, type='tool_result')]), 'unknown')
+        self.assertEqual(live.native_failure([dict(terminal, code='', message='max_output_tokens=500')]), 'unknown')
+        self.assertEqual(live.native_failure([terminal, dict(type='error', code='insufficient_quota')]), 'quota')
+        self.assertEqual(live.native_failure([dict(terminal, errorStatus=429)]), 'transient')
 
     @unittest.skipUnless(shutil.which('bun'), 'desktop wire driver requires Bun')
     def test_direct_turn_uses_the_same_local_default_and_preserves_frozen_routes(self):

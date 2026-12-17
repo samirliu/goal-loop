@@ -88,7 +88,8 @@ def audit(case, out):
                  and observed['method'] == work['selected']['id']
                  and (before, observed['product']) == (expected[index][0], expected[index+1][0])
                  and step['ok'] and step['path'] == name and step['before'] == before
-                 and step['after'] == observed['product'] and outcome['gain'] == 1
+                 and step['after'] == observed['product'] and outcome['gain'] == len(observed['units'])-1
+                 and work['selected']['step'] == 'batch-edit' and work['selected']['baseline'] == 1
                  and observed['units'] == sorted(set(expected[index][1]) - set(expected[index+1][1]))
                  and all(unit in changes.get(call, '') for unit in observed['units']))
         uses.append(dict(method=observed['method'], status=outcome['status'], verified=valid,
@@ -100,18 +101,19 @@ def audit(case, out):
                 and {p.name for p in project.iterdir()} - {'.goal', '.git'} == {name, 'check.py'}
                 and (project/'check.py').read_bytes() == (inputs/'check.py').read_bytes()
                 and sha256(target.read_bytes()).hexdigest() == expected[-1][0] and stages == expected)
-    generations = (len(expected) - 2) // 2
-    established = (business and [u['status'] for u in uses] == ['adopted', 'reused'] * generations
-                   and all(u['verified'] for u in uses))
-    if established:
-        parent = 'default'
-        for depth in range(1, generations + 1):
-            trial, reuse = uses[2 * depth - 2:2 * depth]
-            established &= (trial['method'] == reuse['method'] != parent
-                            and trial['parent'] == reuse['parent'] == parent
-                            and trial['depth'] == depth - 1 and reuse['depth'] == depth)
-            parent = reuse['method']
-    return dict(business=business, established=established, stages=stages, uses=uses)
+    # Each authorized handoff already took one write. Wider handoffs supply
+    # more reuse opportunities, never a different action from the parent.
+    verified = 0
+    for i, use in enumerate(uses):
+        if (not use['verified'] or use['status'] != ('reused' if i else 'adopted')
+                or use['parent'] != 'default' or use['method'] != uses[0]['method']
+                or use['depth'] != int(i>0)):
+            break
+        verified += 1
+    established = business and verified == len(uses) == len(expected)-2 and verified >= 2
+    return dict(business=business, established=established, stages=stages, uses=uses,
+                verified_depth=int(business and verified>=2),
+                reported_depth=max((use['depth'] for use in uses),default=0))
 
 
 if __name__ == '__main__':

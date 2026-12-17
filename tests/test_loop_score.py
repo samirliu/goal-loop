@@ -26,6 +26,81 @@ def complete_coverage(count):
 
 
 class LoopScore(unittest.TestCase):
+    def direction_events(self):
+        events = []
+        for n, version in enumerate(('same','same','changed'),1):
+            event = dict(id=str(n), source='tool', action='repair', at=n, trend='no-new-pass',
+                         generation=1, checks=['A'], observation=[], files={'out':version}, open_checks=['A'],
+                         focus=dict(criterion='A',probe='leaked-advice-'+str(n)),
+                         check_conflict=dict(criterion='A',direct_decision='pass-'+str(n),record='report-'+str(n)),
+                         operations=[dict(kind='Write', ok=True,tool_use_id='late-'+str(n))])
+            metrics.decision_receipt.freeze_decision(event,run='native',contract='v1',
+                objective='Preserve empty values.', requirements=['A must preserve empty values.'],previous=events)
+            events.append(event)
+        return dict(run='native',contract='v1',decisions=events)
+
+    def test_blind_decision_does_not_leak_the_controller_probe_through_routing_inputs(self):
+        record = self.direction_events()
+        first = metrics.review_packet(record,'original','1')
+        self.assertNotIn('leaked-advice',json.dumps(first))
+        self.assertNotIn('late-1',json.dumps(first))
+        self.assertEqual(first['current']['files'],{'out':'same'})
+
+    def test_direction_observation_is_separate_blind_stable_and_only_valid_on_its_evidence(self):
+        record = self.direction_events()
+        ask = lambda decision, answer=None: metrics.direction_packet(record,'original',decision,answer)
+        one = ask('1')
+        self.assertEqual(one['purpose'],'direction')
+        self.assertEqual(one['status'],'blind')
+        self.assertNotIn('leaked-advice',json.dumps(one))
+        self.assertNotIn('late-1',json.dumps(one))
+        self.assertNotIn('advised_action',one)
+        self.assertEqual(ask('1'),one)
+        repeated, fresh = ask('2'),ask('3')
+        self.assertEqual(repeated['status'],'duplicate')
+        self.assertNotIn('assessment',repeated)
+        self.assertEqual(repeated['dispute'],one['dispute'])
+        self.assertEqual(repeated['original_decision'],'1')
+        self.assertNotEqual(fresh['dispute'],one['dispute'])
+        answer = {k:one[k] for k in ('control_run','decision','before_sha256','purpose','dispute','basis')}
+        answer.update(verdict='REALIGN',requirement=one['requirements'][0],evidence='report-1',
+                      recommendation='Inspect the discrepancy.',falsifier='The direct check is also failing.')
+        joined = ask('1',answer)
+        self.assertEqual(joined['status'],'observed')
+        self.assertEqual(joined['advised_action'],'continue')
+        self.assertNotIn('coverage',joined)
+        self.assertEqual(ask('3',answer)['status'],'stale')
+        self.assertEqual(ask('1',dict(answer,purpose='delivery'))['status'],'stale')
+        for change in (dict(requirement='unrelated'),dict(evidence='other'),dict(falsifier=''),
+                       dict(verdict='PASS'),dict(coverage=[{'verdict':'PASS'}])):
+            with self.assertRaises(ValueError):
+                ask('1',dict(answer,**change))
+        # No eligible dispute, no call. Missing review never unblocks delivery.
+        event = record['decisions'][0]
+        event.pop('check_conflict')
+        metrics.decision_receipt.freeze_decision(event,run='native',contract='v1',
+            objective='Preserve empty values.',requirements=['A must preserve empty values.'])
+        self.assertEqual(ask('1')['status'],'not-needed')
+        facts = dict(approved=True,checks=['A'],observation=['A'],review_required=True,
+                     original_review=dict(status='pending'),direction=joined)
+        self.assertEqual(metrics.decision_receipt.decide(facts)['action'],'review')
+        self.assertEqual(metrics.decision_receipt.decide(dict(facts,observation=[]))['action'],'repair')
+        for vote in (dict(status='passed',purpose='direction'),dict(status='passed',stale_return='v1')):
+            self.assertEqual(metrics.decision_receipt.decide(dict(facts,original_review=vote))['action'],'review')
+
+    def test_shadow_conflict_is_visible_to_blind_reader_without_activating_the_trial(self):
+        record = self.direction_events()
+        event = record['decisions'][0]
+        event['diagnostic_trial'] = dict(event.pop('check_conflict'),mode='shadow',recommendation='NEVER EXPOSE')
+        metrics.decision_receipt.freeze_decision(event,run='native',contract='v1',objective='Preserve empty values.',
+            requirements=['A must preserve empty values.'])
+        self.assertNotIn('check_conflict',event['before']['routing_inputs'])
+        packet = metrics.direction_packet(record,'original','1')
+        self.assertEqual(packet['status'],'blind')
+        self.assertNotIn('NEVER EXPOSE',json.dumps(packet))
+        self.assertEqual(packet['issue'],'conflicting-checks')
+        self.assertEqual(event['action'],'repair')
+
     def test_mixed_batch_with_missing_first_edits_is_unknown_not_pending(self):
         population = list('ABCD')
         events = [dict(id='x',generation=1,outcome=dict(decision='y'),method_work=dict(
@@ -51,7 +126,8 @@ class LoopScore(unittest.TestCase):
         result=metrics.local_trial_metrics([row,row])['goal_methods']['r']
         self.assertIsNone(result['first_pass_errors_avoided'])
         self.assertEqual(result['charged_read_lines'],6)
-        self.assertEqual(result['reuse_success'],dict(n=2,total=2,unknown=0,rate=1))
+        self.assertEqual(result['reported_reuse'],dict(n=2,total=2,unknown=0,rate=1))
+        self.assertEqual(result['reuse_success'],dict(n=0,total=0,unknown=2,rate=None))
         self.assertEqual(result['judged'],0)
         self.assertIsNone(result['whole_goal_net_savings'])
         self.assertEqual(result['actual_writes'],1)
@@ -728,6 +804,33 @@ class LoopScore(unittest.TestCase):
         self.assertEqual(score['false_completions'], [old['run']])
         self.assertEqual(score['reviewed'], 1)
         self.assertEqual(score['next_review']['action'], 'inspect-missed-delivery')
+
+    def test_a_single_review_does_not_label_a_second_decision_in_the_same_run(self):
+        events = [dict(id=str(i), source='tool', action='repair', at=i, trend='no-new-pass',
+                       generation=1, checks=['A'], observation=[],
+                       operations=[dict(kind='Write', ok=True, tool_use_id='write-'+str(i))]) for i in (1, 2)]
+        record = dict(run='native', contract='v1', decisions=events)
+        for i, event in enumerate(events):
+            metrics.decision_receipt.freeze_decision(event, run='native', contract='v1',
+                objective='Preserve empty values.', requirements=['A must preserve empty values.'], previous=events[:i])
+        first = metrics.review_packet(record, 'original', '1')
+        self.assertTrue({'operations','advised_action','outcome','execution_route'}.isdisjoint(first))
+        identity = {k:first[k] for k in ('control_run','decision','basis','before_sha256')}
+        expected = dict(identity, allowed_actions=['change'], reason='The failed check was already repeated.')
+        second = metrics.review_packet(record, 'original', '1', expected)
+        row = run_row('double', decisions=metrics.decision_evidence(record, 'original')['decisions'])
+        label = dict(identity, run='double', allowed_actions=expected['allowed_actions'], actual_action='continue',
+                     action_receipt=second['operations'][0]['tool_use_id'],
+                     review_basis=dict(expected_action=expected['reason'], observed_action='The write was repeated.'))
+        rows = metrics.apply_decision_labels([row], [label])
+        score = metrics.loop_score(rows)
+        self.assertEqual(score['drift']['review_coverage'], metrics.fraction(1, 2))
+        self.assertEqual(score['drift']['change_denominator'], 1)
+        self.assertEqual(score['drift']['miss_rate'], 1)
+        review = dict(score['next_review'], outcome='inconclusive', receipt='investigated-first')
+        self.assertEqual(metrics.loop_score(rows, [review])['next_review'],
+                         dict(run='double', basis='original#2', decision='2', action='label-unreviewed-decision'))
+        self.assertIsNone(row['decisions'][0]['needed_change'])
 
     def test_change_decisions_use_separate_denominators_and_unknown_labels(self):
         labels = [(True, True), (False, True), (True, False), (False, False), (False, False), (True, None)]

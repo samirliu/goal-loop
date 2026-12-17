@@ -164,6 +164,16 @@ def contract_incidents(run, row, events, *, losses=None):
     return defects
 
 
+def mixed_output_evidence(run, row, raw_sha):
+    """Narrow a frozen checker incident to an observed new output beside an existing project file."""
+    origin, frozen = ordinary_origin(run, row)
+    initial = origin.get("initial_files") or {}
+    outputs = set(frozen["files"])
+    if (any(initial.get(name) == "missing" for name in outputs)
+            and any(re.fullmatch("[a-f0-9]{64}", value or "") for value in initial.values())):
+        return digest([raw_sha, initial, sorted(outputs)])
+
+
 def completed_call_errors(run, row, frozen, received, proof):
     """Surface service delays hidden by eventual completion. Never infer quota or subtract time."""
     route = frozen.get("trial_route") or {}
@@ -240,7 +250,12 @@ def history_episodes(run, row, events, raw_sha):
     else:
         row = dict(row, independent_pass=None)
     proof = digest([raw_sha, digest(frozen), digest(row)])
-    observations = episodes.collect(run, row, received, proof)["losses"]
+    observations = episodes.collect(run, row, received, proof, installed=frozen.get("installed"))["losses"]
+    if episodes.missed_entry_path(origin, frozen.get("initial_files"), row):
+        observations.append(episodes.loss(
+            row, digest([proof, digest(origin)]), "entry", "delivery", "entry", "missing-output-baseline",
+            "capture-initial-files", "quoted-path-truncated", replay="missing-output-baseline",
+        ))
     observations.extend(completed_call_errors(run, row, frozen, received, proof))
     return observations
 
@@ -517,7 +532,100 @@ def check_efficiency(run, admission, row, terminal, events, transcript, model, r
         raise ValueError("unverified child route")
 
 
-def observe(case, run, build, model, *, efficiency=False):
+def confirmed_nondelivery(run, row, *, repair=False):
+    """A terminated turn can retire its case without granting delivery credit."""
+    turn, log = run / "native-turn.json", run / "native-ws.jsonl"
+    host = run / "project/.goal/evidence/host"
+    binding = row.get("delivery_evidence") or {}
+    # An output limit can end one repair. Never use a provider error as
+    # a business loss in a parent-versus-candidate comparison.
+    limited = repair and row.get("state") == "native-error" and row.get("failure_kind") == "output-limit"
+    ordinary = row.get("state") == "ended-without-verified-delivery" and not row.get("failure_kind")
+    if (not (ordinary or limited) or row.get("qualified") is not False
+            or row.get("original_gate") is not None or row.get("terminal") or row.get("graded_delivery_bytes")
+            or row.get("pending_permissions") or row.get("permission_responses")
+            or row.get("permission_requests") != 0 or row.get("extra_interventions") != 0
+            or row.get("user_submissions") != 1 or row.get("native_build_verified") is not True
+            or binding.get("authorization") is not True or binding.get("model_constraint") is not True
+            or not row.get("session") or not row.get("requested_model")
+            or not host.is_dir() or host.resolve() != host
+            or any(not p.is_file() or p.resolve() != p for p in (turn, log))):
+        return False
+    end = read(turn)
+    reason = "native-error-complete" if limited else "native-message-complete"
+    if (end.get("session") != row["session"] or end.get("taskSent") is not True
+            or end.get("sawTerminal") is not True or end.get("reason") != reason
+            or end.get("appliedModel") != row["requested_model"] or end.get("requestedModel") != row["requested_model"]
+            or any(a.get("phase") not in ("returned", "failed", "cancelled") for a in goal_host.attempts(host))):
+        return False
+    pending, seen, complete, truncated = set(), set(), False, False
+    for line in log.read_bytes().splitlines():
+        item = json.loads(line)
+        if item["direction"] != "received":
+            continue
+        event = item["event"]
+        kind, key = event["type"], event.get("toolUseId")
+        if complete or (truncated and kind != "message_complete"):
+            return False
+        if kind in ("permission_request", "computer_use_permission_request"):
+            return False
+        if kind == "permission_requests_snapshot" and (event.get("toolRequestIds") or event.get("computerUseRequestIds")):
+            return False
+        if kind == "error":
+            if not limited or pending or trial_route.native_failure([event]) != "output-limit":
+                return False
+            truncated = True
+        if kind == "tool_use_complete":
+            if not key or key in seen:
+                return False
+            pending.add(key)
+            seen.add(key)
+        if kind == "tool_result":
+            if key not in pending:
+                return False
+            pending.remove(key)
+        complete = kind == "message_complete"
+    return complete and not pending and truncated == limited
+
+
+def preserved_files(case):
+    """Declare unchanged background files from the owner's case before the worker starts."""
+    task = read(case / "task.json")
+    root = case / "project"
+    if task["checks"] or not goal_host.history.preserves_source(task["objective"]):
+        return []
+    # Use the owner's parser on the original case. A worker cannot make a
+    # missing input optional by leaving its name out of its own observation.
+    named = goal_host.history.initial(root, task["objective"])
+    outputs = set(task["files"])
+    if not any(name not in outputs and re.fullmatch("[0-9a-f]{64}", value) for name, value in named.items()):
+        return []
+    return sorted(name for path in root.rglob("*") if path.is_file()
+                  and (name := path.relative_to(root).as_posix()) not in named and name not in outputs
+                  and goal_host.history.local_name(name))
+
+
+def bind_inputs(case, project, observed, frozen, preserved):
+    """Bind every starter to the launch freeze and either the prompt or a preservation commitment."""
+    root = case / "project"
+    initial = {p.relative_to(root).as_posix(): file_sha(p) for p in root.rglob("*") if p.is_file()}
+    if initial != {k: v["sha256"] for k, v in frozen.items()} or not isinstance(observed, dict):
+        raise ValueError("unbound initial inventory")
+    if preserved and preserved_files(case) != preserved:
+        raise ValueError("changed preservation scope")
+    for name, value in initial.items():
+        if (name not in preserved or name in observed) and observed.get(name) != value:
+            raise ValueError("unbound named input")
+        if name in preserved:
+            final = project / name
+            mode = frozen[name]["mode"]
+            if (not final.is_file() or file_sha(final) != value or (final.stat().st_mode & 0o777) != mode
+                    or ((root / name).stat().st_mode & 0o777) != mode):
+                raise ValueError("changed preserved file")
+    return initial
+
+
+def observe(case, run, build, model, *, efficiency=False, repair=False, review_model=None, preserved=()):
     """The operator supplies trusted cases. Never import or execute code from the observed run."""
     if (
         case.resolve() != case
@@ -529,6 +637,14 @@ def observe(case, run, build, model, *, efficiency=False):
     ):
         raise ValueError("redirected case or run")
     task = read(case / "task.json")
+    if repair:
+        # A work item may expose the operator's one frozen syntax check.
+        # Blind downstream business commissions never receive this exception.
+        if (len(task["checks"]) != 1 or task["files"] != ["repair.txt"]
+                or task["checks"][0]["argv"] != ["PYTHON", "-BI", "check_change.py"]
+                or task["checks"][0]["inputs"] != ["check_change.py", "incident.txt"]):
+            raise ValueError("unregistered repair check")
+        task["checks"][0]["argv"][0] = sys.executable
     prompt = "/goal-loop-host:goal-loop " + task["objective"]
     row = read(run / "result.json")
     frozen = read(run / "freeze.json")
@@ -574,13 +690,10 @@ def observe(case, run, build, model, *, efficiency=False):
             or trial_route.canonical(reported, route) != [model]
         ):
             raise ValueError("unbound native provider or response identity")
-    initial = {
-        f.relative_to(case / "project").as_posix(): file_sha(f)
-        for f in (case / "project").rglob("*")
-        if f.is_file()
-    }
+    initial = bind_inputs(case, project, origin["initial_files"], frozen["initial_files"], preserved)
     if not (
-        not task["checks"]
+        (repair or not task["checks"])
+        and frozen.get("review_model") == review_model
         and task == read(run / "authorization.json")
         and frozen["authorization"] == file_sha(run / "authorization.json")
         and sent == [prompt]
@@ -617,8 +730,6 @@ def observe(case, run, build, model, *, efficiency=False):
         and identity(installed) == identity(run / "package") == build
         and tree(installed) == tree(run / "package")
         and frozen["grader"] == file_sha(case / "grade.py") == file_sha(run / "grade.py")
-        and initial == {k: v["sha256"] for k, v in frozen["initial_files"].items()}
-        and all(origin["initial_files"].get(k) == v for k, v in initial.items())
         and row["user_submissions"] == 1
         and row["permission_requests"] == sum(r["event"]["type"] == "permission_request" for r in events)
     ):
@@ -669,13 +780,25 @@ def observe(case, run, build, model, *, efficiency=False):
         for k in ["result.json", "native-ws.jsonl", "independent-result.json", "freeze.json"]
     }
     originals.update(transcript=file_sha(transcript), prompt=file_sha(start))
+    if preserved:
+        originals["preserved_files"] = digest(preserved)
+    if row["state"] != "completed" and (repair or row["state"] == "ended-without-verified-delivery"):
+        if not confirmed_nondelivery(run, row, repair=repair):
+            raise ValueError("unresolved native turn")
+        # This identifies a closed negative observation. Never put it in
+        # native_receipt.turn, which requires an actual delivery terminal.
+        originals["turn_end"] = file_sha(run / "native-turn.json")
     if calls and calls[0].startswith("entry-"):
         originals["initial_request_response"] = calls[0][6:]
-    extra = {}
+    # Include business work in the owner's elapsed total even when only
+    # correctness is scored. This is not the qualified delivery duration.
+    extra = {"observed_seconds": row.get("observed_seconds")}
+    if repair and row.get("failure_kind"):
+        extra["failure_kind"] = row["failure_kind"]
     if efficiency:
         check_efficiency(run, admission, row, terminal, events, transcript, model, route)
         received = [r["event"] for r in events if r["direction"] == "received"]
-        episode = episodes.collect(run, row, received, digest(originals), initial=initial)
+        episode = episodes.collect(run, row, received, digest(originals), initial=initial, installed=installed)
         episode.update(entry=sorted(markers), entry_calls=entry_calls)
         originals["episode"] = digest(episode)
         extra["episode"] = episode

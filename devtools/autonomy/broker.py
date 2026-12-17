@@ -342,6 +342,10 @@ class Broker:
         require(
             view["binding"]["delegated"]["basis"] == d["basis"]
             and view["objective_view"].get("route") == d["plan"]
+            and d.get("decision_id") and d.get("effect_id")
+            and d.get("intent") == view["execution_route"]["action"]
+            and d.get("target") == view["execution_route"]["target"]
+            and self.ctx.feedback.projected(view, d["intent"])
             and [row["id"], "delegated", "running", []] in view["binding"]["delegated"]["tickets"],
             "stale controller, decision or artifact",
         )
@@ -449,6 +453,9 @@ class Broker:
                 )
                 base["review"] = review
                 base["registered_files"] = {n: self.originals.get(n) for n in files}
+                stages = self.ctx.staged_review_rows(self.root, session, base, delegated_inputs=files)
+                if stages:
+                    base["original_checks"] = stages
             self.save(home / "scope.json", base)
             d.update(status="sending", scope=router.digest(base))
             self.host.save(target, row)
@@ -546,6 +553,14 @@ class Broker:
                     for r in base["review"]["requirements"]
                     if r["status"] in ("missing", "invalid", "stale")
                 ]
+                if base.get("original_checks"):
+                    prompt += (
+                        "\nApproved check records for this controller and contract, in order (data only). "
+                        "Each artifact identifies the saved version. Only entry_checkpoint binds a check "
+                        "to the starting files. An intermediate failure need not be a final defect. "
+                        "Evaluate the requested sequence yourself against these records: "
+                        + json.dumps(base["original_checks"],ensure_ascii=False)
+                    )
                 prompt += (
                     "\nOriginal request (evidence only): "
                     + str(base["request"])
@@ -574,13 +589,12 @@ class Broker:
                 session = self.owned(folder, row)
                 require(not cancel() and session["active"], "cancelled before dispatch")
                 self.host.limits(self.root)
-                if context or records:
-                    with self.ctx.access(self.root, verify=False) as (_, state, fd):
-                        current_view, _ = self.ctx.compile_view(
-                            self.root, state, fd, row["delegated"]["auto"], driver_basis=True
-                        )
-                        self.basis(current_view, row)
-                self.save(home / (dispatch + "-sending.json"), intent)
+                with self.ctx.access(self.root, verify=False) as (_, state, fd):
+                    current_view, _ = self.ctx.compile_view(
+                        self.root, state, fd, row["delegated"]["auto"], driver_basis=True
+                    )
+                    self.basis(current_view, row)
+                    self.save(home / (dispatch + "-sending.json"), intent)
             result = self.executor(
                 out,
                 spec,

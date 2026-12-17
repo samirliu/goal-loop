@@ -66,8 +66,21 @@ class ImprovementAcceptance(unittest.TestCase):
 
     def test_live_campaign_still_rejects_a_bad_product_at_final_acceptance(self):
         view, _ = self.f.request(correct=False)
-        result = self.f.execute(view, 'close', expected=2)
+        self.assertNotIn('close', view['actions'])
+        current = self.f.view()
+        self.assertNotIn('close', current['actions'])
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            context.run(self.f.project, current['revision'], 'close', True)
+        _, args = context.close_input(
+            self.f.project, self.f.state, context.store.verify_views(self.f.state),
+            dict(iteration=0), (self.f.state/'goal.md').read_text(),
+            (self.f.state/'work-plan.md').read_text())
+        result = subprocess.run(
+            ['bash', str(ROOT/'scripts/goal_ctl.sh'), *args],
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertNotIn('GATE: GO ', result.stdout)
+        self.assertIn('open-FAIL:AC-1', result.stderr)
         receipt = self.f.execute(self.f.view(), 'receipt', expected=2)
         self.assertFalse(json.loads(receipt.stdout)['completion_verified'])
 

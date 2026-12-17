@@ -49,7 +49,10 @@ class HandoffBase(unittest.TestCase):
             "--context",
             "--auto",
         ]
-        init = json.loads(subprocess.check_output(args))["context"]
+        request = getattr(self, "request", "")
+        if request:
+            args.append("--request-stdin")
+        init = json.loads(subprocess.check_output(args, input=request.encode()))["context"]
         (self.state / "goal.md").write_text(
             init["author_contract"]["template"]
             .replace("<outcome>", "Copy source into answer.")
@@ -73,7 +76,8 @@ class HandoffBase(unittest.TestCase):
             self.session,
             "codex",
             self.policy,
-            {k: dict(available=True) for k in self.policy["profiles"]},
+            {k: dict(available=True, **({"features":["fresh_context"]} if "independent_review" in self.jobs else {}))
+             for k in self.policy["profiles"]},
             self.jobs,
             executor=self.worker,
             **kw,
@@ -123,8 +127,111 @@ class HandoffBase(unittest.TestCase):
         return result
 
 
+class StagedReview(HandoffBase):
+    start_unstamped = True
+    request = ("Update only `answer` to match `source`. Verify as received before any changes, then after the update. "
+               "Use the original registered full verification of python3 check.py on each saved revision. "
+               "Automatic approval and independent review are authorized.")
+
+    def setUp(self):
+        super().setUp()
+        contract = self.state/"goal.md"
+        criterion = ("- AC-2 | Check the order of original verifications and inspect the exact answer against source. "
+                     "| check: `cat answer source` | expected: judged\n")
+        contract.write_text(contract.read_text().replace("## Approval",criterion+"\n## Approval"))
+        self.policy["nodes"] = dict(independent_review=dict(profile="first",fresh_context=True,pinned=True))
+        self.jobs = dict(independent_review=dict(inputs=["answer","source","check.py"],
+                                                instruction="Compare with the original.",must_report=True))
+
+    def worker(self,out,spec,prompt,protected,**kw):
+        self.prompts.append(prompt)
+        report = dict(verdicts=[dict(id="AC-2",artifact="answer",verdict="PASS",
+                                     observation="answer equals source at the checked revision.")])
+        result = dict(prompt_sha=router.digest(prompt),status="completed",selected=spec["model"],
+                      observed=[spec["model"]],native=dict(instance=out.name,session="worker",turn="t",events="x"),
+                      reads=["answer","source","check.py"],writes=[],tools=[],answer=json.dumps(report))
+        (out/"terminal.json").write_text(json.dumps(result))
+        return result
+
+    def test_real_map_sends_only_bound_post_approval_observations_to_review(self):
+        with self.broker():
+            self.command(self.view()["submissions"]["stamp"]["command"])
+            first = self.view()
+            self.assertEqual(first["execution_route"]["reason_code"], "required-initial")
+            self.assertNotIn("delegate_command",first)
+            self.command(first["verify_current"],2)
+            (self.project/"answer").write_text("correct")
+            self.command(self.view()["verify_current"])
+            plan=self.state/"work-plan.md"
+            plan.write_text(plan.read_text().replace("[ ]","[x]"))
+            view=self.view()
+            self.assertEqual(view["objective_view"]["route"]["node"],"independent_review")
+            self.assertIn("delegate_command",view)
+            self.obtain()
+            self.assertEqual(len(self.prompts),1)
+            rows=json.loads((self.state/ctx.VERIFICATION_FEEDBACK).read_bytes())["observations"]
+            self.assertEqual(len(rows),2)
+            self.assertIn("entry_checkpoint", rows[0])
+            self.assertEqual(rows[0]["entry_checkpoint"]["files"], rows[0]["entry_checkpoint"]["initial_files"])
+            for row in rows:
+                self.assertIn(row["id"],self.prompts[0])
+                self.assertIn(row["artifact"],self.prompts[0])
+            self.assertNotIn("method_work",self.prompts[0])
+            self.assertNotIn("execution_route",self.prompts[0])
+            session = next(s for s in view["binding"]["host_sessions"] if s.get("active"))
+            scope = dict(contract=view["binding"]["contract"],artifact=view["binding"]["artifact"])
+            history = ctx.staged_review_rows(self.project,session,scope,delegated_inputs=["answer"])
+            self.assertEqual(set(history[1]["entry_checkpoint"]["initial_files"]),{"answer"})
+            for owner,part in [(dict(session,session="other"),scope),(session,dict(scope,contract="other")),
+                               (session,dict(scope,artifact=rows[0]["artifact"]))]:
+                self.assertEqual(ctx.staged_review_rows(self.project,owner,part,delegated_inputs=["answer"]),[])
+
+    def test_same_bytes_restored_before_the_first_tool_check_do_not_prove_order(self):
+        with self.broker():
+            self.command(self.view()["submissions"]["stamp"]["command"])
+            answer=self.project/"answer"
+            answer.write_text("correct")
+            answer.write_text("wrong")
+            self.command(self.view()["verify_current"],2)
+            self.assertEqual(self.view()["evidence_gap"]["reason"],"missing-baseline")
+            self.assertEqual(self.prompts,[])
+
+    def test_late_first_check_and_restoring_bytes_cannot_fill_the_gap(self):
+        with self.broker():
+            self.command(self.view()["submissions"]["stamp"]["command"])
+            answer=self.project/"answer"
+            answer.write_text("correct")
+            self.command(self.view()["verify_current"])
+            answer.write_text("wrong")
+            view=self.view()
+            self.assertEqual(view["evidence_gap"]["reason"],"missing-baseline")
+            self.assertNotIn("delegate_command",view)
+            self.assertEqual(self.prompts,[])
+
+
 class DraftAssignment(HandoffBase):
     start_unstamped = True
+
+    def test_editor_guard_does_not_infer_worker_ownership_from_display_fields(self):
+        with self.broker():
+            session = host.active(self.state / "evidence/host", self.project)
+            allowed = self.view()
+            stale = dict(allowed, next="driver-required", delegate_command="obsolete")
+            targets = [self.project / "other"]
+            original = host.module
+            def load(name):
+                return ctx if name == "goal_context" else original(name)
+            with patch.object(host, "module", load), patch.object(ctx, "show", return_value=stale):
+                self.assertIsNone(host.before_checkpoint_edit(self.project, session, targets))
+            self.command(allowed["submissions"]["stamp"]["command"])
+            current = self.view()
+            self.assertIn("delegate_command", current)
+            current.pop("delegate_command")
+            current["next"] = "implement-or-dispatch"
+            with patch.object(host, "module", load), patch.object(ctx, "show", return_value=current):
+                self.assertIsNotNone(host.before_checkpoint_edit(self.project, session, targets))
+                current.pop("execution_route")
+                self.assertIsNotNone(host.before_checkpoint_edit(self.project, session, targets))
 
     def test_pinned_implementation_file_waits_for_delegation_even_during_drafting(self):
         self.policy["nodes"]["implementation"]["pinned"] = True
@@ -206,11 +313,21 @@ class Handoff(HandoffBase):
     def test_only_one_live_action_then_idempotent_recovery(self):
         self.release.clear()
         with self.broker() as driver:
+            selected = self.view()["execution_route"]
             old, result = self.start()
             self.assertEqual(result["status"], "pending")
             view = self.view()
             self.assertIn("collect_command", view)
             self.assertEqual(result["collect_command"], view["collect_command"])
+            self.assertEqual(selected['target'], 'AC-1')
+            self.assertTrue(ctx.feedback.permits(selected, "delegate"))
+            route = view["execution_route"]
+            self.assertEqual((route["action"], route["target"], route["ticket"]), ("wait", "AC-1", result["ticket"]))
+            self.assertEqual(view["objective_view"]["target"], "AC-1")
+            self.assertTrue(ctx.feedback.permits(route, "collect"))
+            self.assertFalse(ctx.feedback.permits(route, "delegate"))
+            row = host.get(self.state / "evidence/host", shlex.split(view['collect_command'])[6], external=True)[1]
+            self.assertEqual(row['delegated']['decision_id'], selected['decision_id'])
             session = host.active(self.state / "evidence/host", self.project)
             denied = host.before_checkpoint_edit(self.project, session, [self.project / "answer"])
             self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
@@ -292,6 +409,19 @@ class Handoff(HandoffBase):
         self.assertEqual(process.returncode, 0, errors)
         self.assertFalse((self.home / "foreground/channel").exists())
 
+    def test_changed_after_reservation_before_first_dispatch_never_calls_the_model(self):
+        with self.broker() as driver:
+            send = driver.call
+            def intervene(*args, **kwargs):
+                (self.project / "answer").write_text("user edit")
+                return send(*args, **kwargs)
+            with patch.object(driver, 'call', side_effect=intervene):
+                result = self.obtain()
+            self.assertEqual(self.calls, [])
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual((self.project / "answer").read_text(), "user edit")
+            self.assertFalse(list(driver.state.glob('*/*-sending.json')))
+
     def test_stale_file_survives_late_result(self):
         self.release.clear()
         with self.broker():
@@ -370,6 +500,13 @@ class Handoff(HandoffBase):
             result = json.loads(self.command(self.view()["collect_command"]))
             self.assertEqual(result["status"], "reconciling")
             self.assertFalse(self.calls)
+            old = self.view()["collect_command"]
+            recovered = controls.recover(self.project, "codex", self.session)
+            self.assertEqual(recovered["released_unsent"], [result["ticket"]])
+            self.assertFalse(self.calls)
+            self.assertIn("stale-context", self.command(old, 4))
+            self.assertEqual(self.obtain()["status"], "returned")
+            self.assertEqual(len(self.calls), 1)
 
     def test_pause_after_worker_return_requires_no_model_to_collect(self):
         self.release.clear()

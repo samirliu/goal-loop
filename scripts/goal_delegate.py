@@ -59,125 +59,96 @@ def operation(host, value, node):
     return host.store._hash(host.store._encode([b["verification_scope"], b["delegated"]["basis"], node]))
 
 
-def attach(host, root, value, commands, session, rows):
-    config = session.get("delegation", {})
-    driver = config.get("driver", {})
-    entry = value["objective_view"]
-    route = entry.get("route", {})
-    live = [a for a in rows if a["phase"] not in TERMINAL]
+def availability(host, value, session, rows):
+    """Report capabilities and the ledger facts. Only the controller selects a step."""
+    model = value["objective_view"].get("route", {})
+    driver = session.get("delegation", {}).get("driver", {})
+    node = model.get("node")
+    live = [row for row in rows if row["phase"] not in TERMINAL]
     host.require(len(live) <= 1, "ambiguous delegated tickets")
-    if (
-        value["paused"]
-        or value["expired"]
-        or value.get("claim_current")
-        or value["iteration_budget"]["exhausted"]
-    ):
+    bound = bool(driver and owner(session) == driver.get("owner"))
+    facts = dict(model=model, driver=bool(driver), bound=bound, capable=node in driver.get("nodes", ()))
+    if live:
+        ticket = live[0]
+        d = ticket["delegated"]
+        facts.update(bound=bound and d["owner"] == owner(session),
+                     live=dict(id=ticket["id"], nonce=ticket["nonce"], target=d.get("target"), decision_id=d.get("decision_id")))
+    elif node and driver:
+        op = operation(host, value, node)
+        rows = [r for r in rows if r.get("cancellation_basis") != "delegation-never-dispatched"]
+        previous = next((r for r in rows if r["delegated"]["operation"] == op), None)
+        if node == "implementation" and not (value.get("loop_feedback") or {}).get("observations"):
+            first = [r for r in rows if r["delegated"]["plan"]["node"] == node]
+            facts["returned_unchecked"] = any(
+                r["phase"] == "returned" and r["delegated"]["result"].get("requires_verification") for r in first
+            )
+            if first:
+                previous = first[-1]
+        if previous:
+            facts.update(duplicate=True, previous_result=previous["delegated"].get("result"))
+    return facts
+
+
+def attach(feedback, root, value, commands, availability):
+    """Render a constrained step without modifying the selected obligation or intent."""
+    decision = value["execution_route"]
+    reason = decision["reason_code"]
+    entry = value["objective_view"]
+    entry.update(action=decision["action"], target=decision["target"])
+    if decision.get("ticket"):
+        entry.update(ticket=decision["ticket"])
+        entry.pop("route", None)
+    if availability.get("duplicate"):
+        entry["last_delegation"] = availability.get("previous_result")
+    if reason == "worker-returned":
+        entry.pop("route", None)
+        value.update(next="verify-worker-result", submissions={})
+        if progress := value.get("loop_feedback"):
+            progress.update(execution_route=decision, action=decision["action"])
+            progress.pop("instruction", None)
+        for key in set(commands) - {"verify", "status"}:
+            commands.pop(key, None)
+            value["actions"].pop(key, None)
         return
     auto = ["--auto"] if value["binding"].get("auto") else []
     prefix = [sys.executable, "-I", str(HERE / "goal_context.py")]
     args = [str(root), value["revision"]]
-    stale = not driver or owner(session) != driver.get("owner")
-    if live:
-        ticket = live[0]
-        stale |= ticket["delegated"]["owner"] != owner(session)
-        if not stale:
-            value["collect_command"] = shlex.join(
-                prefix + ["collect", *args, ticket["id"] + ":" + ticket["nonce"], *auto]
-            )
-        reason = "driver-rebind-required" if stale else "wait-for-worker"
-        entry.pop("route", None)
-        entry.update(ticket=ticket["id"], action="wait")
-    elif route.get("disposition") == "wait":
-        reason = route["reason"]
-    elif route.get("disposition") == "dispatch":
-        op = operation(host, value, route["node"]) if driver else None
-        previous = next((r for r in rows if r["delegated"]["operation"] == op), None)
-        if (
-            route["node"] == "implementation"
-            and value["next"] == "implement-or-dispatch"
-            and not (value.get("loop_feedback") or {}).get("observations")
-        ):
-            # Applying the first file changes the artifact and thus the
-            # operation id. It is not a second implementation opportunity.
-            first = [r for r in rows if r["delegated"]["plan"]["node"] == "implementation"]
-            if first and any(
-                r["phase"] == "returned" and r["delegated"]["result"].get("requires_verification")
-                for r in first
-            ):
-                entry.pop("route", None)
-                entry["action"] = "verify"
-                value.update(
-                    next="verify-worker-result",
-                    submissions={},
-                    execution_route=dict(action="verify", reason_code="worker-returned"),
-                )
-                for key in set(commands) - {"verify", "status"}:
-                    commands.pop(key, None)
-                    value["actions"].pop(key, None)
-                return
-            if first:
-                previous = first[-1]
-        if previous:
-            entry["last_delegation"] = previous["delegated"].get("result")
-            reason = "inspect-worker-result"
-        elif not driver:
-            reason = "driver-required"
-        elif stale or route["node"] not in driver["nodes"]:
-            reason = "driver-rebind-required" if stale else "route-unavailable"
-        else:
-            value["delegate_command"] = shlex.join(prefix + ["delegate", *args, *auto])
-            reason = "delegate"
-    else:
-        return
-    # Only the current command is actionable. Do not leave a second path via
-    # the non-brief map, an old submit, or a bare "verify current" command.
+    if feedback.projected(value, "collect"):
+        live = availability["live"]
+        value["collect_command"] = shlex.join(prefix + ["collect", *args, live["id"] + ":" + live["nonce"], *auto])
+    elif feedback.projected(value, "delegate"):
+        value["delegate_command"] = shlex.join(prefix + ["delegate", *args, *auto])
+    elif entry.get("route"):
+        entry["route"].update(disposition="wait", reason=reason)
     commands.clear()
-    for key in (
-        "next_command",
-        "verify_current",
-        "author_contract",
-        "close_input",
-        "instruction",
-        "execution",
-        "loop_feedback",
-        "improvement",
-        "review",
-        "controller",
-        "session_end",
-        "settle_command",
-        "implementation",
-        "execution_input",
-        "begin_wave",
-    ):
+    for key in ("next_command", "verify_current", "author_contract", "close_input", "instruction", "execution",
+                "loop_feedback", "improvement", "review", "controller", "session_end", "settle_command",
+                "implementation", "execution_input", "begin_wave"):
         value.pop(key, None)
-    value.update(
-        next=reason,
-        actions={},
-        submissions={},
-        execution_route=dict(
-            action="dispatch" if reason == "delegate" else "wait",
-            reason_code=reason,
-            target=entry.get("ticket"),
-        ),
-    )
-    if reason != "delegate":
-        entry["action"] = "wait"
-        if route:
-            route.update(disposition="wait", reason=reason)
+    value.update(next=reason, actions={}, submissions={})
 
 
 def reserve(host, root, folder, session, view, limits):
     route = view["objective_view"]["route"]
+    plan = view["execution_route"]
+    feedback = host.module("goal_feedback")
+    host.require(feedback.projected(view, "delegate") and plan.get("model_plan") == feedback.decision_digest(route)
+                 and plan["target"] == view["objective_view"]["target"], "invalid delegation decision")
     identity, nonce = uuid.uuid4().hex, uuid.uuid4().hex
     op = operation(host, view, route["node"])
     current = [r for r in host.attempts(folder) if r["run"] == session["run"]]
     host.require(
-        all(r["phase"] in TERMINAL and r.get("delegated", {}).get("operation") != op for r in current),
+        all(r["phase"] in TERMINAL and (r.get("delegated", {}).get("operation") != op
+            or r.get("cancellation_basis") == "delegation-never-dispatched") for r in current),
         "live or duplicate operation",
     )
     deadline, cap, budget = limits
     delegation = dict(
         status="reserved",
+        target=plan["target"],
+        decision_id=plan["decision_id"],
+        effect_id=plan["steps"][0]["effect_id"],
+        intent=plan["intent"],
         operation=op,
         owner=owner(session),
         revision=view["revision"],
@@ -255,6 +226,7 @@ def invoke(context, project, action, revision, ticket, auto):
         with context.access(root, write=True, verify=False) as (_, state, fd):
             view, _ = context.compile_view(root, state, fd, auto)
             context.require_current_action(root, view, revision, action)
+            host.require(context.feedback.projected(view, action), "unavailable delegation step")
             if action == "delegate":
                 host.require(not ticket and view.get("delegate_command"), "not a dispatchable decision")
                 ticket = reserve(host, root, folder, session, view, limits)
@@ -270,14 +242,16 @@ def invoke(context, project, action, revision, ticket, auto):
     result = exchange(driver["address"], action, ticket)
     if result.get("status") == "pending":
         current = context.show(root, auto)
-        if current.get("collect_command") and current["objective_view"].get("ticket") == result["ticket"]:
+        if (context.feedback.projected(current, "collect") and current.get("collect_command")
+                and current["objective_view"].get("ticket") == result["ticket"]):
             result.update(
                 collect_command=current["collect_command"],
                 instruction="Run collect_command once to subscribe to this ticket. Do not poll or edit.",
             )
     elif result.get("status") == "returned" and result.get("result", {}).get("requires_verification"):
         current = context.show(root, auto)
-        if current.get("next") == "verify-worker-result" and current.get("verify_current"):
+        if (context.feedback.selected(current, "verify") and current["execution_route"]["reason_code"] == "worker-returned"
+                and current.get("verify_current")):
             result.update(
                 verify_current=current["verify_current"],
                 instruction="The worker file is staged. Run verify_current before deciding what remains.",

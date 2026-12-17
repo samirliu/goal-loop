@@ -1,10 +1,15 @@
 """Pure node routing. A plan never authorizes tools or changes the Gate."""
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+
+_spec = importlib.util.spec_from_file_location('projection_feedback', Path(__file__).with_name('goal_feedback.py'))
+feedback = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(feedback)
 
 NODES = set(
     "triage diagnosis objective architecture implementation mechanical test_design method_proposal independent_review adjudication evaluation".split()
@@ -228,65 +233,31 @@ def resolve(node, binding, policy, capabilities, observations):
 
 
 def view(value, config):
-    action = value["next"]
     if config.get("mode", "deliver") not in ("deliver", "improve"):
         raise ValueError("a business stage must be finite")
-    # Feedback can outlive the exact state which prompted a review.
-    controlled = value.get("claim_current") or value["expired"] or value["paused"]
-    review = value.get("submissions", {}).get("close", {}).get("review")
-    if (
-        action.startswith("review-")
-        and isinstance(review, dict)
-        and (
-            review.get("prepare_command")
-            or config.get("driver")
-            and not review.get("coverage")
-            and any(
-                r.get("status") in ("missing", "invalid", "stale") for r in review.get("requirements", [])
-            )
-        )
-    ):
-        action = "request-review"
-    node = {
-        "implement-or-dispatch": "implementation",
-        "repair-open-check": "implementation",
-        "author-contract-and-smoke": "objective",
-        "diagnose-one-open-check": "diagnosis",
-        "change-approach-on-open-check": "diagnosis",
-        "request-review": "independent_review",
-    }.get(action)
-    # This projection may narrow a decision, never invent a second one from an
-    # older map. Keep the adapter's spelling for compatible legacy commands.
     decision = value.get("execution_route") or {}
     selected = decision.get("action")
-    allowed = {
-        "implement-or-dispatch": ("continue",),
-        "repair-open-check": ("repair",),
-        "diagnose-one-open-check": ("diagnose",),
-        "change-approach-on-open-check": ("change-approach",),
-        "request-review": ("request-review", "review"),
-    }
-    feedback = value.get("loop_feedback") or {}
-    # A fresh stamped plan can have no observations at all. There is no
-    # previous judgment to reuse, so dispatch from the plan alone. A real
-    # observation about another revision must still suppress routing.
-    initial = (
-        action == "implement-or-dispatch"
-        and value["stamped"]
-        and value.get("pending")
-        and not decision
-        and feedback.get("action") == "observe"
-        and feedback.get("observations") == 0
-        and feedback.get("source") is None
-    )
-    stale = feedback.get("artifact_current") is False and not initial
+    review = value.get("submissions", {}).get("close", {}).get("review") or {}
+    node = {
+        "implement": "implementation",
+        "repair": "implementation",
+        "prepare": "objective",
+        "diagnose": "diagnosis",
+        "change-approach": "diagnosis",
+        "request-review": "independent_review",
+        "review": "independent_review",
+    }.get(selected)
+    if node == "independent_review" and not (
+        review.get("prepare_command") or config.get("driver") and not review.get("coverage")
+        and any(r.get("status") in ("missing", "invalid", "stale") for r in review.get("requirements", []))
+    ):
+        node = None
     if (
-        controlled
+        value.get("claim_current") or value["expired"] or value["paused"]
         or value["iteration_budget"]["exhausted"]
-        or stale
-        or decision.get("mode") in ("crew", "trial")
-        or decision.get("method_id")
-        or (decision and selected not in allowed.get(action, ()))
+        or decision.get("mode") in ("crew", "trial", "reuse") or decision.get("method_id") or decision.get("diagnostic_id")
+        or (value.get("loop_feedback") or {}).get("artifact_current") is False and selected != "implement"
+        or not feedback.projected(value, selected)
     ):
         node = None
     binding = value["binding"]
@@ -314,7 +285,7 @@ def view(value, config):
         criteria=value["acceptance"],
         contract=binding["contract"],
         request_refs=refs,
-        action=selected or action,
+        action=selected or "wait",
         target=decision.get("target"),
     )
     if node and config.get("routing"):

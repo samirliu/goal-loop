@@ -17,6 +17,85 @@ class LossEvidence(unittest.TestCase):
         native_build_verified=True,
     )
 
+    def test_recurring_controller_rejections_are_observed_before_a_reproducer_exists(self):
+        project = Path("/run/project")
+        def request(text, program="/run/package/scripts/goal_host.py", verb="prepare-review"):
+            cmd = f"python3 -I {program} {verb} /run/project {'c'*64} --auto"
+            return ("Bash", dict(command=cmd), "Exit code 4\nGOAL_HOST: ERROR " + text, True)
+
+        def losses(*values):
+            return list(episodes.tool_losses(project, self.row, "src", dict(enumerate(values))))
+
+        known = request("no current independent review to dispatch")
+        new = request("unseen failure with private filename")
+        self.assertFalse(losses(known))
+        self.assertFalse(losses(known, new))
+        self.assertFalse(losses(known, request("no current independent review to dispatch", "/tmp/goal_host.py")))
+        self.assertFalse(losses(known, (*known[:3],False)))
+        extra = ("Bash",dict(command=known[1]["command"]+" && echo done"),*known[2:])
+        self.assertFalse(any(item["replay"] for item in losses(known, extra)))
+        malformed = ("Bash",dict(command=known[1]["command"].replace("c"*64,"other")),*known[2:])
+        self.assertFalse(any(item["replay"] for item in losses(malformed, malformed)))
+        # The error survives a better explanation. A message change cannot
+        # make unchanged retry behaviour disappear in a later assessment.
+        changed = losses(request("no current independent review to dispatch Repair the cited defect."),
+                         request("no current independent review to dispatch Use the current evidence."))
+        self.assertEqual([r["replay"] for r in changed],["unavailable-review"]*2)
+        self.assertEqual([r["decision"] for r in changed], [r["decision"] for r in losses(known,known)])
+        self.assertFalse(losses(known,request("no current independent review to dispatcher")))
+        for calls, replay in [((known,known), "unavailable-review"), ((new,new),None)]:
+            observed = losses(*calls)
+            self.assertEqual(len(observed),2)
+            self.assertEqual(len({r["decision"] for r in observed}),2)
+            self.assertEqual({r["replay"] for r in observed}, {replay})
+            self.assertEqual(len({r["submission"] for r in observed}),1)
+            self.assertNotIn("private filename",json.dumps(observed))
+            self.assertNotIn("/run/",json.dumps(observed))
+
+    def test_edit_wire_default_can_only_account_for_an_omitted_false(self):
+        args = dict(file_path="notes", old_string="first", new_string="second")
+        events = [
+            dict(type="tool_use_complete", toolUseId="a", toolName="Edit", input=args),
+            dict(type="tool_result", toolUseId="a", content="saved", isError=False),
+        ]
+
+        def join(**changes):
+            use = dict(type="tool_use", id="a", name="Edit", input=dict(args, **changes))
+            reply = dict(type="tool_result", tool_use_id="a", content="saved")
+            transcript = "\n".join(json.dumps(dict(type=t, sessionId="s", message=dict(content=[b])))
+                                    for t,b in [("assistant",use), ("user",reply)])
+            return episodes.interactions(events, transcript, "s")
+
+        self.assertIn("a", join(replace_all=False))
+        for change in [dict(replace_all=True), dict(replace_all=0), dict(replace_all=False, old_string="other"),
+                       dict(replace_all=False, extra=False)]:
+            self.assertFalse(join(**change))
+
+    def test_truncated_model_turn_is_visible_without_nominating_a_route_or_a_repair(self):
+        row = dict(self.row, state="native-error", failure_kind="output-limit", independent_pass=True,
+                   original_gate=None, qualified=False)
+        error = dict(type="error", code="max_output_tokens", message="private fragment")
+        done = dict(type="message_complete")
+        events = [error, done]
+        def evidence(stream=events, **overrides):
+            return list(episodes.terminal_losses(dict(row, **overrides), "frozen", events=stream))
+
+        observed = evidence()
+        self.assertEqual(len(observed), 1)
+        record, = observed
+        self.assertEqual((record["kind"], record["phase"], record["defect"]),
+                         ("delivery", "execution", "native-output-limit"))
+        self.assertIsNone(record["replay"])
+        self.assertNotIn("private fragment", json.dumps(record))
+        self.assertEqual(episodes.ledger(observed * 2)["independent_submissions"], {"native-output-limit": 1})
+        self.assertIsNone(evaluate.select(observed, set()))
+        for stream in (None, [], [error], [done], [error, error, done], [dict(error, errorStatus=429), done],
+                       [dict(error, type="tool_result"), done], [dict(error, code="insufficient_quota"), done]):
+            self.assertFalse(evidence(stream))
+        self.assertFalse(evidence(state="completed"))
+        self.assertFalse(evidence(original_gate=True))
+        self.assertFalse(evidence(failure_kind="unknown"))
+
     def test_disagreement_and_intervention_can_coexist_and_unknowns_stay_unknown(self):
         row = dict(self.row, original_gate=True, independent_pass=False, extra_interventions=1)
         losses = list(episodes.terminal_losses(row, "frozen"))
@@ -80,6 +159,29 @@ class LossEvidence(unittest.TestCase):
         lines[0]["message"]["content"][0]["input"] = {"command": "foreign"}
         with self.assertRaisesRegex(ValueError, "conflicting"):
             observed(events)
+
+    def test_failed_delivery_before_bookkeeping_keeps_distinct_decisions_without_raw_paths(self):
+        project = Path("/lab/project")
+        revision = "4"*64
+        command = f"python3 -I /lab/package/scripts/goal_context.py submit /lab/project {revision} deliver --review-note ok"
+        result = "Exit code 4\nCTL: ERROR missing-claimed-file:Private Report.md (work-plan [x] names paths)"
+        call = ("Bash", {"command":command}, result, True)
+        calls = dict(first=call, second=call)
+        rows = list(episodes.tool_losses(project, self.row, "distinct", calls))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({r["revision"] for r in rows}, {revision})
+        self.assertEqual(episodes.ledger(rows*2)["independent_submissions"], {"missing-claimed-file":1})
+        self.assertEqual(episodes.history_counts(rows*2),
+                         {"missing-claimed-file": {"decisions": 2, "independent_submissions": 1}})
+        self.assertNotIn("Private", json.dumps(rows))
+        self.assertTrue(all(r["replay"] is None for r in rows))
+        for bad in (command.replace("/lab/package", "/other"), command.replace("/lab/project", "/foreign"),
+                    command.replace("deliver", "stamp"), command.replace(revision, "wrong"), "echo error"):
+            self.assertFalse(list(episodes.tool_losses(project, self.row, "proof",
+                                                      dict(call=("Bash", {"command":bad}, result, True)))))
+        for text, failed in ((result, False), (result.replace("ERROR", "WARN"), True), ("note "+result, True)):
+            self.assertFalse(list(episodes.tool_losses(project, self.row, "proof",
+                                                      dict(call=("Bash", call[1], text, failed)))))
 
     def test_same_version_failure_uses_named_cases_and_real_tool_ids(self):
         def event(index, artifact="v1", failed=("one", "two")):
@@ -176,6 +278,15 @@ class LossEvidence(unittest.TestCase):
                 self.assertEqual(result["followup_tool_turns"], len(set(turns)) - 1)
                 self.assertEqual(result["evidence_only_turns"], only)
             self.assertIsNone(observe(*sample(dict(receipt, project_texts={"answer": dict(shown, text="forged")}))))
+            check = ".goal/checks/reusable.py"
+            attached = dict(receipt, project_texts={check:shown})
+            worker["sources_shown"][check] = shown["sha256"]
+            self.assertIsNone(observe(*sample(attached)))
+            worker["review"].update(request="Include "+check, coverage=True, process_basis="frozen")
+            self.assertIsNone(observe(*sample(attached)))
+            worker["review_versions"] = {check:shown["sha256"]}
+            self.assertEqual(observe(*sample(attached))["requested_checks"], 1)
+            self.assertEqual(observe(*sample())["requested_checks"], 0)
             self.assertIsNone(observe(transcript, events[:-1]))
             self.assertIsNone(observe(transcript.replace("cold", "stranger"), events))
             events[-1]["parentToolUseId"] = "other"
@@ -239,6 +350,84 @@ class LossEvidence(unittest.TestCase):
             complete = dict(initial=True, reader=dict(proof="bound", tools=1, inline=True, reads=0))
             observed["reviews"].append(complete)
             self.assertIsNone(actions.review_counts({"case": dict(episode=observed)}))
+
+    def test_work_plan_gap_requires_an_uncited_original_obligation_and_the_bound_return(self):
+        from tempfile import TemporaryDirectory
+        from scripts import goal_host, goal_quality
+        from scripts.goal_model_route import digest
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            requirement = "Mention both reports in the work plan."
+            gap = dict(requirement=requirement, verdict="UNVERIFIABLE", artifact=None, observation="Missing.")
+            reply = dict(agentId="reviewer", content=json.dumps(dict(coverage=[gap])))
+            sha = digest(reply)
+            path = root / "review-return-one.json"
+            goal_host.save(path, dict(version=1, ticket="one", result=reply, return_sha256=sha))
+            result = dict(return_sha256=sha, coverage=[gap])
+            scope = dict(request=requirement)
+            worker = dict(id="one", receipts=[sha], agent_id="reviewer", review=scope, review_result=result)
+            def observed(dispatch=None, **change):
+                item = dict(worker, **change)
+                item["review_binding"] = goal_quality.review_binding(item)
+                return episodes.missing_plan_evidence(root, item, dispatch or {})
+            self.assertTrue(observed())
+            self.assertFalse(observed(dispatch={"plan_files":[]}))
+            self.assertFalse(observed(review=dict(scope, plan_files=[])))
+            self.assertFalse(observed(review=dict(request="Another objective.")))
+            self.assertFalse(observed(agent_id="another"))
+            self.assertFalse(observed(stale_return=sha))
+            self.assertFalse(observed(receipts=[]))
+            for change in (dict(artifact="source.txt"), dict(verdict="PASS"), dict(requirement="work plan"),
+                           dict(observation="Rewritten.")):
+                self.assertFalse(observed(review_result=dict(result, coverage=[dict(gap, **change)])))
+            path.unlink()
+            self.assertFalse(observed())
+
+    def test_plan_omission_requires_an_output_bound_only_through_the_frozen_plan(self):
+        from scripts import goal_quality
+
+        path, sha = "目录/Final chapters.json", "a"*64
+        request = "List 目录/Final chapters.json in the work plan."
+        scope = dict(request=request, plan_files=[])
+        worker = dict(review=scope, review_versions={path: sha}, sources_shown={path: sha},
+                      review_history="review-process.jsonl")
+        def omitted(*, files=None, dispatch=None, **updates):
+            item = dict(worker, **updates)
+            item["review_binding"] = goal_quality.review_binding(item)
+            return episodes.omitted_assignment(item, dict(plan_files=[]) if dispatch is None else dispatch,
+                                               {path: sha} if files is None else files)
+        self.assertTrue(omitted())
+        assignments = [dict(task="T1", files=[path])]
+        self.assertFalse(omitted(review=dict(scope, plan_files=assignments),
+                                 dispatch=dict(plan_files=assignments)))
+        for malformed in (["notes"], [dict(task="T1")], [dict(task="T1", files=path)],
+                          [dict(task="T1", files=[".goal/work-plan.md"])]):
+            self.assertFalse(omitted(review=dict(scope, plan_files=malformed),
+                                     dispatch=dict(plan_files=malformed)))
+        for case in (dict(dispatch={}), dict(dispatch=dict(plan_files=assignments)), dict(files={}),
+                     dict(files={path:"b"*64}), dict(review_versions={}), dict(sources_shown={}),
+                     dict(review_history=None), dict(review_index={"files":[path]}),
+                     dict(review=dict(scope, request="Another work plan.")),
+                     dict(review=dict(scope, request_files=[path])),
+                     dict(review=dict(scope, support=dict(sources={path:sha})))):
+            self.assertFalse(omitted(**case))
+        self.assertFalse(episodes.omitted_assignment(dict(worker, review_binding="changed"),
+                                                     dict(plan_files=[]), {path:sha}))
+
+    def test_entry_omission_needs_a_named_new_delivery_and_a_recorded_tail(self):
+        name = '出刊 资料/正式 书单.json'
+        origin = dict(request='保存「'+name+'」。', initial_files={'书单.json':'missing'})
+        files = {'desk.md':{'sha256':'b'*64}}
+        row = dict(self.row, files={name:'a'*64}, independent_pass=True)
+        self.assertTrue(episodes.missed_entry_path(origin, files, row))
+        for missing in (dict(request=name), dict(initial_files={}), dict(initial_files={name:'missing'}),
+                        dict(initial_files={'书单.json':'missing', name:'a'*64})):
+            self.assertFalse(episodes.missed_entry_path(dict(origin, **missing), files, row))
+        self.assertFalse(episodes.missed_entry_path(origin, None, row))
+        self.assertFalse(episodes.missed_entry_path(origin, {name:{}}, row))
+        self.assertFalse(episodes.missed_entry_path(origin, files, dict(row, independent_pass=None)))
+        self.assertFalse(episodes.missed_entry_path(origin, files, dict(row, files={})))
 
     def test_supplement_requires_the_same_scope_and_both_native_returns(self):
         from tempfile import TemporaryDirectory
@@ -423,10 +612,18 @@ class Recovery(unittest.TestCase):
                     ("repair-original-request", "failed", "Repair"),
                 ]:
                     show.return_value = dict(
-                        next=step, submissions=dict(close=dict(review=dict(coverage=dict(status=status))))
+                        next=step, submissions=dict(close=dict(review=dict(coverage=dict(status=status)))),
+                        execution_route=goal_feedback.decide(dict(original_review=dict(status=status))),
                     )
                     result = submit("yes")["hookSpecificOutput"]
                     self.assertEqual(result["permissionDecision"], "deny")
                     self.assertIn(instruction, result["permissionDecisionReason"])
+                    show.return_value["next"] = "review-and-submit-close"
+                    show.return_value["next_command"] = "obsolete-delivery"
+                    self.assertEqual(submit("yes")["hookSpecificOutput"], result)
+                    show.return_value.pop("execution_route")
+                    stale = submit("yes")["hookSpecificOutput"]
+                    self.assertEqual(stale["permissionDecision"], "deny")
+                    self.assertNotIn("obsolete-delivery", stale["permissionDecisionReason"])
                 show.return_value = dict(next="review-and-submit-close", submissions=dict(close={}))
                 self.assertIsNone(submit("yes"))

@@ -54,7 +54,7 @@ class LocalTrial(unittest.TestCase):
             report = improve.evaluate(root)
         self.assertEqual(report['status'], 'enabled')
 
-    def start_ordinary(self, expected=None):
+    def start_ordinary(self, expected=None, *, delivered=True):
         task = ordinary.ContextActions()
         task.setUp()
         self.addCleanup(task.doCleanups)
@@ -68,14 +68,26 @@ class LocalTrial(unittest.TestCase):
         receipt = task.state/'evidence/verification-feedback.json'
         baseline = json.loads(receipt.read_bytes())['observations'][-1]
         self.qualify(task.project, baseline, expected)
-        check = task.execute(task.view(), 'verify', expected=2)
+        view = task.view()
+        command = view['actions']['verify']['command']
+        fixture.host.hook(dict(cwd=str(task.project), session_id='local-diagnostic', tool_name='Bash',
+            tool_use_id='diagnostic-check', tool_input=dict(command=command), hook_event_name='PreToolUse'), 'claude')
+        check = task.execute(view, 'verify', expected=2)
         summary = next(json.loads(line.removeprefix('CONTEXT: FEEDBACK ')) for line in check.stdout.splitlines()
                        if line.startswith('CONTEXT: FEEDBACK '))
         self.assertIn('Read "source.txt" to diagnose AC-1', summary['instruction'])
         self.assertIn('Read "source.txt"', task.view()['local_trial']['next'])
+        if delivered:
+            fixture.host.hook(dict(cwd=str(task.project), session_id='local-diagnostic', tool_name='Bash',
+                tool_use_id='diagnostic-check', tool_input=dict(command=command),
+                hook_event_name='PostToolUseFailure', tool_response={'stdout':check.stdout}), 'claude')
+            self.assertEqual(json.loads(receipt.read_bytes())['observations'][-1]['local_trial']['delivery']['call'],
+                             'diagnostic-check')
         return task, receipt
 
-    def action(self, task, kind, name, content=None, *, response='ok', inputs=None):
+    def action(self, task, kind, name, content=None, *, response=None, inputs=None):
+        if response is None:
+            response = (task.project/name).read_text() if kind == 'Read' else 'ok'
         tool_input = {'file_path':name, **(inputs or {})}
         if kind == 'Write' and content is not None:
             tool_input.setdefault('content', content)
@@ -100,6 +112,33 @@ class LocalTrial(unittest.TestCase):
         choices = [row['local_trial'] for row in records if row.get('local_trial')]
         self.assertEqual(len(choices), 1)
         return task, choices[0]
+
+    def test_qualified_diagnostic_for_an_open_sibling_cannot_displace_the_primary(self):
+        task = ordinary.ContextActions()
+        task.setUp()
+        self.addCleanup(task.doCleanups)
+        task.project = task.project.resolve()
+        task.state = task.project/'.goal'
+        (task.project/'detail.py').write_text(
+            'from pathlib import Path\n'
+            'bad = Path("answer").read_text() != "correct"\n'
+            'if bad: print(\'GOAL_DIAG {"case":"b","expected":"correct","actual":"wrong"}\')\n'
+            'print("GOAL_CASES all=b failed=" + ("b" if bad else "-"))\n'
+            'raise SystemExit(bad)\n')
+        task.initialize(extra_checks='- AC-2 | answer detail | check: `python3 detail.py` | expected: exit=0\n')
+        fixture.host.begin(task.project, 'claude', 'local-diagnostic')
+        (task.project/'source.txt').write_text('correct')
+        (task.project/'answer').write_text('wrong')
+        task.execute(task.view(), 'verify', expected=2)
+        receipt = task.state/'evidence/verification-feedback.json'
+        baseline = json.loads(receipt.read_bytes())['observations'][-1]
+        self.qualify(task.project, baseline)
+        reply = task.execute(task.view(), 'verify', expected=2)
+        row = json.loads(receipt.read_bytes())['observations'][-1]
+        self.assertEqual(row['focus']['criterion'], 'AC-2')
+        self.assertEqual(row['execution_route']['target'], 'AC-2')
+        self.assertNotIn('local_trial', row)
+        self.assertNotIn('to diagnose AC-1', reply.stdout)
 
     def test_ordinary_actual_use_and_gain_continue_to_original_gate(self):
         task, trial = self.ordinary_result(read=True)
@@ -126,6 +165,19 @@ class LocalTrial(unittest.TestCase):
         self.assertEqual(trial['result']['status'], 'unused')
         state = task.state/'proposals/policy'
         self.assertEqual(improve.uses(task.project, state, improve.engine.enabled_policy(state)), [])
+
+    def test_unreturned_diagnostic_or_unrelated_read_text_cannot_promote_a_repair(self):
+        for delivered in (False, True):
+            with self.subTest(returned=delivered):
+                task, receipt = self.start_ordinary(delivered=delivered)
+                self.action(task, 'Read', 'source.txt', response='ok' if delivered else 'correct')
+                self.action(task, 'Write', 'answer', 'correct')
+                task.execute(task.view(), 'verify')
+                rows = json.loads(receipt.read_bytes())['observations']
+                trial = next(row['local_trial'] for row in rows if row.get('local_trial'))
+                self.assertEqual(rows[-1]['open_checks'], [])
+                self.assertNotIn('read', trial)
+                self.assertNotEqual(trial['result']['status'], 'adopted')
 
     def test_successful_read_with_discarded_result_does_not_count_as_use(self):
         _, trial = self.ordinary_result(read=True, expected='candidate prediction')
@@ -221,7 +273,12 @@ class LocalTrial(unittest.TestCase):
         self.assertIn('AC-1|FAIL', task.run_check_tool(group).stdout)
         baseline = registered.delivery.current(task.root)['decisions'][-1]
         self.qualify(task.root, baseline)
-        self.assertIn('Read "source.txt" to diagnose AC-1', task.run_check_tool(group).stdout)
+        returned = task.run_check_tool(group, 'registered-diagnosis')
+        self.assertIn('Read "source.txt" to diagnose AC-1', returned.stdout)
+        task.hook('PostToolUseFailure', tool_name='Bash', tool_use_id='registered-diagnosis',
+                  tool_input=dict(command=group), tool_response=dict(stdout=returned.stdout))
+        self.assertEqual(registered.delivery.current(task.root)['decisions'][-1]['local_trial']['delivery']['call'],
+                         'registered-diagnosis')
         for kind, name in (('Read', 'source.txt'), ('Write', 'cli.py')):
             payload = dict(tool_name=kind, tool_use_id='local-'+kind, tool_input={'file_path':name})
             if kind == 'Write':
@@ -229,7 +286,7 @@ class LocalTrial(unittest.TestCase):
             self.assertEqual(task.hook('PreToolUse', **payload), {})
             if kind == 'Write':
                 task.artifact.write_text('print("fixed")\n')
-            task.hook('PostToolUse', **payload, tool_response='ok')
+            task.hook('PostToolUse', **payload, tool_response=(task.root/name).read_text() if kind == 'Read' else 'ok')
         checked = task.run_check_tool(group)
         self.assertEqual(checked.returncode, 0, checked.stdout+checked.stderr)
         self.assertIn('Local diagnostic trial adopted', checked.stdout)

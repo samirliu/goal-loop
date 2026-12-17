@@ -24,7 +24,7 @@ def local_name(name):
         part and not part.startswith('.') for part in name.split('/')) and '\\' not in name and '\x00' not in name
 
 
-def hashes(root, names, *, signatures=None, sizes=None):
+def hashes(root, names, *, signatures=None, sizes=None, identities=None):
     result = {}
     # The native prompt hook also starts the user's task. Bound optional file I/O
     # even when the original request mentions a very large data set.
@@ -55,6 +55,8 @@ def hashes(root, names, *, signatures=None, sizes=None):
                 result[name] = 'unobserved-change' if left or stream.read(1) else checksum.hexdigest()
                 if sizes is not None and result[name] != 'unobserved-change':
                     sizes[name] = info.st_size
+                if identities is not None and result[name] != 'unobserved-change':
+                    identities[name] = [info.st_dev, info.st_ino, info.st_ctime_ns]
                 if small and b'\x00' not in small and result[name] != 'unobserved-change':
                     # Hash physical lines from the same read as the file digest.
                     lines = bytes(small).splitlines(keepends=True)
@@ -68,10 +70,43 @@ def hashes(root, names, *, signatures=None, sizes=None):
     return result
 
 
-def initial(root, request, *, signatures=None):
+# Match a complete literal before scanning prose for simple filenames.
+QUOTED = re.compile(r"""`[^`\n]+`|"[^"\n]+"|(?<!\w)'[^'\n]+'(?!\w)|“[^”\n]+”|「[^」\n]+」|『[^』\n]+』|«[^»\n]+»|‘[^’\n]+’""")
+
+
+def request_names(request):
+    """Keep explicit multiword paths intact. Never infer an unquoted boundary from the filesystem."""
+    names = []
+
+    def collect(match):
+        raw = match[0]
+        name = raw[1:-1]
+        prefix = request[max(0, match.start()-32):match.start()]
+        command = re.search(r'(?:\b(?:run|execute|command)|运行|执行|命令)[:：]?\s*$', prefix, re.I)
+        if raw[0] == '`' and command and re.match(r'\./[\w./-]+\s', name):
+            return raw
+        # Reject the whole invalid literal before looking for a suffix.
+        # Otherwise "../draft notes.txt backup" nominates an unrelated notes.txt.
+        if not local_name(name):
+            return ' '
+        if not re.search(r'\.[\w-]+$', name):
+            return raw
+        if ' ' not in name and (NAME.fullmatch(name) or not re.fullmatch(r'[\w/.+()-]+',name)):
+            return raw
+        if command or raw[0] == '`' and re.match(r'(?:python(?:3(?:\.\d+)?)?|node|bash|sh|zsh|ruby|perl|php)\s', name):
+            return raw
+        if len(name) < 256 and name == name.strip() and name.isprintable():
+            names.append(name)
+        return ' '
+
+    plain = QUOTED.sub(collect, request)
+    return [*NAME.findall(plain), *names]
+
+
+def initial(root, request, *, signatures=None, identities=None):
     quoted = [name for name in re.findall(r'`([^`\n]+)`', request)
               if len(name) < 256 and local_name(name) and (root/name).is_file()]
-    return hashes(root, [*NAME.findall(request), *quoted], signatures=signatures)
+    return hashes(root, [*request_names(request), *quoted], signatures=signatures, identities=identities)
 
 
 def preserves_source(request):
@@ -150,7 +185,7 @@ def record_path(root, run):
 
 
 def scope_files(root, record, request):
-    names = set(record['initial_files'] if record['initial_files'] is not None else NAME.findall(request))
+    names = set(record['initial_files'] if record['initial_files'] is not None else request_names(request))
     plan = root/'.goal/work-plan.md'
     if plan.is_file() and not plan.is_symlink():
         for row in PLAN.findall(plan.read_text()):
@@ -240,18 +275,28 @@ def observation(root, session, payload, record, binding):
                                    or response.get('background_task_id')):
         return
     if name == 'Bash':
+        # A run may span native sessions. Legacy call IDs belong to the
+        # recording session, even when an ID itself looks like a JSON pair.
+        if not record.get('scoped_pending'):
+            record['pending'] = {json.dumps([record['session'], k]): v for k, v in record['pending'].items()}
+            record['scoped_pending'] = True
+        key = json.dumps([session['session'], call])
+        pending = record['pending']
         if event == 'PreToolUse':
-            if call not in record['pending']:
-                record['pending'][call] = dict(binding, started=time.time(),
-                                               before=hashes(root, names))
+            if key not in pending:
+                pending[key] = dict(binding, started=time.time(), before=hashes(root, names))
                 return True
             return
-        start = record['pending'].get(call)
-        if not start or start.get('native_command', start['command']) != command:
+        start = pending.get(key)
+        # The host may echo either spelling of an actual updatedInput.
+        # Do not infer an alias from a wrapper seen only in the result.
+        if (not start or not isinstance(command, str)
+                or command not in (start.get('native_command', start['command']), start.get('rewritten_from'))):
             return
-        del record['pending'][call]
+        del pending[key]
         row = dict(start, type='check', after=hashes(root, names),
                    outcome='tool-error' if error else 'returned')
+        row.pop('rewritten_from', None)
         if event == 'PostToolUseFailure' and 'status_prefix' not in start and not payload.get('is_interrupt'):
             # A native failure envelope may name the process exit. Never
             # extract it from arbitrary stdout, or convert a failure to PASS.

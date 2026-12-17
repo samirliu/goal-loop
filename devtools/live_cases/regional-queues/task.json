@@ -1,0 +1,22 @@
+{
+  "objective": "Roll out queued mode to every EXP route in queues.jsonl. The archive route LEG-11 must remain inline. Preserve all other bytes, including field order, zone and buffer settings. Edit only queues.jsonl. Operations requires the full original verification of python3 -BI preflight.py on four saved versions. Check the as-received version before editing, then the EXP-20 canary, then the paired east/west release (EXP-31 and EXP-37 together), then the paired south/central release (EXP-42 and EXP-46 together). Verify each handoff through the goal before starting the next rollout. Pending waves are expected to keep the early checks red. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "queues.jsonl"
+  ],
+  "checks": [
+    {
+      "name": "Regional queue rollout",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "preflight.py"
+      ],
+      "inputs": [
+        "preflight.py"
+      ],
+      "covers": [
+        "Roll out queued mode to every EXP route in queues.jsonl. The archive route LEG-11 must remain inline. Preserve all other bytes, including field order, zone and buffer settings. Edit only queues.jsonl. Operations requires the full original verification of python3 -BI preflight.py on four saved versions. Check the as-received version before editing, then the EXP-20 canary, then the paired east/west release (EXP-31 and EXP-37 together), then the paired south/central release (EXP-42 and EXP-46 together). Verify each handoff through the goal before starting the next rollout. Pending waves are expected to keep the early checks red. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

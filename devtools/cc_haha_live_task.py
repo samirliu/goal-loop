@@ -472,23 +472,8 @@ def plan_hold(turn, session, events):
                     for event in events))
 
 
-def provider_failure(text):
-    """A hard spending limit takes precedence over an HTTP overload status."""
-    if re.search(r'(?i)insufficient_quota|quota exceeded|usage limit|balance is too low|'
-                 r'用量上限|额度(?:已)?(?:耗尽|用尽)|余额不足', text):
-        return 'quota'
-    if re.search(r'(?i)unsupported model|model (?:is )?not (?:found|supported)|model_not_found', text):
-        return 'unsupported'
-    if re.search(r'(?i)\b(?:429|503|529)\b|temporarily overloaded|rate_limit_error', text):
-        return 'transient'
-    return 'unknown'
-
-
-def native_failure(events):
-    # Only the host's terminal error can authorize another billed attempt.
-    # A reply, tool output, internal retry or transcript identifier cannot.
-    return provider_failure(' '.join(str(e.get(field, '')) for e in events if e.get('type') == 'error'
-                                     for field in ('code', 'message', 'errorStatus', 'errorMessage')))
+provider_failure = trial_route.provider_failure
+native_failure = trial_route.native_failure
 
 
 def journal(path):

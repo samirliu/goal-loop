@@ -25,6 +25,9 @@ spec = importlib.util.spec_from_file_location('crew_budget', Path(__file__).with
 budget = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(budget)
 store = budget.store
+spec = importlib.util.spec_from_file_location('crew_feedback', Path(__file__).with_name('goal_feedback.py'))
+feedback = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(feedback)
 boot = functools.lru_cache(maxsize=1)(budget.boot_identity)
 STAGES = {'coordination', 'join', 'conflict', 'revalidation', 'recovery'}
 ID = re.compile(r'^[0-9a-f]{32}$')
@@ -392,7 +395,7 @@ def controller(state):
     for path in sorted((state/'evidence/host').glob('session-*.json')):
         session = receipt(path)
         if session.get('run')==run and session.get('active'):
-            sessions.append({k:session.get(k) for k in ('backend','session','run','codex_hooks','generation','capacity')})
+            sessions.append({k:session.get(k) for k in ('backend','session','run','binding_id','codex_hooks','generation','capacity')})
     desktop = state/'evidence/host/desktop-delivery.json'
     generation = (receipt(desktop).get('turn') or {}).get('generation') if desktop.is_file() else None
     return dict(run=run,control=control,sessions=sessions,generation=generation)
@@ -402,6 +405,15 @@ def ready_jobs(value):
     return [task for task,row in value['jobs'].items() if row['adopted'] is None and
             row['dispatch'] is None and row['returned'] is None and
             all(value['jobs'][d]['adopted'] is not None for d in value['edges'][task])]
+
+
+def covered_jobs(state, graph):
+    path = store._close_path(state, 'work-plan.md')
+    if not path.is_file():
+        return False
+    scopes = re.findall(r'^- \[[ x]\] (T[0-9]+)\b[^\n]*?\bfiles[=:] *([^|\n]+)',path.read_text(),re.M)
+    return all([set(f.strip() for f in files.split(',')) for task,files in scopes if task == job['id']]
+               == [set(job['files'])] for job in graph['jobs'])
 
 
 def capability(state, owner, graph):
@@ -420,9 +432,7 @@ def capability(state, owner, graph):
         return 'capacity'
     if not (state/'interfaces.md').is_file():
         return 'missing-interfaces'
-    scopes = dict(re.findall(r'^- \[[ x]\] (T[0-9]+)\b[^\n]*?\bfiles[=:] *([^|\n]+)',
-                             (state/'work-plan.md').read_text(),re.M))
-    if any(set(job['files'])!={f.strip() for f in scopes.get(job['id'],'').split(',')} for job in graph['jobs']):
+    if not covered_jobs(state,graph):
         return 'plan-scope-mismatch'
 
 
@@ -430,7 +440,9 @@ def dispatch_binding(project, value, state):
     graph, _, _ = load_graph(value['graph_path'])
     request = store._close_path(state,'proposals/execution.json')
     mode = json.loads(request.read_bytes()).get('mode') if request.exists() else None
+    observation = store._close_path(state,'evidence/verification-feedback.json')
     return dict(authority=controller(state), mode=mode, graph=store._hash(store._encode(graph)),
+                observation=store._hash(observation.read_bytes()) if observation.exists() else None,
                 condition=condition_key(graph,value['baseline'],scope_digest(project,graph['inputs']),
                                         state,value['observer_transport'],value.get('policy')),
                 costs={path.stem: store._hash(path.read_bytes()) for path in sorted(folder(project).glob('*.json'))
@@ -439,11 +451,21 @@ def dispatch_binding(project, value, state):
 
 def current_dispatch(project, value, task, state=None):
     if not value.get('dispatch_binding'):
+        require(value.get('routing_evidence',{}).get('requested') != 'auto',
+                'stale automatic plan; missing dispatch binding')
         return
+    route = value.get('execution_route') or {}
+    unit = route.get('units', {}).get(task)
+    require(route.get('wave') == value['id'] and unit and unit['dependencies'] == sorted(value['edges'][task])
+            and unit['files'] == next(j['files'] for j in value['graph']['jobs'] if j['id']==task)
+            and feedback.permits(route, 'crew' if route.get('mode')=='crew' else route.get('action')),
+            'stale automatic plan; no decision for this job')
     with (read_ledger(project) if state is None else contextlib.nullcontext((state,None))) as (ledger,_):
         require(dispatch_binding(project,value,ledger)==value['dispatch_binding'] and
                 value['mode']==('crew' if value['execution_route']['mode']=='crew' else 'inline'),
                 'stale automatic plan; refresh affected inputs before dispatch')
+        if value.get('control_run'):
+            require(covered_jobs(ledger,value['graph']), 'stale automatic plan; plan-scope-mismatch')
         budget.require_iteration(ledger)
         cap, expired = budget.gate_limit(ledger,settlement=False)
         require(not expired and (cap is None or cap>time.monotonic()), 'time-budget-exhausted; no dispatch')
@@ -457,16 +479,31 @@ def current_dispatch(project, value, task, state=None):
                 'stale automatic plan; upstream proof changed')
 
 
-def automatic_action(ready, route):
-    # Selection happens at begin, after cost and permission checks. A context
-    # read must not execute a routing policy or start a speculative worker.
-    spec = importlib.util.spec_from_file_location('crew_feedback',Path(__file__).with_name('goal_feedback.py'))
-    feedback = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(feedback)
-    return feedback.route(dict(id=route['wave_id'],action='continue',open_checks=ready),crew=route)
+def wave_intent(project, state, fd, graph_path, graph, trial, owner, decision, auto):
+    # Only an unbound local observer may explicitly measure a graph outside
+    # a host. Its acceptance identifiers still come from the frozen contract.
+    graph_hash = store._hash(store._encode(graph))
+    if decision is None and __name__ != '__main__' and not owner['run'] and not owner['sessions']:
+        contract = (state/'goal.md').read_text()
+        facts = dict(approved=store.current_approval(state) is not None, checks=feedback.exit_checks(contract),
+                     work_available=True, contract=store._hash(contract.encode()),
+                     wave_scope=dict(graph=graph_hash, trial=trial))
+        return feedback.decide(facts), {}
+    require(decision and Path(graph_path).resolve() == state/'proposals/crew.json', 'automatic wave needs a current decision')
+    spec = importlib.util.spec_from_file_location('wave_context',Path(__file__).with_name('goal_context.py'))
+    context = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(context)
+    view, commands = context.compile_view(project, state, fd, auto)
+    if owner['run'] or owner['sessions']:
+        require(covered_jobs(state,graph),'automatic plan-scope-mismatch; no dispatch')
+    plan = view.get('execution_route') or {}
+    require(feedback.projected(view,'begin-wave') and plan['decision_id'] == decision
+            and plan['wave_scope']['graph'] == graph_hash and plan['wave_scope']['trial'] == trial
+            and commands.get('begin-wave'), 'stale automatic plan; refresh the controller decision')
+    return plan, context.check_graph(state)[0]
 
 
-def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None):
+def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None, *, decision=None, auto=False):
     requested = mode
     require(mode in ('inline', 'crew','auto') and isinstance(trial, str) and bool(trial), 'invalid mode/trial identity')
     project = Path(project).resolve(strict=True)
@@ -525,7 +562,8 @@ def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None):
             route.update({k:advice.get(k) for k in ('choice','reason','serial_lower','crew_upper','budget_fit',
                                                      'observations','failures','condition')})
             route['cost_refs'] = advice.get('cost_refs',[])
-            with read_ledger(project) as (ledger,_):
+            with read_ledger(project) as (ledger,ledger_fd):
+                intent, obligations = wave_intent(project,ledger,ledger_fd,graph_path,graph,trial,owner,decision,auto)
                 frozen = dispatch_binding(project,value,ledger)
                 require(frozen['authority']==owner and frozen['condition']==key and
                         frozen['graph']==store._hash(store._encode(graph)) and
@@ -540,7 +578,7 @@ def begin(project, graph_path, mode, trial, policy_state=None, retry_note=None):
             route['eligible'] = route['choice']=='crew'
             if route['eligible'] and policy:
                 require(policy_fits(policy,cap),'insufficient-qualified-budget; no dispatch')
-            value['execution_route'] = automatic_action(ready,route)
+            value['execution_route'] = feedback.bind_wave(intent,route,ordered,edges,obligations)
             value['mode'] = 'crew' if value['execution_route']['mode']=='crew' else 'inline'
             value['dispatch_binding'] = frozen
         save(path, value)
@@ -860,16 +898,9 @@ def _plan(project, graph_path, history=None, policy=None, automatic=False):
                   serial_basis=basis, serial_worker_seconds_lower=serial_worker,
                   crew_worker_seconds_upper=sum(durations.values()),
                   reason='startup-coordination-or-dependency-cost', uncertainty='observed-range; not a confidence interval')
-    if graph['capacity'] > 1 and serial-parallel > max(0.05, serial*0.1):
-        if cap is None or parallel < cap-time.monotonic():
-            if (basis == 'single-worker' and sum(durations.values()) > serial_worker
-                    and (cap is None or serial < cap-time.monotonic())):
-                report['reason'] = 'latency-gain-with-worker-cost-tradeoff'
-            else:
-                reason = 'only-observed-deadline-fit' if cap is not None and serial >= cap-time.monotonic() else 'observed-latency-benefit'
-                report.update(choice='crew', reason=reason, budget_fit='yes')
-    if report['choice'] == 'serial' and cap is not None and serial >= cap-time.monotonic():
-        report.update(choice='stop', reason='insufficient-measured-budget', budget_fit='no')
+    report.update(feedback.wave_cost(graph['capacity'], serial, parallel,
+                                     None if cap is None else cap-time.monotonic(), single=basis=='single-worker',
+                                     serial_work=serial_worker, crew_work=sum(durations.values())))
     return report
 
 
@@ -913,9 +944,12 @@ def main():
     parser.add_argument('--history')
     parser.add_argument('--policy-state')
     parser.add_argument('--retry-note')
+    parser.add_argument('--decision')
+    parser.add_argument('--map-auto', action='store_true')
     args = parser.parse_args()
     if args.action == 'begin':
-        print(begin(args.project, args.graph, args.mode, args.trial, args.policy_state, args.retry_note))
+        print(begin(args.project, args.graph, args.mode, args.trial, args.policy_state, args.retry_note,
+                    decision=args.decision,auto=args.map_auto))
     elif args.action == 'plan':
         print(json.dumps(plan(args.project, args.graph, args.history, args.policy_state), sort_keys=True))
     else:

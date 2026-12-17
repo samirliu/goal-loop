@@ -286,6 +286,9 @@ def status(project):
                         elif native == 'blocked':
                             result.update(native_session_state=native,
                                           next='Inspect the outstanding request in this desktop session.')
+            if value and (edits := host.pending_edits(state, value['run'])):
+                result.update(pending_writes=sorted(row['tool_use_id'] for row in edits.values()),
+                              next='Await the original native write or use recover for a lost return.')
         return result
 
 
@@ -415,9 +418,15 @@ def resume(project, backend, session, auto=False, *, with_context=True):
                     if row['run'] == value['run'] and row['phase'] in ('preparing', 'prepared') and (
                             row['outcome'] == 'cancel-requested' or host.safe(Path(row['cancel_file'])).exists()):
                         pending.append(host._cancel(path, path/('attempt-'+row['id']+'.json'), row))
+                    elif (bound.get('reused_session') and row['run'] == value['run'] and row['session'] == session
+                          and row['backend'] == backend and row.get('call_id') and not row.get('agent_id')
+                          and row['phase'] == 'prepared'):
+                        # A native call has crossed the dispatch boundary. A
+                        # session id alone cannot prove its launch failed.
+                        pending.append(row)
                 if waiting := outstanding(pending):
                     return dict(state='active', resumed=False, cancellation_pending=waiting,
-                                next='Interrupt/reconcile these native workers, then resume again.'), 3
+                                next='Reconcile the original calls by ticket. Do not relaunch them.'), 3
                 if request is not None and request != bound.get('request'):
                     bound = dict(bound, request=request)
                     host.save(target, bound)
@@ -438,8 +447,14 @@ def resume(project, backend, session, auto=False, *, with_context=True):
                 bound = dict(version=1, backend=backend, session=session, project=str(root), run=value['run'],
                              binding_id=uuid.uuid4().hex, seconds=budget.earliest(*(s['seconds'] for s in sessions)),
                              active=True, paused=False)
+                if (any((s['backend'], s['session']) == (backend, session) for s in sessions)
+                        or host.archived_session(state, backend, session)):
+                    bound['reused_session'] = True
                 if any(s.get('method_scope') == 'goal' for s in sessions):
                     bound['method_scope'] = 'goal'
+                if checkpoints := [s['tool_checkpoint'] for s in sessions if s.get('tool_checkpoint')]:
+                    host.require(all(c == checkpoints[0] for c in checkpoints), 'conflicting original checkpoint bindings')
+                    bound['tool_checkpoint'] = checkpoints[0]
                 if routes := [s['delegation'] for s in sessions if s.get('delegation')]:
                     # Retain the frozen policy but never inherit authority to
                     # send work through a previous controller's channel.
@@ -600,9 +615,25 @@ def recover(project, backend=None, session=None):
                             capture_output=True, text=True, timeout=30)
     require(result.returncode == 0, result.stdout+result.stderr)
     outcome = dict(recovered=True, output=result.stdout.strip())
+    if backend and session and (root/'.goal/evidence/host').is_dir():
+        with host.locked(root) as (_, path):
+            current = host.session_path(path, backend, session)
+            owner = host.load(current) if current.is_file() else {}
+            if owner.get('active') and owner.get('delegation'):
+                binding = module('goal_delegate').owner(owner)
+                for row in host.attempts(path):
+                    if (row['run'] == owner['run'] and (row.get('delegated') or {}).get('owner') == binding
+                            and host._retire_unlaunched(path, path/('attempt-'+row['id']+'.json'), row)):
+                        outcome.setdefault('released_unsent', []).append(row['id'])
     if (root/'.goal/evidence/host/desktop-delivery.json').is_file():
         delivery = module('goal_delivery')
         record = delivery.current(root)
+        if delivery.pending_writes(record):
+            outcome['reconciled_writes'] = delivery.recover_writes(root, record['run'])
+            record = delivery.current(root)
+        if any(row.get('phase') == 'returned' for row in delivery.pending_checks(record)):
+            outcome['reconciled_checks'] = delivery.recover_checks(root, record['run'])
+            record = delivery.current(root)
         control = host.goal_control(root)
         if not control or control['mode'] == 'active':
             if record['state'] == 'preparing':
@@ -610,6 +641,17 @@ def recover(project, backend=None, session=None):
                 delivery.prepare(root, record, rule)
             elif record['state'] in ('awaiting-terminal', 'closing'):
                 outcome['settlement_observer_pid'] = delivery.launch(root, record['run'])
+    elif (root/'.goal/evidence/host/turns').is_dir():
+        with host.locked(root):
+            value = runner(root/'.goal')
+            for path, row in host.pending_edits(root/'.goal', (value or {}).get('run')).items():
+                if not row.get('transcript'):
+                    continue
+                result = module('goal_delivery').native_write_result(root, Path(row['transcript']), row,
+                                                                    row['tool_use_id'])
+                if result:
+                    host.save(path, dict(row, native_result=result))
+                    outcome.setdefault('reconciled_writes', []).append(row['tool_use_id'])
     outcome['status'] = status(root)
     return outcome
 

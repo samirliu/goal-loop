@@ -1,5 +1,6 @@
 """Read facts about a Goal Loop delivery from an admitted native transcript."""
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -19,6 +20,19 @@ GO = re.compile(r'^GATE: GO digest=(v2-[0-9a-f]{64})\b', re.M)
 
 
 def submit_package(command, project):
+    if '\n' in command:
+        # Use the checker's parser, never import code from a transcript path.
+        spec = importlib.util.spec_from_file_location(
+            'ordinary_claim', Path(__file__).resolve().parents[1]/'scripts/goal_ordinary.py')
+        parser = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(parser)
+        args = parser.final_close(command)
+        if (args and args[4] == project and Path(project).is_absolute()
+                and re.fullmatch(r'python3(?:\.\d+)?', Path(args[0]).name)):
+            script = Path(args[2])
+            if script.is_absolute() and script.parts[-2:] == ('scripts','goal_context.py'):
+                return script.resolve().parents[1]
+        return
     words = shlex.shlex(command, posix=True, punctuation_chars=True)
     words.whitespace_split = True
     words.commenters = ''
@@ -51,6 +65,8 @@ def submit_package(command, project):
 
 
 def receipt_package(command, project):
+    if '\n' in command:
+        return
     args = shlex.split(command)
     if (len(args) != 5 or shlex.join(args) != command or args[1] != '-I'
             or args[3:] != ['receipt', project] or not re.fullmatch(r'python3(?:\.\d+)?', Path(args[0]).name)):
@@ -162,6 +178,8 @@ def admitted_decisions(admission, native, metrics):
             return {}
         extracted = metrics.decision_evidence(record, path)
         result = dict(control_run=extracted['run'])
+        if 'write_origins' in extracted:
+            result['write_origins'] = extracted['write_origins']
         if record.get('state'):
             result['execution_state'] = record['state']
         if 'decisions' in extracted:
@@ -393,7 +411,7 @@ def codex_exec_gate(event, admission, native, names, state, binding, opened, rec
         return
     command = argv[2]
     standalone = receipt_package(command, project)
-    package = standalone or (submit_package(command, project) if ' deliver ' in command and '|' not in command else None)
+    package = standalone or (submit_package(command, project) if '|' not in command.partition('\n')[0] else None)
     if not package or not matches_build(package, admission['build_sha256'], names):
         return
     receipt = gate_receipt(item['aggregated_output'], project, package, standalone=bool(standalone))
@@ -469,7 +487,7 @@ def codex_terminal(admission, native, names):
                     literal = command[:echo.start()] if echo else command
                     standalone = receipt_package(literal, project)
                     package = standalone
-                    if not package and ' deliver ' in literal and '|' not in literal:
+                    if not package and 'goal_context.py' in literal and '|' not in literal.partition('\n')[0]:
                         package = submit_package(literal, project)
                     if package:
                         pending[data['call_id']] = (at, package, echo[1] if echo else None, bool(standalone))
@@ -783,12 +801,15 @@ def submitted_gate(native, answer, original, nodes, project):
                     returned_messages.add(call['message']['id'])
                 if tool.get('name') == 'Bash':
                     command = tool['input']['command']
-                    package = submit_package(command, project) if 'goal_context.py' in command and 'deliver' in command else None
+                    if 'goal_context.py' not in command:
+                        continue
+                    standalone = receipt_package(command, project)
+                    package = standalone or submit_package(command, project)
                     if package:
                         if (len(requested) != 1 or len(blocks) != 1 or reply.get('is_error', False) is not False
                                 or not native.descends_from(current, call, nodes)):
                             return None
-                        return call, current, reply, package, later_tools
+                        return call, current, reply, package, later_tools, command if standalone else None
         elif current['type'] == 'assistant' and isinstance(blocks, list):
             for block in blocks:
                 if block.get('type') == 'tool_use':
@@ -862,14 +883,28 @@ def ordinary_terminal(admission, native, names):
             gate = submitted_gate(native, answer, original, nodes, project)
             if gate is None:
                 return None
-            call, result, returned, package, later_tools = gate
-            receipt = gate_receipt(native.visible(returned['content']), project, package)
+            call, result, returned, package, later_tools, standalone = gate
+            receipt = gate_receipt(native.visible(returned['content']), project, package, standalone=bool(standalone))
             if receipt is None or not matches_build(package, admission['build_sha256'], names):
                 return None
             artifact, head = receipt
             called, settled, ended = (native.timestamp(row['timestamp']) for row in (call, result, answer))
             if not origin['epoch'] <= called <= settled <= ended:
                 return None
+            if standalone:
+                # A read-only receipt command can be a status query. Only its
+                # actual delivery claim can complete the original native turn.
+                state, binding = admitted_state(admission, native)
+                if not state:
+                    return None
+                accepted = native.host.load(state/'evidence/host'/('accepted-'+binding['run']+'.json'))
+                if (accepted['backend'] != 'claude' or accepted['session'] != session
+                        or accepted['run'] != binding['run'] or accepted['call'] != returned['tool_use_id']
+                        or accepted['build_sha256'] != admission['build_sha256']
+                        or (accepted['artifact'], accepted['head']) != receipt
+                        or accepted['command'] != hashlib.sha256(standalone.encode()).hexdigest()
+                        or not called-TOLERANCE <= accepted['at'] <= ended+TOLERANCE):
+                    return None
             if later_tools and not unchanged_since_gate(native, project, artifact, head, settled):
                 return None
             return dict(native_receipt=f'{path}#{answer["uuid"]}', terminal_at=ended, artifact=artifact, head=head,

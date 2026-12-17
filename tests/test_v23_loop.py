@@ -268,6 +268,7 @@ print(service.r.encode(service.Inbox(inbox).receive(project, service.r.configure
         def measure(call):
             view = ordinary_entry.f.view()
             command = view['verify_current']
+            ordinary_entry.native_hook('PreToolUse', tool_name='Bash', tool_use_id=call, tool_input=dict(command=command))
             observed = subprocess.run(shlex.split(command), capture_output=True, text=True)
             self.assertEqual(observed.returncode, 2, observed.stdout+observed.stderr)
             callback = dict(tool_name='Bash', tool_use_id=call, tool_input=dict(command=command),
@@ -284,7 +285,7 @@ print(service.r.encode(service.Inbox(inbox).receive(project, service.r.configure
         self.assertEqual(answer.read_bytes(), b'wrong')
         ordinary_entry.native_hook('PostToolUse', tool_name='Read', tool_use_id='a-diagnose',
                                    tool_input=dict(file_path=str(answer)), tool_response='wrong')
-        view, closing = ordinary_entry.f.request()
+        view, closing = ordinary_entry.f.request(expected_step='verify-current-revision')
         closing['checks_pass'] = 2
         Path(view['close_input']['path']).write_text(json.dumps(closing))
         view = ordinary_entry.f.view()
@@ -384,9 +385,15 @@ print(service.r.encode(service.Inbox(inbox).receive(project, service.r.configure
         self.assertIn('AC-1|FAIL|', prior['gate_row'])
         self.assertIn(rule, frame['bundle']['items'])
         self.assertEqual(desk.artifact.read_bytes(), b'print("bad")\n')
+        desk.hook('PreToolUse', tool_name='Read', tool_input=dict(file_path=str(desk.artifact)),
+                  tool_use_id='b-read')
         desk.hook('PostToolUse', tool_name='Read', tool_input=dict(file_path=str(desk.artifact)),
                   tool_use_id='b-read', tool_response='print("bad")')
+        write = dict(tool_name='Edit', tool_input=dict(file_path=str(desk.artifact),
+                     old_string='print("bad")',new_string='print("fixed")'), tool_use_id='b-edit')
+        self.assertNotEqual(desk.hook('PreToolUse', **write).get('hookSpecificOutput',{}).get('permissionDecision'), 'deny')
         desk.artifact.write_text('print("fixed")\n')
+        desk.hook('PostToolUse', **write, tool_response=dict(success=True))
         self.assertEqual(desk.run_check_tool(group, 'b-fixed').returncode, 0)
         user = desk.append(desk.session, 'user', dict(content=desk.prompt))
         text = 'The repair is saved.'

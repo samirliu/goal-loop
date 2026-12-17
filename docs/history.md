@@ -4,7 +4,7 @@
 
 ## 4.7 目标执行实测
 
-[审阅交接与校准](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-handoff.md)记录了三笔独立普通目标实测和另一批因授权等待中断的试验。[逐决策效率试验](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-decision-efficiency.md)记录两批配对结果。实测结果属于报告中列明的构建，部署后复验需要使用新构建的指纹。
+[单目标控制器改造验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/agentic-loop-next-acceptance.md)记录统一决策、证据绑定、方法归因、隔离改进边界与真实运行限制。[审阅交接与校准](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-handoff.md)记录了三笔独立普通目标实测和另一批因授权等待中断的试验。[逐决策效率试验](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-decision-efficiency.md)记录两批配对结果。实测结果属于报告中列明的构建，部署后复验需要使用新构建的指纹。
 
 [4.7.10 隔离自用试验](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/objective-improvement-panel.md) · [4.7.9 执行自主性验收](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/goal-execution-autonomy.md) · [权限与审阅复测](https://github.com/samirliu/goal-loop/blob/main/docs/evidence/ordinary-review-followup.md)
 

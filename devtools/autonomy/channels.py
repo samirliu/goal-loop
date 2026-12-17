@@ -214,8 +214,13 @@ def discover(panel, rows, folder):
 
 def verify_scope(parent, candidate, method, suffix):
     """Compare to trusted source again before any live host sees the bytes."""
+    return verify_bytes(parent, (candidate / TARGET).read_bytes(), method, suffix)
+
+
+def verify_bytes(parent, proposed, method, suffix):
+    """Require the field boundary during grading too, including after a correction."""
     if method not in CHANNELS or method == "direct" or not re.fullmatch(r"\.[a-z][a-z0-9]{0,14}", suffix):
         raise ValueError("invalid channel change")
     expected = describe((parent / TARGET).read_bytes(), method, selectors)
-    check((candidate / TARGET).read_bytes(), method, suffix, expected, selectors)
+    check(proposed, method, suffix, expected, selectors)
     return digest([TARGET, method, suffix, expected[:2], sha(expected[2])])

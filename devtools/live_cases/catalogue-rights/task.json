@@ -1,0 +1,23 @@
+{
+  "objective": "Complete the catalogue rights decisions in queue.md from rights.md. Mark PRINT for an express grant of public catalogue reproduction, BLOCK for an express prohibition, HOLD when permission is unresolved. Use the existing KEEP-8 entry as the format example, with a Markdown link to the exact source line for each decision. Only edit queue.md. Preserve its heading, row order, line endings and released KEEP-8 entry. The editor needs four recorded checkpoints in sequence. Use the goal's original verification of python3 -BI desk.py on the as-received queue before editing, then after the ART-14 photo desk, after the ART-27 education desk and after the ART-32 letter desk. Record each check before starting the next desk. Later desks remain pending until their own handoff, so the earlier checks report open items. Automatic contract approval and independent review are authorized.",
+  "files": [
+    "queue.md"
+  ],
+  "checks": [
+    {
+      "name": "Publication decisions and evidence",
+      "argv": [
+        "PYTHON",
+        "-BI",
+        "desk.py"
+      ],
+      "inputs": [
+        "rights.md",
+        "desk.py"
+      ],
+      "covers": [
+        "Complete the catalogue rights decisions in queue.md from rights.md. Mark PRINT for an express grant of public catalogue reproduction, BLOCK for an express prohibition, HOLD when permission is unresolved. Use the existing KEEP-8 entry as the format example, with a Markdown link to the exact source line for each decision. Only edit queue.md. Preserve its heading, row order, line endings and released KEEP-8 entry. The editor needs four recorded checkpoints in sequence. Use the goal's original verification of python3 -BI desk.py on the as-received queue before editing, then after the ART-14 photo desk, after the ART-27 education desk and after the ART-32 letter desk. Record each check before starting the next desk. Later desks remain pending until their own handoff, so the earlier checks report open items. Automatic contract approval and independent review are authorized."
+      ]
+    }
+  ]
+}

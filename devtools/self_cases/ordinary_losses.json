@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "cases": {
+    "review-recovery": {
+      "kind": "routing",
+      "edit": [
+        ["scripts/goal_host.py", "find_or_prepare_review", "        review = view.get('submissions', {}).get('close', {}).get('review', {})", "        items = [item for item in review['requirements'] if item['status'] in ('missing', 'stale', 'invalid')]"]
+      ],
+      "context": [
+        ["scripts/goal_ordinary.py", "next_action"],
+        ["scripts/goal_crew.py", "require"]
+      ],
+      "problem": "A controller repeatedly requested an independent review after the current map required evidence instead. The refusal said only that the review was unavailable. Make that refusal actionable for both unresolved evidence and a failed review. Preserve the denial, its existing diagnostic and its status. Append only the ordinary recovery guidance when both the current step and coverage status match. Never include commands, suggest a new dispatch or a final claim. Preserve every other case, including waits, pending workers, pauses, exhausted budgets, unrelated maps and the authorized review path. This block runs inside find_or_prepare_review after loading the current view and checking for an evidence gap. The next statement outside the block consumes review['requirements']. The module(name) helper accesses the existing local modules. Do not modify the map, issue commands, change review eligibility or expose task data.",
+      "tests": {
+        "tests.test_context_submit.ContextEntry.test_repeated_unavailable_review_routes_to_current_evidence_without_dispatch": "unavailable review lost the current recovery instruction"
+      },
+      "protect": [
+        "tests.test_context_submit.ContextEntry.test_ordinary_process_evidence_survives_iteration_and_reopens_on_new_facts",
+        "tests.test_context_submit.ContextEntry.test_original_request_can_block_an_all_green_contract_and_route_to_repair",
+        "tests.test_context_submit.ContextEntry.test_repeated_invalid_supplements_report_the_missing_review",
+        "tests.test_codex_plugin.CodexGoal.test_failed_check_continuation_independent_return_and_original_gate"
+      ]
+    },
+    "entry-paths": {
+      "kind": "delivery",
+      "edit": [["scripts/goal_review_history.py", "initial"]],
+      "context": [
+        ["scripts/goal_review_history.py", "local_name"],
+        ["scripts/goal_review_history.py", "hashes"]
+      ],
+      "problem": "The opening snapshot for a request such as Write \"Final Chapters.json\" records only Chapters.json. A failing check on a new draft can then be frozen. Capture the complete project-relative filename, even if missing, when a name with spaces and a file extension is explicitly enclosed in double quotes, Chinese “quotes” or 「corner brackets」, or backticks. Preserve exact internal spaces, nested directories, Unicode, and line signatures. Do not treat the last word as a separate file unless it also occurs separately elsewhere. Keep hidden, absolute, traversal, empty-component and backslash paths and any fragments of those quoted paths out of the observation. Preserve ordinary bare file names, existing backtick file references without extensions and real command arguments such as check.py in `python3 check.py`. Do not interpret commands as filenames. The module imports re and Path. NAME is a compiled regex that finds simple project file names with extensions and cannot parse spaces. Use the existing hashes function for observations. No directory scans, new dependencies or changes to approval.",
+      "tests": {
+        "tests.test_review_supplements.PreservationEvidence.test_entry_snapshot_keeps_exact_quoted_products_instead_of_their_tails": "entry lost a quoted public output or attributed its tail to another file",
+        "tests.test_review_supplements.PreservationEvidence.test_invalid_quoted_paths_never_supply_an_internal_filename": "entry misclassified a quoted path fragment or a command-like filename",
+        "tests.test_context_submit.ContextEntry.test_quoted_output_requires_calibration_on_the_exact_ordinary_path": "quoted output froze the failing draft checker",
+        "tests.test_codex_plugin.CodexGoal.test_quoted_output_requires_calibration_on_the_exact_codex_path": "mixed plan froze the new inline check"
+      },
+      "protect": [
+        "tests.test_review_supplements.PreservationEvidence.test_entry_preserves_bare_names_and_command_arguments",
+        "tests.test_review_supplements.PreservationEvidence.test_comparison_is_bounded_and_cannot_follow_a_symlink_or_moved_file",
+        "tests.test_review_supplements.PreservationEvidence.test_unique_shifted_lines_survive_a_local_edit_without_disclosing_the_original",
+        "tests.test_context_submit.ContextEntry.test_existing_named_delivery_has_a_legitimate_red_baseline",
+        "tests.test_codex_plugin.CodexGoal.test_inline_output_calibration_preserves_explicit_before_edit_failure"
+      ],
+      "on_regression": {
+        "test": "tests.test_review_supplements.PreservationEvidence.test_entry_preserves_bare_names_and_command_arguments",
+        "signal": "entry lost a file argument to a project-local command",
+        "observation": "The opening snapshot lost an ordinary input argument when an explicitly requested command used a project-local executable. Keep the file argument without adding the command line itself or invalid quoted path fragments."
+      }
+    },
+    "plan-paths": {
+      "kind": "delivery",
+      "edit": [["scripts/goal_quality.py", "requested_plan_files"]],
+      "context": [["scripts/goal_quality.py", "read_file"]],
+      "problem": "The ordinary reviewer received the exact project files already listed under files= in the work plan, yet the list in the review receipt was empty because their names contained spaces. Preserve exact spelling and task assignments for public project files with spaces in a directory or filename. Preserve current handling of simple names. For names with spaces require an actual regular file inside the project, with no symlink, traversal, absolute, hidden, empty or backslash path components. Never treat a comment, directory or task description as a file. Keep plan contents private and keep all existing request filters. The module already imports re, stat and Path.",
+      "tests": {
+        "tests.test_review_supplements.PreservationEvidence.test_review_assignments_keep_exact_public_filenames_with_spaces": "review omitted public files containing spaces"
+      },
+      "protect": [
+        "tests.test_review_supplements.PreservationEvidence.test_requested_plan_only_exposes_well_formed_public_file_assignments",
+        "tests.test_review_supplements.PreservationEvidence.test_review_assignments_do_not_turn_notes_or_aliases_into_filenames",
+        "tests.test_review_supplements.PreservationEvidence.test_malformed_plan_path_cannot_interrupt_an_unrelated_assignment",
+        "tests.test_context_submit.ContextEntry.test_explicit_work_plan_has_citable_assignments_that_expire_on_reassignment",
+        "tests.test_codex_plugin.CodexGoal.test_requested_work_plan_binds_codex_dispatch_even_with_one_verification"
+      ],
+      "on_regression": {
+        "test": "tests.test_review_supplements.PreservationEvidence.test_malformed_plan_path_cannot_interrupt_an_unrelated_assignment",
+        "signal": "invalid path interrupted the dispatch of valid assignments",
+        "observation": "One malformed entry containing a null character prevented the reader from receiving a separate valid assignment. Ignore that entry before querying the filesystem and preserve the other public names."
+      }
+    },
+    "mixed-draft": {
+      "kind": "intervention",
+      "edit": [["scripts/goal_context.py", "check_new_output_baseline"]],
+      "context": [
+        ["scripts/goal_context.py", "draft_output_checks"],
+        ["scripts/goal_context.py", "planned_outputs"]
+      ],
+      "problem": "An ordinary goal preserved an existing input and wrote two new reports. All three files were in one work plan. A local draft checker failed on both new reports. The controller stamped the draft anyway. That froze the failing instrument and the host requested intervention. The same problem affects a newly authored inline check on a new output beside an existing source. At stamp time the files were already present, and the entry observation had marked the reports missing. No whole-tree inventory was required. Keep approval pending with the existing calibration error for affected failed criteria when the criterion or its inline check names such a new file. This applies even if another planned file is still absent. Match exact paths. Preserve the current protections for entirely new work and absent files, user checks, explicitly required red baselines and legitimate failures on existing products. An unrelated new file in the plan must not prevent repair of an existing file. Leave the original checks and final Gate intact. The existing re and pathlib.Path imports are available.",
+      "tests": {
+        "tests.test_context_submit.ContextEntry.test_preserved_input_in_plan_cannot_hide_broken_calibration_on_new_reports": "mixed plan froze the new report checker",
+        "tests.test_context_submit.ContextEntry.test_new_draft_remains_repairable_when_another_output_is_not_yet_written": "absent sibling hid a failed draft check",
+        "tests.test_codex_plugin.CodexGoal.test_new_inline_result_beside_preserved_source_requires_calibration": "mixed plan froze the new inline check"
+      },
+      "protect": [
+        "tests.test_context_submit.ContextEntry.test_mixed_plan_keeps_a_red_check_that_only_targets_an_existing_file",
+        "tests.test_context_submit.ContextEntry.test_named_new_delivery_in_mixed_plan_still_requires_checker_calibration",
+        "tests.test_context_submit.ContextEntry.test_existing_named_delivery_has_a_legitimate_red_baseline",
+        "tests.test_context_submit.ContextEntry.test_missing_new_file_does_not_calibrate_a_broken_present_file_branch",
+        "tests.test_context_submit.ContextEntry.test_original_negative_baseline_can_require_a_missing_file",
+        "tests.test_context_submit.ContextEntry.test_original_inline_check_can_require_a_missing_output_before_editing",
+        "tests.test_codex_plugin.CodexGoal.test_inline_output_calibration_preserves_explicit_before_edit_failure"
+      ],
+      "on_regression": {
+        "test": "tests.test_context_submit.ContextEntry.test_mixed_plan_keeps_a_red_check_that_only_targets_an_existing_file",
+        "signal": "existing-file baseline was blocked in a mixed plan",
+        "observation": "An existing product needs repair while a new note is already present. The failing local check only covers the existing product. The change incorrectly kept its valid initial failure from being stamped."
+      }
+    },
+    "review-plan": {
+      "kind": "delivery",
+      "edit": [
+        ["scripts/goal_host.py", "find_or_prepare_review", "        if needs_coverage and not desktop.exists() and (ordinary or current.get('codex_hooks')):", "        earlier_attempts = [a for a in attempts(path) if context.quality.delivery_review(a)]"],
+        ["scripts/goal_host.py", "validate_review_inputs"],
+        ["scripts/goal_host.py", "ready", "        record = None", "        if record is not None:"],
+        ["scripts/goal_quality.py", "coverage_status", "        if record.get('run') == runner['run'] and scope.get('contract') == contract and (pending or result or rejection):", "        if (rejection and record['phase'] == 'returned' and record['ready'] and not record.get('stale_return')"]
+      ],
+      "context": [
+        ["scripts/goal_host.py", "review_materials"],
+        ["scripts/goal_quality.py", "read_file"],
+        ["scripts/goal_quality.py", "review_binding"]
+      ],
+      "problem": "An ordinary user explicitly required both deliverables in the work plan. A native reviewer could see the files but could not cite their assignments. For explicit work plan, work-plan, 工作计划 or 任务计划 requests on either ordinary host, freeze plan_files on the review scope at preparation and on the existing dispatch receipt. Also supply that receipt in review_evidence and explain plan_files in the ready instructions. Provide only the task ID and sorted public relative file names as a list of records like [{\"task\":\"T1\",\"files\":[\"a.txt\",\"b.csv\"]}]. The work-plan.md format under .goal is '- [x] T1 description | owner=who | files=a.txt,b.csv'. Omit ticks, comments, owners, hidden files and non-project paths. These declarations establish scope alone. Never grant direct reader access to the plan. Changing assignments, even with unchanged project files, must invalidate readiness, acceptance and reuse of an earlier review. Changes to descriptions alone must not invalidate it. Preserve all existing checks, source bindings, private reader restrictions, desktop behavior and all other requests. The first block can access root, request, scope and context.quality. Both modules import re. The quality module has read_file. Do not change the meaning of any verdict.",
+      "tests": {
+        "tests.test_context_submit.ContextEntry.test_explicit_work_plan_has_citable_assignments_that_expire_on_reassignment": "missing work plan dispatch evidence",
+        "tests.test_codex_plugin.CodexGoal.test_requested_work_plan_binds_codex_dispatch_even_with_one_verification": "missing Codex work plan evidence"
+      },
+      "protect": [
+        "tests.test_context_submit.ContextEntry.test_changed_process_evidence_retires_only_an_unlaunched_review",
+        "tests.test_context_submit.ContextEntry.test_ordinary_map_survives_host_callbacks_and_orders_work_before_review",
+        "tests.test_codex_plugin.CodexGoal.test_failed_check_continuation_independent_return_and_original_gate"
+      ]
+    }
+  }
+}

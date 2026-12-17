@@ -64,6 +64,8 @@ class HostSettlement(unittest.TestCase):
             self.assertEqual(self.hook(tool=tool), {})
         view = self.f.view()
         self.assertTrue(view['expired'])
+        self.assertEqual(view['execution_route']['action'], 'wait')
+        self.assertEqual([s['kind'] for s in view['execution_route']['steps']], ['settle'])
         self.execute(view['actions']['status']['command'])
         self.execute(view['actions']['receipt']['command'], expected=2)
         view = self.f.view()

@@ -1,7 +1,7 @@
 """The same registry and verifier consume native and offline host evidence."""
 import importlib.util
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import shlex
@@ -1339,10 +1339,12 @@ class Registry(unittest.TestCase):
         args = [*command, 'enter', str(self.project), '60', '--context']
         output = r.decode(subprocess.check_output(args))
         ticket = self.item(output['_rsi']['ticket'])
-        start = ticket['created']-.08
+        # Quantize the origin once. Rounding two epoch floats independently
+        # can turn the fixture's exact 400 ms interval into 400.001 ms.
+        start = datetime.fromtimestamp(ticket['created'], timezone.utc) - timedelta(milliseconds=80)
 
         def stamp(seconds):
-            return datetime.fromtimestamp(start+seconds, timezone.utc).isoformat()
+            return (start+timedelta(seconds=seconds)).isoformat()
 
         def row(event, parent, kind, content, seconds, **fields):
             return dict(uuid=event, parentUuid=parent, sessionId=session, cwd=str(self.project), isSidechain=False,

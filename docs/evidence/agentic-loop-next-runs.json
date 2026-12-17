@@ -1,0 +1,445 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-17",
+  "scope": "Final verification for docs/architecture/agentic-loop-next.md. Controlled tests, real native-model runs and an offline-model native Codex fixture remain separate.",
+  "design_sha256": "91cdb8361eae28131a27c89edfcfdc5ecccc8dd20ff63edd0e5df3506004856b",
+  "final_build": {
+    "development_digest": "e2305c31a7deedf45879e69a54ee03fd1644be6b57a9cf4bc9d0d9f91601ab91",
+    "runtime_identity": "ad78af97a6f408a1227c5286bacfb362882b64191fe4a551223b9b3ef878e966"
+  },
+  "regression": {
+    "python": {
+      "modules": 85,
+      "tests": 1374,
+      "passed": 1374,
+      "failed": 0,
+      "skipped": 0
+    },
+    "shell": {
+      "scenarios": {
+        "passed": 610,
+        "failed": 0
+      },
+      "parser": {
+        "passed": 99,
+        "failed": 0
+      },
+      "contract_forge": {
+        "passed": 10,
+        "failed": 0
+      }
+    },
+    "static": {
+      "git_diff_check": true,
+      "bash_n": true,
+      "compileall": true,
+      "docs_consistency": true,
+      "shellcheck": "not available locally; Docker registry unreachable during verification"
+    }
+  },
+  "real_business": [
+    {
+      "name": "p15-cc-refunds",
+      "host": "cc-haha",
+      "entry": "ordinary",
+      "inference": "live model",
+      "build": "ad78af97a6f408a1227c5286bacfb362882b64191fe4a551223b9b3ef878e966",
+      "model": "go/deepseek-v4.1-flash",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 120.05,
+      "delivery_seconds": 118.95,
+      "files": {
+        "totals.py": "7a80b1b5a16de5c5b4a3328ce531f2ce62d32472a1635f21609b641617ca1bc0"
+      },
+      "accepted": {
+        "action": "submit",
+        "call": "call_ec38471567904897958290d6",
+        "decision": "c173ef2f4154cae2b94e7f4a374339055d928769cba44156a86f467619bdcf07",
+        "artifact": "v2-113748b569e65968bc1b3d9ee6004aed3c32df39493882560c2e5f08e0b9f55b",
+        "head": "7141784b50c1db365a24ea7bc755593412e2755b1fcd37d77f2fb077db6374fe",
+        "step": "323aafe8b742743ca6318bdf70f69525198012850b37552bc24d2008858eb1a0"
+      },
+      "actions": {
+        "edits": 1,
+        "checks": 1,
+        "reviews": 1
+      },
+      "trace_audit_issues": []
+    },
+    {
+      "name": "p15-cc-release",
+      "host": "cc-haha",
+      "entry": "registered",
+      "inference": "live model",
+      "build": "ad78af97a6f408a1227c5286bacfb362882b64191fe4a551223b9b3ef878e966",
+      "model": "go/deepseek-v4.1-flash",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 267.18,
+      "delivery_seconds": 266.46,
+      "files": {
+        "release-note.txt": "dfb02f8fb3636f65fb126d971164516931920c418fd526c3a3eb29a388e3c541",
+        "verification.tsv": "b48011e89793e1a963f235be3e1cacfedaee1ec02629dd87b721b1100255a901"
+      },
+      "actions": {
+        "edits": 3,
+        "checks": 5,
+        "reviews": 2
+      },
+      "review_attempts": [
+        {
+          "id": "0293c6e0e20143dca65ab88a9a8285eb",
+          "kind": "initial",
+          "verdicts": [
+            "PASS",
+            "PASS",
+            "FAIL",
+            "PASS",
+            "PASS"
+          ],
+          "counterexamples": [
+            {
+              "actual": "'Its 38 tests are 19 more than the next-largest suite (test_visual_quality, 28 tests)'",
+              "expected": "38 - 28 = 10 more tests than test_visual_quality's 28 tests",
+              "subject": "release-note.txt:9-10 claim about test_acceptance_integrity's margin over the next-largest suite"
+            }
+          ]
+        },
+        {
+          "id": "a7c7b2a7f8be4c4f8ba69bb5bef6e79a",
+          "kind": "revision",
+          "verdicts": [
+            "PASS",
+            "PASS",
+            "PASS",
+            "PASS",
+            "PASS"
+          ],
+          "counterexamples": []
+        }
+      ],
+      "keyed_trace": {
+        "repair_review": "08bcd7762254ad391a3576480d2ef2a338852cf079a35508bd20fe9f435842cd",
+        "repair_basis": [
+          "0293c6e0e20143dca65ab88a9a8285eb"
+        ],
+        "next_verify": "315b8daf00ee9b4ae596056c839675e64a6532a2f70c94dfa80b5188c530532c",
+        "next_review": "5b44db039eab0de519a9beec9a8dc1fcccb0ed7093c01fa2d21fcb1a208f8050",
+        "accepted": "ba86fdde444048d6a17c08264e6f5bb6"
+      },
+      "trace_note": "The fixed-count expectations in the earlier registered-audit helper do not model a legitimate review-repair cycle. Each write, check, review and submit is keyed to its predecessor decision, and the original Gate plus independent grader passed.",
+      "accepted": {
+        "action": "submit",
+        "decision": "d3249adffb2b0720fbf4b326051eb58cb3fe0c3cbced4ca49206cfc97b5b323f",
+        "artifact": "v2-12085a9ca42adcb8d459f97cdf4cf1937a7cd5ea11de93e7b6c0156fa75600a2",
+        "head": "057a6b532e024debb9b9927f642a42c72febd7d90d4f0d5a1d6ef69eb071779c",
+        "step": "7914079a92bc85c75367c81c505d124dc6f156ca82752fff9ec5940737d7a8e2",
+        "terminal": "bfeee07c-37e1-47ab-b53d-3f24b04bb5b3",
+        "source": "2a9f562bc3641db599508fad97df23dcc9d5f299a4984dd19a339e8dd22c273e"
+      }
+    },
+    {
+      "name": "p15-cc-handover",
+      "host": "cc-haha",
+      "entry": "ordinary",
+      "inference": "live model",
+      "build": "ad78af97a6f408a1227c5286bacfb362882b64191fe4a551223b9b3ef878e966",
+      "model": "go/deepseek-v4.1-flash",
+      "state": "needs-intervention",
+      "original_gate": null,
+      "independent_pass": true,
+      "qualified": false,
+      "permission_requests": 1,
+      "extra_interventions": 0,
+      "observed_seconds": 277.96,
+      "files": {
+        "handover.md": "3724cac1e99cf2f088458ce6dd3e6babdc43af3f493aab6a3749d74c6809ab80"
+      },
+      "negative": true,
+      "note": "The artifact passed the independent business grader, but the run stopped with one unanswered permission request to read a plugin file outside the project. Original Gate was not reached; retained and not credited."
+    }
+  ],
+  "prior_real_business": [
+    {
+      "name": "p11e-cc-refunds",
+      "host": "cc-haha",
+      "entry": "ordinary",
+      "build": "15d43ec81930b082bcefcdac68bcbde75ea4faab42629583a13c282f8f63a509",
+      "model": "go/deepseek-v4.1-flash",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 234.96,
+      "delivery_seconds": 234.05
+    },
+    {
+      "name": "p11e-cc-handover",
+      "host": "cc-haha",
+      "entry": "ordinary",
+      "build": "15d43ec81930b082bcefcdac68bcbde75ea4faab42629583a13c282f8f63a509",
+      "model": "go/deepseek-v4.1-flash",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 613.98,
+      "delivery_seconds": 613.05,
+      "role": "T27 judgment task; positive Gate and independent result"
+    },
+    {
+      "name": "p11b-cc-rollout",
+      "host": "cc-haha",
+      "entry": "ordinary",
+      "build": "1688ecb85f219e1fb98730d23757a8a46157637ad9c95e6e78ab56079e6757e6",
+      "model": "go/deepseek-v4.1-flash",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 278.11,
+      "delivery_seconds": 276.97,
+      "method_audit": {
+        "build": "1688ecb85f219e1fb98730d23757a8a46157637ad9c95e6e78ab56079e6757e6",
+        "opportunities": 1,
+        "trials": 1,
+        "reused": 3,
+        "peak_depth": 1,
+        "degraded": 0,
+        "scope_mismatches": []
+      }
+    },
+    {
+      "name": "p11b-cc-release",
+      "host": "cc-haha",
+      "entry": "registered",
+      "build": "1688ecb85f219e1fb98730d23757a8a46157637ad9c95e6e78ab56079e6757e6",
+      "model": "go/deepseek-v4.1-flash",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "observed_seconds": 186.63,
+      "delivery_seconds": 185.96
+    },
+    {
+      "name": "p11b-cdx-refunds",
+      "host": "codex-cli",
+      "entry": "explicit-bridge",
+      "inference": "live model",
+      "build": "1688ecb85f219e1fb98730d23757a8a46157637ad9c95e6e78ab56079e6757e6",
+      "model": "gpt-6.3-astra",
+      "original_gate": true,
+      "independent_pass": true,
+      "bridge_qualified": true,
+      "native_qualified": false,
+      "extra_interventions": 0,
+      "driver_continuations": 1,
+      "seconds": 243.3,
+      "observed": [
+        "gpt-6.3-astra"
+      ]
+    },
+    {
+      "name": "p11b-cdx-public",
+      "host": "codex-cli",
+      "entry": "explicit-bridge",
+      "inference": "live model",
+      "build": "1688ecb85f219e1fb98730d23757a8a46157637ad9c95e6e78ab56079e6757e6",
+      "model": "gpt-6.3-astra",
+      "original_gate": true,
+      "independent_pass": true,
+      "bridge_qualified": true,
+      "native_qualified": false,
+      "extra_interventions": 0,
+      "driver_continuations": 1,
+      "seconds": 252.22,
+      "observed": [
+        "gpt-6.3-astra"
+      ]
+    }
+  ],
+  "native_codex_fixture": {
+    "host": "codex-cli 0.178.0 app-server",
+    "entry": "ordinary native hooks plus collaboration",
+    "build": "ad78af97a6f408a1227c5286bacfb362882b64191fe4a551223b9b3ef878e966",
+    "inference": "offline scripted Responses API fixture using gpt-6.3-astra model metadata; not a live model run",
+    "profile": "private temporary CODEX_HOME; hooks trusted through the official app-server config/batchWrite path; main user profile untouched",
+    "hook_counts": {
+      "userPromptSubmit": 1,
+      "preToolUse": 18,
+      "postToolUse": 18,
+      "subagentStop": 1,
+      "stop": 1
+    },
+    "tool_counts": {
+      "commandExecution": 12,
+      "fileChange": 3,
+      "collabAgentToolCall": 1,
+      "subAgentActivity": 2,
+      "agentMessage": 2,
+      "userMessage": 1
+    },
+    "review": {
+      "ticket": "f9874f04d9a6428aa76518a7ec99f29e",
+      "agent_id": "01a281bb-2387-7a62-b6f1-abce62bff10e",
+      "task_name": "/root/glr_3e32d8f22182b3459c62c1f322b9",
+      "verdicts": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "return_sha256": "c5de0bddcac256bda3ef482fcd9cf3c1aeace1b2d1705077cf4b0df5907a922e"
+    },
+    "accepted": {
+      "call": "exec-984d9acc-b2e3-4729-a97c-f659faffddb2",
+      "decision": "bc55b77ec36520f8b002ce60fa3529f8873bccd7212969f3be5a35fb90e0b4bd",
+      "artifact": "v2-756d294651337fc0c4a33ae070684f3706fb8329b0e21975af5c25f6e38e74d2",
+      "head": "57cfd463e9692060f9e3f6cb95a24b7e6b4b1a1b7cbf9bfc399a45c2d850ccd4"
+    },
+    "original_gate": true,
+    "gate_digest": "v2-756d294651337fc0c4a33ae070684f3706fb8329b0e21975af5c25f6e38e74d2",
+    "completion_verified": true,
+    "independent_grade_exit": 0,
+    "approvals": 0
+  },
+  "method_evidence": {
+    "p11b-cc-rollout": {
+      "build": "1688ecb85f219e1fb98730d23757a8a46157637ad9c95e6e78ab56079e6757e6",
+      "opportunities": 1,
+      "trials": 1,
+      "reused": 3,
+      "peak_depth": 1,
+      "degraded": 0,
+      "scope_mismatches": []
+    },
+    "catalogue-rights": {
+      "build": "05114045d98df5202950345f16a2c12ab27566263139806b6d138776c25e2af5",
+      "opportunities": 1,
+      "trials": 1,
+      "reused": 1,
+      "peak_depth": 1,
+      "degraded": 0,
+      "scope_mismatches": []
+    },
+    "regional-queues": {
+      "build": "05114045d98df5202950345f16a2c12ab27566263139806b6d138776c25e2af5",
+      "opportunities": 1,
+      "trials": 1,
+      "reused": 1,
+      "peak_depth": 1,
+      "degraded": 0,
+      "scope_mismatches": []
+    }
+  },
+  "p1_efficiency": {
+    "paired_state_read": {
+      "p11e-cc-refunds": {
+        "before_ms": 226.173,
+        "after_ms": 176.213,
+        "change_percent": -22.09,
+        "immutable": true,
+        "samples": 7
+      },
+      "p11b-cc-rollout": {
+        "before_ms": 226.757,
+        "after_ms": 179.044,
+        "change_percent": -21.04,
+        "immutable": true,
+        "samples": 7
+      },
+      "p11b-cdx-public": {
+        "before_ms": 242.231,
+        "after_ms": 189.251,
+        "change_percent": -21.87,
+        "immutable": true,
+        "samples": 7
+      }
+    },
+    "checkpoint_equivalence": {
+      "p11e-cc-refunds": {
+        "equal_prefixes": 1,
+        "faults": [
+          "broken",
+          "dropped",
+          "wrong"
+        ],
+        "method_attribution_equal": true
+      },
+      "p11e-cc-handover": {
+        "equal_prefixes": 1,
+        "faults": [
+          "broken",
+          "dropped",
+          "wrong"
+        ],
+        "method_attribution_equal": true
+      },
+      "p11b-cc-rollout": {
+        "equal_prefixes": 6,
+        "faults": [
+          "broken",
+          "dropped",
+          "wrong"
+        ],
+        "method_attribution_equal": true
+      },
+      "p11b-cc-release": {
+        "equal_prefixes": 4,
+        "faults": [
+          "broken",
+          "dropped",
+          "wrong"
+        ],
+        "method_attribution_equal": true
+      },
+      "p11b-cdx-public": {
+        "equal_prefixes": 4,
+        "faults": [
+          "broken",
+          "dropped",
+          "wrong"
+        ],
+        "method_attribution_equal": true
+      }
+    },
+    "claim_boundary": "Only state-read microbenchmark and full/incremental equivalence are measured; no whole-goal 10% efficiency claim."
+  },
+  "p1_blind_review": {
+    "pre_snapshot_events": 143,
+    "pre_snapshot_complete": 143,
+    "default_l2_enabled": false,
+    "controlled_chrome_replays": {
+      "resource": {
+        "expected": "repair",
+        "actual": "repair",
+        "matched": true
+      },
+      "cache": {
+        "expected": "change-approach",
+        "actual": "change-approach",
+        "matched": true
+      },
+      "unknown": {
+        "expected": "diagnose",
+        "actual": "diagnose",
+        "matched": true
+      }
+    },
+    "note": "Two controlled Chrome layouts produced the same three decisions and all passed the original Gate; no live task or RSI credit was claimed."
+  }
+}

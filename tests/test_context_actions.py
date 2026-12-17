@@ -55,6 +55,30 @@ class ContextActions(unittest.TestCase):
         self.execute(authored, 'verify')
         self.execute(self.view(), 'stamp')
 
+    def test_same_artifact_new_measurement_invalidates_its_old_command_not_an_unrelated_read(self):
+        self.initialize()
+        (self.project/'answer').write_bytes(b'wrong')
+        self.execute(self.view(), 'verify', 2)
+        old = self.view()
+        self.assertEqual(self.view()['revision'], old['revision'])
+        self.execute(old, 'verify', 2)
+        current = self.view()
+        self.assertEqual(old['execution_route']['artifact'], current['execution_route']['artifact'])
+        self.assertNotEqual(old['revision'], current['revision'])
+        self.assertIn('stale-context', self.execute(old, 'verify', 4).stderr)
+
+    def test_unknown_or_corrupt_feedback_is_preserved_and_cannot_mint_business_steps(self):
+        self.initialize()
+        path = self.state/'evidence/verification-feedback.json'
+        for raw in (b'{oops', b'{"source":"future","version":9,"observations":[]}'):
+            path.write_bytes(raw)
+            view = self.view()
+            self.assertEqual(view['execution_route']['action'], 'wait')
+            self.assertNotIn('verify_current', view)
+            self.assertNotIn('verify',view['actions'])
+            self.execute(view, 'status')
+            self.assertEqual(path.read_bytes(), raw)
+
     def test_context_without_auto_preserves_unapproved_initial_entry(self):
         for flags in ([], ['--brief']):
             result = subprocess.run(['bash', str(ROOT/'scripts/goal_ctl.sh'), 'context',
@@ -64,6 +88,24 @@ class ContextActions(unittest.TestCase):
             view = json.loads(result.stdout)
             self.assertEqual(view['next'], 'initialize-ledger')
             self.assertNotIn('--auto', view['actions']['init']['command'])
+
+    def test_first_action_and_stale_observation_have_distinct_decisions(self):
+        prepare = self.view()['execution_route']
+        self.assertEqual(prepare['action'], 'prepare')
+        self.initialize()
+        first = self.view()
+        self.assertEqual(first['execution_route']['action'], 'implement')
+        self.assertEqual(first['execution_route']['target'], 'AC-1')
+        self.assertEqual(first['execution_route'], self.view()['execution_route'])
+        self.execute(first, 'verify')
+        (self.project/'answer').write_text('wrong')
+        stale = self.view()
+        self.assertEqual(stale['execution_route']['action'], 'verify')
+        self.assertNotIn('next_command', stale)
+        self.assertNotIn('deliver', stale.get('submissions', {}))
+        self.execute(stale, 'verify', expected=2)
+        current = self.view()['execution_route']
+        self.assertEqual((current['action'], current['target']), ('repair', 'AC-1'))
 
     def test_verify_routes_repeated_failure_before_the_first_close(self):
         self.initialize()
@@ -210,13 +252,16 @@ class ContextActions(unittest.TestCase):
             observed.append(report['action'])
             if value > 1:
                 self.assertEqual(report['open_checks'], ['AC-2'])
-        self.assertEqual(observed, ['repair']*4 + ['change-approach', 'diagnose', 'report-gap', 'review'])
+        self.assertEqual(observed, ['repair']*4 + ['change-approach', 'diagnose', 'report-gap', 'account'])
+        self.assertTrue(self.view()['pending'])
+        self.assertNotIn('deliver', self.view()['submissions'])
 
-    def request(self, *, claim='yes', correct=True):
+    def request(self, *, claim='yes', correct=True, expected_step='close-unbooked-wave'):
         (self.project/'answer').write_bytes(b'correct' if correct else b'wrong')
         (self.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer\n')
         view = self.view()
-        self.assertEqual(view['next'], 'close-unbooked-wave')
+        self.assertEqual(view['next'], expected_step)
+        self.assertEqual(view['execution_route']['action'],'verify')
         self.assertIsNone(view['actions']['close']['command'])
         self.assertIsNone(view['close_input']['template']['checks_pass'])
         self.assertIsNone(view['close_input']['template']['adversarial'])
@@ -254,7 +299,20 @@ class ContextActions(unittest.TestCase):
         # Even dishonest submitted counts cannot bypass the real named check.
         request.update(checks_pass=999, checks_fail=0)
         Path(view['close_input']['path']).write_text(json.dumps(request))
-        result = self.execute(self.view(), 'close', expected=2)
+        from scripts import goal_context as ctx
+        current = self.view()
+        self.assertNotIn('close', current['actions'])
+        with self.assertRaisesRegex(ValueError,'unavailable'):
+            ctx.run(self.project, current['revision'], 'close', True)
+        self.assertIn('iteration=0\n',(self.state/'state.rec').read_text())
+        # The underlying manual controller still has to reject dishonest
+        # counts even when no mapped business step is available.
+        _, args = ctx.close_input(self.project, self.state, ctx.store.verify_views(self.state),
+                                  dict(iteration=0), (self.state/'goal.md').read_text(),
+                                  (self.state/'work-plan.md').read_text())
+        result = subprocess.run(['bash',str(ROOT/'scripts/goal_ctl.sh'),*args],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode,2,result.stdout+result.stderr)
         self.assertNotIn('GATE: GO ', result.stdout)
         self.assertIn('open-FAIL:AC-1', result.stderr)
         final = self.view()
@@ -335,6 +393,43 @@ class ContextActions(unittest.TestCase):
         self.assertEqual(evidence['mode'],'inline')
         self.assertEqual(evidence['routing_evidence']['reason'],'worker-permission-unknown')
 
+    def test_automatic_wave_binds_the_selected_obligation_separately_from_jobs_and_rechecks_authority(self):
+        (self.project/'second').write_text('ok')
+        check = '- AC-2 | second outcome | check: `grep -qx ok second` | expected: exit=0\n'
+        self.initialize(extra_checks=check)
+        (self.state/'work-plan.md').write_text('- [ ] T1 AC-1 | owner=controller | files=answer\n'
+                                               '- [ ] T2 AC-2 | owner=controller | files=second\n')
+        (self.project/'second').write_text('missing')
+        proposals = self.state/'proposals'
+        proposals.mkdir(exist_ok=True)
+        graph = dict(version=2,context={},capacity=2,inputs=[],instruments=[],final_check=['true'],
+                     jobs=[dict(id='T'+str(i), files=[name], inputs=[], deps=[], check=['true'])
+                           for i,name in enumerate(('answer','second'),1)])
+        path = proposals/'crew.json'
+        path.write_text(json.dumps(graph))
+        self.execute(self.view(), 'verify', 2)
+        view = self.view()
+        self.assertEqual(view['execution_route']['target'], 'AC-2')
+        wave = self.execute(view, 'begin-wave').stdout.strip()
+        value = json.loads((self.state/'evidence/crew'/(wave+'.json')).read_bytes())['payload']
+        route = value['execution_route']
+        self.assertEqual(route['target'], 'AC-2')
+        self.assertEqual(route['origin_decision'], view['execution_route']['decision_id'])
+        self.assertEqual(route['units']['T2']['criteria'], ['AC-2'])
+        self.assertEqual(route['units']['T1']['files'], ['answer'])
+        self.assertNotEqual(route['units']['T1']['effect_id'], route['units']['T2']['effect_id'])
+        self.assertNotIn('begin-wave', self.view()['actions'])
+        self.assertIn('stale-context', self.execute(view, 'begin-wave', expected=4).stderr)
+        graph['jobs'][1]['deps'] = ['T1']
+        graph['jobs'][1]['inputs'] = ['answer']
+        path.write_text(json.dumps(graph))
+        result = subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_crew.py'), 'event', '--project',
+            str(self.project),'--wave',wave,'--task','T2','--event','dispatch'],capture_output=True,text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('stale automatic plan', result.stderr)
+        untouched = json.loads((self.state/'evidence/crew'/(wave+'.json')).read_bytes())['payload']
+        self.assertIsNone(untouched['jobs']['T2']['dispatch'])
+
     def test_recorded_wave_maps_plan_begin_prepare_and_missing_native_receipt(self):
         self.initialize()
         entered = subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'begin',
@@ -383,6 +478,29 @@ class ContextActions(unittest.TestCase):
         self.execute(self.view(), 'finish-wave')
         self.assertEqual(self.view()['next'], 'close-unbooked-wave')
         self.assertNotIn('begin-wave', self.view()['actions'])
+
+    def test_host_adoption_keeps_only_local_preflight_as_history_never_as_authority(self):
+        self.initialize()
+        self.request()
+        path = self.state/'evidence/verification-feedback.json'
+        previous = path.read_bytes()
+        result = subprocess.run([sys.executable, '-I', str(ROOT/'scripts/goal_host.py'), 'begin',
+                                 str(self.project), 'codex', 'first-host-after-check'],
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        initial = self.view()
+        self.assertNotEqual(initial['execution_route']['run'], json.loads(previous)['run'])
+        self.assertNotIn('deliver',initial['submissions'])
+        self.execute(initial, 'verify')
+        self.assertEqual([p.read_bytes() for p in path.parent.glob('verification-before-host-*.json')], [previous])
+        receipt = json.loads(path.read_bytes())
+        self.assertEqual(receipt['run'], initial['execution_route']['run'])
+        self.assertEqual(len(receipt['observations']),1)
+        path.write_bytes(previous)
+        foreign = self.view()
+        self.assertIn('recovery',foreign)
+        self.assertNotIn('verify',foreign['actions'])
+        self.assertEqual(path.read_bytes(),previous)
 
     def test_expired_map_can_settle_passing_work_without_dispatch_or_new_budget(self):
         self.initialize()

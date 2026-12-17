@@ -67,6 +67,9 @@ class Boundaries(unittest.TestCase):
                 event = dict(action='repair',open_checks=['AC-2'],external_pending={'AC-1':'pending'},
                              independent_checks=ready)
                 self.assertEqual(loop.feedback.route(event)['action'],'wait' if dependent else 'repair')
+                # Editing a producer would invalidate the pending reader, too.
+                self.assertEqual(context.independent_checks(state, ['AC-1'], {'AC-2':'pending'}),
+                                 [] if dependent else ['AC-1'])
 
     def test_d_i_delivery_requires_current_observation_and_no_writes(self):
         guide = ordinary.guide
@@ -74,10 +77,15 @@ class Boundaries(unittest.TestCase):
                    observation=['AC-1'],details={'AC-1':dict(exit=0)})
         for artifact in ('a','b'):
             view = dict(next='review-and-submit-close',binding=dict(artifact=artifact))
+            self.assertFalse(guide.reviewed_check(view,[row],'AC-1'))
+            view['execution_route'] = loop.feedback.decide(dict(run='run',contract='c',artifact=artifact,
+                checks=row['checks'],observation=row['observation'], approved=True,current=True))
             self.assertEqual(guide.reviewed_check(view,[row],'AC-1'),artifact=='a')
         for pending in (False,True):
-            plan=loop.feedback.route(dict(ready=True,in_flight=pending))
+            plan=loop.feedback.route(dict(ready=True,in_flight=pending, run='run',contract='c',artifact='a',
+                                          checks=row['checks'], observation=row['observation'], approved=True, current=True))
             self.assertEqual(plan['action'],'wait' if pending else 'submit')
+        self.assertNotEqual(loop.feedback.route(dict(ready=True))['action'], 'submit')
 
     def test_j_new_generation_excludes_old_evidence(self):
         event=dict(generation='old',at=1,observation=[])

@@ -99,7 +99,7 @@ class VisualQuality(unittest.TestCase):
     def prepared(self):
         self.author(); self.ctl('stamp', '--auto'); value=self.evidence();return value
 
-    def native_visual_return(self, offer, visual, call):
+    def native_visual_return(self, offer, visual, call, *, before_return=None):
         ticket = json.loads(subprocess.check_output(shlex.split(offer['prepare_command']), timeout=15))
         self.assertIn('Grade both calibration fixtures', ticket['prompt'])
         payload = dict(cwd=str(self.project), session_id='visual-controller')
@@ -111,6 +111,8 @@ class VisualQuality(unittest.TestCase):
         self.assertEqual(host.hook(dict(payload, hook_event_name='PreToolUse', tool_name='Bash',
                               tool_input=arguments, tool_use_id=call+'-ready', agent_id=call+'-agent'), 'claude'), {})
         subprocess.check_output(shlex.split(ticket['ready_command']), timeout=15)
+        if before_return:
+            before_return()
         grade = 'FAIL' if visual['findings'] else 'PASS'
         report = dict(visual=visual, verdicts=[dict(id=id, verdict=verdict, artifact=artifact,
                       observation='Inspected the supplied image against the fixed exemplar.')
@@ -125,13 +127,30 @@ class VisualQuality(unittest.TestCase):
 
     def test_native_review_failure_progress_conflict_and_final_gate(self):
         host.begin(self.project, 'claude', 'visual-controller')
+        # An already dispatched reader can return after another check fails.
+        # Use a separate availability signal so the reviewed product stays identical.
+        external = tempfile.TemporaryDirectory()
+        self.addCleanup(external.cleanup)
+        unavailable = Path(external.name)/'unavailable'
+        checker = self.project/'check.py'
+        checker.write_text('from pathlib import Path\nassert not Path('+repr(str(unavailable))+').exists()\n'
+                           +checker.read_text())
         visual = self.prepared()
+        def measured_review():
+            pending = context.show(self.project)
+            self.assertEqual(pending['execution_route']['action'], 'verify')
+            self.assertNotIn('prepare_command', pending['submissions']['close']['review'])
+            result = subprocess.run(shlex.split(pending['verify_current']), capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            fresh = context.show(self.project)
+            self.assertEqual(fresh['execution_route']['action'], 'review')
+            return fresh['submissions']['close']['review']
         marker = self.project/'scene-model'
         marker.write_text('initial geometry')
         for view in visual['views'].values():
             view['verdict'] = 'FAIL'
         visual['findings'] = ['Both views show missing parts.']
-        offer = context.show(self.project)['submissions']['close']['review']
+        offer = measured_review()
         self.assertTrue(offer['native_binding'])
         first, event = self.native_visual_return(offer, visual, 'first')
         self.assertEqual(first['feedback']['action'], 'repair', first)
@@ -142,14 +161,18 @@ class VisualQuality(unittest.TestCase):
         self.assertEqual(history.read_bytes(), before)
 
         marker.write_text('exterior repaired')
-        (self.project/'answer').write_text('not delivered\n')
-        mechanical = context.show(self.project)
-        checked = subprocess.run(shlex.split(mechanical['verify_current']), capture_output=True, text=True, timeout=15)
-        self.assertEqual(checked.returncode, 2, checked.stdout+checked.stderr)
+        def mechanical_failure():
+            unavailable.touch()
+            mechanical = context.show(self.project)
+            checked = subprocess.run(shlex.split(mechanical['verify_current']), capture_output=True, text=True, timeout=15)
+            self.assertEqual(checked.returncode, 2, checked.stdout+checked.stderr)
+            failed = context.show(self.project)
+            self.assertEqual(failed['execution_route']['target'], 'AC-1')
+            self.assertNotIn('prepare_command',failed['submissions']['close']['review'])
         visual['views']['exterior'] = dict(self.image('exterior-repaired.png', b'repaired facade'), verdict='PASS')
         visual['findings'] = ['The gallery still lacks a visible part.']
-        offer = context.show(self.project)['submissions']['close']['review']
-        progress, _ = self.native_visual_return(offer, visual, 'second')
+        offer = measured_review()
+        progress, _ = self.native_visual_return(offer, visual, 'second', before_return=mechanical_failure)
         self.assertEqual(progress['feedback']['open_checks'], ['AC-1'])
         self.assertEqual((progress['feedback']['visual_review']['action'], progress['feedback']['visual_review']['trend']),
                          ('repair', 'advanced'))
@@ -158,11 +181,11 @@ class VisualQuality(unittest.TestCase):
         self.assertEqual(checked.returncode, 2, checked.stdout+checked.stderr)
         self.assertIn('"open_checks": ["AC-1"]', checked.stdout)
 
-        (self.project/'answer').write_text('delivered\n')
+        unavailable.unlink()
         marker.write_text('unrelated project change')
         visual['views']['gallery']['verdict'] = 'PASS'
         visual['findings'] = []
-        offer = context.show(self.project)['submissions']['close']['review']
+        offer = measured_review()
         conflict, _ = self.native_visual_return(offer, visual, 'third')
         self.assertEqual(conflict['feedback']['conflicts'], ['gallery'])
         self.assertEqual(conflict['next'], 'resolve-review-conflict')
@@ -171,16 +194,22 @@ class VisualQuality(unittest.TestCase):
 
         marker.write_text('gallery structurally repaired')
         visual['views']['gallery'] = dict(self.image('gallery-repaired.png', b'repaired gallery'), verdict='PASS')
-        offer = context.show(self.project)['submissions']['close']['review']
+        offer = measured_review()
         ready, _ = self.native_visual_return(offer, visual, 'fourth')
-        self.assertEqual(ready['feedback']['action'], 'review', ready)
+        self.assertEqual(ready['execution_route']['action'], 'submit', ready)
+        self.assertEqual(ready['feedback']['execution_route'], ready['execution_route'])
+        self.assertEqual(ready['feedback']['action'], 'submit')
+        self.assertNotIn('prepare_command', ready.get('review', {}))
         self.close()
         self.assertTrue(context.receipt(self.project)['completion_verified'])
         saved = json.loads(history.read_bytes())
         visuals = [row for row in saved['observations'] if row['source'] == 'review']
         self.assertEqual([row['action'] for row in visuals],
-                         ['repair', 'repair', 'resolve-review-conflict', 'review'])
-        for row in visuals:
+                         ['repair', 'repair', 'resolve-review-conflict', 'submit'])
+        for row, handoff in zip(visuals,[first, progress, conflict, ready]):
+            self.assertEqual(row['execution_route'],handoff['execution_route'])
+            self.assertEqual(row['origin']['step']['kind'], 'review')
+            self.assertIn(row['origin']['step'], row['origin']['execution_route']['steps'])
             self.assertEqual(context.feedback.decision_digest(row['before']), row['before_sha256'])
             self.assertTrue((self.project/row['visual']['report']).is_file())
 

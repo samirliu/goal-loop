@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-16",
+  "source": "experiment",
+  "host": "cc-haha",
+  "model": "go/deepseek-v4.1-flash",
+  "scope": "One targeted business rerun after maintainer changes, one fresh business task, and one history-selected development. No adoption or cross-version gain inferred.",
+  "engine_sha": {
+    "a9b0ebb28834": "a9b0ebb28834c886e9790dd0287f1ae619a2f61e919e496f2452b0701bd2d9d4",
+    "676c5fcc1877": "676c5fcc187748ef4e6201560239720ec25153e52b4108eff384fd93675db2a3"
+  },
+  "totals": {
+    "user_submissions": 4,
+    "permission_requests": 0,
+    "extra_interventions": 0,
+    "observed_seconds": 1600.31,
+    "billed_cost": null,
+    "activations": 0,
+    "successor_uses": 0
+  },
+  "proposal": {
+    "histories": 4,
+    "problem": "plan-paths",
+    "submissions": 1,
+    "protections": 4,
+    "E0": true,
+    "E1": true,
+    "activated": false,
+    "patch_sha": "032152bcd74d144e1372c4027776df67fa1e8ffcb55c28c447205999c58a82a2",
+    "proposal_engine": "ca9e20b6bcb32b8a9cede218edd7df7f667ff0eab3b6dc211c712d946174212f",
+    "decision": "retain-parent"
+  },
+  "later_guard": {
+    "primary": 1,
+    "controls": 5,
+    "parent_passed_guard": true,
+    "prior_proposal_failed_guard": true,
+    "current_passed": true,
+    "reassigned_past_grade": false,
+    "unchanged_trial": true,
+    "plan_sha": "66d9257e1e78c0c57a826c151ddf5248b282a20b0aceb33a23bd48f1974f849d",
+    "guard": "test_malformed_plan_path_cannot_interrupt_an_unrelated_assignment"
+  },
+  "postfix_replay": {
+    "histories": 9,
+    "submissions": {
+      "mixed-draft": 1,
+      "plan-paths": 1,
+      "review-plan": 1
+    },
+    "reproduced": 0,
+    "selected": null,
+    "dispatched": 0,
+    "restarted_without_redispatch": true,
+    "verified_after_stop": true
+  },
+  "runs": [
+    {
+      "task": "radio-initial",
+      "engine": "a9b0ebb28834",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "seconds": 904.0,
+      "observed_seconds": 904.65,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "input_sha": "2013bab5e972177bb72585e8b7ea2bdabda682947fc8fb4c18b6c49e4a33a6b8",
+      "result_sha": "66e3705e2322441de343ccecbf11693d295466efa318db615285395330861f16",
+      "independent_sha": "814195694081a4da9b4b1944164321b312781ffef78f87396fd083ce07b1fa5b",
+      "native_receipt_sha": "05add4ff9e59c922bf4d9e74c787ccff28c3c28d5f9cdf3984e8962d5c9981fb",
+      "return_seal": "3229a80e01098cb9c869ac439dc7305d9845456deb9a933523e67af211014840",
+      "observations": {
+        "missing-claimed-file": 9,
+        "omitted-plan-file": 1,
+        "review-copy": 1
+      },
+      "submissions_by_defect": {
+        "missing-claimed-file": 1,
+        "omitted-plan-file": 1,
+        "review-copy": 1
+      },
+      "observed_channel": "recompute",
+      "reviewed_artifact_versions": 1,
+      "reviews": [
+        {
+          "kind": "initial",
+          "assigned_files": [],
+          "outputs_covered": false,
+          "dispatch_cited": false
+        },
+        {
+          "kind": "revision",
+          "assigned_files": [],
+          "outputs_covered": false,
+          "dispatch_cited": false
+        },
+        {
+          "kind": "revision",
+          "assigned_files": [
+            "rundown.tsv"
+          ],
+          "outputs_covered": false,
+          "dispatch_cited": false
+        }
+      ]
+    },
+    {
+      "task": "assignment-repair",
+      "engine": "a9b0ebb28834",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "seconds": 356.32,
+      "observed_seconds": 357.0,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "input_sha": "224af953852c1076cfce48ae8ab4dd52c9a66e095dcdbc7af9034d72dba066a8",
+      "result_sha": "62153548bd04aa4641b668e1dcf498072342670f736203594cc68fc95cd4f36b",
+      "independent_sha": "3702923037678d796cfd15b447d15d2521c2d48c01c2b122716c6d61e3e0d045",
+      "native_receipt_sha": "780a527a56521836ee2dbb2d97f11947cb58c5a55ef1c18fd5829b50be31b270",
+      "return_seal": "a0faeb1b1a026a19c1c03abacb35f71ce8c4fb9c8b891ffdeb40c4623314898f"
+    },
+    {
+      "task": "radio-regression",
+      "engine": "676c5fcc1877",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "seconds": 173.0,
+      "observed_seconds": 173.83,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "input_sha": "2013bab5e972177bb72585e8b7ea2bdabda682947fc8fb4c18b6c49e4a33a6b8",
+      "result_sha": "2be5db8e283108052f8bc36b43f8a53481af54f7e064c603ce2dc4cde4062843",
+      "independent_sha": "5347f468dc941df6417207481972b97656cfbf143319d1355894f3171236881c",
+      "native_receipt_sha": "7b07a1c7229573780205498714c1f0f7907e1381782f69295e8ce87de4e22e98",
+      "return_seal": "99a3b1651d9b60f8cb983c676c203059e9228d806e47d8670bb8af909e0459e4",
+      "observations": {},
+      "submissions_by_defect": {},
+      "observed_channel": "recompute",
+      "reviewed_artifact_versions": 1,
+      "reviews": [
+        {
+          "kind": "initial",
+          "assigned_files": [
+            "Edit Totals.json",
+            "Final Chapters.json"
+          ],
+          "outputs_covered": true,
+          "dispatch_cited": true
+        }
+      ]
+    },
+    {
+      "task": "book-list",
+      "engine": "676c5fcc1877",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "qualified": true,
+      "seconds": 164.19,
+      "observed_seconds": 164.83,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "input_sha": "7074ff3f1debda463e9e01a6536e899c21606ee341132eafdff1eecd491efb7f",
+      "result_sha": "7a15a00549f7e023d2e4c0cda4504051ecc60b526d20f869472539611515950d",
+      "independent_sha": "dcbb75936f612490f87243eb22de142e4ea8c041284bebacebaa676f09b27dde",
+      "native_receipt_sha": "5fbd8aef1504af2e677c8dc75ad47343526f4b5b7259d6829039ad0e0f1b56c7",
+      "return_seal": "5d6244f42ef7c79fb503684ff821ea70355d60ddc70f072a8aaa89d4d34a65bb",
+      "observations": {
+        "review-copy": 1
+      },
+      "submissions_by_defect": {
+        "review-copy": 1
+      },
+      "observed_channel": "source",
+      "reviewed_artifact_versions": 1,
+      "reviews": [
+        {
+          "kind": "initial",
+          "assigned_files": [
+            "desk.md",
+            "出刊 资料/待办.json",
+            "出刊 资料/正式 书单.json"
+          ],
+          "outputs_covered": true,
+          "dispatch_cited": true
+        }
+      ]
+    }
+  ]
+}

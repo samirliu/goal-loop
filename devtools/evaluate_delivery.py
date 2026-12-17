@@ -819,6 +819,7 @@ def main():
     decisions=sub.add_parser('loop-decisions',help='extract decision evidence for independent review')
     decisions.add_argument('receipt',type=Path)
     decisions.add_argument('--decision',help='export facts available when this decision was made')
+    decisions.add_argument('--direction',action='store_true',help='observe one unresolved dispute offline, without a delivery vote')
     decisions.add_argument('--expectation',type=Path,help='reveal subsequent evidence for an already judged decision')
     decisions.add_argument('--observed',type=Path,help='combine a separate observed-action review with the saved expectation')
     rsi=sub.add_parser('rsi-score',help='score an archived v21 cc-haha/Codex product comparison')
@@ -869,6 +870,8 @@ def main():
         if intake is not None:
             result['release']['observed_native_terminals'] = window['observed_native_terminals']
     elif a.action=='loop-decisions':
+        if a.direction and (not a.decision or a.observed is not None):
+            p.error('--direction requires --decision and cannot label an observed delivery action')
         if a.expectation is not None and not a.decision:
             p.error('--expectation requires --decision')
         if a.observed is not None and a.expectation is None:
@@ -889,7 +892,8 @@ def main():
             expectation = read(a.expectation) if a.expectation is not None else None
             if a.expectation is not None and not isinstance(expectation, dict):
                 p.error('--expectation requires a judgment object')
-            result = metrics.review_packet(record, a.receipt.absolute(), a.decision, expectation)
+            packet = metrics.direction_packet if a.direction else metrics.review_packet
+            result = packet(record, a.receipt.absolute(), a.decision, expectation)
             if a.observed is not None:
                 observed = read(a.observed)
                 common = {'run', 'decision', 'basis', 'reason'}

@@ -2287,6 +2287,31 @@ out=$(bash "$CTL" close-iteration --project "$T/t134f" --task T1 --files ghost.t
 assert_rc "134f claim with ghost file refused" 4 $rc
 assert_has "134f names missing-claimed-file" 'missing-claimed-file' "$out"
 
+# 134g comma-delimited files retain spaces and are checked in the requested project
+mkproj t134g; contract t134g "- AC-1 | t | check: \`true\` | expected: exit=0"
+mkdir -p "$T/t134g/Audio export"
+touch "$T/t134g/Audio export/Final Chapters.json" "$T/t134g/剪辑 汇总.json"
+names='Audio export/Final Chapters.json, 剪辑 汇总.json'
+printf -- '- [x] T1 audio | owner=w1 | files=%s\r\n' "$names" > "$T/t134g/.goal/work-plan.md"
+out=$(bash "$CTL" close-iteration --project "$T/t134g" --task T1 --files "$names" \
+  --checks-pass 1 --checks-fail 0 --checks-unverifiable 0 --no-gate 2>&1); rc=$?
+assert_rc "134g close accepts real spaced paths" 0 $rc
+if printf '%s' "$out" | grep -q 'missing-claimed-file'; then no "134g false missing warning"; else ok "134g paths preserved"; fi
+out=$(bash "$here/scripts/goal_audit.sh" --project "$T/t134g" 2>&1); rc=$?
+assert_rc "134g audit accepts real spaced paths" 0 $rc
+
+# 134h matching individual words elsewhere never proves a missing whole name
+mkproj t134h; contract t134h "- AC-1 | t | check: \`true\` | expected: exit=0"
+touch "$T/t134h/Final" "$T/t134h/Chapters.json"
+printf -- '- [x] T1 render | files=Final Chapters.json\n' > "$T/t134h/.goal/work-plan.md"
+out=$(bash "$CTL" close-iteration --project "$T/t134h" --task T1 --files "Final Chapters.json" \
+  --checks-pass 1 --checks-fail 0 --checks-unverifiable 0 --no-gate 2>&1); rc=$?
+assert_rc "134h cannot close on word fragments" 4 $rc
+assert_has "134h names the whole missing file" 'missing-claimed-file:Final Chapters.json' "$out"
+out=$(bash "$here/scripts/goal_audit.sh" --project "$T/t134h" 2>&1); rc=$?
+assert_rc "134h cannot pass audit on word fragments" 1 $rc
+assert_has "134h audit names the real missing file" 'A10 false-tick:missing-file:Final Chapters.json' "$out"
+
 # ---------------------------------------------------------------------------
 # 135 worker-fault bookkeeping: the task= suffix is never self-declared
 # ---------------------------------------------------------------------------

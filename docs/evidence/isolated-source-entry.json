@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-16",
+  "source": "experiment",
+  "host": "cc-haha",
+  "model": "go/deepseek-v4.1-flash",
+  "scope": "One history-selected source proposal, one business task and its owner-binding retest, one new business task. Unsettled host successes do not establish eligibility.",
+  "engine_sha": {
+    "676c5fcc1877": "676c5fcc187748ef4e6201560239720ec25153e52b4108eff384fd93675db2a3",
+    "4990cc87a6fb": "4990cc87a6fb251bde1bc6efe37433e758efe3ae510233b8c2e175318ed0b601",
+    "67abe6e875ca": "67abe6e875ca9120ed2bf008def917d9afced0571d16ceaa1e61790e3ffe7472"
+  },
+  "totals": {
+    "user_submissions": 4,
+    "permission_requests": 0,
+    "extra_interventions": 0,
+    "observed_seconds": 2399.71,
+    "settled": 3,
+    "billed_cost": null,
+    "activations": 0,
+    "successor_uses": 0
+  },
+  "proposal": {
+    "history_inputs": 3,
+    "contributing_submissions": 2,
+    "selected": "entry-paths",
+    "protected": 5,
+    "inflight_dispatches": 1,
+    "native_calls": 1,
+    "E0": true,
+    "E1": true,
+    "activated": false,
+    "patch_sha": "9fb947eda1342555b7e3b84b1a969118688e8513af425fba31381a39f7b963f6",
+    "proposal_engine": "1273ebd7c43812a9030b45a22a93a42cff4ef9a67c89f80009424ff31778a7fe",
+    "decision": "retain-parent"
+  },
+  "later_checks": {
+    "primary": 4,
+    "controls": 5,
+    "parent_passed_guard": true,
+    "prior_proposal_failed_guard": true,
+    "prior_proposal_masked_fragment": true,
+    "maintenance_missed_fragment": true,
+    "current_passed": true,
+    "reassigned_past_grade": false,
+    "unchanged_trial": true,
+    "plan_sha": "0d22059c951ec9649abd104dadba6d98b6acff724bbcb06cc96ff31ce0b297bf",
+    "guard": "test_entry_preserves_bare_names_and_command_arguments",
+    "final_engine": "67abe6e875ca9120ed2bf008def917d9afced0571d16ceaa1e61790e3ffe7472"
+  },
+  "runs": [
+    {
+      "task": "entry-repair",
+      "engine": "676c5fcc1877",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "seconds": 1750.34,
+      "observed_seconds": 1751.0,
+      "qualified_at_host": true,
+      "input_sha": "73d8756707540cd427c7eafffcd4b292a658853f2f62df88d490895dc07fe996",
+      "result_sha": "30c862e95e319a4d5debc5f55d726ea9b34391983b1cde11fb52cac85340aa02",
+      "independent_sha": "88d16d9db079ef8ff72a2319581885473e4df2089839d9fa7539b63e058e4bba",
+      "settled": true,
+      "receipt_sha": "81f98c7a8e7199fd7477a79e7b766ee41b4a1dcfdcde043319b3aafe8f2879d0",
+      "return_seal": "35eb6c440284849c37eceb23c36e7ac3aa191fd3138c18a94e552adf01b5f69c",
+      "reviews": [
+        {
+          "coverage": {
+            "FAIL": 1,
+            "PASS": 4
+          }
+        },
+        {
+          "coverage": {
+            "PASS": 4
+          }
+        }
+      ]
+    },
+    {
+      "task": "seat-allocation-original",
+      "engine": "4990cc87a6fb",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "seconds": 210.11,
+      "observed_seconds": 210.74,
+      "qualified_at_host": true,
+      "input_sha": "7aa92f146fe2503e56997d53f6492a3afc174d1a7d6bf405191220110f9407e1",
+      "result_sha": "979f43bb1536f28bfb1295a21ef2c2c97d402ebff23bb77c7a88332293f34f24",
+      "independent_sha": "5553cb2839f3f783f74bac5c87829b735217dddc750599461b019eb276a27a2a",
+      "settled": false,
+      "reason": "unbound background files at first observation",
+      "receipt_sha": null,
+      "return_seal": null,
+      "named_inputs": [
+        "queue.tsv"
+      ],
+      "outputs": [
+        "Event exports/Final offers.json",
+        "Event exports/Wait list.json"
+      ],
+      "unchanged_background_count": 2,
+      "prebound_background_count": 0,
+      "initial_snapshot_matches": true,
+      "observations": {
+        "entry-detour": 1,
+        "plan-before-read": 1,
+        "review-copy": 1
+      },
+      "reviews": [
+        {
+          "coverage": {
+            "PASS": 8
+          },
+          "exact_public_scope": true,
+          "outputs_in_plan": true,
+          "plan_dispatch_cited": true
+        }
+      ]
+    },
+    {
+      "task": "seat-allocation-retest",
+      "engine": "4990cc87a6fb",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "seconds": 241.02,
+      "observed_seconds": 241.9,
+      "qualified_at_host": true,
+      "input_sha": "7aa92f146fe2503e56997d53f6492a3afc174d1a7d6bf405191220110f9407e1",
+      "result_sha": "ee70795758c4c003a32f474401d6d68226033fd2146105bef338de3b8fb00114",
+      "independent_sha": "04c467791b297b8a96bf2d8bc0e2df28f4c2d2a2b29634b8781c6a35f58aeb0e",
+      "settled": true,
+      "receipt_sha": "54d3f6c5e35ab0225735259809e59b05174d1f7b99862e51d14bb237405b694a",
+      "return_seal": "c2f914f60c93a084b0845eb2177dec7c2b3697c3ac3327f90b837edcbf44a712",
+      "named_inputs": [
+        "queue.tsv"
+      ],
+      "outputs": [
+        "Event exports/Final offers.json",
+        "Event exports/Wait list.json"
+      ],
+      "unchanged_background_count": 2,
+      "prebound_background_count": 2,
+      "initial_snapshot_matches": true,
+      "observations": {
+        "plan-before-read": 1,
+        "review-copy": 1
+      },
+      "reviews": [
+        {
+          "coverage": {
+            "PASS": 8
+          },
+          "exact_public_scope": true,
+          "outputs_in_plan": true,
+          "plan_dispatch_cited": true
+        }
+      ]
+    },
+    {
+      "task": "print-order",
+      "engine": "67abe6e875ca",
+      "state": "completed",
+      "original_gate": true,
+      "independent_pass": true,
+      "user_submissions": 1,
+      "permission_requests": 0,
+      "extra_interventions": 0,
+      "seconds": 195.26,
+      "observed_seconds": 196.07,
+      "qualified_at_host": true,
+      "input_sha": "bb2a48cf98bc0eab3dc2b0bc955d0c91308b17d32cb68871815fb2172d8ae7a4",
+      "result_sha": "521a1523879a1f4d008eeffc342d1a4bced32b7b156d6f689f5caf3e1dee952a",
+      "independent_sha": "c9f34680a4766dbe512d74cc8a7ba9c9f88c827e48e12cacaef94650005b202c",
+      "settled": true,
+      "receipt_sha": "16bf0a9036a5dddce69ab00386d5aeb8743fe89bc06c9030b214019661373ec9",
+      "return_seal": "365b2ef99effdeb95a6368a66a54079c051ffe5b20b94990d8a18f2477bc8cf5",
+      "named_inputs": [
+        "Print orders.tsv",
+        "capacities.json"
+      ],
+      "outputs": [
+        "Press summary.json",
+        "go Final.json"
+      ],
+      "unchanged_background_count": 3,
+      "prebound_background_count": 3,
+      "initial_snapshot_matches": true,
+      "observations": {
+        "review-copy": 1
+      },
+      "reviews": [
+        {
+          "coverage": {
+            "PASS": 12
+          },
+          "exact_public_scope": true,
+          "outputs_in_plan": true,
+          "plan_dispatch_cited": true
+        }
+      ]
+    }
+  ],
+  "postfix_replay": {
+    "history_inputs": 12,
+    "submissions": {
+      "entry-paths": 3,
+      "mixed-draft": 1,
+      "plan-paths": 1,
+      "review-plan": 1
+    },
+    "signal_counts": {
+      "entry-detour": {
+        "decisions": 3,
+        "independent_submissions": 3
+      },
+      "frozen-red-check": {
+        "decisions": 1,
+        "independent_submissions": 1
+      },
+      "missing-claimed-file": {
+        "decisions": 9,
+        "independent_submissions": 1
+      },
+      "missing-output-baseline": {
+        "decisions": 3,
+        "independent_submissions": 3
+      },
+      "omitted-plan-file": {
+        "decisions": 1,
+        "independent_submissions": 1
+      },
+      "permission-request": {
+        "decisions": 2,
+        "independent_submissions": 2
+      },
+      "plan-before-read": {
+        "decisions": 2,
+        "independent_submissions": 2
+      },
+      "review-copy": {
+        "decisions": 7,
+        "independent_submissions": 7
+      },
+      "review-handoff": {
+        "decisions": 2,
+        "independent_submissions": 2
+      },
+      "unverifiable-work-plan": {
+        "decisions": 1,
+        "independent_submissions": 1
+      }
+    },
+    "reproduced": 0,
+    "selected": null,
+    "dispatched": 0,
+    "resume_unchanged": true,
+    "stop_audited": true
+  },
+  "entry_snapshot_replay": {
+    "history_inputs": 12,
+    "engine_sha": "67abe6e875ca9120ed2bf008def917d9afced0571d16ceaa1e61790e3ffe7472",
+    "inputs_and_observations_sha": "ff3f131b32adf7106cd08906262dbb7270b0758324005cc7a4ad117fbe1b2214",
+    "named_output_observations": 24,
+    "matched_at_submission": 18,
+    "matched_on_replay": 24,
+    "submissions_with_old_omissions": 3,
+    "other_names_original": 6,
+    "other_names_replay": 0,
+    "charged_calls": 0
+  }
+}

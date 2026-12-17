@@ -91,12 +91,17 @@ class EntryParity(unittest.TestCase):
                             if name=='Write':
                                 path.write_text(content)
                             hook('PostToolUse',tool_response=path.read_text(),**args)
+                    call = 'check-'+str(i)
                     if kind=='ordinary':
-                        result = subprocess.run(shlex.split(entry.f.view()['verify_current']),capture_output=True,text=True)
+                        cmd = entry.f.view()['verify_current']
+                        hook('PreToolUse',tool_name='Bash',tool_use_id=call,tool_input=dict(command=cmd))
+                        result = subprocess.run(shlex.split(cmd),capture_output=True,text=True)
                         self.assertEqual(result.returncode,2,result.stderr)
                     else:
-                        result = entry.run_check_tool(cmd,'check-'+str(i))
+                        result = entry.run_check_tool(cmd,call)
                         self.assertEqual(result.returncode,1,result.stderr)
+                    hook('PostToolUseFailure',tool_name='Bash',tool_use_id=call,
+                         tool_input=dict(command=cmd),tool_response=dict(stdout=result.stdout))
                     value=json.loads(receipt.read_bytes())
                     rows=value['observations'] if kind=='ordinary' else value['payload']['decisions']
                     self.assertNotIn('verify option',rows[-1].get('guidance',''))
@@ -121,6 +126,7 @@ class EntryParity(unittest.TestCase):
 
         def measure(call, repeat):
             command = entry.f.view()['verify_current']
+            entry.native_hook('PreToolUse', tool_name='Bash',tool_input=dict(command=command),tool_use_id=call)
             result = subprocess.run(shlex.split(command), text=True, capture_output=True)
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             response = dict(tool_name='Bash', tool_input=dict(command=command), tool_use_id=call,

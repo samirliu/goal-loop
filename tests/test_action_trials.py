@@ -94,7 +94,7 @@ class Boundaries(unittest.TestCase):
                 host.review_materials(root, row, record, payload)
 
     def test_only_initial_unclaimed_mapped_reviews_can_use_the_projection(self):
-        from scripts import goal_host, goal_host_config
+        from scripts import goal_host, goal_host_config, goal_quality
 
         row = dict(
             review_kind="initial",
@@ -114,7 +114,8 @@ class Boundaries(unittest.TestCase):
             patch.object(
                 goal_host,
                 "module",
-                side_effect={"goal_ordinary": ordinary, "goal_host_config": goal_host_config}.__getitem__,
+                side_effect={"goal_ordinary": ordinary, "goal_host_config": goal_host_config,
+                             "goal_quality": goal_quality}.__getitem__,
             ),
             patch.object(goal_host_config, "mapped_shell", return_value=[]) as profile,
             patch.dict(ordinary.ADVICE, {"review-copy": ("reader-brief", "reader-command"), "review-handoff": ()}),

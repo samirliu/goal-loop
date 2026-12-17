@@ -10,6 +10,301 @@ spec.loader.exec_module(quality)
 
 
 class PreservationEvidence(unittest.TestCase):
+    def test_quoted_compound_names_are_atomic_across_writing_systems(self):
+        from scripts import goal_review_history as history
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for name in ('A+totals.json', 'B(2).txt', 'edition.v2/index.md', 'aisle 3/list.csv'):
+                for quotes in ('""', '『』', '«»', '‘’'):
+                    literal = quotes[0]+name+quotes[1]
+                    self.assertEqual(history.initial(root, 'Produce '+literal), {name:'missing'})
+                    self.assertEqual(history.initial(root, 'Skip '+quotes[0]+'../'+name+quotes[1]), {})
+
+    def test_entry_snapshot_keeps_exact_quoted_products_instead_of_their_tails(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'report.json').write_text('different product')
+            (root/'Brief notes.md').write_text('Published')
+            source = history.hashes(root, ['Brief notes.md'])['Brief notes.md']
+            for left, right in (('"', '"'), ('「', '」'), ('“', '”'), ('`', '`')):
+                request = f'Preserve {left}Brief notes.md{right} and deliver {left}出刊 资料/Final  report.json{right}.'
+                observed = history.entry(root, request)
+                self.assertTrue(observed['initial_files'] == {
+                    'Brief notes.md':source, '出刊 资料/Final  report.json':'missing'},
+                    'entry lost a quoted public output or attributed its tail to another file')
+                self.assertEqual(set(observed['initial_lines']), {'Brief notes.md'})
+            for name in ('../Hidden report.json', 'folder/.Private report.json', '/Library/New report.json',
+                         'a//New report.json', 'a\\New report.json'):
+                self.assertEqual(history.initial(root, 'Do not process "'+name+'".'), {})
+
+    def test_entry_preserves_bare_names_and_command_arguments(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'README').write_text('note')
+            (root/'check.py').write_text('pass')
+            request = 'Read `README`, write output.txt and run `python3 check.py` before and after.'
+            self.assertEqual(history.initial(root, request), history.hashes(root, ['README', 'check.py', 'output.txt']))
+            self.assertEqual(history.initial(root, 'Use source.tsv and "other.txt".'),
+                             {'source.tsv':'missing', 'other.txt':'missing'})
+            self.assertTrue(history.initial(root, 'Run `./verify input.csv` before editing.') == {'input.csv':'missing'},
+                            'entry lost a file argument to a project-local command')
+
+    def test_invalid_quoted_paths_never_supply_an_internal_filename(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'notes.txt').write_text('unrelated')
+            for name in ('../draft notes.txt backup', 'draft//folder notes.txt backup',
+                         'draft/.hidden notes.txt backup', '/old notes.txt copy', 'old\\notes.txt'):
+                request = 'Ignore "'+name+'". Write "go Final.json".'
+                self.assertTrue(history.initial(root, request) == {'go Final.json':'missing'},
+                                'entry misclassified a quoted path fragment or a command-like filename')
+            request = 'Read notes.txt and ignore 「../draft notes.txt backup」。'
+            self.assertEqual(history.initial(root, request), history.hashes(root, ['notes.txt']))
+
+    def test_quoted_filename_does_not_suppress_an_independent_mention_of_the_tail(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'totals.json').write_text('original')
+            request = 'Read totals.json. Write "Final totals.json" and 「二版 资料/totals.json」。'
+            expected = history.hashes(root, ['totals.json', 'Final totals.json', '二版 资料/totals.json'])
+            self.assertEqual(history.initial(root, request), expected)
+            self.assertEqual(history.initial(root, 'Run `python3 -I check.py`. Publish "New totals.json".'),
+                             {'check.py':'missing', 'New totals.json':'missing'})
+            self.assertEqual(history.initial(root, 'Write "brush strokes.txt" and "node log.txt".'),
+                             {'brush strokes.txt':'missing', 'node log.txt':'missing'})
+
+    def test_review_assignments_keep_exact_public_filenames_with_spaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'.goal').mkdir()
+            chapter = 'Audio export/Chapter times.json'
+            other = '海报 初稿.txt'
+            (root/chapter).parent.mkdir()
+            for name in (chapter, other):
+                (root/name).write_text('contents do not belong in a dispatch')
+            plan = root/'.goal/work-plan.md'
+            plan.write_text(f'- [x] T1 edit | owner=staff | files={other}, {chapter}\n')
+            observed = quality.requested_plan_files(root, 'List the outputs in the work plan.')
+            self.assertTrue(observed == [dict(task='T1', files=sorted([chapter, other]))],
+                            'review omitted public files containing spaces')
+            plan.write_text(f'- [ ] T1 edited | files={other}\n- [ ] T2 publish | files={chapter}\n')
+            self.assertNotEqual(observed, quality.requested_plan_files(root, 'List the outputs in the work plan.'))
+
+    def test_review_assignments_do_not_turn_notes_or_aliases_into_filenames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'.goal').mkdir()
+            (root/'.goal/private note.md').write_text('do not disclose')
+            (root/'local alias.md').symlink_to(root/'.goal/private note.md')
+            (root/'some folder').mkdir()
+            (root/'.goal/work-plan.md').write_text(
+                '- [x] T1 archive | files=report.txt, report.txt internal note, .goal/private note.md, '
+                'local alias.md, some folder, ../another folder/report.txt\n')
+            self.assertEqual(quality.requested_plan_files(root, '提交工作计划。'), [dict(task='T1', files=['report.txt'])])
+
+    def test_malformed_plan_path_cannot_interrupt_an_unrelated_assignment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'.goal').mkdir()
+            (root/'.goal/work-plan.md').write_text('- [ ] T1 archive | files=invalid \x00 path, report.txt\n')
+            try:
+                assignments = quality.requested_plan_files(root, 'Show the work plan.')
+            except ValueError as exc:
+                if 'embedded null' not in str(exc).lower():
+                    raise
+                self.fail('invalid path interrupted the dispatch of valid assignments')
+            self.assertEqual(assignments, [dict(task='T1', files=['report.txt'])])
+
+    def test_plan_receipt_requires_a_public_regular_path_for_names_with_spaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/'.goal').mkdir()
+            folder = root/'Final  mixes'
+            folder.mkdir()
+            (folder/'中文.txt').touch()
+            (folder/'.draft note').touch()
+            (root/'local alias').symlink_to(folder, target_is_directory=True)
+            (root/'self link').symlink_to(root/'self link')
+            (root/'back\\slash name').touch()
+            plan = root/'.goal/work-plan.md'
+            name = 'Final  mixes/中文.txt'
+            plan.write_text(
+                f'- [ ] T1 file | files={name}, local alias/中文.txt, self link, {name}, '
+                f'{root}/{name}, Final  mixes//中文.txt, Final  mixes/./中文.txt, Final  mixes/.draft note, '
+                'back\\slash name, not written yet.txt | owner=someone\n'
+                f'- [x] T2 mention {name} | files= | files={name}\n')
+            self.assertEqual(quality.requested_plan_files(root, 'Include the work plan.'),
+                             [dict(task='T1', files=[name])])
+            (root/name).unlink()
+            self.assertEqual(quality.requested_plan_files(root, 'Include the work plan.'), [])
+
+    def test_requested_plan_only_exposes_well_formed_public_file_assignments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.assertIsNone(quality.requested_plan_files(root, 'Write a project plan.'))
+            (root/'.goal').mkdir()
+            plan = root/'.goal/work-plan.md'
+            plan.write_text('# files=not-a-task\n'
+                            '- [x] T1 files=private.txt | owner=internal | files=src/main.py, .env, /tmp/x, '
+                            'src/../outside, src/.secret, .goal/goal.md, src/main.py\n'
+                            '- [ ] T2 controller | files:a.json,b.json\n'
+                            '- [x] T3 conflicting | files=a.json | files=b.json\n'
+                            '- [ ] T4 no file assignment | owner=internal\n')
+            for request in ('Include them in the work-plan.', '放在任务计划里'):
+                self.assertEqual(quality.requested_plan_files(root, request),
+                                 [dict(task='T1', files=['src/main.py']), dict(task='T2', files=['a.json','b.json'])])
+            plan.write_text('- [x] T1 done | files=.goal/state.rec\n')
+            self.assertEqual(quality.requested_plan_files(root, 'Show the work plan.'), [])
+            plan.unlink()
+            plan.symlink_to(root/'elsewhere')
+            with self.assertRaisesRegex(quality.QualityError, 'symlink'):
+                quality.requested_plan_files(root, 'Update work-plan.md.')
+
+    def test_unmodified_shell_wrapper_requires_its_exact_native_return(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            command = 'python3 check.py'
+            session = dict(session='first', request=f'Run `{command}`.', review_transcript='one')
+            record = dict(session='first', initial_files={}, events=[], pending={})
+            for call, wrapper in [('echo', command+'; echo $?'), ('cwd', f'cd {root} && '+command)]:
+                bound = history.check_binding(root, session['request'], wrapper)
+                start = dict(hook_event_name='PreToolUse', tool_name='Bash', tool_use_id=call,
+                             tool_input=dict(command=wrapper), transcript_path='one', cwd=str(root))
+                end = dict(start, hook_event_name='PostToolUse', tool_response=dict(stdout='0'))
+                self.assertTrue(history.observation(root, session, start, record, bound))
+                plain = dict(end, tool_input=dict(command=command))
+                self.assertFalse(history.observation(root, session, plain, record,
+                                                    history.check_binding(root, session['request'], command)))
+                self.assertTrue(history.observation(root, session, end, record, bound))
+            self.assertEqual([e['tool_use_id'] for e in record['events']], ['echo', 'cwd'])
+
+    def test_legacy_call_id_is_not_a_scoped_id(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            command = 'python3 check.py'
+            request = f'Run `{command}`.'
+            binding = history.check_binding(root, request, command)
+            old = dict(session='old', request=request, review_transcript='old')
+            new = dict(session='new', request=request, review_transcript='new')
+            for collision in ('["new", "same"]', '["new","same"]', 'new:same', 'pending:["new", "same"]'):
+                record = dict(session='old', initial_files={}, events=[],
+                              pending={collision: dict(binding, before={}, started=1)})
+                end = dict(hook_event_name='PostToolUse', tool_name='Bash', tool_use_id='same',
+                           tool_input=dict(command=command), transcript_path='new', cwd=str(root), tool_response={})
+                self.assertFalse(history.observation(root, new, end, record, binding),
+                                 'legacy id was mistaken for a scoped check')
+                legacy = dict(end, tool_use_id=collision, transcript_path='old')
+                self.assertTrue(history.observation(root, old, legacy, record, binding))
+                self.assertEqual([e['session'] for e in record['events']], ['old'])
+
+    def test_sessions_can_finish_overlapping_checks_and_resume_legacy_history(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            command = 'python3 check.py'
+            request = f'Run `{command}`.'
+            binding = history.check_binding(root, request, command)
+            record = dict(session='old', initial_files={}, events=[],
+                          pending={'legacy': dict(binding, before={}, started=1)})
+
+            def observe(session, event, call):
+                controller = dict(session=session, request=request, review_transcript=session)
+                payload = dict(hook_event_name=event, tool_name='Bash', tool_use_id=call,
+                               tool_input=dict(command=command), transcript_path=session, cwd=str(root),
+                               tool_response={})
+                return history.observation(root, controller, payload, record, binding)
+
+            self.assertFalse(observe('new', 'PostToolUse', 'legacy'), 'legacy result crossed sessions')
+            self.assertTrue(observe('old', 'PostToolUse', 'legacy'))
+            for session in ('old', 'new', 'third'):
+                self.assertTrue(observe(session, 'PreToolUse', 'same'), 'duplicate call id across sessions')
+                self.assertFalse(observe(session, 'PreToolUse', 'same'))
+            for session in ('new', 'third', 'old'):
+                self.assertTrue(observe(session, 'PostToolUse', 'same'))
+                self.assertFalse(observe(session, 'PostToolUse', 'same'))
+            self.assertEqual([e['session'] for e in record['events']], ['old', 'new', 'third', 'old'])
+
+    def test_check_result_cannot_settle_a_pending_call_from_another_session(self):
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            command = 'python3 check.py'
+            session = dict(session='first', request=f'Run `{command}`.', review_transcript='one')
+            other = dict(session, session='second', review_transcript='two')
+            record = dict(session='first', initial_files={}, events=[], pending={})
+            start = dict(hook_event_name='PreToolUse', tool_name='Bash', tool_use_id='same',
+                         tool_input=dict(command=command), transcript_path='one', cwd=str(root))
+            end = dict(start, hook_event_name='PostToolUse', tool_response={})
+            binding = history.check_binding(root, session['request'], command)
+            self.assertTrue(history.observation(root, session, start, record, binding))
+            self.assertFalse(history.observation(root, other, dict(end, transcript_path='two'), record, binding),
+                             'another session completed the pending check')
+            self.assertFalse(record['events'])
+            self.assertTrue(history.observation(root, session, end, record, binding))
+            self.assertEqual(record['events'][0]['session'], 'first')
+            self.assertTrue(history.observation(root, other, dict(start, transcript_path='two'), record, binding))
+            self.assertFalse(history.observation(root, session, end, record, binding))
+            self.assertTrue(history.observation(root, other, dict(end, transcript_path='two'), record, binding))
+            self.assertEqual([e['session'] for e in record['events']], ['first', 'second'])
+
+    def test_pending_checks_survive_roundtrips_and_each_completion_order(self):
+        from itertools import permutations
+        import json
+        from scripts import goal_review_history as history
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            command = 'python3 check.py'
+            request = f'Run `{command}`.'
+            binding = history.check_binding(root, request, command)
+
+            def observe(who, event, code=0):
+                nonlocal record
+                session = dict(session=who, request=request, review_transcript=who)
+                payload = dict(tool_name='Bash', hook_event_name=event, tool_use_id=calls[who],
+                               cwd=str(root), tool_input=dict(command=command), transcript_path=who,
+                               tool_response=dict(stdout='private-output', exitCode=code))
+                # The native observer reloads the ledger for every event and saves accepted updates only.
+                copy = json.loads(json.dumps(record, sort_keys=True))
+                if history.observation(root, session, payload, copy, binding):
+                    record = copy
+                    return True
+                return False
+
+            for legacy in ('t:02', 'second:t:02', '["second", "t:02"]', '["third","t:02"]',
+                           '["second", "t:02"]#', '重启|🙂\nabc', json.dumps(['first', '["second", "t:02"]'])):
+                calls = dict(first=legacy, second='t:02', third='t:02')
+                for order in permutations(calls):
+                    with self.subTest(legacy=legacy, order=order):
+                        record = dict(session='first', initial_files={}, events=[],
+                                      pending={legacy: dict(binding, started=1, before={})})
+                        for who in ('second', 'third'):
+                            self.assertFalse(observe(who, 'PostToolUse'))
+                            self.assertTrue(observe(who, 'PreToolUse'))
+                            self.assertFalse(observe(who, 'PreToolUse'))
+                        self.assertFalse(observe('first', 'PreToolUse'))
+                        for who in order:
+                            self.assertTrue(observe(who, 'PostToolUse', 7 if who == 'second' else 0))
+                            self.assertFalse(observe(who, 'PostToolUse'))
+                        self.assertFalse(record['pending'])
+                        self.assertEqual([(r['session'], r['tool_use_id'], r['outcome']) for r in record['events']],
+                                         [(s, calls[s], 'tool-error' if s == 'second' else 'returned') for s in order])
+                        self.assertNotIn('private-output', json.dumps(record))
+
     def test_unique_shifted_lines_survive_a_local_edit_without_disclosing_the_original(self):
         from scripts import goal_review_history as history
 
@@ -60,6 +355,31 @@ class PreservationEvidence(unittest.TestCase):
 
 
 class ReviewSupplement(unittest.TestCase):
+    def test_only_current_delivery_tickets_can_supply_coverage(self):
+        import json
+        state = self.root/'.goal'
+        host = state/'evidence/host'
+        host.mkdir(parents=True)
+        (state/'check_freeze').write_text(quality.ORIGINAL_REVIEW)
+        (state/'runner.json').write_text(json.dumps(dict(run='native')))
+        receipt = host/'attempt-current.json'
+        scope = dict(contract='approved',artifact='current',iteration=1)
+        result = dict(coverage=[dict(self.row,artifact=None)],return_sha256='original')
+        original = dict(version=1, id='reader', run='native', phase='returned', ready=True, review=scope,
+                        review_result=result,receipts=['original'],review_versions={},review_kind='initial')
+        def check(row):
+            row['review_binding'] = quality.review_binding(row)
+            receipt.write_bytes(quality.encode(dict(payload=row,sha256=quality.digest(quality.encode(row)))))
+            return quality.coverage_status(self.root,'approved','current',1)['status']
+        for updates in (dict(review_purpose='direction'), dict(review_kind='direction'),
+                        dict(stale_return='original'), dict(review_result=dict(result,purpose='direction'))):
+            with self.subTest(updates=updates):
+                self.assertEqual(check(dict(original,**updates)), 'pending')
+        self.assertEqual(check(dict(original,review_purpose='delivery')),'passed')
+        self.assertEqual(check(dict(original)),'passed')
+        with self.assertRaises(quality.QualityError):
+            quality.review_report(dict(content=json.dumps(dict(result,purpose='direction',verdict='ALIGNED'))))
+
     def test_supplement_shape_distinguishes_direct_rows_from_dispositions(self):
         scope = dict(coverage_version=2, request='Apply the policy.')
         items = dict(R1=dict(replace=dict(observation='private judgment')),
@@ -110,6 +430,20 @@ class ReviewSupplement(unittest.TestCase):
                            cited_versions=quality.cited_versions(self.root, self.report))
         self.source = dict(self.row, requirement='Confirm its source.', verdict='UNVERIFIABLE',
                            observation='No attributable source is available.')
+
+    def test_split_quotes_reopen_the_original_obligation_not_an_isolated_connector(self):
+        text = 'Keep labels and preserve order. Deliver the answer.'
+        scope = dict(request=text, coverage=True, coverage_version=2, criteria=['AC-1'],
+                     obligations=quality.obligations(dict(text=text, source='prompt', sha256='a'*64), text))
+        rows = [dict(self.row,requirement='Keep labels'), dict(self.row,requirement='preserve order.'), self.row]
+        items = quality.supplement_items(scope, dict(coverage=rows))
+        clause = 'Keep labels and preserve order.'
+        self.assertEqual(items, {'C1':dict(requirement=clause)})
+        with self.assertRaisesRegex(ValueError,'missing original wording'):
+            quality.coverage_rows(self.root, scope, rows[:1]+rows[2:])
+        full = [dict(self.row, requirement=clause), self.row]
+        self.assertFalse(quality.supplement_items(scope, dict(coverage=full)))
+        self.assertEqual(len(quality.coverage_rows(self.root, scope, full)), 2)
 
     def test_partial_coverage_only_reopens_the_exact_missing_clauses(self):
         text = 'Keep “Case”. Verify duplicates. Keep order. Preserve IDs. Review is authorized.'

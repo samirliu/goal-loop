@@ -225,7 +225,69 @@ def stage_instruction(rule, stage):
             shlex.join(rule['checks'][stage['check']-1]['argv']))
 
 
-def instructions(rule, *, resumed=False):
+def entry_decision(root, record, rule):
+    files = host.crew.scope_digest(root, rule['files'])
+    facts = dict(files=files, generation=record['turn']['generation'], checks=check_ids(rule), work_available=True,
+                 stage=pending_stage(rule.get('ordered_stages'), record, files))
+    facts.update(registered_facts(record, rule, facts, pending=[dict(kind='check') for _ in pending_checks(record)]))
+    return context.feedback.decide(facts)
+
+
+def registered_plan(record, route, source=None, files=None):
+    if (not context.feedback.valid_plan(route)
+            or route.get('run') != record['run'] or route.get('contract') != record['contract']
+            or route.get('scope_revision') != record['authorization']
+            or route.get('generation') != record['turn']['generation']
+            or (route.get('basis_refs') or [None])[0] != source
+            or files and route.get('files_digest') != context.feedback.decision_digest(files)):
+        return {}
+    return route
+
+
+def work_plan(record):
+    events = completed_observations(record)
+    if not events:
+        return registered_plan(record, record.get('entry_decision'))
+    if not events[-1].get('id') or not events[-1].get('files'):
+        return {}
+    review = record.get('review_decision') or {}
+    if review.get('check') == events[-1]['id']:
+        return registered_plan(record,review.get('execution_route'),review['ticket'],events[-1]['files'])
+    return registered_plan(record,events[-1].get('execution_route'),events[-1]['id'],events[-1]['files'])
+
+
+def verification_plan(record, rule, files, origin, *, selection=None):
+    """A saved edit invalidates the previous measurement, including a previous stall."""
+    if not origin or origin['action'] == 'wait':
+        return origin
+    changed = origin.get('files_digest') != context.feedback.decision_digest(files)
+    if selection is None and not changed:
+        return origin
+    facts = dict(id=origin['decision_id'], files=files, generation=record['turn']['generation'],
+                 checks=check_ids(rule))
+    if selection is not None:
+        facts.update(selection=selection, requested_check=origin['target'])
+        if selection != 'all':
+            facts['checks'] = [facts['checks'][int(selection)-1]]
+    # A direct approved command and the original group Gate are distinct
+    # measurements. Both must settle before either can qualify for delivery.
+    pending = [dict(kind='check') for r in pending_checks(record)
+               if selection is None or r.get('selection',selection) == selection]
+    facts.update(registered_facts(record, rule, facts, pending=pending))
+    return context.feedback.decide(dict(facts, current=not changed))
+
+
+def instructions(rule, record, *, resumed=False):
+    route = work_plan(record)
+    action = route.get('action')
+    if not context.feedback.permits(route, action) or pending_checks(record):
+        return context_message('No new work authorized. Inspect status for the outstanding original operation.')
+    if action == 'submit':
+        return context_message(SUBMIT_GUIDANCE)
+    if action == 'request-review':
+        return context_message('Use the outstanding original review invitation. '+review_request(record).get('prepare_review', ''))
+    if action == 'verify':
+        return context_message('Run the current registered verification. '+shlex.join(observe_argv(rule['project'])))
     commands = '\n'.join(shlex.join(row['argv']) for row in rule['checks'])
     verify = shlex.join(observe_argv(rule['project']))
     verb = 'Continue the saved goal using the existing files' if resumed else 'Begin the requested work with the project files'
@@ -289,13 +351,12 @@ def start(root, backend, session, origin, prompt, payload):
                   initial_plan=file_hash(state/'work-plan.md'), last_files=host.crew.scope_digest(root, rule['files']))
     if rule.get('ordered_stages'):
         record['ordered_stages'] = rule['ordered_stages']
-    if record['review_phrases'] or rule.get('ordered_stages'):
-        record.update(initial_files=record['last_files'], initial_writes=[])
+    record.update(initial_files=record['last_files'], initial_writes=[])
     with host.locked(root):
         require(not current(root) and not (state/'goal.md').exists(), 'a goal already owns the project ledger')
         host.save(root/RECEIPT, record)
     prepare(root, record, rule)
-    return instructions(rule)
+    return instructions(rule, current(root))
 
 
 def prepare(root, record, rule):
@@ -316,7 +377,9 @@ def prepare(root, record, rule):
                              '--operation-id', 'desktop-stamp-'+record['run']], cwd=root, capture_output=True,
                             text=True, timeout=3)
     require(result.returncode == 0, result.stderr.strip() or 'desktop contract stamp failed')
-    require(update(root, record, state='active', contract=file_hash(goal), last_error=None) is not None,
+    stamped = dict(record, state='active', contract=file_hash(goal))
+    require(update(root, record, state='active', contract=stamped['contract'], last_error=None,
+                   entry_decision=entry_decision(root, stamped, rule)) is not None,
             'registered delivery changed during entry')
 
 
@@ -351,7 +414,9 @@ def resume_command(root, record, backend, session, prompt, payload, *, run_work=
     same_turn = (value.get('already_active') and record['state'] in ('active', 'continuing')
                  and (session, str(transcript)) == (attempt['session'], attempt['transcript']))
     if not same_turn:
-        resumed = update(root, record, state='active', turn=turn(session, transcript, prompt, member),
+        resumed_turn = turn(session, transcript, prompt, member)
+        resumed = update(root, record, state='active', turn=resumed_turn,
+                         entry_decision=entry_decision(root, dict(record, turn=resumed_turn), rule),
                          continue_token=None, stop=None, empty=0, rounds=0, idle_rounds=0, stop_advances=0,
                          review_defects=None, check_history=[], last_error=None)
         require(resumed is not None, 'delivery changed while resuming; inspect status')
@@ -361,7 +426,7 @@ def resume_command(root, record, backend, session, prompt, payload, *, run_work=
         observed = turn(session, transcript, prompt, member)
         observed['generation'] = attempt['generation']
         require(update(root, record, turn=observed) is not None, 'delivery changed while resuming; inspect status')
-    return instructions(rule, resumed=True) if run_work else value
+    return instructions(rule, current(root), resumed=True) if run_work else value
 
 
 def on_prompt(root, record, session, prompt):
@@ -381,6 +446,7 @@ def on_prompt(root, record, session, prompt):
             revised = dict(record['turn'], generation=uuid.uuid4().hex, at=time.time(), prompt=prompt)
             changes = [*record.get('corrections', []), dict(previous=previous, file=name, generation=revised['generation'])]
             if update(root, record, turn=revised, corrections=changes, continue_token=None, stop=None,
+                      entry_decision=entry_decision(root, dict(record, turn=revised), rule),
                       check_history=[], review_defects=None) is not None:
                 return context_message('Repair only '+name+' under the original contract. Keep other files. '
                                        'Recheck affected stages and finish with the complete original checks.')
@@ -390,15 +456,89 @@ def on_prompt(root, record, session, prompt):
     return None
 
 
+def pending_checks(record):
+    # A control rebind cannot prove that an earlier external command never ran.
+    return [row for row in record.get('decisions', ()) if row.get('source') == 'tool'
+            and 'observation' not in row and row.get('run', record.get('run')) == record.get('run')]
+
+
+def pending_writes(record):
+    return {k:v for k,v in record.get('write_calls', {}).items()
+            if v.get('phase') not in ('returned','failed','reconciled')}
+
+
+def recover_writes(root, run):
+    """A lost hook can be settled from its exact native pair, without claiming method use."""
+    with host.locked(root):
+        live = current(root)
+        require(live and live['run'] == run, 'registered goal changed during recovery')
+        recovered = []
+        for call, claim in pending_writes(live).items():
+            transcript = Path(claim['transcript'])
+            if not transcript.is_file():
+                continue
+            result = native_write_result(root, transcript, claim, call)
+            if result:
+                claim.update(phase='reconciled', native_result=result)
+                recovered.append(call)
+        if recovered:
+            host.save(root/RECEIPT, live)
+        return recovered
+
+
+def native_write_result(root, transcript, claim, call):
+    """Proof of termination only. Never manufacture the missing post-edit file digest."""
+    if not transcript.is_absolute() or transcript.is_symlink() or not transcript.is_file():
+        return
+    paired = []
+    codex = claim.get('backend') == 'codex'
+    if codex:
+        with transcript.open('rb') as stream:
+            header = json.loads(stream.readline(256*1024))
+        meta = header.get('payload',{})
+        if (header.get('type') != 'session_meta' or meta.get('id') != claim['session']
+                or meta.get('cwd') != str(root)):
+            return
+    for row in native_rows(transcript):
+        if codex:
+            item = row.get('payload',{})
+            if row.get('type') != 'response_item' or item.get('call_id') != call:
+                continue
+            if item.get('type') == 'custom_tool_call' and item.get('name') == 'apply_patch':
+                paired.append(('call',checksum(['apply_patch',dict(patch=item.get('input'))])))
+            elif item.get('type') == 'function_call':
+                paired.append(('call',checksum([item.get('name'),json.loads(item['arguments'])])))
+            elif item.get('type') in ('custom_tool_call_output','function_call_output'):
+                if timestamp(row['timestamp']) < claim['at']:
+                    return
+                paired.append(('result',checksum(item)))
+            continue
+        if (row.get('sessionId') != claim['session'] or row.get('isSidechain') is not False
+                or row.get('cwd') != str(root) or row.get('type') not in ('assistant','user')):
+            continue
+        content = row.get('message',{}).get('content')
+        for block in content if isinstance(content,list) else ():
+            if not isinstance(block,dict):
+                continue
+            if row['type']=='assistant' and block.get('type')=='tool_use' and block.get('id')==call:
+                paired.append(('call',checksum([block.get('name'),block.get('input')])))
+            if row['type']=='user' and block.get('type')=='tool_result' and block.get('tool_use_id')==call:
+                if timestamp(row['timestamp']) < claim['at']:
+                    return
+                paired.append(('result',checksum(block)))
+    if len(paired)==2 and paired[0]==('call',claim['request']) and paired[1][0]=='result':
+        return paired[1][1]
+
+
 def review_request(record):
     """The latest completed check or Stop owns the review invitation for this turn."""
-    generation = record['turn']['generation']
-    if any(row.get('generation') == generation and row.get('source') == 'tool'
-           and 'observation' not in row for row in record.get('decisions', ())):
+    if pending_checks(record) or pending_writes(record):
         return {}
     events = completed_observations(record)
     if events:
         last = events[-1]
+        if not context.feedback.permits(work_plan(record), 'request-review'):
+            return {}
         if last.get('source') == 'tool':
             return last.get('review_request') or {}
         stop = record.get('stop') or {}
@@ -427,7 +567,7 @@ def pretool(root, path, record, session, payload):
                 require(match and host.get(path, match[1])[1].get('review'), 'expected an independent review ticket')
             # The host binds the invocation, verifies ready, and fences reviewer reads.
             return None
-        if host.control_command(root, path, current_host, payload):
+        if host.control_command(root, path, current_host, payload, registered=True):
             return {}
         if name in ('Read', 'Glob', 'Grep'):
             target = (root/Path(tool.get('file_path' if name == 'Read' else 'path') or '.')).resolve()
@@ -460,6 +600,7 @@ def pretool(root, path, record, session, payload):
                         return host.deny(SUBMIT_GUIDANCE)
             if stage := stage_before_write(root, rule, record, relative):
                 return host.deny(stage_instruction(rule, stage))
+            claim_write(root, record, payload, relative)
             return {}
         if name == 'Bash':
             command = tool.get('command')
@@ -472,6 +613,9 @@ def pretool(root, path, record, session, payload):
             if selection is not None:
                 require(payload.get('transcript_path') == record['turn']['transcript'], 'unbound check transcript')
                 call = host.identity(payload.get('tool_use_id'))
+                key = checksum([record['turn']['generation'],call])
+                require(any(r.get('id') == key for r in record.get('decisions', [])) or work_plan(record),
+                        'missing or stale registered decision; inspect status before verification')
                 argv = observe_argv(root, selection) + ['--tool', record['turn']['generation'], call]
                 updated = dict(tool, command=shlex.join(argv))
                 return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': updated}}
@@ -637,30 +781,139 @@ def check_ids(rule):
     return [f'AC-{i}' for i in range(1, len(rule['checks'])+1)]
 
 
+def submission_basis(record, event):
+    return checksum([record['authorization'], record['contract'], event.get('files'), event.get('observation'),
+                     event.get('original_review')])
+
+
+def registered_facts(record, rule, event, *, pending=(), review=None):
+    """The check, review and Stop adapters supply the same version-bound facts."""
+    current = event.get('generation') == record['turn']['generation']
+    partial = event.get('selection', 'all') != 'all'
+    files = event.get('files') or {}
+    scope = dict(authorized_files=sorted(rule['files']), run=record['run'], contract=record['contract'],
+                 approved=True, current=current, review_required=bool(record.get('review_phrases')),
+                 expired=record['deadline'] is not None and time.time() >= record['deadline'],
+                 in_flight=any(item['kind'] != 'stage' for item in pending),
+                 review_available=bool((review or {}).get('prepare_review')),
+                 full_check_required=not event.get('work_available') and (partial or not files or not all(files.values())))
+    if partial:
+        scope['other_checks'] = [k for k in check_ids(rule) if k not in event['checks']]
+    if review:
+        scope['original_review'] = {k:review[k] for k in ('status','artifact','receipts','gap','ambiguities') if k in review}
+        if review['status'] in ('failed', 'unverifiable'):
+            scope['original_review']['observations'] = [r for r in review.get('observations', []) if r['verdict'] != 'PASS']
+    scope['scope_revision'] = record['authorization']
+    refusal = record.get('gate_refusal')
+    if refusal and refusal['basis'] == submission_basis(record, dict(event, **scope)):
+        scope['gate_refusal'] = refusal['decision']
+    if event.get('stage') or any(p.get('kind') == 'stage' for p in pending):
+        stage = event.get('stage') or pending_stage(rule.get('ordered_stages'), record, files)
+        if stage:
+            scope['stage'] = dict(stage, criterion=check_ids(rule)[stage['check']-1])
+    return scope
+
+
 def freeze_check_decision(root, record, rule, event, *, pending=(), review=None):
     contract = (root/'.goal/goal.md').read_text()
     requirements = [line for line in contract.splitlines() if line.startswith('- AC-')]
+    event.update(registered_facts(record, rule, event, pending=pending, review=review))
     control = dict(authorization=record['authorization'], deadline=record['deadline'], files=rule['files'],
                    review_phrases=record.get('review_phrases', []))
     if review is not None:
-        control['original_review'] = review
+        control['original_review'] = event['original_review']
     context.feedback.freeze_decision(
         event, run=record['run'], contract=record['contract'], objective=record['objective'],
         requirements=requirements, previous=record.get('decisions', ()), pending=pending, control=control)
 
 
 def next_action(record, event, outcome=None):
-    for decision in reversed(record.get('decisions', [])):
-        if decision['generation'] != event['generation']:
-            break
-        if decision.get('action') and decision['at'] <= event['at'] and decision['id'] != event.get('decision'):
-            decision.setdefault('operations', []).append(event)
-            decision.setdefault('next', event)
-            if outcome and set(decision['checks']).issubset(outcome['checks']):
-                decision.setdefault('outcome', dict(decision=outcome['id'], at=outcome['at'], files=outcome['files'],
-                    trend=outcome['trend'], open_checks=outcome['open_checks'], reused=bool(outcome.get('evidence'))))
-            return decision
-    return None
+    rows = record.get('decisions', [])
+    scope = dict(generation=event['generation'], run=record.get('run'), contract=record.get('contract'))
+    if 'predecessor' in event:
+        scope['predecessor'] = event['predecessor']
+    if outcome:
+        if (event.get('decision') != outcome['id'] or any(outcome.get(k, v) != v for k,v in scope.items())
+                or outcome.get('tool_use_id', event.get('tool_use_id')) != event.get('tool_use_id')):
+            return None
+        for k,v in scope.items():
+            outcome.setdefault(k, v)
+        decision = context.feedback.reserve_origin(rows, outcome)
+    else:
+        decision = context.feedback.origin(rows, scope)
+    if not decision or decision.get('outcome'):
+        return None
+    if any(event.get('tool_use_id') and step.get('tool_use_id') == event['tool_use_id']
+           or event.get('decision') and step.get('decision') == event['decision']
+           for row in rows for step in row.get('operations', ())):
+        return None
+    event['predecessor'] = decision['id']
+    decision.setdefault('operations', []).append(event)
+    decision.setdefault('next', event)
+    if outcome:
+        context.feedback.bind_outcome(decision, outcome)
+    return decision
+
+
+def claim_write(root, record, payload, relative):
+    """A registered write must have a durable origin before the host can run it."""
+    call = host.identity(payload.get('tool_use_id'))
+    with host.locked(root):
+        live = current(root)
+        require(live and live['run'] == record['run'] and live['turn'] == record['turn']
+                and payload.get('transcript_path') == live['turn']['transcript']
+                and live['state'] in ('active', 'continuing') and not pending_checks(live)
+                and (host.goal_control(root) or {}).get('mode') != 'paused'
+                and file_hash(root/'.goal/goal.md') == live['contract']
+                and live.get('review_gap') == record.get('review_gap')
+                and live.get('final_review') == record.get('final_review'),
+                'registered write changed before dispatch')
+        rule = approved(root, live['objective'], live['authorization'])
+        require(relative in rule['files'] and not stage_before_write(root, rule, live, relative),
+                'registered write scope changed')
+        route = work_plan(live)
+        require(route and route == work_plan(record), 'missing or stale registered decision')
+        files = host.crew.scope_digest(root, rule['files'])
+        # A revision after the initial handoff voids the earlier submit step.
+        if (live.get('initial_handoff') and context.feedback.permits(route, 'submit')
+                and completed_observations(live)[-1]['files'] != files):
+            route = entry_decision(root, live, rule)
+        action = route['action']
+        require(action in (*REPAIR_GUIDANCE, 'implement', 'finish-stage', 'repair-review')
+                and context.feedback.permits(route, action), 'no current registered write step; inspect status')
+        calls = live.setdefault('write_calls', {})
+        require(not any(v['path']==relative for v in pending_writes(live).values()),
+                'registered file already has a write in flight')
+        require(call not in calls and call not in live.get('unattributed', {})
+                and not any(call in d.get('started_tools', {}) for d in live.get('decisions', [])),
+                'registered write already claimed')
+        calls[call] = dict(at=time.time(), execution_route=route, path=relative, before=files[relative],
+                           phase='claimed', session=live['turn']['session'], transcript=live['turn']['transcript'],
+                           step=next(s for s in route['steps'] if s['kind']==action),
+                           request=checksum([payload['tool_name'],payload['tool_input']]))
+        host.save(root/RECEIPT, live)
+
+
+def tool_start(root, record, payload):
+    """Freeze the owner before the tool runs. An unpaired return is still a native fact."""
+    name, call = payload.get('tool_name'), payload.get('tool_use_id')
+    if (name not in ('Read', 'Grep', 'Glob') or not isinstance(call, str) or not call
+            or payload.get('agent_id') or not record.get('decisions')
+            or payload.get('session_id') != record['turn']['session']
+            or payload.get('transcript_path') != record['turn']['transcript']):
+        return
+    with host.locked(root):
+        live = current(root)
+        if (not live or live['run'] != record['run'] or live['turn'] != record['turn']
+                or live['state'] not in ('active', 'continuing') or (host.goal_control(root) or {}).get('mode') == 'paused'):
+            return
+        rows = live['decisions']
+        owner = context.feedback.origin(rows, dict(generation=live['turn']['generation'],
+                                                 run=live['run'], contract=live['contract']))
+        if not owner or call in live.get('write_calls', {}) or any(call in row.get('started_tools', {}) for row in rows):
+            return
+        owner.setdefault('started_tools', {})[call] = dict(at=time.time(), request=checksum([name,payload.get('tool_input')]))
+        host.save(root/RECEIPT, live)
 
 
 def tool_return(root, record, payload):
@@ -674,9 +927,8 @@ def tool_return(root, record, payload):
         return
     write = name in ('Edit', 'Write')
     response = payload.get('tool_response')
-    if write and (payload.get('hook_event_name') != 'PostToolUse' or payload.get('is_error')
-                  or isinstance(response, dict) and (response.get('is_error') or response.get('success') is False)):
-        return
+    failed = (payload.get('hook_event_name') != 'PostToolUse' or payload.get('is_error')
+              or isinstance(response, dict) and (response.get('is_error') or response.get('success') is False))
     with host.locked(root):
         live = current(root)
         if (not live or live['run'] != record['run'] or live['turn'] != record['turn']
@@ -684,9 +936,10 @@ def tool_return(root, record, payload):
                 or (host.goal_control(root) or {}).get('mode') == 'paused'):
             return
         decisions = live.get('decisions', [])
-        if not decisions and not (write and 'initial_writes' in live):
+        if not decisions and not write:
             return
         if (any(step.get('tool_use_id') == call for step in live.get('initial_writes', ()))
+                or any(step.get('tool_use_id') == call for step in live.get('review_writes', ()))
                 or any(step.get('tool_use_id') == call for d in decisions
                        for step in [d.get('next') or {}, *d.get('operations', [])])):
             return
@@ -698,28 +951,78 @@ def tool_return(root, record, payload):
         if write:
             if event['path'] not in live['last_files']:
                 return
-            if live.get('review_phrases') or live.get('ordered_stages'):
-                file_state = host.crew.scope_digest(root, [event['path']])[event['path']]
-                if file_state is None:
-                    return
-                event.update(session=payload['session_id'], sha256=file_state[1])
+            start = live.get('write_calls', {}).get(call, {})
+            if start and start.get('phase') != 'claimed':
+                return
+            plan = start.get('execution_route') or {}
+            if (call in live.get('unattributed', {}) or start.get('path') != event['path']
+                    or start.get('request') != checksum([name, inputs])
+                    or not registered_plan(live, plan, next(iter(plan.get('basis_refs', [])), None))
+                    or start.get('step') not in plan['steps'] or start['step']['kind'] != plan['action']):
+                live.setdefault('unattributed', {}).setdefault(call, event)
+                host.save(root/RECEIPT, live)
+                return
+            start.update(phase='failed' if failed else 'returned', completed_at=event['at'])
+            file_state = host.crew.scope_digest(root, [event['path']])[event['path']]
+            if failed or file_state is None:
+                host.save(root/RECEIPT, live)
+                return
+            event.update(session=payload['session_id'], sha256=file_state[1])
+            event.update(decision_id=plan['decision_id'], effect_id=start['step']['effect_id'],
+                         completed_at=event['at'], at=start['at'])
+            parent = context.feedback.unique(d for d in decisions if d.get('execution_route') == plan)
+        else:
+            parent = context.feedback.unique(d for d in decisions if d.get('generation') == event['generation']
+                                         and call in d.get('started_tools', {})
+                                         and d['started_tools'][call]['request'] == checksum([name, inputs]))
+            if parent:
+                event.update(completed_at=event['at'], at=parent['started_tools'][call]['at'])
         if event['ok'] and name in ('Read', 'Grep', 'Glob'):
             event['inspection'] = checksum([name, inputs, payload.get('tool_response')])
-        if not next_action(live, event):
-            if not write or 'initial_writes' not in live:
-                return
-            live['initial_writes'].append(event)
+        if parent:
+            event.update(predecessor=parent['id'])
+            parent.setdefault('operations', []).append(event)
+            parent.setdefault('next', event)
+        elif write:
+            # Entry and original-review decisions are not verification events.
+            live.setdefault('review_writes' if plan['action']=='repair-review' else 'initial_writes', []).append(event)
+        elif decisions:
+            live.setdefault('unattributed', {}).setdefault(call, event)
+        else:
+            return
         host.save(root/RECEIPT, live)
 
 
 def local_trial_tool(root, record, payload):
     kind = payload.get('tool_name')
     call = payload.get('tool_use_id')
-    latest = (record.get('decisions') or [{}])[-1]
+    owner = dict(generation=record['turn']['generation'], run=record['run'], contract=record['contract'])
+    rows = record.get('decisions', ())
+    source = context.feedback.unique(d for d in rows if d.get('tool_use_id') == call
+                                     and d.get('generation') == owner['generation']) if kind == 'Bash' and call else None
+    if (source
+            and payload.get('hook_event_name') in ('PostToolUse','PostToolUseFailure')
+            and not payload.get('agent_id') and (source.get('method_work', {}).get('selected') or source.get('local_trial'))
+            and payload.get('session_id') == record['turn']['session']
+            and payload.get('transcript_path') == record['turn']['transcript']):
+        output = payload.get('tool_response') or payload.get('error')
+        if isinstance(output, dict):
+            output = output.get('stdout') or output.get('content')
+        marker = 'Goal Loop '+source['id'][:12]+'. '
+        if isinstance(output, str) and (marker+source.get('guidance','')) in output.splitlines():
+            with host.locked(root):
+                live = current(root)
+                checked = context.feedback.unique(r for r in (live or {}).get('decisions', ()) if r['id'] == source['id'])
+                if (live and live['run'] == record['run'] and live['turn'] == record['turn']
+                        and live['state'] in ('active','continuing') and checked
+                        and (host.goal_control(root) or {}).get('mode') != 'paused'
+                        and context.feedback.method_return(checked,call,source.get('guidance'))):
+                    host.save(root/RECEIPT,live)
+        return
     if (record.get('method_scope') == 'goal' and record['state'] in ('active', 'continuing')
             and record['turn']['session'] == payload.get('session_id')
             and record['turn']['transcript'] == payload.get('transcript_path')
-            and (not record.get('decisions') or latest.get('method_work', {}).get('accept_initial_reads'))):
+            and (not rows or (context.feedback.origin(rows, owner) or {}).get('method_work', {}).get('accept_initial_reads'))):
         payload = host.method_sources(root, (root/RECEIPT).parent, 'claude', record['turn']['session'],
                                       record['run'], payload, initial=not record.get('decisions'),
                                       generation=record['turn']['generation'])
@@ -728,22 +1031,22 @@ def local_trial_tool(root, record, payload):
     if kind == 'Grep' and isinstance(inputs, dict):
         target = inputs.get('path') or '.'
     if (kind not in ('Read', 'Edit', 'Write', 'Grep') or not isinstance(target, str) or not isinstance(call, str)
-            or payload.get('agent_id') or not record.get('decisions') or not (record['decisions'][-1].get('method_work')
-                or any(d.get('local_trial') for d in record['decisions']))):
+            or payload.get('agent_id') or not any(d.get('method_work') or d.get('local_trial') for d in rows)):
         return
     with host.locked(root):
         live = current(root)
         if not live or live['run'] != record['run']:
             return
         rows = live['decisions']
-        if rows and rows[-1].get('method_work'):
+        bound = context.feedback.tool_origin(rows, owner, call, payload['hook_event_name']=='PreToolUse')
+        if bound and bound.get('method_work'):
             native = [payload.get('session_id'),payload.get('transcript_path')]
             relative = (root/target).resolve()
-            if (live['turn']==record['turn'] and rows[-1]['generation']==live['turn']['generation']
+            if (live['turn']==record['turn']
                     and native==[live['turn']['session'],live['turn']['transcript']]
                     and live['state'] in ('active','continuing') and relative.is_relative_to(root)
                     and (host.goal_control(root) or {}).get('mode') != 'paused'
-                    and context.method_module().observe_tool(root,rows[-1],payload,relative.relative_to(root).as_posix())):
+                    and context.method_module().observe_tool(root,bound,payload,relative.relative_to(root).as_posix())):
                 host.save(root/RECEIPT,live)
             return
         if kind == 'Grep':
@@ -777,11 +1080,14 @@ def review_index(root, record, rule, earlier):
     files = host.crew.scope_digest(root, rule['files'])
     index = dict(generation=record['turn']['generation'], authorization=record['authorization'], files=files, checks=[dict(id='AC-'+str(i), inputs=check.get('inputs', []),
                                           argv=check['argv']) for i, check in enumerate(rule['checks'], 1)])
+    request = review_request(record)
+    if request.get('decision'):
+        index['check_decision'] = request['decision']
     if rule.get('ordered_stages'):
         index['ordered_stages'] = rule['ordered_stages']
     prior = max((a for a in earlier if a.get('run') == record['run']
                  and (a.get('review') or {}).get('contract') == record['contract']
-                 and a.get('review_index') and a.get('review_result') and not a.get('stale_return')),
+                 and a.get('review_index') and a.get('review_result') and context.quality.delivery_review(a)),
                 key=lambda a: a['review_result']['recorded_at'], default=None)
     if prior:
         result = prior['review_result']
@@ -810,6 +1116,7 @@ def freeze_review_history(root, record, artifact, rule=None):
         rows.append(dict(type='criterion', id=f'AC-{index}', name=check['name'], argv=check['argv'],
                          covers=check.get('covers', [])))
     events, writes = [], list(record.get('initial_writes', ()))
+    writes.extend(record.get('review_writes', ()))
     for decision in record.get('decisions', ()):
         # Old receipts may record only the first next action.
         writes.extend(decision.get('operations', ()))
@@ -835,7 +1142,7 @@ def freeze_review_history(root, record, artifact, rule=None):
             continue
         seen.add(key)
         events.append(dict(type='write', source='PostToolUse', kind=write['kind'], generation=key[0],
-                           session=write.get('session'), tool_use_id=key[1], at=write.get('at'),
+                           session=write.get('session'), tool_use_id=key[1], at=write.get('completed_at',write.get('at')),
                            path=write['path'], sha256=write.get('sha256')))
     rows.extend(sorted(events, key=lambda item: (item['at'] is None, item['at'] or 0)))
     return publish_review_history(root, rows)
@@ -948,6 +1255,10 @@ def direct_pass_before(record, event, key):
         return prior
 
 
+def conflict_facts(trial):
+    return {k:trial[k] for k in ('criterion','record','direct_decision','group_trend') if k in trial}
+
+
 def conflict_advice(root, rule, record, event, feedback, report):
     if (event['selection'] != 'all' or event.get('evidence') or feedback['trend'] == 'advanced'
             or feedback['action'] not in ('repair', 'change-approach', 'diagnose')):
@@ -974,9 +1285,9 @@ def conflict_advice(root, rule, record, event, feedback, report):
         except (ValueError, OSError) as exc:
             print(f'Goal Loop diagnostic record unavailable: {exc}', file=sys.stderr)
             return None
-        return dict(policy='direct-pass-group-fail-v1', mode=mode, criterion=key,
-                    direct_decision=prior['id'], record=relative.as_posix(),
-                    recommendation='repair' if trend == 'advanced' else 'diagnose')
+        trial = dict(policy='direct-pass-group-fail-v1', mode=mode, criterion=key,
+                     direct_decision=prior['id'], record=relative.as_posix(), group_trend=trend)
+        return dict(trial, recommendation=context.feedback.conflict_action(trial))
     return None
 
 
@@ -1021,8 +1332,8 @@ def review_blocker(review):
 
 def submission_readiness(root, path, record, event, *, details=False):
     """Check remaining obligations on the verified files under the host lock."""
-    pending = [dict(kind='check', id=row['id']) for row in record['decisions']
-               if row['generation'] == event['generation'] and 'observation' not in row]
+    pending = [dict(kind='check', id=row['id']) for row in pending_checks(record)]
+    pending.extend(dict(kind='write',id=call) for call in pending_writes(record))
     if stage := pending_stage(record.get('ordered_stages'), record, event['files']):
         pending.append(dict(kind='stage', check=stage['check']))
     review = dict(status='pending') if record.get('review_phrases') else None
@@ -1049,7 +1360,7 @@ def recurring_ambiguities(root, rule, attempts, ticket):
     if not index.get('generation') or not index.get('authorization'):
         return None
     matching = [a for a in attempts if a['run'] == ticket['run'] and a['session'] == ticket['session']
-                and a.get('phase') == 'returned' and not a.get('stale_return') and a.get('review_result')
+                and a.get('phase') == 'returned' and context.quality.delivery_review(a) and a.get('review_result')
                 and (a.get('review_index') or {}).get('generation') == index['generation']
                 and a['review_index'].get('authorization') == index['authorization']
                 and a.get('review', {}).get('contract') == ticket['review']['contract']]
@@ -1123,11 +1434,15 @@ def review_retry(root, ticket, reason):
                 and index.get('files') is not None
                 and host.crew.scope_digest(root, list(index['files'])) == index['files']):
             coverage = context.quality.coverage_status(root, scope['contract'], scope['artifact'], scope['iteration'])
-            if gap := (coverage or {}).get('gap'):
-                return dict(rejected_review=ticket['id'], next='report-gap', evidence_gap=gap,
-                            instruction=gap['instruction'])
-            reply.update(next='request-review', next_command=stop['prepare_review'],
-                         instruction='Run next_command and use the returned review ticket for the outstanding evidence.')
+            gap = (coverage or {}).get('gap')
+            if gap:
+                route = context.feedback.decide(dict(run=record['run'], contract=record['contract'], evidence_gap=gap,
+                                                     files=index['files'], generation=index['generation']))
+                return dict(reply, next=route['action'], execution_route=route, evidence_gap=gap, instruction=gap['instruction'])
+            if (coverage or {}).get('status') == 'pending' and stop.get('decision') == index.get('check_decision'):
+                route = completed_observations(record)[-1]['execution_route']
+                reply.update(next=route['action'], execution_route=route, next_command=stop['prepare_review'],
+                             instruction='Run next_command and use the returned review ticket for the outstanding evidence.')
     return reply
 
 
@@ -1144,12 +1459,21 @@ def review_return(root, ticket, result):
         rule = approved(root, record['objective'], record['authorization'])
         ids = check_ids(rule)
         events = completed_observations(record)
-        event = events[-1] if events else None
+        index = ticket.get('review_index') or {}
         files = host.crew.scope_digest(root, rule['files'])
-        if any(row['verdict'] != 'PASS' for row in result['coverage']) or result['ambiguities']:
-            index = ticket.get('review_index') or {}
-            if (result['ambiguities'] and index.get('files') == files
-                    and index.get('generation') == record['turn']['generation']):
+        if (record['contract'] != scope['contract'] or file_hash(root/'.goal/goal.md') != scope['contract']
+                or index.get('generation') != record['turn']['generation'] or index.get('files') != files
+                or index.get('authorization') != record['authorization']):
+            return dict(handoff, next='wait', instruction='Read the current controller status.')
+        event = context.feedback.unique(e for e in events if e['id'] == index.get('check_decision'))
+        compatible = bool(event and events[-1] is event and event['files'] == files and event['checks'] == ids
+                          and event.get('observation') is not None and context.feedback.passed_checks(event['observation']) == ids)
+        failed = any(row['verdict'] != 'PASS' for row in result['coverage']) or result['ambiguities']
+        pending, review, gap = (), None, None
+        if failed:
+            review = dict(status='failed', artifact=scope['artifact'], receipts=[ticket['id']],
+                          observations=result['coverage'])
+            if result['ambiguities']:
                 gap = recurring_ambiguities(root, rule, host.attempts(path), ticket)
                 if gap and len(gap['receipts']) == 1:
                     measured, _ = current_observation(record, ids, files)
@@ -1161,25 +1485,73 @@ def review_return(root, ticket, result):
                         gap = None
                 if gap:
                     record['review_gap'] = gap
-                    host.save(root/RECEIPT, record)
-                    return dict(handoff, next='report-gap', evidence=gap['receipts'],
-                                instruction='Report the unresolved readings and the source or decision needed to '
-                                            'choose between them. Finish the turn with this delivery gap.')
-            return dict(handoff, next='repair-review', instruction='Resolve the cited counterexample or evidence gap, then verify the affected items.')
-        if event and event['files'] == files and event['checks'] == ids and event['observation'] is not None:
-            if context.feedback.passed_checks(event['observation']) == ids:
-                ready, _, review = submission_readiness(root, path, record, event)
-                route = context.feedback.route(dict(id=event['id'], ready=bool(ready and review
-                    and review.get('artifact')==scope['artifact']),action='verify'))
-                if route['action']=='submit':
-                    record['final_review'] = dict(artifact=scope['artifact'], generation=record['turn']['generation'],
-                                                  files=files, ready=ticket['id'], check=event['id'])
-                    host.save(root/RECEIPT, record)
-                    return dict(handoff, next='submit', execution_route=route, instruction=SUBMIT_GUIDANCE)
-                if review and review.get('status') in ('failed', 'unverifiable'):
-                    return dict(handoff, next='repair-review', instruction='Use the outstanding original review findings on this revision.')
-        return dict(handoff, next='verify', next_command=shlex.join(observe_argv(root)),
-                    instruction='Use the current full registered check to determine the next action.')
+        elif compatible:
+            _, pending, review = submission_readiness(root, path, record, event)
+            compatible = bool(review and review.get('artifact') == scope['artifact'])
+        facts = dict(id=ticket['id'], checks=ids, files=files, generation=record['turn']['generation'],
+                     observation=event['observation'] if compatible else None, evidence_gap=gap)
+        facts.update(registered_facts(record, rule, facts, pending=pending, review=review))
+        if not compatible and not failed:
+            facts['current'] = False
+        route = context.feedback.decide(facts)
+        action = route['action']
+        record['review_decision'] = dict(ticket=ticket['id'], check=index.get('check_decision'), execution_route=route)
+        if action == 'submit':
+            record['final_review'] = dict(artifact=scope['artifact'], generation=record['turn']['generation'],
+                                          files=files, ready=ticket['id'], check=event['id'])
+        host.save(root/RECEIPT, record)
+        handoff.update(next=action, execution_route=route)
+        if action == 'submit':
+            return dict(handoff, instruction=SUBMIT_GUIDANCE)
+        if action == 'report-gap':
+            return dict(handoff, evidence=(gap or {}).get('receipts', []),
+                        instruction='Report the unresolved readings and the source or decision needed to '
+                                    'choose between them. Finish the turn with this delivery gap.')
+        if action == 'repair-review':
+            return dict(handoff, instruction='Resolve the cited counterexample or evidence gap, then verify the affected items.')
+        if action == 'verify':
+            return dict(handoff, next_command=shlex.join(observe_argv(root)),
+                        instruction='Use the current full registered check to determine the next action.')
+        return dict(handoff, instruction='Read the current controller status.')
+
+
+def returned_check(root, record, row):
+    """Consume the original receipt under the host lock, including after interrupted settlement."""
+    result = row['check_result']
+    require(row['phase'] == 'returned' and row['result_hash'] == checksum(result)
+            and row['id'] == checksum([row['generation'], host.identity(row['tool_use_id'])]),
+            'registered check receipt changed')
+    try:
+        control = host.goal_control(root)
+        require(row['owner'] == checksum([record['run'], record['turn'], record['contract'], record['authorization'], control])
+                and record['state'] in ('active', 'continuing') and (control or {}).get('mode') != 'paused',
+                'registered tool turn ended during verification')
+        rule = approved(root, record['objective'], record['authorization'])
+        require(file_hash(root/'.goal/goal.md') == record['contract']
+                and row['files'] == host.crew.scope_digest(root, rule['files']),
+                'registered artifact or contract changed during verification')
+    except ERRORS as exc:
+        row.update(phase='invalidated', at=result['finished'], observation=None, code=75, stale=True,
+                   invalidation=str(exc), original_result=dict(code=result['code'], observation=result['observed']))
+        row.pop('check_result')
+        context.feedback.apply_route(row)
+        host.save(root/RECEIPT, record)
+        return None
+    row.pop('check_result')
+    row['phase'] = 'settled'
+    return rule, result
+
+
+def recover_checks(root, run):
+    with host.locked(root) as (_, path):
+        record = current(root)
+        require(record and record['run'] == run, 'registered recovery lost its original run')
+        recovered = []
+        for row in pending_checks(record):
+            if row.get('phase') == 'returned':
+                finish_observation(root, path, record, row, emit=False)
+                recovered.append(row['id'])
+        return recovered
 
 
 def observe_check(root, selection, generation, call, execution):
@@ -1205,10 +1577,14 @@ def observe_check(root, selection, generation, call, execution):
             require(selection != 'all' and all(str(step['check']) != selection for step in later),
                     stage_instruction(rule, stage))
         prior = next((d for d in decisions if d['id'] == identity), None)
+        if prior is not None and prior.get('phase') == 'returned' and prior.get('selection') == selection:
+            return finish_observation(root, path, record, prior)
         if prior is not None:
-            if prior['files'] == files and 'code' in prior:
-                if prior['action'] == 'submit' and (completed_observations(record)[-1] is not prior
-                        or not submission_readiness(root, path, record, prior)[0]):
+            if prior['files'] == files and 'code' in prior and prior.get('selection') == selection:
+                if (prior.get('phase') == 'invalidated' or completed_observations(record)[-1:] != [prior]
+                        or work_plan(record) != prior.get('execution_route')
+                        or not context.feedback.permits(prior.get('execution_route'), prior.get('action'))
+                        or prior['action'] == 'submit' and not submission_readiness(root, path, record, prior)[0]):
                     print('Goal Loop check '+identity[:12]+' was already recorded. Use the latest registered evidence.')
                 else:
                     emit_observation(root, prior)
@@ -1216,6 +1592,18 @@ def observe_check(root, selection, generation, call, execution):
             print('Goal Loop check '+identity[:12]+' already recorded. Await the original result or inspect its status.')
             return 75
         key = checksum([record['run'], generation, record['contract'], record['authorization'], files, selection])
+        if pending_writes(record):
+            print('A registered write is in flight. Await its result or recover the original receipt.')
+            return 75
+        unresolved = next((r for r in pending_checks(record) if r.get('selection', selection) == selection), None)
+        if unresolved:
+            print('Goal Loop check '+unresolved['id'][:12]+' is still in flight or awaiting reconciliation. Use the original receipt.')
+            return 75
+        origin = work_plan(record)
+        plan = verification_plan(record, rule, files, origin, selection=selection)
+        require(context.feedback.permits(plan, 'verify') and plan['target'] in ids
+                and plan.get('check_scope') == dict(selection=selection,checks=ids),
+                'no current registered decision for this check')
         if not claimed_observation(path, key, execution):
             in_flight = next((d['id'] for d in reversed(decisions) if d.get('work_key') == key), None)
             if in_flight:
@@ -1224,7 +1612,15 @@ def observe_check(root, selection, generation, call, execution):
                 print('An equivalent Goal Loop check is already in flight.')
             return 75
         event = dict(id=identity, generation=generation, source='tool', selection=selection, checks=ids, action=None,
+                     origin_decision=plan['decision_id'],
+                     check_authority='step', check_step=next(s for s in plan['steps'] if s['kind']=='verify'),
+                     phase='claimed', owner=checksum([record['run'], record['turn'], record['contract'],
+                                                     record['authorization'], host.goal_control(root)]),
+                     run=record['run'], contract=record['contract'],
                      tool_use_id=call, started=time.time(), files=files, work_key=key)
+        if plan != origin:
+            event['verification_plan'] = plan
+        context.feedback.reserve_origin(decisions, event)
         reused = reuse_check(record, rule, ids, event['files'], selection)
         if stage and str(stage['check']) == selection:
             event['pending_stage'] = stage['check']
@@ -1243,113 +1639,132 @@ def observe_check(root, selection, generation, call, execution):
         details = check_details(report, observed, ids, selection, code)
     with host.locked(root) as (_, path):
         live = current(root)
-        require(live and live['turn'] == record['turn'] and live['state'] in ('active', 'continuing')
-                and (host.goal_control(root) or {}).get('mode') != 'paused', 'registered tool turn ended during verification')
-        approved(root, live['objective'], live['authorization'])
-        require(file_hash(root/'.goal/goal.md') == live['contract']
-                and event['files'] == host.crew.scope_digest(root, rule['files']),
-                'registered artifact or contract changed during verification')
-        decisions = live['decisions']
-        event = next(row for row in decisions if row['id'] == identity)
-        finished = time.time()
-        if record['deadline'] is not None and finished > record['deadline']:
-            observed, code = None, 124
-            evidence, details = {}, {}
-        event.update(at=finished, observation=observed, code=code)
-        if order := rule.get('ordered_stages'):
-            if code != 0 and selection in live.get('stage_passes', {}):
-                passes = live['stage_passes']
-                failed = next(i for i, step in enumerate(order['stages']) if str(step['check']) == selection)
-                for step in order['stages'][failed:]:
-                    passes.pop(str(step['check']), None)
-            stage = pending_stage(order, live, event['files'])
-            if (stage and stage['check'] == event.get('pending_stage') and not evidence and code == 0
-                    and context.feedback.passed_checks(observed) == ids):
-                prefix = {name: event['files'][name] for prior in order['stages'][:order['stages'].index(stage)+1]
-                          for name in prior['files']}
-                if all(prefix.values()):
-                    passes = live.setdefault('stage_passes', {})
-                    for later in order['stages'][order['stages'].index(stage)+1:]:
-                        passes.pop(str(later['check']), None)
-                    passes[selection] = dict(decision=identity, files=prefix)
-                    if stage == order['stages'][-1]:
-                        live['initial_handoff'] = identity
-        if (selection == 'all' and not evidence and report_pass(report)
-                and all(check.get('reuse') for check in rule['checks'])):
-            event['verification_report'] = report
-        if evidence:
-            event['evidence'] = evidence
-        if details:
-            event['details'] = details
-        feedback = desktop_feedback(live, ids)
-        event.update(action=feedback['action'], trend=feedback['trend'], open_checks=feedback['open_checks'],
-                     regressed_checks=feedback['regressed_checks'], run=live['run'], contract=live['contract'],
-                     measurement_basis=feedback['measurement_basis'])
-        prior = next_action(live, dict(generation=generation, at=event['started'], kind='check', decision=identity,
-                                      tool_use_id=call, ok=observed is not None), event)
-        focus = context.feedback.repair_focus(feedback, details)
-        trial = conflict_advice(root, rule, live, event, feedback, report)
-        if trial:
-            event['diagnostic_trial'] = trial
-            if trial['mode'] == 'active':
-                event['baseline_action'] = event['action']
-                event['action'] = feedback['action'] = trial['recommendation']
-                if trial['recommendation'] == 'diagnose':
-                    focus = dict(criterion=trial['criterion'], diagnostic_record=trial['record'],
-                                 probe='Compare the direct and group check results on the same files.')
-                else:
-                    feedback.update(trend='advanced', regressed_checks=[])
-        if focus:
-            if prior:
-                focus['prior'] = context.feedback.prior_attempt(prior, prior['files'] == event['files'])
-            event['focus'] = focus
-        if feedback['action'] in REPAIR_GUIDANCE:
-            event['guidance'] = repair_guidance(feedback, details, focus)
-        pending, review = (), None
-        if order and selection != 'all' and code == 0:
-            next_stage = pending_stage(order, live, event['files'])
-            event['guidance'] = (stage_instruction(rule, next_stage) if next_stage else
-                                 'Run the registered group check: '+shlex.join(observe_argv(root)))
-        if (selection == 'all' and code == 0 and all(event['files'].values())
-                and report_pass(report) and context.feedback.passed_checks(observed) == ids):
-            ready, pending, findings = submission_readiness(root, path, live, event, details=True)
-            review = review_summary(findings) if findings else None
-            if ready:
-                event.update(action='submit', guidance=SUBMIT_GUIDANCE)
-            elif not pending and findings and findings.get('status') in ('failed', 'unverifiable'):
-                event.update(action='report-gap' if findings.get('gap') else 'repair-review',
-                             guidance=review_blocker(findings))
-            elif not pending and review and review.get('prepare_review'):
-                command = review['prepare_review']
-                event['review_request'] = dict(review=review, files=event['files'], prepare_review=command)
-                event['guidance'] = ('The registered checks passed. Run the command below now. '
-                                     'Dispatch the returned role with its header as the foreground Agent prompt. '
-                                     'Only the reviewer runs ready. Follow CONTEXT: REVIEW.\n'+command)
-        if pending and any(p.get('kind')!='stage' for p in pending):
-            event['in_flight'] = True
-        freeze_check_decision(root, live, rule, event, pending=pending, review=review)
-        blocked_review = review and review.get('status') in ('failed', 'unverifiable')
-        if not blocked_review and ((root/'.goal/proposals/improvement.json').is_file()
-                                   or any(d.get('local_trial') for d in decisions)):
-            improve = context.improvement_module()
-            local = improve.local_check(root, decisions, event, live['run'], live['contract'],
-                                        publish=lambda: host.save(root/RECEIPT, live))
-            if local and 'result' not in local:
-                event['baseline_action'] = event['action']
-                event['baseline_guidance'] = event.get('guidance')
-                event.update(action='diagnose', guidance=improve.trial_guidance(local))
-            elif local:
-                event['guidance'] = (event.get('guidance') or '') + ' Local diagnostic trial '+local['result']['status']+'.'
-        if (not blocked_review and live.get('method_scope')=='goal' and not (root/'.goal/proposals/improvement.json').exists()
-                and not trial and (context.feedback.case_results(observed) or len(decisions) > 1 and decisions[-2].get('method_work'))):
-            instruction = context.method_module().decide(root,decisions,event,rule['files'],
-                enabled=live['deadline'] is None or finished < live['deadline'])
-            if instruction:
-                event['guidance'] = instruction
-        context.feedback.apply_route(event, in_flight=bool(event.get('in_flight')))
-        if event['action']=='wait':
-            event['guidance']='Wait for the outstanding host operation before submitting this revision.'
+        require(live and live['run'] == record['run'], 'registered run ended during verification')
+        row = context.feedback.unique(r for r in pending_checks(live) if r['id'] == identity)
+        require(row and row.get('phase') == 'claimed' and row.get('owner') == event['owner'],
+                'registered check no longer owns this receipt')
+        result = dict(finished=time.time(), report=report, observed=observed, code=code, evidence=evidence, details=details)
+        row.update(phase='returned', result_hash=checksum(result), check_result=result)
         host.save(root/RECEIPT, live)
+        return finish_observation(root, path, live, row)
+
+
+def finish_observation(root, path, live, event, *, emit=True):
+    receipt = returned_check(root, live, event)
+    if receipt is None:
+        return 75
+    rule, result = receipt
+    report, observed, code, evidence, details, finished = (
+        result[k] for k in ('report', 'observed', 'code', 'evidence', 'details', 'finished'))
+    identity, generation, call, selection, ids = (event[k] for k in
+                                                  ('id', 'generation', 'tool_use_id', 'selection', 'checks'))
+    decisions = live['decisions']
+    if live['deadline'] is not None and finished > live['deadline']:
+        observed, code = None, 124
+        evidence, details = {}, {}
+    event.update(at=finished, observation=observed, code=code)
+    if order := rule.get('ordered_stages'):
+        if code != 0 and selection in live.get('stage_passes', {}):
+            passes = live['stage_passes']
+            failed = next(i for i, step in enumerate(order['stages']) if str(step['check']) == selection)
+            for step in order['stages'][failed:]:
+                passes.pop(str(step['check']), None)
+        stage = pending_stage(order, live, event['files'])
+        if (stage and stage['check'] == event.get('pending_stage') and not evidence and code == 0
+                and context.feedback.passed_checks(observed) == ids):
+            prefix = {name: event['files'][name] for prior in order['stages'][:order['stages'].index(stage)+1]
+                      for name in prior['files']}
+            if all(prefix.values()):
+                passes = live.setdefault('stage_passes', {})
+                for later in order['stages'][order['stages'].index(stage)+1:]:
+                    passes.pop(str(later['check']), None)
+                passes[selection] = dict(decision=identity, files=prefix)
+                if stage == order['stages'][-1]:
+                    live['initial_handoff'] = identity
+    if (selection == 'all' and not evidence and report_pass(report)
+            and all(check.get('reuse') for check in rule['checks'])):
+        event['verification_report'] = report
+    if evidence:
+        event['evidence'] = evidence
+    if details:
+        event['details'] = details
+    feedback = desktop_feedback(live, ids)
+    event.update(action=feedback['action'], trend=feedback['trend'], open_checks=feedback['open_checks'],
+                 no_gain_streak=feedback['no_gain_streak'], progressing=feedback['progressing'],
+                 regressed_checks=feedback['regressed_checks'], run=live['run'], contract=live['contract'],
+                 measurement_basis=feedback['measurement_basis'])
+    prior = next_action(live, dict(generation=generation, at=event['started'], kind='check', decision=identity,
+                                  tool_use_id=call, ok=observed is not None), event)
+    event['ignored_repeat'] = bool(feedback.get('ignored_repeat'))
+    focus = context.feedback.repair_focus(feedback, details)
+    if focus:
+        if prior:
+            focus['prior'] = context.feedback.prior_attempt(prior, prior['files'] == event['files'])
+        event['focus'] = focus
+    trial = conflict_advice(root, rule, live, event, feedback, report)
+    if trial:
+        event['diagnostic_trial'] = trial
+        if trial['mode'] == 'active' and trial['criterion'] == (focus or {}).get('criterion'):
+            event['baseline_action'] = feedback['action']
+            event['check_conflict'] = conflict_facts(trial)
+            if trial['group_trend'] == 'advanced':
+                feedback.update(trend='advanced', regressed_checks=[])
+            else:
+                focus.update(diagnostic_record=trial['record'],
+                             probe='Compare the direct and group check results on the same files.')
+    pending, review = (), None
+    if order and selection != 'all' and code == 0:
+        event['stage'] = pending_stage(order, live, event['files'])
+    if (selection == 'all' and code == 0 and all(event['files'].values())
+            and report_pass(report) and context.feedback.passed_checks(observed) == ids):
+        _, pending, review = submission_readiness(root, path, live, event, details=True)
+    freeze_check_decision(root, live, rule, event, pending=pending, review=review)
+    local = None
+    blocked_review = review and review.get('status') in ('failed', 'unverifiable')
+    exclusive = (root/'.goal/proposals/improvement.json').exists()
+    enabled = (not blocked_review and live.get('method_scope')=='goal' and not exclusive
+               and not trial and (live['deadline'] is None or finished < live['deadline']))
+    if (prior and prior.get('method_work')) or (enabled and context.feedback.case_results(observed)):
+        instruction = context.method_module().decide(root, decisions, event, rule['files'], enabled=enabled)
+        if instruction:
+            event['guidance'] = instruction
+    if exclusive or any(d.get('local_trial') for d in decisions):
+        improve = context.improvement_module()
+        local = improve.local_check(root, decisions, event, live['run'], live['contract'],
+                                    allow_offer=not blocked_review and not trial,
+                                    publish=lambda: host.save(root/RECEIPT, live))
+        if local and 'result' not in local:
+            event['baseline_action'] = feedback['action']
+            if feedback['action'] in REPAIR_GUIDANCE:
+                event['baseline_guidance'] = repair_guidance(feedback, details, focus)
+            event['guidance'] = improve.trial_guidance(local)
+    route = context.feedback.apply_route(event)
+    action = route['action']
+    if action == 'submit':
+        event['guidance'] = SUBMIT_GUIDANCE
+    elif route['reason_code'] == 'gate-refusal':
+        event['guidance'] = 'The original Gate refused this version. Inspect status for the unresolved requirements.'
+    elif action == 'request-review':
+        command = review['prepare_review']
+        event['review_request'] = dict(decision=event['id'], review=review_summary(review), files=event['files'], prepare_review=command)
+        event['guidance'] = ('The registered checks passed. Run the command below now. '
+                             'Dispatch the returned role with its header as the foreground Agent prompt. '
+                             'Only the reviewer runs ready. Follow CONTEXT: REVIEW.\n'+command)
+    elif action == 'finish-stage':
+        event['guidance'] = stage_instruction(rule, event['stage'])
+    elif action == 'verify' and order and code == 0:
+        event['guidance'] = 'Run the registered group check: '+shlex.join(observe_argv(root))
+    elif action == 'wait':
+        event['guidance'] = 'Wait for the outstanding host operation before submitting this revision.'
+    elif blocked_review:
+        event['guidance'] = review_blocker(review)
+    elif action in REPAIR_GUIDANCE and not (route.get('alignment') or route.get('method_id') or route.get('diagnostic_id') or event.get('revalidation')):
+        event['guidance'] = repair_guidance(dict(feedback, action=action), details, focus)
+    if local and local.get('result'):
+        event['guidance'] = (event.get('guidance') or '') + ' Local diagnostic trial '+local['result']['status']+'.'
+    host.save(root/RECEIPT, live)
+    if not emit:
+        return code
     sys.stdout.write(report['stdout'])
     sys.stderr.write(report['stderr'])
     if 'guidance' in event:
@@ -1369,7 +1784,8 @@ def emit_observation(root, event):
 def completed_observations(record):
     generation = record['turn']['generation']
     return sorted((event for event in record.get('decisions', [])
-                   if event['generation'] == generation and 'observation' in event), key=lambda event: event['at'])
+                   if event['generation'] == generation and 'observation' in event
+                   and event.get('phase') != 'invalidated'), key=lambda event: event['at'])
 
 
 def combine_observations(ids, latest):
@@ -1380,9 +1796,13 @@ def combine_observations(ids, latest):
              if key in context.feedback.case_results(latest[key])}
     metrics = {key: latest[key]['metrics'][key] for key in ids if isinstance(latest[key], dict)
                and key in latest[key].get('metrics', {})}
+    scopes = {key:context.feedback.measurement_scope(latest[key]) for key in ids}
+    scope = next(iter(scopes.values()),{})
+    if any(value != scope for value in scopes.values()):
+        scope = dict(inputs=scopes)
     if metrics:
-        return dict(passed=passed, cases=cases, metrics=metrics)
-    return dict(passed=passed, cases=cases) if cases else passed
+        return dict(passed=passed, cases=cases, metrics=metrics, **scope)
+    return dict(passed=passed, cases=cases, **scope) if cases or scope else passed
 
 
 def observation_series(record, ids, since=None, *, receipts=None):
@@ -1393,6 +1813,10 @@ def observation_series(record, ids, since=None, *, receipts=None):
     new_inspection = ignored = False
     for event in completed_observations(record):
         if since is not None and event['at'] < since:
+            continue
+        # The Stop only requested the registered check. Its actual tool
+        # result will supply the sample, compared with the last measured one.
+        if event.get('deferred_check'):
             continue
         evidence = event.get('evidence', {})
         basis = tuple(evidence.get(key, event['id']) for key in ids)
@@ -1434,14 +1858,18 @@ def measured_feedback(record, ids, since=None):
     latest = events[-1] if events else {}
     previous = events[-2] if len(events) > 1 else {}
     cache = previous.get('measurement_cache', {})
+    scope = [record.get('run'),record.get('contract'),record['turn']['generation'],ids]
     # A fresh ordered tool call on a changed version is a new independent
     # sample. Mixed selections, reused evidence and pending work use replay.
     cacheable = (since is None and latest.get('source') == 'tool' and 'observation' in latest
-                 and latest.get('checks') == ids and not latest.get('evidence')
+                 and latest.get('checks') == ids and not latest.get('evidence') and not latest.get('deferred_check')
+                 and latest.get('phase') != 'invalidated'
                  and latest.get('generation') == record['turn']['generation'])
-    warm = (cacheable and cache.get('checks') == ids and cache['generation'] == latest['generation']
-            and cache['position'] == len(events)-1 and previous['at'] <= latest['at']
-            and latest['files'] != previous['files'])
+    warm = (cacheable and isinstance(cache,dict) and cache.get('checks') == ids
+            and cache.get('generation') == latest['generation']
+            and cache.get('position') == len(events)-1 and previous['at'] <= latest['at']
+            and latest['files'] != previous['files']
+            and cache.get('binding') == context.feedback.measurement_binding(cache,scope,events[:-1],registered=True))
     if warm:
         history = [combine_observations(ids, dict.fromkeys(ids, latest['observation']))]
         ignored, basis, receipts = False, cache['checkpoint'], [latest['id']]
@@ -1455,11 +1883,13 @@ def measured_feedback(record, ids, since=None):
     checkpoint = feedback.pop('checkpoint')
     if cacheable and (warm or all('at' in row and row['at'] <= latest['at'] for row in events
                                   if row.get('generation') == latest['generation'])):
-        latest['measurement_cache'] = dict(checks=ids, generation=latest['generation'],
-                                           position=len(events), checkpoint=checkpoint)
+        cache = dict(checks=ids, generation=latest['generation'],position=len(events),checkpoint=checkpoint)
+        cache['binding'] = context.feedback.measurement_binding(cache,scope,events,registered=True)
+        latest['measurement_cache'] = cache
     feedback['measurement_basis'] = dict(history=basis, ignored_repeat=ignored, since=since, checks=ids)
     if ignored and feedback['action'] in ('change-approach', 'diagnose'):
-        feedback.update(action='report-gap', reason='repeated check after diagnosis without new evidence')
+        feedback.update(ignored_repeat=True, action=context.feedback._repair_action(feedback['no_gain_streak'], True),
+                        reason='repeated check after diagnosis without new evidence')
     return feedback
 
 
@@ -1472,8 +1902,9 @@ def desktop_feedback(record, ids):
     advanced_at = next((event['at'] for event in reversed(completed_observations(record))
                         if event['checks'] == ids and event.get('trend') == 'advanced'), None)
     partial = measured_feedback(record, open_checks, advanced_at)
-    if partial['no_gain_streak'] > feedback['no_gain_streak']:
-        feedback.update(action=partial['action'], no_gain_streak=partial['no_gain_streak'], stall_checks=open_checks)
+    if partial['no_gain_streak'] > feedback['no_gain_streak'] or partial.get('ignored_repeat'):
+        feedback.update(action=partial['action'], no_gain_streak=partial['no_gain_streak'], stall_checks=open_checks,
+                        ignored_repeat=bool(partial.get('ignored_repeat')))
         feedback['measurement_basis']['partial'] = partial['measurement_basis']
     return feedback
 
@@ -1576,10 +2007,16 @@ def stop(root, record, payload):
     with host.locked(root):
         if current(root) != record:
             return {}
-        if record['state'] == 'awaiting-terminal':
+        if record['state'] == 'awaiting-terminal' or pending_checks(record) or pending_writes(record):
             return {}
         control = host.goal_control(root)
         if control and control['mode'] == 'paused':
+            return {}
+        origin = work_plan(record)
+        if not origin:
+            record.update(state='needs-resume', continue_token=None,
+                          last_error='Unavailable registered decision. Resume from the original authorization.')
+            host.save(root/RECEIPT,record)
             return {}
         if unseen_interruption(record):
             record.update(state='needs-resume', continue_token=None,
@@ -1606,11 +2043,13 @@ def stop(root, record, payload):
         files = host.crew.scope_digest(root, rule['files'])
         ids = check_ids(rule)
         observed, evidence = current_observation(record, ids, files)
+        plan = verification_plan(record, rule, files, origin)
         report = {}
         timed_out = False
         already_requested = previous.get('verification_requested') and previous.get('files') == files
         stage = pending_stage(rule.get('ordered_stages'), record, files)
-        if not stage and observed is None and (remaining is None or remaining > 2) and not already_requested:
+        if (not stage and observed is None and (remaining is None or remaining > 2) and not already_requested
+                and context.feedback.permits(plan,'verify')):
             try:
                 report = gate(root, '--verify', 1.6 if remaining is None else min(1.6, remaining-1))
                 observed = check_observation(ids, report)
@@ -1620,7 +2059,12 @@ def stop(root, record, payload):
             observed, evidence = None, {}
         token = uuid.uuid4().hex
         decision = dict(id=token, generation=attempt['generation'], at=time.time(), source='stop',
+                        origin_decision=plan['decision_id'],
+                        run=record['run'], contract=record['contract'],
                         files=files, checks=ids, observation=observed)
+        if plan != origin:
+            decision['verification_plan'] = plan
+        context.feedback.reserve_origin(record.get('decisions', []), decision)
         if evidence:
             decision['evidence'] = evidence
             details = referenced_details(record, evidence)
@@ -1632,65 +2076,50 @@ def stop(root, record, payload):
         feedback = desktop_feedback(record, ids)
         decision['measurement_basis'] = feedback['measurement_basis']
         decision.update(trend=feedback['trend'], open_checks=feedback['open_checks'],
+                        no_gain_streak=feedback['no_gain_streak'], progressing=feedback['progressing'],
                         regressed_checks=feedback['regressed_checks'])
         record['empty'] = feedback['no_gain_streak']
         record['last_files'] = files
-        action = 'verify' if timed_out else feedback['action']
-        focus = None
+        decision.update(ignored_repeat=bool(feedback.get('ignored_repeat')), stage=stage)
+        focus = context.feedback.repair_focus(feedback, details)
         if len(set(evidence.values())) == 1 and not record.get('trial_withdrawn'):
             source_id = next(iter(evidence.values()))
-            source = next((row for row in reversed(record['decisions'][:-1]) if row['id'] == source_id), {})
+            source = context.feedback.unique(row for row in record['decisions'] if row['id'] == source_id) or {}
             trial = source.get('diagnostic_trial') or {}
-            if (trial.get('mode') == 'active' and source['files'] == files
+            if (trial.get('mode') == 'active' and source.get('check_conflict') and source['files'] == files
                     and source['generation'] == attempt['generation'] and source['checks'] == ids):
-                focus = source['focus']
-                decision['baseline_action'] = action
-                decision['advice_from'] = source_id
-                feedback['action'] = action = trial['recommendation']
-                if action == 'repair':
+                focus = source.get('focus')
+                decision.update(baseline_action=feedback['action'], advice_from=source_id, check_conflict=conflict_facts(trial))
+                if trial.get('group_trend') == 'advanced':
                     feedback.update(trend='advanced', regressed_checks=[])
-        decision['trend'] = feedback['trend']
-        decision['open_checks'] = feedback['open_checks']
+        if focus:
+            decision['focus'] = focus
         stop_result = dict(at=started, reply=reply, preflight=report, files=files, observation=observed,
                            decision=token)
         if evidence:
             stop_result['evidence'] = evidence
-        detail = None
-        review = None
-        if stage:
-            action, detail = 'finish-stage', stage_instruction(rule, stage)
-        pending = ()
-        if action == 'review':
-            # A Stop after a verified group pass hands off to native settlement.
-            # It does not request another reader or certify a terminal result.
-            ready, pending, review = submission_readiness(root,root/RECEIPT.parent,record,decision,details=True)
-            if ready:
-                action = 'submit'
-            elif pending or not review or not review.get('artifact'):
-                action = 'wait'
-                review = None
+        pending, review = (), None
+        if not stage and observed is not None and context.feedback.passed_checks(observed) == ids:
+            _, pending, review = submission_readiness(root,root/RECEIPT.parent,record,decision,details=True)
+        gap = record.get('review_gap')
         if review:
             stop_result['review'] = review
-            decision['original_review'] = {key: review[key] for key in ('artifact', 'status', 'receipts') if key in review}
-            if review['status'] == 'pending' and review['prepare_review']:
-                action = 'request-review'
-                stop_result['prepare_review'] = review['prepare_review']
-                detail = ('Run this Bash command, then call the returned role as a foreground Agent '
-                          'with its header as prompt:\n'+review['prepare_review'])
-            elif review['status'] != 'passed':
-                action = 'repair-review'
-                detail = ('Repair the independent findings on '+review['artifact']+' before reporting. '+
-                          json.dumps(review, ensure_ascii=False))
-        gap = record.get('review_gap')
-        if review and review.get('gap'):
-            action = 'report-gap'
-        if (gap and review and review['status'] != 'passed' and review['artifact'] == gap['artifact']
-                and gap['generation'] == attempt['generation']):
-            action = 'report-gap'
-        freeze_check_decision(root,record,rule,decision,pending=pending,review=decision.get('original_review'))
-        decision['action'] = action
-        decision['execution_route'] = context.feedback.route(decision)
-        action = decision['execution_route']['action']
+            if (gap and review['status'] != 'passed' and review.get('artifact') == gap['artifact']
+                    and gap['generation'] == attempt['generation']):
+                decision['evidence_gap'] = gap
+        freeze_check_decision(root,record,rule,decision,pending=pending,review=review)
+        route = context.feedback.apply_route(decision)
+        action = route['action']
+        detail = None
+        if action == 'finish-stage':
+            detail = stage_instruction(rule, stage)
+        elif action == 'request-review':
+            stop_result['prepare_review'] = review['prepare_review']
+            detail = ('Run this Bash command, then call the returned role as a foreground Agent '
+                      'with its header as prompt:\n'+review['prepare_review'])
+        elif action == 'repair-review':
+            detail = ('Repair the independent findings on '+review['artifact']+' before reporting. '+
+                      json.dumps(review, ensure_ascii=False))
         gains = feedback['advances']
         advanced = gains > record.get('stop_advances', 0) or feedback['trend'] == 'recovering'
         record['stop_advances'] = max(gains, record.get('stop_advances', 0))
@@ -1701,19 +2130,26 @@ def stop(root, record, payload):
                 advanced = True
                 record['review_defects'] = sorted(defects)
         waiting_again = previous.get('review', {}).get('status') == 'pending'
-        idle = record.get('idle_rounds', 0) + int(action != 'request-review' or waiting_again)
+        deferred = action == 'verify' and timed_out and not previous.get('verification_requested')
+        idle = record.get('idle_rounds', 0) + int(not deferred and (action != 'request-review' or waiting_again))
         record['idle_rounds'] = 0 if advanced else idle
         repeated_review = review and previous.get('review') == review
         repeated_evidence = evidence and previous.get('evidence') == evidence and not review
-        can_continue = ((record['deadline'] is None or record['deadline']-time.time() > 3)
+        time_left = record['deadline'] is None or record['deadline']-time.time() > 3
+        can_continue = (time_left
                         and record['idle_rounds'] <= context.feedback.STALL_LIMIT and (stage is not None or not repeated_evidence) and not repeated_review)
         # A new revision still needs its own independent verdict. Reserve one real review
         # when mechanical checks cannot measure any further progress on a prose repair.
         previous_review = previous.get('review') or {}
-        if (not can_continue and action == 'request-review' and not repeated_review
-                and previous_review.get('artifact') != review['artifact']
-                and (remaining is None or remaining > 3)
-                and (record.get('final_review') or {}).get('generation') != attempt['generation']):
+        final_available = time_left and (record.get('final_review') or {}).get('generation') != attempt['generation']
+        # After a failed review, its changed successor may need a real
+        # foreground check to reach that reserved review. Requesting it
+        # replaces the previous Stop, so ignoring it cannot renew the offer.
+        if (not can_continue and deferred and final_available and previous.get('files') != files
+                and previous_review.get('status') in ('failed', 'unverifiable') and not gap):
+            can_continue = True
+        if (not can_continue and final_available and action == 'request-review' and not repeated_review
+                and previous_review.get('artifact') != review['artifact']):
             record['final_review'] = dict(artifact=review['artifact'], generation=attempt['generation'], files=files)
             can_continue = True
             detail += (' This is the final review of these saved files. When it returns submit, '
@@ -1723,8 +2159,10 @@ def stop(root, record, payload):
                 detail = ('Run the registered checks in the current turn with this Bash command:\n'
                           +shlex.join(observe_argv(root))+'\nUse its result to repair any confirmed failures before reporting.')
                 stop_result['verification_requested'] = True
+                if timed_out:
+                    decision['deferred_check'] = True
             elif detail is None:
-                detail = repair_guidance(feedback, details, focus)
+                detail = context.feedback.direction_hint(route,focus) or repair_guidance(dict(feedback, action=action), details, focus)
             reason = MARKER+token+'\n'+detail
             next_action(record, dict(generation=attempt['generation'], at=started, kind='stop', decision=token,
                                      route='continue'), decision)
@@ -1828,6 +2266,11 @@ def dashboard(root, record, head, expired):
             view['reason'] = 'automatic repairs exhausted without verified acceptance progress' if record['empty'] >= context.feedback.STALL_LIMIT else 'registered checks remain open'
     if record.get('last_error'):
         view['reason'] = record['last_error']
+    if pending := pending_checks(record):
+        view.update(pending_checks=[dict(id=row['id'], phase=row.get('phase', 'unknown')) for row in pending],
+                    next='Use recover for a returned check. For an unknown result reconcile the original tool call before continuing.')
+    if writes := pending_writes(record):
+        view.update(pending_writes=sorted(writes), next='Await the original write or use recover for a lost native return.')
     return view
 
 
@@ -1877,11 +2320,25 @@ def cancel_native(root, record, *, except_session=None, management_transcript=No
     return [pending]
 
 
-def close_args(root, run, rule):
-    return ['close-iteration', '--project', str(root), '--operation-id', 'desktop-close-'+run,
+def close_args(root, run, rule, operation=None):
+    return ['close-iteration', '--project', str(root), '--operation-id', operation or 'desktop-close-'+run,
             '--task', 'T1', '--files', ','.join(rule['files']), '--checks-from-verify', '--receipt',
             '--progress', 'yes', '--exit-signal', 'yes', '--adversarial', 'clear',
             '--adversarial-note', 'Independent registered checker passed on the saved artifact before the Gate.']
+
+
+def submission_origin(record, files):
+    stop = record['stop']
+    event = context.feedback.unique(row for row in record.get('decisions', ()) if row.get('id') == stop.get('decision'))
+    require(event and not pending_checks(record) and not pending_writes(record) and event.get('source') == 'stop'
+            and event['generation'] == record['turn']['generation'] and event['files'] == files
+            and event['run'] == record['run'] and event['contract'] == record['contract']
+            and event.get('scope_revision') == record['authorization']
+            and context.feedback.permits(event.get('execution_route'), 'submit')
+            and event['execution_route'] == context.feedback.decide(event)
+            and submission_basis(record, event) != (record.get('gate_refusal') or {}).get('basis'),
+            'no current registered submission decision; inspect status before resuming')
+    return event
 
 
 def commit(root, run):
@@ -1894,9 +2351,13 @@ def commit(root, run):
         require(terminal(root, record) == record['native'], 'native result changed before close')
         require(file_hash(state/'goal.md') == record['contract'] and report_pass(record['verified']) and
                 host.crew.scope_digest(root, rule['files']) == record['verified_files'], 'delivery evidence changed before close')
-        argv = close_args(root, run, rule)
+        argv = close_args(root, run, rule, record.get('close_operation'))
         operation, intent = store._close_request(argv)
         prior = store._close_committed(state, operation, intent)
+        if prior is None:
+            submission_origin(record, record['verified_files'])
+            require(not any(row['run'] == run and row['phase'] not in ('returned', 'failed', 'cancelled')
+                            for row in host.attempts(root/RECEIPT.parent)), 'a registered attempt is still pending')
         cap, expired = budget.gate_limit(state, settlement=False)
         require(prior is not None or not expired, 'registered goal deadline passed before close')
         original = plan(rule)
@@ -1944,6 +2405,20 @@ def settlement_report(record, rule, files):
                 and event.get('checks') == ids and report_pass(report)):
             return source, report
     return None
+
+
+def supersede_close(root, record, rule, timing, receipt=None):
+    """Retain the old transaction without granting delivery on changed files."""
+    state = root/'.goal'
+    with context.access(root) as (_, state, _):
+        operation, intent = store._close_request(close_args(root,record['run'],rule,record.get('close_operation')))
+        prior = store._close_committed(state,operation,intent)
+        require(not (state/'store/pending').exists(), 'reconcile the original close before resuming')
+    saved = dict(operation=operation, files=record['verified_files'], native=record['native'],
+                 decision=record['stop']['decision'], commit=prior[0] if prior else None, gate=receipt)
+    update(root, record, state='needs-resume', settlement_seconds=timing,
+           superseded_closes=[*record.get('superseded_closes',[]),saved],
+           last_error='The artifact changed during settlement. Resume to verify the current version.')
 
 
 def settle_owned(root, run):
@@ -2017,14 +2492,27 @@ def settle_owned(root, run):
                 if review['status'] != 'passed':
                     update(root, record, state='blocked', native=native, verified=verified, review=review, settlement_seconds=timing)
                     return
+            try:
+                origin = submission_origin(record, before)
+            except ValueError as exc:
+                update(root, record, state='needs-resume', native=native, verified=verified, last_error=str(exc),
+                       settlement_seconds=timing)
+                return
+            operation = 'desktop-close-'+run
+            if record.get('gate_refusal') or record.get('superseded_closes'):
+                operation += '-'+checksum([submission_basis(record, origin),origin['id']])[:16]
             record = update(root, record, state='closing', native=native, verified=verified, verified_files=before,
+                            close_operation=operation,
                             verification_source=reusable[0] if reusable else 'fresh', settlement_seconds=timing.copy())
             if record is None:
                 return
+        if host.crew.scope_digest(root,rule['files']) != record['verified_files']:
+            supersede_close(root,record,rule,timing)
+            return
         remaining = None if record['deadline'] is None else record['deadline']-time.time()
         if remaining is not None and remaining <= 0 and not (root/'.goal/store/pending').exists():
             # An original close may already have committed and only its acknowledgement was lost.
-            op, intent = store._close_request(close_args(root, run, rule))
+            op, intent = store._close_request(close_args(root, run, rule, record.get('close_operation')))
             if store._close_committed(root/'.goal', op, intent) is None:
                 update(root, record, state='expired')
                 return
@@ -2032,16 +2520,25 @@ def settle_owned(root, run):
                                cwd=root, capture_output=True, text=True, timeout=None if remaining is None else max(1, remaining)+4)
         measure('original_close')
         receipt = json.loads(child.stdout.splitlines()[-1]) if child.stdout.strip() else None
+        if receipt and receipt.get('completion_verified') is False and receipt.get('unresolved'):
+            origin = submission_origin(record, record['verified_files'])
+            refusal = dict(decision=origin['id'], basis=submission_basis(record, origin), receipt=receipt)
+            update(root, record, state='needs-resume', gate_refusal=refusal, settlement_seconds=timing,
+                   last_error='Original Gate refused this version: '+', '.join(receipt['unresolved']))
+            return
         if child.returncode != 0 or not receipt or receipt.get('completion_verified') is not True:
             update(root, record, settlement_seconds=timing, last_error=child.stderr.strip()[-700:] or 'original Gate has not verified completion')
             return
-        require(host.crew.scope_digest(root, rule['files']) == record['verified_files'], 'artifact changed after the Gate')
+        if host.crew.scope_digest(root, rule['files']) != record['verified_files']:
+            supersede_close(root,record,rule,timing,receipt)
+            return
         digest = gate(root, '--digest', 3)
         artifact = digest['stdout'].strip()
         require(digest['result'] == 0 and re.fullmatch(r'v2-[0-9a-f]{64}', artifact), 'no current artifact digest')
         gate_output = receipt['checks']['gate']['stdout']
-        require(re.search(r'^GATE: GO digest='+re.escape(artifact)+r'\s', gate_output, re.M),
-                'the saved artifact differs from the original Gate receipt')
+        if not re.search(r'^GATE: GO digest='+re.escape(artifact)+r'\s', gate_output, re.M):
+            supersede_close(root,record,rule,timing,receipt)
+            return
         measure('publication_check')
         observed_at = time.time()
         update(root, record, state='completed' if record['deadline'] is None or observed_at <= record['deadline'] else 'expired',

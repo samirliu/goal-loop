@@ -240,6 +240,35 @@ class CodexGoal(unittest.TestCase):
     def test_measured_baseline_matches_original_named_files(self):
         self.check_baseline_order(late=False)
 
+    def test_initial_patch_precedes_work_plan_but_not_the_preparation_decision(self):
+        self.start()
+        tool = dict(patch='*** Begin Patch\n*** Add File: answer.txt\n+correct\n*** End Patch')
+        self.assertEqual(self.tool('PreToolUse','apply_patch','draft',tool),{})
+        record, = (self.state/'evidence/host/turns').glob('edit-*.json')
+        row = host.load(record)
+        self.assertEqual(row['step']['kind'],'prepare')
+        self.assertEqual(row['execution_route']['steps'][0],row['step'])
+        self.assertIn('answer.txt',row['before'])
+        self.assertNotIn('after',row)
+        (self.root/'answer.txt').write_text('correct')
+        self.tool('PostToolUse','apply_patch','draft',tool,tool_response=dict(success=True))
+        row = host.load(record)
+        self.assertTrue(row['ok'])
+        self.assertNotEqual(row['before'],row['after'])
+        self.assertIn('deny', str(self.tool('PreToolUse','apply_patch','draft',tool)))
+
+    def test_pre_edit_snapshot_and_write_restriction_survive_native_patch_projection(self):
+        (self.root/'answer.txt').write_text('old')
+        (self.root/'audit.py').write_text('raise SystemExit(1)')
+        self.request += (' Only edit answer.txt. We need a verified initial snapshot before edits. '
+                         'Run the full registered check python3 -BI audit.py on each snapshot.')
+        self.start()
+        for name, required in [('scratch.txt','only answer.txt'), ('answer.txt','before')]:
+            tool = dict(patch='*** Begin Patch\n*** Update File: '+name+'\n@@\n-old\n+new\n*** End Patch')
+            denial = self.tool('PreToolUse','apply_patch','early-'+name,tool)['hookSpecificOutput']
+            self.assertEqual(denial['permissionDecision'],'deny')
+            self.assertIn(required, denial['permissionDecisionReason'].lower())
+
     def test_later_restoration_cannot_supply_a_missing_baseline(self):
         self.check_baseline_order(late=True)
 
@@ -269,8 +298,11 @@ class CodexGoal(unittest.TestCase):
         else:
             self.run_map(context.show(self.root, True)['verify_current'], expected=2)
         if not late:
+            patch = patch.replace('+partial','+correct')
             self.assertEqual(self.tool('PreToolUse', 'apply_patch', 'later-change', {'patch': patch}), {})
         artifact.write_text('correct')
+        if not late:
+            self.tool('PostToolUse', 'apply_patch', 'later-change', {'patch':patch},tool_response='Success')
         plan.write_text(plan.read_text().replace('[ ]','[x]'))
         if not late:
             self.run_map(context.show(self.root, True)['verify_current'])
@@ -314,6 +346,35 @@ class CodexGoal(unittest.TestCase):
         self.assertIn('AC-1|FAIL|', self.run_map(context.show(self.root, True)['verify_current'], expected=2))
         (self.root/'answer.txt').write_text('correct')
         self.assertIn('AC-1|PASS|', self.run_map(context.show(self.root, True)['verify_current']))
+
+    def test_new_inline_result_beside_preserved_source_requires_calibration(self):
+        self.check_inline_calibration('answer.txt')
+
+    def test_quoted_output_requires_calibration_on_the_exact_codex_path(self):
+        name = 'Audio exports/Final Chapters.txt'
+        (self.root/name).parent.mkdir()
+        self.request = f'Deliver "{name}" containing the word correct.'
+        self.check_inline_calibration(name)
+
+    def check_inline_calibration(self, name):
+        self.request += ' Use source.tsv and keep it unchanged. Automatic approval authorized.'
+        (self.root/'source.tsv').write_text('correct\n')
+        self.start()
+        template = context.show(self.root, True)['author_contract']['template']
+        command = shlex.join([sys.executable, '-I', '-c', f'assert open("{name}").read()=="wrong"'])
+        goal = self.state/'goal.md'
+        goal.write_text(template.replace('<outcome>', self.request).replace(
+            '<yes/no statement>', 'Result matches source.tsv').replace('<command>', command))
+        (self.state/'work-plan.md').write_text(f'- [ ] T1 answer | owner=controller | files=source.tsv,{name}\n')
+        (self.root/name).write_text('correct')
+        stamp = context.show(self.root, True)['submissions']['stamp']['command']
+        failed = subprocess.run(shlex.split(stamp), cwd=self.root, capture_output=True, text=True, timeout=45)
+        self.assertNotEqual(failed.returncode, 0, 'mixed plan froze the new inline check')
+        self.assertIn('calibrate', failed.stderr)
+        self.assertIn('approved: PENDING', goal.read_text())
+        self.assertFalse((self.state/'check_freeze').exists())
+        goal.write_text(goal.read_text().replace('=="wrong"', '=="correct"'))
+        self.assertIn('AC-1|PASS|', self.run_map(context.show(self.root, True)['submissions']['stamp']['command']))
 
     def test_read_only_native_results_do_not_expire_the_stamp_they_returned(self):
         self.start()
@@ -369,8 +430,106 @@ class CodexGoal(unittest.TestCase):
         self.assertEqual(before,contract.read_bytes())
         self.assertFalse((state/'history').exists())
 
+    def test_bound_patch_keeps_the_pre_edit_decision_and_recovers_no_missing_authority(self):
+        self.start()
+        form=context.show(self.root,True)['author_contract']['template']
+        (self.state/'goal.md').write_text(form.replace('<outcome>',self.request)
+             .replace('<yes/no statement>',self.request).replace('<command>','python3 check.py'))
+        (self.root/'check.py').write_text('raise SystemExit(1)')
+        (self.state/'work-plan.md').write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+        self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
+        view=context.show(self.root)
+        inputs={'patch':'*** Begin Patch\n*** Add File: answer.txt\n+correct\n*** End Patch'}
+        self.assertEqual(self.tool('PreToolUse','apply_patch','p-one',inputs),{})
+        (self.root/'answer.txt').write_text('correct\n')
+        waiting = context.show(self.root)
+        self.assertEqual(waiting['execution_route']['action'],'wait')
+        self.assertEqual(waiting['recovery']['pending_writes'],['p-one'])
+        self.assertNotIn('close',waiting.get('submissions',{}))
+        self.assertNotIn('verify_current',waiting)
+        self.tool('PostToolUse','apply_patch','p-one',inputs,tool_response='Success. Updated the following files:\nA answer.txt')
+        records = list((self.state/'evidence/host/turns').glob('edit-*.json'))
+        self.assertEqual(len(records),1)
+        receipt=host.load(records[0])
+        self.assertEqual(receipt['execution_route'],view['execution_route'])
+        self.assertEqual(receipt['step']['kind'],'implement')
+        self.assertEqual(receipt['after'],host.crew.scope_digest(self.root,['answer.txt']))
+        (self.state/context.VERIFICATION_FEEDBACK).write_text('{"version":7}')
+        refusal = self.tool('PreToolUse','apply_patch','p-two',inputs)
+        self.assertEqual(refusal.get('hookSpecificOutput',{}).get('permissionDecision'),'deny',refusal)
+
+    def test_recovery_of_interrupted_patch_only_consumes_its_own_native_receipt(self):
+        from datetime import datetime, timezone
+        self.start()
+        (self.state/'work-plan.md').write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+        transcript = self.root.parent / (self.root.name+'-calls.jsonl')
+        self.addCleanup(transcript.unlink,missing_ok=True)
+        meta = dict(type='session_meta',payload=dict(id=self.session,cwd=str(self.root)))
+        patch = '*** Begin Patch\n*** Add File: answer.txt\n+correct\n*** End Patch'
+        entry = dict(type='response_item', payload=dict(type='custom_tool_call',call_id='once',
+                                                        name='apply_patch',input=patch))
+        transcript.write_text(json.dumps(meta)+'\n'+json.dumps(entry)+'\n')
+        self.assertEqual(self.tool('PreToolUse','apply_patch','once',dict(patch=patch),transcript_path=str(transcript)),{})
+        (self.root/'answer.txt').write_text('correct\n')
+        self.assertEqual(commands.status(self.root)['pending_writes'],['once'])
+        def observed(call):
+            with transcript.open('a') as stream:
+                stream.write(json.dumps(dict(type='response_item',timestamp=datetime.now(timezone.utc).isoformat(),
+                    payload=dict(type='custom_tool_call_output',call_id=call,output='done')))+'\n')
+            return commands.recover(self.root)
+        self.assertFalse(observed('other').get('reconciled_writes'))
+        self.assertEqual(observed('once')['reconciled_writes'],['once'])
+        self.assertFalse(commands.recover(self.root).get('reconciled_writes'))
+        self.assertEqual(context.show(self.root)['execution_route']['action'],'prepare')
+        self.assertNotIn('after',host.load(next((self.state/'evidence/host/turns').glob('edit-*.json'))))
+
     def test_failed_check_continuation_independent_return_and_original_gate(self):
         self.finish_review(named=False)
+
+    def test_requested_work_plan_binds_codex_dispatch_even_with_one_verification(self):
+        self.check_plan_dispatch('answer.txt')
+
+    def test_quoted_path_does_not_offer_the_reader_an_unrelated_tail_file(self):
+        name = 'Audio exports/Final Chapters.txt'
+        (self.root/name).parent.mkdir()
+        (self.root/'Chapters.txt').write_text('unrelated file')
+        self.request = f'Deliver "{name}" containing the word correct.'
+        self.check_plan_dispatch(name, decoy='Chapters.txt')
+
+    def check_plan_dispatch(self, name, decoy=None):
+        product = self.request
+        self.request += f' 工作计划里包含「{name}」。' if decoy else ' 工作计划里包含 answer.txt。'
+        self.start()
+        (self.root/name).write_text('correct')
+        (self.root/'check.py').write_text(f'assert open("{name}").read()=="correct"\n')
+        form = context.show(self.root, True)['author_contract']['template']
+        (self.state/'goal.md').write_text(form.replace('<outcome>', self.request).replace(
+            '<yes/no statement>', product).replace('<command>', 'python3 check.py'))
+        plan = self.state/'work-plan.md'
+        plan.write_text(f'- [x] T1 PRIVATE_LABEL | owner=controller | files={name}\n')
+        self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
+        self.run_map(context.show(self.root, True)['verify_current'])
+        review = context.show(self.root, True)['submissions']['close']['review']
+        ticket = json.loads(self.run_map(review['prepare_command']))
+        spawn = dict(message=ticket['spawn_message'])
+        self.assertEqual(self.tool('PreToolUse', 'spawn_agent', 'call', spawn), {})
+        self.tool('PostToolUse', 'spawn_agent', 'call', spawn, tool_response=json.dumps({'agent_id':'reader'}))
+        cmd = ticket['ready_command']
+        self.tool('PreToolUse', 'Bash', 'ready', {'command':cmd}, agent_id='reader')
+        ready = json.loads(self.run_map(cmd))
+        self.assertIn('plan_files', ready['instructions'], 'missing Codex work plan evidence')
+        data = ready['review_evidence']['dispatch']['text']
+        self.assertEqual(json.loads(data)['payload']['plan_files'], [dict(task='T1', files=[name])])
+        self.assertEqual(ready['project_texts'][name]['text'], 'correct')
+        if decoy:
+            self.assertNotIn(decoy, ready['project_texts'])
+        self.assertNotIn('PRIVATE_LABEL', data)
+        denied = self.tool('PreToolUse', 'Bash', 'plan', {'command':'cat .goal/work-plan.md'}, agent_id='reader')
+        self.assertEqual(denied['hookSpecificOutput']['permissionDecision'], 'deny')
+        plan.write_text(plan.read_text().replace('T1', 'T2'))
+        stale = json.loads(self.run_map(cmd))
+        self.assertTrue(stale['stale'])
+        self.assertNotIn('review_evidence', stale)
 
     def test_codex_reopens_an_uncited_pass_only_for_its_original_requirement(self):
         product = self.request
@@ -476,7 +635,73 @@ class CodexGoal(unittest.TestCase):
     def test_claimed_close_routes_to_the_receipt_and_preserves_user_controls(self):
         self.finish_review(named=False, close_then_receipt=True)
 
-    def finish_review(self, *, named, resume=False, close_then_receipt=False, private_message=False):
+    def test_standalone_final_close_consumes_the_same_submit_step_as_deliver(self):
+        self.finish_review(named=True, close_body=True)
+
+    def test_gate_acceptance_cannot_cover_a_write_between_close_and_native_acknowledgment(self):
+        self.finish_review(named=False, close_then_receipt=True, late_edit=True)
+
+    def test_review_rechecks_the_actual_decision_at_dispatch_even_if_the_bytes_are_the_same(self):
+        self.start()
+        (self.root/'answer.txt').write_text('correct')
+        (self.root/'check.py').write_text("assert open('answer.txt').read()=='correct'")
+        form=context.show(self.root,True)['author_contract']['template']
+        (self.state/'goal.md').write_text(form.replace('<outcome>',self.request)
+             .replace('<yes/no statement>',self.request).replace('<command>','python3 check.py'))
+        plan=self.state/'work-plan.md'
+        plan.write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+        self.run_map(context.show(self.root,True)['submissions']['stamp']['command'])
+        plan.write_text(plan.read_text().replace('[ ]','[x]'))
+        check=context.show(self.root,True)['verify_current']
+        self.run_map(check)
+        before=context.show(self.root,True)
+        command=before['submissions']['close']['review']['prepare_command']
+        ticket=json.loads(self.run_map(command))
+        self.run_map(check)
+        after=context.show(self.root,True)
+        self.assertNotEqual(before['revision'],after['revision'])
+        self.assertEqual(before['binding']['artifact'],after['binding']['artifact'])
+        old=self.tool('PreToolUse','spawn_agent','outdated',dict(message=ticket['spawn_message']))
+        self.assertEqual(old.get('hookSpecificOutput',{}).get('permissionDecision'),'deny',old)
+        self.assertIsNone(host.attempts(host.folder(self.root)[1])[0]['call_id'])
+        after=context.show(self.root,True)  # Retirement also advances the authoritative revision.
+        new=json.loads(self.run_map(after['submissions']['close']['review']['prepare_command']))
+        self.assertNotEqual(ticket['spawn_message'],new['spawn_message'])
+        self.assertEqual(self.tool('PreToolUse','spawn_agent','fresh',dict(message=new['spawn_message'])),{})
+        row=next(r for r in host.attempts(host.folder(self.root)[1]) if r['call_id']=='fresh')
+        self.assertEqual(row['execution_route'],after['execution_route'])
+        self.assertEqual(row['effect_id'],after['execution_route']['steps'][0]['effect_id'])
+
+    def test_mixed_judgment_cannot_bypass_failed_mechanical_obligations_with_a_direct_review(self):
+        self.start()
+        artifact = self.root/'answer.txt'
+        artifact.write_text('wrong')
+        (self.root/'check.py').write_text("from pathlib import Path\nraise SystemExit(Path('answer.txt').read_text() != 'correct')\n")
+        form = context.show(self.root, True)['author_contract']['template']
+        text = (form.replace('<outcome>',self.request).replace('<yes/no statement>',self.request)
+                .replace('<command>','python3 check.py'))
+        primary = next(s for s in text.splitlines() if s.startswith('- AC-1'))
+        (self.state/'goal.md').write_text(text.replace(primary, primary+'\n- AC-2 | clarity of answer | check: `cat answer.txt` | expected: judged'))
+        (self.state/'work-plan.md').write_text('- [ ] T1 answer | owner=controller | files=answer.txt\n')
+        self.run_map(context.show(self.root, True)['submissions']['stamp']['command'])
+        verify = context.show(self.root, True)['verify_current']
+        self.run_map(verify, 2)
+        view = context.show(self.root, True)
+        self.assertEqual(view['execution_route']['target'], 'AC-1')
+        self.assertNotIn('prepare_command',view['submissions']['close']['review'])
+        with self.assertRaisesRegex(ValueError, 'no current independent review'):
+            host.prepare_review(self.root, view['revision'], True)
+        self.assertEqual(host.attempts(self.state/'evidence/host'), [])
+        artifact.write_text('correct')
+        self.run_map(verify)
+        (self.state/'work-plan.md').write_text('- [x] T1 answer | owner=controller | files=answer.txt\n')
+        current = context.show(self.root, True)
+        self.assertIn('prepare_command', current['submissions']['close']['review'])
+        host.prepare_review(self.root, current['revision'], True)
+        self.assertEqual(len(host.attempts(self.state/'evidence/host')), 1)
+
+    def finish_review(self, *, named, resume=False, close_then_receipt=False, private_message=False, late_edit=False,
+                      close_body=False):
         basis = self.root/'basis.tsv'
         basis.write_text('expected\tcorrect\n')
         self.request += ' Consult basis.tsv.'
@@ -502,6 +727,7 @@ class CodexGoal(unittest.TestCase):
         self.assertEqual(frozen['hookSpecificOutput']['permissionDecision'],'deny')
         self.assertIn('frozen',frozen['hookSpecificOutput']['permissionDecisionReason'])
         verify = context.show(project, True)['verify_current']
+        self.tool('PreToolUse','Bash','verify-call',{'command':verify})
         failed = subprocess.run(shlex.split(verify), cwd=project, capture_output=True, text=True)
         self.assertNotEqual(failed.returncode,0,failed.stdout)
         deferred = context.show(project, True)['submissions']['close']['review']
@@ -634,6 +860,8 @@ class CodexGoal(unittest.TestCase):
         self.assertNotIn('deliver', context.show(project, True)['submissions'])
         self.assertEqual(self.tool('PreToolUse','apply_patch','changed-source',patch), {})
         basis.write_text('expected\tcorrect\n')
+        self.assertNotIn('deliver',context.show(project,True).get('submissions',{}))
+        self.tool('PostToolUseFailure','apply_patch','changed-source',patch,is_error=True)
         view = context.show(project, True)
         if close_then_receipt:
             entry = view['submissions']['close']
@@ -653,10 +881,22 @@ class CodexGoal(unittest.TestCase):
             self.assertFalse(list((state/'evidence/host').glob('accepted-*.json')))
             self.assertEqual(self.tool('PreToolUse','exec_command','delivery',dict(cmd=receipt)), {})
             output = self.run_map(receipt)
+            if late_edit:
+                artifact.write_text('obsolete receipt')
             response = self.tool('PostToolUse','exec_command','delivery',dict(cmd=receipt),
                                  tool_response=dict(exit_code=0, output=output))
+            if late_edit:
+                self.assertNotIn('Final Gate passed', str(response))
+                self.assertFalse(list((state/'evidence/host').glob('accepted-*.json')))
+                self.assertNotIn('next_command',context.show(project, True))
+                return
             self.assertIn('Final Gate passed', response['hookSpecificOutput']['additionalContext'])
             self.assertEqual(len(list((state/'evidence/host').glob('accepted-*.json'))), 1)
+            acceptance = host.load(next((state/'evidence/host').glob('accepted-*.json')))
+            latest = json.loads((state/context.VERIFICATION_FEEDBACK).read_bytes())['observations'][-1]
+            self.assertEqual(acceptance['observation_id'], latest['id'])
+            self.assertEqual(acceptance['execution_route']['action'], 'receipt')
+            self.assertEqual(acceptance['effect_id'], acceptance['execution_route']['steps'][0]['effect_id'])
             self.assertEqual(self.prompt('$goal-loop pause')['decision'], 'block')
             self.assertEqual(commands.status(project)['state'], 'paused')
             return
@@ -669,7 +909,33 @@ class CodexGoal(unittest.TestCase):
         else:
             self.hook('UserPromptSubmit',prompt='Revise the output again.')
             self.assertEqual(self.tool('PreToolUse','apply_patch','new-request',patch), {})
-        self.run_map(deliver)
+        if close_body:
+            note = dict(progress='yes', exit_signal='yes', adversarial='clear',
+                        adversarial_note="The independent reader's observation covers the saved answer.")
+            deliver = view['submissions']['close']['command'] + " <<'JSON'\n"+json.dumps(note)+"\nJSON"
+        fields = dict(cmd=deliver)
+        blocked = self.tool('PreToolUse','exec_command','pending-delivery',fields)
+        self.assertEqual(blocked.get('hookSpecificOutput',{}).get('permissionDecision'),'deny',blocked)
+        self.tool('PostToolUseFailure','apply_patch','repair' if named else 'new-request',patch,is_error=True)
+        self.assertEqual(self.tool('PreToolUse','exec_command','delivery',fields), {})
+        for duplicate in ('delivery','second'):
+            refusal = self.tool('PreToolUse','exec_command',duplicate,fields)
+            self.assertEqual(refusal['hookSpecificOutput']['permissionDecision'],'deny')
+        if close_body:
+            step = subprocess.run(shlex.split(view['submissions']['close']['command']), cwd=project, capture_output=True,
+                                  text=True, input=json.dumps(note), timeout=45)
+            self.assertEqual(step.returncode, 0, step.stdout+step.stderr)
+            result = step.stdout
+        else:
+            result = self.run_map(deliver)
+        response = self.tool('PostToolUse','exec_command','delivery',fields,tool_response=dict(exit_code=0,output=result))
+        self.assertIn('Final Gate passed',str(response))
+        acceptance = host.load(next((state/'evidence/host').glob('accepted-*.json')))
+        self.assertEqual(acceptance['decision'],view['execution_route']['decision_id'])
+        self.assertEqual(acceptance['effect_id'],view['execution_route']['steps'][0]['effect_id'])
+        self.assertEqual(acceptance['execution_route']['scope_revision'],view['revision'])
+        self.assertEqual(acceptance['execution_route']['action'],'submit')
+        self.assertIn(acceptance['observation_id'],view['execution_route']['basis_refs'])
         self.assertTrue(commands.check(project)['completion_verified'])
         self.assertEqual(dispatch_record.read_bytes(), dispatch_bytes)
 

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -380,6 +381,31 @@ class GoalCommands(unittest.TestCase):
         allowed = host.hook(dict(payload, session_id=self.session, prompt='/goal-loop-host:goal-loop clear'), self.backend)
         self.assertIn('Archived', allowed['reason'])
 
+    def test_late_session_end_for_a_reused_identity_does_not_revoke_new_work(self):
+        self.cli('pause')
+        rebound = json.loads(self.cli('resume').stdout)['host']
+        record = host.session_path(self.state/'evidence/host', self.backend, self.session)
+        event = dict(hook_event_name='SessionEnd', session_id=self.session, cwd=str(self.root))
+        for extra in ({}, dict(binding_id='earlier')):
+            self.assertEqual(host.hook(dict(event, **extra), self.backend), {})
+            self.assertEqual(host.load(record), rebound)
+        self.assertEqual(host.hook(dict(event, binding_id=rebound['binding_id']), self.backend), {})
+        self.assertFalse(host.load(record)['active'])
+
+    def test_automatic_graph_cannot_expand_an_active_controllers_work_plan(self):
+        proposals = self.state/'proposals'
+        proposals.mkdir(exist_ok=True)
+        graph = dict(version=2, context={}, capacity=2, inputs=[], instruments=[], final_check=['true'],
+                     jobs=[dict(id='T'+str(i), files=[name], inputs=[], deps=[], check=['true'])
+                           for i, name in enumerate(('answer','unapproved'),1)])
+        (self.state/'interfaces.md').write_text('No shared writes.\n')
+        (proposals/'crew.json').write_text(json.dumps(graph))
+        view = self.f.view()
+        self.assertIn('plan', view['actions'])
+        self.assertNotIn('begin-wave', view['actions'])
+        self.assertNotIn('wave_scope', view['execution_route'])
+        self.assertFalse(list((self.state/'evidence/crew').glob('*.json')))
+
     def test_pause_resume_same_session_preserves_budget_request_and_invalidates_old_map(self):
         original, old = self.budget_bytes(), self.f.view()
         self.cli('pause')
@@ -557,6 +583,13 @@ class GoalCommands(unittest.TestCase):
         self.f.execute(self.f.view(), 'close', expected=2)
         self.assertEqual(host.hook(dict(stop, permission_mode='plan'), self.backend), {})
         self.assertEqual(host.hook(dict(stop, agent_id='child'), self.backend), {})
+        context = host.module('goal_context')
+        actual = context.show(self.root)
+        modules = host.module
+        with patch.object(host, 'module', side_effect=lambda name: context if name=='goal_context' else modules(name)):
+            for route in (None, context.feedback.decide(dict(in_flight=True)), dict(actual['execution_route'], revision='old')):
+                with patch.object(context, 'compile_view', return_value=(dict(actual, execution_route=route), {})):
+                    self.assertEqual(host.hook(stop, self.backend), {})
         self.assertEqual(host.hook(stop, self.backend)['decision'], 'block')
         self.assertEqual(host.hook(dict(stop, stop_hook_active=True), self.backend), {})
         host.hook(dict(payload, hook_event_name='UserPromptSubmit', prompt='What is the status?'), self.backend)
@@ -827,6 +860,12 @@ class GoalCommands(unittest.TestCase):
         self.f.execute(fixed, 'verify')
         request.update(adversarial='clear', adversarial_note='Actual check.py independently verifies the repaired exact bytes.')
         result = subprocess.run(shlex.split(fixed['submissions']['close']['command']), input=json.dumps(request),
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 4, result.stdout+result.stderr)
+        self.assertIn('stale-context', result.stdout+result.stderr)
+        self.assertIn('iteration=1\n', (self.state/'state.rec').read_text())
+        verified = self.f.view()
+        result = subprocess.run(shlex.split(verified['submissions']['close']['command']), input=json.dumps(request),
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('"completion_verified": true', result.stdout)

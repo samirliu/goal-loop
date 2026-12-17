@@ -4,7 +4,8 @@ A normal, finite objective works with the installed runtime alone. This director
 contains opt-in drivers for repeated inputs, scoped native calls, and development
 on an isolated copy. Each action still follows the current execution map and
 every delivery still goes to its original Gate. The drivers do not install login
-services, publish releases, edit host trust, or activate a candidate.
+services, publish releases, edit host trust or update the daily plugin.
+Only an explicitly authorized source trial may switch its own private version.
 
 Use a trusted checkout, private scratch storage outside it, and dedicated host
 profiles. Live commands use real inference and the configured provider allowance.
@@ -362,10 +363,207 @@ fingerprint stayed the same. Older replays report `validation_frozen=false`.
 `decision.json` records development. A qualified change also produces an
 isolated evaluation directory with the E0 build, E1 replay, protected tests
 and a retain-parent decision. New real business evidence and compatibility
-are evaluated separately. No example modifies the active installation or
-automatically switches versions. A manually triggered Stop only proves that
+are evaluated separately. History mode leaves every version pointer unchanged.
+A manually triggered Stop only proves that
 specific recovery path. A candidate passing the replay alone has no adoption
 authority.
+
+### Reproduce a failure and commission an isolated source repair
+
+Use the [native check plan](../self_cases/native_checks.json) as a small
+example. On the fixed version it should find no reproducible loss and make
+zero model calls. The plan is a maintenance input owned by the operator.
+Ordinary users still submit their objectives directly.
+
+```sh
+umask 077
+lab="$(mktemp -d /private/tmp/goal-repair.XXXXXX)"
+python3 -B -m devtools.self_improvement_trials "$lab/run" \
+  --source-plan devtools/self_cases/native_checks.json --audit-only
+```
+
+On macOS with GNU awk, a fresh audit runs local tests with native isolation.
+It needs no provider profile or installation. Use a new private directory if
+the source, tests or plan change. To authorize real development, run the
+same command without `--audit-only`. A live run requires a pinned cc-haha
+trial profile. An optional `--review-model` must use the same provider.
+The active commission can be withdrawn with `touch "$lab/run/STOP"`.
+Resume using the original command and directory. An uncertain native call
+stays pending and cannot silently spend a second request.
+
+Use `--history` together with a source plan to restrict development to
+failures witnessed in selected experiment directories. For example, replace
+the two paths below with ordinary native exports you are authorized to use.
+
+```sh
+python3 -B -m devtools.self_improvement_trials "$lab/review" \
+  --source-plan devtools/self_cases/ordinary_losses.json \
+  --history /path/to/first-run /path/to/second-run --audit-only
+```
+
+The [ordinary goal plan](../self_cases/ordinary_losses.json) covers five
+observed problems. A failing checker for new reports beside a preserved
+input was frozen too early. An independent reader could not cite an
+explicitly requested work plan. Even with the new receipt, public paths
+containing spaces were omitted. The third probe requires a delivered
+file with the exact bytes shown to the reader, a bound dispatch and return,
+and no other source for the path in the reader's scope. The fourth probe
+checks the opening snapshot. The request named a quoted output, the
+frozen starter had no such file, and the observed entry included just
+a trailing part of the name. This defect can hide a broken draft check
+even when the eventual delivery passed. The fifth probe covers a repeated
+request for a review that cannot be dispatched. It checks whether a refusal
+preserves the original review requirement and explains the available repair
+or evidence step. No worker should start. A permission request alone cannot
+select a repair.
+The owner matches an observed submission to a registered test, severity and
+specific assertion. `diagnosis.history` counts distinct submissions for each
+case. One submission can explain several decisions. Only a reproduced
+failure on the current parent can start development. All specified tests
+and protections still apply to the proposed change, including checks on
+the other host. Histories supply no editable code, prompt or commands.
+This combination supports proposals only. It cannot enable `field` or
+`--adopt-isolated`. Keep the source trial outside all historical inputs.
+
+The [loss ledger](episodes.py) also records verified `missing-claimed-file`
+refusals that precede an iteration write. A later successful delivery
+preserves those observations. Nine refusals in one submission still count
+as one independent opportunity. This signal and `native-output-limit` are
+diagnostic only. Neither authorizes a model to change the delivery Gate,
+the shell parser or the provider route. With `--source-plan --history`,
+`history_counts` summarizes the supplied records by distinct decisions and
+independent submissions. This summary is recomputed from the inputs. Read
+`diagnosis.losses` to see which registered problems reproduced on that
+version. An idle run can still have historical observations.
+
+To inspect existing ordinary exports without a development plan, use
+`--history /path/to/run ... --audit-only` with a fresh output directory.
+`episodes.json` records distinct actions, including repeated rejections from
+the same controller operation within a submission. Unknown rejections retain
+their evidence hashes and cannot supply commands or authorize development.
+`discovery.json` replays de-identified quoted path shapes against the current
+entry reader. A finding counts an observed shape even if it no longer fails.
+`opportunities.json` separately records which registered problems reproduced.
+
+For an ordinary business case that asks to preserve originals, the owner
+can bind untouched background files separately. Before dispatch, the owner
+reads the frozen case with its own parser. If the request names an existing
+input, other public starter files outside the request and output list are
+recorded as `preserved_files` in the intent. The launch inventory must
+match the full case. Each preserved file must still have its original
+bytes and permissions after the run. Any conflicting host observation
+invalidates the receipt. Named inputs and existing outputs still require
+their exact entry hashes. This rule never applies to repairs or tasks with
+checks. Runs without that declaration receive no retroactive exemption.
+
+The version 1 plan contains named cases. Each case specifies a `kind`, a
+public `problem`, editable `edit` ranges, read-only `context`, a mapping
+of regression `tests` to precise assertion signals and a `protect` list.
+Ranges identify top-level functions under `scripts/goal_*.py`. A block
+names its unique first line and the first line **after** it within that function.
+The developer receives the public problem, these excerpts and a syntax
+check. Raw test output and
+independent checks stay outside its project. Setup errors, skips and
+already failing protections do not authorize a repair. A reproduced loss
+can fund one initial proposal in this commission. The supervisor reevaluates
+remaining cases against the current confirmed version. The example separates
+misattributed session results from dropped callbacks. A failure of one case
+does not grant permission to edit the other.
+
+An optional `on_regression` rule authorizes **one** separate correction.
+It names one previously passing protected `test`,
+an exact failure `signal` and a public `observation`. The initial submission
+must have completed the original Gate without intervention and failed
+independent evaluation. The owner must reproduce the registered regression
+on those exact bytes. The new job receives that proposal and the public
+symptom. Test names, failure output and the grader stay with the owner.
+An unchanged failure, an inconclusive run or a second failure cannot trigger
+another correction. The original submission keeps its original grade.
+Field candidates must still match the original byte-level scope exactly.
+
+Read `diagnosis-N.json` for the selection, then `repair-<case>.receipt.json`
+and any `correct-<case>.receipt.json` for actual native delivery. The owner
+binds each selection, including a decision to wait, to its position in
+the event log. In `--audit-only` output, `diagnoses` lists the original
+decisions in order. `diagnosis` is the last one. Missing or changed bound
+records stop verification. Earlier trials without those events return
+an empty list and a null last decision. No selection is inferred from
+unverified files. Each step
+includes `attempts` and `development` metrics over all its submissions.
+A proven end of the native turn with no deliverable closes a failed case
+without credit. For a repair that reaches the model output limit, the
+owner requires the matching session and route, a single native
+`max_output_tokens` error immediately followed by completion, all tool
+returns and no open workers or permission requests. It records the failure
+and its observed duration, keeps the parent and may take a different
+authorized case. Passing a file check alone cannot salvage a missing Gate.
+This rule does not retry a failed proposal, switch models, resolve prior
+holds or count a provider failure against a business comparison arm.
+An unresolved turn still requires reconciliation.
+A qualified repair also produces `<case>.diff` and a protected replay.
+For supported interfaces the owner generates positive and negative inputs
+from the editable surface before dispatch. It records the parent results
+in `<case>.counterexamples.json` and compares the same inputs to the proposal.
+A new failure or a remaining miss prevents E1 credit. The independent
+checks, their answers and historical transcripts stay outside the developer
+workspace. See the [history and recovery audit](../../docs/evidence/ordinary-history-recovery.md).
+The final JSON separates development, eligibility,
+temporary activation, confirmation, withdrawal and further use. `idle` means
+no remaining authorized work. It gives no credit to a failed proposal.
+Shared code changes such as the native check example always stop at a proposal.
+
+Once a commission has started, `--audit-only` on the same plan and inputs
+reads its existing database in read-only mode, including after `STOP`. Omit
+`--adopt-isolated` for inspection. It takes no ownership, runs no grader and
+does not require a provider. The audit checks the archived native evidence,
+derived patches, published sources, field plans and package identities.
+`returns.calls` counts settled results. `returns.unsettled` lists other
+dispatch intents, with available observations in `returns.holds`.
+The totals include observed permission requests and actual interventions
+separately. A missing count or elapsed time makes the corresponding total
+unknown. Summed `observed_seconds` measures recorded task time. A pending
+request can have an observed cost in seconds without a completed delivery.
+Include both source development and business calls in that sum. Qualified
+delivery `seconds` remain a separate metric.
+Older trial directories without native evidence seals cannot certify returns.
+
+An optional `field` entry is restricted to an exact, independently reconstructed
+suffix addition in `scripts/goal_evidence.py`. It requires the registered
+`channel.<method>.<extension>` replay, the protected channel suite and an
+operator-supplied `panel` directory with fresh paired tasks, plus separate
+`confirm` and `restore` discovery tasks for the changed and unaffected formats.
+The row also declares `method` and `suffix`, including the leading dot in the
+suffix. All examples and graders must be trusted. The parent and candidate
+run on the same frozen inputs. A changed suggestion without an independently
+verified delivery gain cannot qualify.
+
+The isolated correctness trial needs an affected parent failure that
+becomes a qualified delivery. If exactly one affected case exists and no
+prior contribution needs to be measured, the adoption plan freezes
+`stop_on_qualified_parent` before dispatch. A zero-intervention pass by
+that parent rules out this gain. The trial records `unproven`, leaves E2
+unknown, lists the remaining calls under `evaluation.not_run` and retains
+the complete panel and the parent. It does not infer any candidate outcome.
+Full measurement without adoption, multiple affected cases and evidence
+of a previous change's use still require the original paired execution.
+
+Only `--adopt-isolated` authorizes a qualifying candidate to become the
+temporary parent inside that one trial. The new version must deliver a fresh
+task before another repair. A failed confirmation triggers restoration and a
+fresh check on the previous healthy version. A missing terminal receipt holds
+the operation. A confirmed native end without verified delivery counts as a
+failure only when no tools or permissions are outstanding.
+
+An adopted version earns a `self_uses` entry when its change unblocks the
+next repair, that repair passes independent verification and a fresh guard
+task actually uses the changed behavior on the active parent. The owner
+replays the preceding package on that same input. It must have selected the
+generic channel. The live parent must have emitted the new advice and
+delivered the task without intervention. Reloading a build never earns
+another entry. A restoration requires a new observation before a further
+switch. `lineage.current` and `lineage.last_healthy` distinguish provisional
+and previously confirmed activations. See the
+[trial record](../../docs/evidence/isolated-source-repair.md).
 
 ### Run a panel until the supported work is exhausted
 
@@ -499,6 +697,13 @@ at readiness. The paired field driver currently measures cc-haha.
 
 Ordinary corrections for a missing PASS citation receive these excerpts even
 with the trial switches off. Correcting a quote alone adds no such material.
+When an ordinary request explicitly mentions a work plan in English or
+Chinese, the existing dispatch evidence can cite `plan_files` on both
+hosts. It lists task IDs and declared public file assignments. Descriptions,
+owners, checkmarks and private paths stay out of this projection. Changing
+the assignments invalidates the evidence, even when deliverable bytes
+stay the same. An assignment cannot prove order, execution or delivery.
+
 When a positive row omits its file, leaves it empty or supplies `null`,
 the reader can reassess the exact quoted clause. This lets the reader report
 a defect or insufficient evidence without losing other valid rows. Every
@@ -554,7 +759,10 @@ already supplies the baseline. The draft smoke alone cannot supply it.
 When authorized, exercise checks on the first draft of a new file. Compute
 expected results independently from the original sources. A failure that
 only reports a missing new output cannot calibrate a newly authored inline
-program that names it. The contract stays pending for correction. Preserve
+program that names it. A failed local check identifying an already written
+new output also stays pending when a preserved input, an existing deliverable
+or an unwritten sibling appears in the same plan. A failing criterion scoped
+only to an existing product can still establish a repair baseline. Preserve
 user-provided checks and required before-edit failures. An intentional red
 baseline uses `| initial: fail |` before `check:` and must still pass at
 delivery. These checks cannot prove that a draft and its checker do not
@@ -586,5 +794,5 @@ Missing proof cannot earn adoption. Even an eligible result leaves
 ```sh
 python3 -B -m unittest tests.test_objective_execution tests.test_worker_handoff \
   tests.test_continuous tests.test_autonomy_driver tests.test_autonomy_evidence tests.test_autonomy_cases \
-  tests.test_improvement_cycle tests.test_loss_episodes tests.test_action_trials
+  tests.test_improvement_cycle tests.test_loss_episodes tests.test_action_trials tests.test_recursive_trials
 ```

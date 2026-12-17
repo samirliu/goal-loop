@@ -202,6 +202,58 @@ def uncovered_phrases(request, excerpts, *, fold_quotes=False):
     return [part.strip() for part in pieces if any(char.isalnum() for char in part)]
 
 
+def obligations(original, instruction):
+    """Index verbatim spans, not a planner's interpretation of the request.
+
+    Boundaries only make omissions addressable. A reviewer can cover multiple
+    spans together, or cite several observations for one span.
+    """
+    text = original['text']
+    result = []
+    require(text.endswith(instruction), 'review-coverage: expected original instruction')
+    start = len(text) - len(instruction)
+    for boundary in re.compile(r'(?<=[.!?;])\s+|(?<=[。！？；])|\n+|\Z').finditer(text, start):
+        quote = text[start:boundary.start()].strip()
+        if quote:
+            offset = text.index(quote, start)
+            result.append(dict(ref=f"request:{original['sha256']}:{offset}:{offset+len(quote)}",
+                               source=original['source'], start=offset, end=offset+len(quote)))
+        start = boundary.end()
+    return result
+
+
+def obligation_spans(scope, excerpts):
+    """Resolve a quotation to a single occurrence. Repeated text needs distinct coverage."""
+    request = scope['request'].translate(QUOTES)
+    occurrences = {}
+    for quote in excerpts:
+        text = quote.strip().translate(QUOTES)
+        if text not in request:
+            text = re.sub(r'\s+\([^()\n]+\)$', '', text)
+        offset = request.find(text, occurrences.get(text, 0)) if text else -1
+        if offset < 0:
+            offset = request.find(text) if text else -1
+        if offset >= 0:
+            occurrences[text] = offset + len(text)
+        yield offset, offset+len(text)
+
+
+def obligation_gaps(scope, excerpts):
+    spans = [(start, end) for start, end in obligation_spans(scope, excerpts) if start >= 0]
+    for index, item in enumerate(scope['obligations'], 1):
+        start, end = item['start'], item['end']
+        for left, right in sorted(spans):
+            if right <= start or left >= end:
+                continue
+            gap = scope['request'][start:left].strip()
+            if any(c.isalnum() for c in gap):
+                yield index, item['ref'], gap
+            start = max(start, right)
+        gap = scope['request'][start:end].strip()
+        if any(c.isalnum() for c in gap):
+            yield index, item['ref'], gap
+
+
 def coverage_at_stamp(root, info, text):
     runner = root/'.goal/runner.json'
     if not info['original_requests'] or not runner.is_file():
@@ -246,6 +298,9 @@ def review_report(receipt):
         quoted = re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: m[0].replace('\t', r'\t'), document)
         value = json.loads(quoted)
     require(isinstance(value, dict), 'review-report: expected a JSON object')
+    require(value.get('purpose','delivery') == 'delivery' and value.get('verdict') not in
+            ('ALIGNED','REALIGN','REPLAN','INSUFFICIENT_EVIDENCE'),
+            'review-report: a direction observation cannot settle a delivery')
     return value
 
 
@@ -368,6 +423,12 @@ def supplement_items(scope, report, *, root=None):
     # a counterexample field on a different, already quoted obligation.
     excerpts = [row['requirement'].strip() for row in rows
                 if isinstance(row, dict) and isinstance(row.get('requirement'), str)]
+    if 'obligations' in scope:
+        # Several gaps between quotations can belong to a single obligation.
+        # A fragment (even a conjunction) is not a meaningful review assignment.
+        for index, _, _ in obligation_gaps(scope, excerpts):
+            passage = scope['obligations'][index-1]
+            items[f'C{index}'] = dict(requirement=scope['request'][passage['start']:passage['end']])
     phrases = scope.get('review_phrases', [])
     extra = len(phrases)
     for index, phrase in enumerate(phrases, 1):
@@ -456,10 +517,19 @@ def supplement_questions(root, scope, original, parent, *, codex_hooks=False):
     return include_source_questions(scope,original,items)
 
 
+def delivery_review(row):
+    """Legacy delivery readers had no purpose field. Never borrow a different reader's result."""
+    return (not row.get('stale_return') and row.get('review_purpose','delivery') == 'delivery'
+            and row.get('review_kind','initial') in ('initial','revision','supplement','format-retry')
+            and all((part or {}).get('purpose','delivery') == 'delivery'
+                    for part in (row,row.get('review'),row.get('review_result'))))
+
+
 def review_binding(row):
-    fields = ('id','run','project','session','backend','codex_hooks','review','review_kind','review_index',
+    fields = ('id','run','project','session','backend','codex_hooks','review','review_kind','review_index','review_purpose',
               'review_versions','review_revision','review_history','file_scope','staged_checks','supplement',
-              'supplement_questions','supplement_feedback','format_feedback','revision_questions')
+              'supplement_questions','supplement_feedback','format_feedback','revision_questions',
+              'execution_route','effect_id','review_auto')
     return digest(encode({k:row[k] for k in fields if k in row}))
 
 
@@ -533,7 +603,7 @@ def review_format_key(attempt):
     scope = attempt['review']
     parent = attempt.get('supplement') or {}
     return digest(encode([attempt['run'], scope['contract'], scope['artifact'],
-                          scope.get('process_basis'), scope.get('judgments'), attempt.get('review_versions'),
+                          scope.get('process_basis'), scope.get('plan_files'), scope.get('judgments'), attempt.get('review_versions'),
                           parent.get('ticket'), attempt.get('supplement_questions')]))
 
 
@@ -684,12 +754,25 @@ def coverage_rows(root, scope, rows, *, complete=True):
                                'Report UNVERIFIABLE if neither establishes the requirement.')
         if complete and scope.get('coverage_version') == 2 and verdict == 'PASS':
             require(not cited_qualification(root, row), 'review-coverage: settle the cited claim as written')
-        observations.append(dict(row, verdict=verdict, requirement=request[start:start+len(quoted)],
-                                 sha256=digest(read_file(root, artifact)) if artifact is not None else None))
+        observation = dict(row, verdict=verdict, requirement=request[start:start+len(quoted)],
+                           sha256=digest(read_file(root, artifact)) if artifact is not None else None)
+        observations.append(observation)
     if complete:
         require(observations, 'review-coverage: missing observations on the original request')
+    excerpts = [row['requirement'] for row in observations]
+    if 'obligations' in scope:
+        for observation, (start, end) in zip(observations, obligation_spans(scope, excerpts)):
+            observation['obligations'] = [item['ref'] for item in scope['obligations']
+                                          if item['start'] < end and item['end'] > start]
+        if complete and (gap := next(obligation_gaps(scope, excerpts), None)):
+            raise QualityError('review-coverage: missing original wording: '+gap[2])
+    elif scope.get('review_phrases') and scope.get('request_sha256'):
+        # Registered checks already cover part of the request. Identify only
+        # the quoted observations, leaving the original coverage rules intact.
+        for observation, (start, end) in zip(observations, obligation_spans(scope, excerpts)):
+            if start >= 0:
+                observation['obligations'] = [f"request:{scope['request_sha256']}:{start}:{end}"]
     for phrase in scope.get('review_phrases', []) if complete else ():
-        excerpts = [row['requirement'] for row in observations]
         require(any(phrase in excerpt for excerpt in excerpts) or not uncovered_phrases(phrase, excerpts),
                 'review-coverage: missing original wording: '+phrase)
     return observations
@@ -729,6 +812,46 @@ def judged_rows(root, scope, rows):
     return list(observations.values())
 
 
+def requested_plan_files(root, request):
+    """Only attest declared file assignments. No ticks, instructions, owners or private paths."""
+    if not re.search(r'\bwork[ -]plans?\b|工作计划|任务计划|工作规划', request, re.I):
+        return None
+    text = read_file(root, '.goal/work-plan.md').decode('utf-8')
+
+    def public_file(name):
+        # Simple declarations may refer to future products. A phrase with
+        # spaces could also be a note. Require its exact file, without
+        # following a symlink in any component or reading the product.
+        if re.fullmatch(r'(?:[\w-][\w.-]*/)*[\w-][\w.-]*', name):
+            return True
+        if ' ' not in name or '\\' in name or not name.isprintable():
+            return False
+        parts = name.split('/')
+        if any(not part or part.startswith('.') for part in parts):
+            return False
+        path = root
+        try:
+            for part in parts[:-1]:
+                path = path/part
+                if not stat.S_ISDIR(path.lstat().st_mode):
+                    return False
+            return stat.S_ISREG((path/parts[-1]).lstat().st_mode)
+        except OSError:
+            return False
+
+    assignments = []
+    for line in text.splitlines():
+        if not (task := re.match(r'^- \[[ x]\] (T[0-9]+)\b', line)):
+            continue
+        columns = [m[1] for field in line.split('|')[1:] if (m := re.fullmatch(r'\s*files[=:]\s*(.*)', field))]
+        if len(columns) != 1:
+            continue
+        files = sorted({p for part in columns[0].split(',') if public_file(p := part.strip())})
+        if files:
+            assignments.append(dict(task=task[1], files=files))
+    return assignments
+
+
 def process_basis(root, host, runner):
     path = host/('ordinary-process-'+runner['run']+'.json')
     if path.exists():
@@ -747,9 +870,11 @@ def coverage_status(root, contract, artifact, iteration):
     reports = []
     rejected = []
     pending_supplements = set()
+    uncovered = {}
     host = root/'.goal/evidence/host'
     ordinary = not (host/'desktop-delivery.json').exists()
     basis_loaded, basis = False, None
+    plan_files = None
     versions = {}
     def same_process(scope):
         nonlocal basis_loaded, basis
@@ -769,6 +894,8 @@ def coverage_status(root, contract, artifact, iteration):
     for path in sorted((root/'.goal/evidence/host').glob('attempt-*.json')):
         envelope = json.loads(read_file(root, path.relative_to(root).as_posix()))
         record = envelope['payload']
+        if not delivery_review(record):
+            continue
         scope = record.get('review') or {}
         result = record.get('review_result') or {}
         pending = record.get('supplement_needed')
@@ -776,6 +903,11 @@ def coverage_status(root, contract, artifact, iteration):
         if record.get('run') == runner['run'] and scope.get('contract') == contract and (pending or result or rejection):
             if 'review_kind' in record:
                 require(record.get('review_binding') == review_binding(record), 'review-coverage: binding mismatch')
+                if 'plan_files' in scope:
+                    if plan_files is None:
+                        plan_files = requested_plan_files(root, scope['request'])
+                    if plan_files != scope['plan_files']:
+                        continue
                 if any(current_version(n) != version for n,version in record['review_versions'].items()):
                     continue
                 if (frozen := record.get('review_history')) and (
@@ -795,6 +927,7 @@ def coverage_status(root, contract, artifact, iteration):
                     'review-coverage: corrupt supplement request')
             if 'process_basis' not in scope or same_process(scope):
                 pending_supplements.add(record['id'])
+                uncovered[record['id']] = pending.get('uncovered', [])
         if not (record['phase'] == 'returned' and record.get('run') == runner['run']
                 and scope.get('contract') == contract and scope.get('artifact') == artifact
                 and isinstance(scope.get('iteration'), int) and scope['iteration'] <= iteration and result.get('coverage')):
@@ -827,7 +960,10 @@ def coverage_status(root, contract, artifact, iteration):
     if not reports or outstanding and not any(row['verdict'] == 'FAIL' for row in defects):
         if gap := review_format_gap(rejected, outstanding):
             return dict(status='unverifiable', gap=gap, receipts=gap['attempts'], observations=[], ambiguities=[])
-        return dict(status='pending', supplements=sorted(outstanding)) if outstanding else dict(status='pending')
+        result = dict(status='pending', supplements=sorted(outstanding)) if outstanding else dict(status='pending')
+        if missing := sorted({key for ticket in outstanding for key in uncovered.get(ticket, ())}):
+            result['uncovered'] = missing
+        return result
     ambiguities = [row for _, result in reports for row in result.get('ambiguities', [])]
     status = ('failed' if any(row['verdict'] == 'FAIL' for row in defects) else
               'unverifiable' if defects or ambiguities else 'passed')

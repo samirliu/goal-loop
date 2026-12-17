@@ -166,7 +166,7 @@ class Commission(unittest.TestCase):
 
     def test_development_quota_is_a_hold_even_when_the_developer_returned_a_decision(self):
         work = self.work / "owner"
-        work.mkdir()
+        work.mkdir(mode=0o700)
         def baseline(_work, case, *_args):
             return {**self.rows[case.name], "session": case.name}
 
@@ -507,6 +507,81 @@ class Commission(unittest.TestCase):
                 improve.field_run(*call)
             invoke.assert_not_called()
         self.assertFalse(list(self.work.glob("first*")))
+
+    def test_only_prebound_untouched_background_files_can_be_absent_from_the_prompt(self):
+        case = self.work / "queue"
+        original = case / "project"
+        original.mkdir(parents=True)
+        task = dict(objective='Read queue.tsv. Save "Event exports/Final offers.json". Keep originals unchanged.',
+                    files=["Event exports/Final offers.json"], checks=[])
+        (case / "task.json").write_text(json.dumps(task))
+        for name in ("queue.tsv", "offers.json", "Event exports/Final offers.json"):
+            path = original / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("original " + name)
+        project = self.work / "returned"
+        shutil.copytree(original, project)
+        frozen = {p.relative_to(original).as_posix(): dict(sha256=field.file_sha(p), mode=p.stat().st_mode & 0o777)
+                  for p in original.rglob("*") if p.is_file()}
+        observed = {k: v["sha256"] for k, v in frozen.items() if k != "offers.json"}
+        kept = ["offers.json"]
+
+        def bind(allowed=kept, prompt=observed, starter=frozen):
+            return field.bind_inputs(case, project, prompt, starter, allowed)
+
+        self.assertEqual(field.preserved_files(case), kept)
+        (project / task["files"][0]).write_text("delivered")
+        self.assertEqual(bind(), {k: v["sha256"] for k, v in frozen.items()})
+        with self.assertRaises(ValueError):
+            bind([])  # no retroactive credit for a run without the declaration
+        for name in observed:
+            with self.assertRaises(ValueError):
+                bind(kept + [name], {k: v for k, v in observed.items() if k != name})
+            with self.assertRaises(ValueError):
+                bind(prompt={k: v for k, v in observed.items() if k != name})
+        with self.assertRaises(ValueError):
+            bind(prompt={**observed, "offers.json": "missing"})
+        with self.assertRaises(ValueError):
+            bind(starter={**frozen, "offers.json": dict(frozen["offers.json"], mode=0)})
+        old = project / "offers.json"
+        old.chmod(old.stat().st_mode ^ 0o100)
+        with self.assertRaises(ValueError):
+            bind()
+        old.chmod(old.stat().st_mode ^ 0o100)
+        old.write_text("edited")
+        with self.assertRaises(ValueError):
+            bind()
+        old.unlink()
+        old.symlink_to(original / old.name)
+        with self.assertRaises(ValueError):
+            bind()
+        old.unlink()
+        with self.assertRaises(ValueError):
+            bind()
+        for change in (dict(objective="Read queue.tsv."), dict(objective="Keep all files unchanged."),
+                       dict(checks=[{}]), dict(files=[*task["files"], "offers.json"])):
+            (case / "task.json").write_text(json.dumps(dict(task, **change)))
+            self.assertFalse(field.preserved_files(case))
+
+    def test_unmentioned_background_is_declared_before_a_native_submission_and_never_rebilled(self):
+        case = self.panel_dir / "stock"
+        task = field.read(case / "task.json")
+        task["objective"] += " Keep all original files unchanged."
+        (case / "task.json").write_text(json.dumps(task))
+        (case / "project/old.json").write_text("[]")
+        engineering.create(self.work / "commission.json", dict(model="fixed", activation=False))
+        call = (self.work, case, "first", ROOT, candidate.identity(ROOT), "fixed", field.tree(case))
+
+        def before_launch(*args, **kwargs):
+            self.assertEqual(field.read(self.work / "first.intent.json")["preserved_files"], ["old.json"])
+            raise InterruptedError
+
+        with patch.object(improve.subprocess, "run", side_effect=before_launch) as paid:
+            with self.assertRaises(InterruptedError):
+                improve.field_run(*call)
+            with self.assertRaises(improve.UnresolvedCall):
+                improve.field_run(*call)
+            paid.assert_called_once()
 
     def test_interrupted_process_cannot_become_a_success_by_reopening(self):
         engineering.create(self.work / "commission.json", dict(model="fixed", activation=False))

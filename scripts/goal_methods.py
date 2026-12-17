@@ -7,6 +7,7 @@ Policies advise native reads and edits. They never execute tools, write products
 from base64 import b64decode, b64encode
 from hashlib import sha256
 import json
+import importlib.util
 from pathlib import Path
 import re
 import stat
@@ -22,6 +23,20 @@ def version(data):
     return sha256(data).hexdigest()
 
 
+_SPEC = importlib.util.spec_from_file_location('methods_feedback', Path(__file__).with_name('goal_feedback.py'))
+feedback = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(feedback)
+
+
+def bound_method(event, work, selected):
+    """Do not redisplay or adopt a selection previously routed to a different requirement."""
+    key = work['criterion']
+    route = event.get('execution_route')
+    target = (event.get('focus') or {}).get('criterion') or (route or {}).get('target')
+    return (work.get('binding') == stamp(selected) and (selected.get('scope') or {}).get('criterion') == key
+            and target == key and route and feedback.routed_method(event))
+
+
 def guidance(root, event):
     """Never replay version-specific advice from another schema or source."""
     work = event.get('method_work')
@@ -31,7 +46,7 @@ def guidance(root, event):
         if selected := work.get('selected'):
             current = file_bytes(root, selected['path'])
             if (current is None or version(current) != selected['version']
-                    or work.get('binding') != stamp(selected)):
+                    or not bound_method(event, work, selected)):
                 return None
     return event.get('guidance')
 
@@ -91,6 +106,33 @@ def returned_text(response):
 
 def unit_in_line(unit, line):
     return re.search(r'(?<![\w.-])' + re.escape(unit) + r'(?![\w.-])', line)
+
+
+CITATION = re.compile(r'\[[^\[\]\n]*\]\(([^()\n]+)#L([1-9][0-9]{0,8})\)'
+                      r'|\[([^\[\]\n]+?)(?::|#L)([1-9][0-9]{0,8})\](?!\()')
+
+
+def new_citations(work, before, lines):
+    """A fresh, local locator and one open unit outside the link, on the same line."""
+    def key(match):
+        return match[1] or match[3], int(match[2] or match[4])
+
+    earlier = {key(m) for m in CITATION.finditer(before)}
+    citations = {}
+    for line in lines:
+        refs = list(CITATION.finditer(line))
+        if len(refs) != 1:
+            continue
+        ref, = refs
+        path, number = key(ref)
+        if ((path, number) in earlier or '\\' in path or ':' in path or not path.isprintable()
+                or any(not part or part.startswith('.') for part in path.split('/'))):
+            continue
+        decision = line[:ref.start()] + ' ' + line[ref.end():]
+        units = [u for u in work['population'] if unit_in_line(u, decision)]
+        if len(units) == 1 and units[0] in work['open']:
+            citations.setdefault((path, units[0]), set()).add(number)
+    return citations
 
 
 def initial_read(root, payload):
@@ -206,6 +248,39 @@ def pattern_lines(text, population):
     return index
 
 
+# A repeated local change may occur in rows whose other attributes differ.
+# A field signature never licenses rewriting the rest of the row.
+FIELD = re.compile(r'''(?:^|[\s,{])(["']?)([\w-]+)\1\s*([=:])\s*(["']?)([\w-]+)\4(?=$|[\s,}])''')
+
+
+def fields(line):
+    """Only unique assignments with simple literal values can identify a local change."""
+    result = {}
+    for match in FIELD.finditer(line):
+        name = match[2]
+        result[name] = match if name not in result else None
+    return {name:match for name,match in result.items() if match}
+
+
+def field_signature(match, unit):
+    parts = list(match.groups())
+    # A case can be the key of an assignment. Ignore just its identity,
+    # retaining literal field names in rows with a separate identifier.
+    if parts[1] == unit:
+        parts[1] = None
+    return stamp(['field', *parts])
+
+
+def field_edit(before, after, unit):
+    """Strip one value only. Every other byte, including the unit and any suffix, must match."""
+    new = fields(after)
+    for name, old in fields(before).items():
+        other = new.get(name)
+        if (other and old[5] != other[5] and before[:old.start(5)] == after[:other.start(5)]
+                and before[old.end(5):] == after[other.end(5):]):
+            return field_signature(old, unit), field_signature(other, unit)
+
+
 def edit_pattern(work, before, after):
     left, right = before.splitlines(keepends=True), after.splitlines(keepends=True)
     if len(left) != len(right) or not work['population']:
@@ -221,24 +296,21 @@ def edit_pattern(work, before, after):
         unit = old[n][0]
         if unit in changes or unit not in work['open']:
             return
-        changes[unit] = (old[n][1], new[n][1])
+        changes[unit] = field_edit(a, b, unit) or (old[n][1], new[n][1])
     if len(set(changes.values())) == 1:
         source, target = next(iter(changes.values()))
         return dict(source=source, target=target, units=sorted(changes))
 
 
-def settle_edits(root, work, state, fixed, prior, event):
-    decision, checked = prior['id'], event['id']
+def batch_observation(root, work, prior, event):
+    """Require the same write identity for attribution on success and regression."""
     selected = work.get('selected')
-    if selected and selected['step'] != 'batch-edit' or not selected and state.get('active'):
-        return
     writes = [(key, step) for key, step in work.get('calls', {}).items() if step['kind'] != 'Read']
     if len(writes) != 1 or work.get('opaque_operation'):
         return
     call, write = writes[0]
     pattern = write.get('edit_pattern')
-    if (not write.get('ok') or not pattern or write.get('consumes') or pattern['units'] != sorted(fixed)
-            or not selected and len(fixed) != 1):
+    if not write.get('ok') or not pattern or write.get('consumes'):
         return
     path = write['path']
     if 'files' in prior or 'files' in event:
@@ -254,33 +326,45 @@ def settle_edits(root, work, state, fixed, prior, event):
         return
     pattern_id = stamp([prior.get('run'),prior.get('contract'),work['criterion'],path,
                         'batch-edit',pattern['source'],pattern['target']])
+    case = (prior.get('expected_observation') or {}).get('case')
+    if selected and (pattern_id != selected.get('pattern', selected['id'])
+                     or selected['version'] != write['before'] or len(pattern['units']) < 2
+                     or case and case not in pattern['units']
+                     or not set(pattern['units']).issubset(selected['remaining'])):
+        return
+    return dict(write=call, units=pattern['units'], target=path, product=write['after'],
+                method=selected['id'] if selected else pattern_id, checked=event['id'], decision=prior['id'])
+
+
+def settle_edits(root, work, state, fixed, prior, event):
+    decision, checked = prior['id'], event['id']
+    selected = work.get('selected')
+    if selected and selected['step'] != 'batch-edit' or not selected and (state.get('active') or len(fixed) != 1):
+        return
+    observed = batch_observation(root, work, prior, event)
+    if not observed or observed['units'] != sorted(fixed):
+        return
+    write = work['calls'][observed['write']]
+    pattern_id = selected.get('pattern', selected['id']) if selected else observed['method']
     closed = state.get('closed', [])
     if pattern_id in closed:
         return
     if not selected:
-        return dict(batch=dict(id=pattern_id, pattern=pattern_id, path=path, version=write['after'],
-                               source=pattern['source'], adopted=False, trigger=decision,
+        return dict(batch=dict(id=pattern_id, pattern=pattern_id, path=write['path'], version=write['after'],
+                               source=write['edit_pattern']['source'], adopted=False, trigger=decision,
                                parent='default', depth=1, baseline=1), proven=0, closed=closed)
-    if (pattern_id != selected.get('pattern', selected['id']) or selected['version'] != write['before']
-            or len(fixed) < 2 or not fixed.issubset(selected['remaining'])):
-        return
     reused = work['mode'] == 'reuse'
     # Price against the proven parent width, not the original one-row edit.
     width = selected['baseline']
     gain = (len(fixed) - 1) // width
-    observed = dict(write=call, units=sorted(fixed), target=path, product=write['after'],
-                    method=selected['id'], checked=checked, decision=decision)
     depth = selected['depth'] if reused and gain else selected['depth'] - 1
     work['result'] = dict(status=('reused' if reused else 'adopted') if gain else 'no-gain',
                           depth=depth, decision=checked, gain=gain, observed=observed)
     if not gain:
         return batch_fallback(selected, state, write['after'])
-    # Retain only the method and the two distinct observed checkpoints.
+    # Handoff size is chosen by the objective, not by the method.
     batch = {k:v for k,v in selected.items() if k not in ('remaining', 'metric', 'step')}
-    batch.update(adopted=True, version=write['after'], pattern=pattern_id,
-                 capacity=max(len(fixed), selected.get('capacity', 0)))
-    if reused:
-        batch.update(proof=checked)
+    batch.update(adopted=True, version=write['after'], pattern=pattern_id)
     return dict(batch=batch, proven=depth, closed=closed)
 
 
@@ -299,21 +383,27 @@ def batch_fallback(selected, state, version=None):
 
 
 def advise_edits(root, work, batch):
+    if batch.get('parent') != 'default' or batch['id'] != batch.get('pattern') or batch.get('baseline') != 1:
+        # Older records inferred a child from larger checkpoints. Keep the
+        # record but never issue a new instruction from that deduction.
+        return
     data = file_bytes(root, batch['path'])
     if data is None or version(data) != batch['version'] or batch['path'] not in work['files']:
         return
-    rows = list(pattern_lines(data.decode(), work['population']).values())
-    remaining = [unit for unit in work['open'] if (unit, batch['source']) in rows
-                 and sum(u == unit for u, _ in rows) == 1]
-    # Grow only after a second independent return confirms the parent. Require
-    # space for both the new trial and its reuse. Never combine checkpoints.
-    capacity = batch.get('capacity', 1)
-    if batch.get('proof') and batch['depth'] == 1 and len(remaining) >= 2 * (capacity + 1):
-        child = stamp([batch['id'], 'wider', capacity])
-        if child not in work['state'].get('closed', []):
-            batch = dict(batch, id=child, parent=batch['id'], depth=2, baseline=capacity,
-                         fallback=batch, adopted=False, trigger=batch['proof'])
-            del batch['proof']
+    text = data.decode()
+    lines = text.splitlines(keepends=True)
+    rows = pattern_lines(text, work['population'])
+    matches, seen = set(), set()
+    for n,(unit,signature) in rows.items():
+        if unit in seen:
+            matches.discard(unit)
+        elif (signature == batch['source']
+              or any(field_signature(m, unit) == batch['source'] for m in fields(lines[n]).values())):
+            matches.add(unit)
+        seen.add(unit)
+    remaining = [unit for unit in work['open'] if unit in matches]
+    # One edit already covers the entire authorized group. A larger group
+    # creates another use of the same method and no new action difference.
     minimum = batch['baseline'] + 1
     eligible = len(remaining) >= minimum * (1 if batch['adopted'] else 2)
     if not batch['adopted']:
@@ -385,18 +475,7 @@ def observe_tool(root, event, payload, relative):
         new_lines = set(after.splitlines()) - set(content.splitlines())
         added = {version(line.strip().encode()) for line in new_lines}
         added -= {version(line.strip().encode()) for line in content.splitlines()}
-        # A derived decision can carry a precise source locator instead of quoting its input.
-        # Bind one new locator to one open unit on the same output line.
-        citations = {}
-        for line in new_lines:
-            refs = list(re.finditer(r'\[([^\[\]\n]+):([1-9][0-9]{0,8})\]', line))
-            if len(refs) != 1 or refs[0][0] in content:
-                continue
-            ref = refs[0]
-            decision = line[:ref.start()] + line[ref.end():]
-            units = [u for u in work['population'] if unit_in_line(u, decision)]
-            if len(units) == 1 and units[0] in work['open']:
-                citations.setdefault((ref[1], units[0]), set()).add(int(ref[2]))
+        citations = new_citations(work, content, new_lines)
         step.update(after=version(after.encode()), consumes=[], inserted=[])
         if (work.get('selected') or {}).get('step') in (None, 'batch-edit') and len(work['population']) >= 5:
             if pattern := edit_pattern(work, content, after):
@@ -538,15 +617,34 @@ def use(root, work, unit):
     )
 
 
+def matches_read(selected, observed):
+    if not observed or observed['unit'] != selected['unit']:
+        return False
+    if selected['step'] == 'reuse-return':
+        return not observed['fresh_reads']
+    if (not observed['first'] or observed['source'] != selected['path']
+            or observed['version'] != selected['version']):
+        return False
+    if selected['step'] == 'read-line':
+        return observed['source_cost'] == 1 and observed['offset'] == selected['offset']
+    if selected.get('metric') == 'first-pass-errors':
+        unit = selected['unit']
+        return (observed['complete'] and observed['option_count'] == selected['option_count']
+                and observed['facts'][unit]['options'] == selected['index'][unit]['options'])
+    return True
+
+
 def _settle(root, prior, event, suite, passed):
     work = prior['method_work']
     selected = work.get('selected')
     state = dict(work.get('state') or {})
-    key = work['criterion']
     suites, _ = sample(event)
     guards = work.get('guards', {})
+    metrics = feedback.metric_guard(prior.get('observation'), event.get('observation'))
     if (
         not suite
+        or metrics == 'unknown'
+        or suite != suites.get(work['criterion'])
         or suite['all'] != work['population']
         or any(
             k not in suites or suites[k]['all'] != prior_suite['all']
@@ -565,7 +663,7 @@ def _settle(root, prior, event, suite, passed):
     lost_guard = any(
         set(suites[k]['failed']) - set(before['failed']) for k, before in guards.items()
     )
-    if now - old or lost_guard or not set(work['passed']).issubset(passed):
+    if now - old or lost_guard or metrics == 'worse' or not set(work['passed']).issubset(passed):
         if selected:
             work['result'] = dict(
                 status='reverted',
@@ -573,32 +671,8 @@ def _settle(root, prior, event, suite, passed):
                 affected=work['files'],
                 depth=(selected.get('fallback') or {}).get('depth', 0),
             )
-            if selected['step'] == 'batch-edit':
-                recovery = batch_fallback(selected, state)
-                if 'recheck_parent' in recovery:
-                    recovery['required_passes'] = work['passed']
-                    recovery['required_open'] = sorted(old)
-                    recovery['required_guards'] = guards
-                return recovery
-            parent = selected.get('fallback')
-            return dict(
-                active=parent,
-                proven=(parent or {}).get('depth', 0),
-                closed=[*state.get('closed', []), selected['id']],
-            )
+            return dict(closed=[*state.get('closed', []), selected['id']])
         return {}
-    if parent := state.get('recheck_parent'):
-        # Do not turn a recovery into a trial. A fresh original check must restore
-        # every previously green guard and case before reusing the proven parent.
-        if (not set(state.get('required_passes', ())).issubset(passed)
-                or not now.issubset(state.get('required_open', old))
-                or any(set(suites[k]['failed']) - set(before['failed'])
-                       for k, before in state.get('required_guards', {}).items())):
-            return state
-        data = file_bytes(root, parent['path'])
-        if data is None:
-            return {}
-        return dict(batch=dict(parent, version=version(data)), proven=parent['depth'], closed=state['closed'])
     if batch := settle_edits(root, work, state, old - now, prior, event):
         return batch
     if selected and selected['step'] == 'batch-edit':
@@ -607,8 +681,8 @@ def _settle(root, prior, event, suite, passed):
     if old == now and not selected:
         for unit in work['open']:
             observed = use(root, work, unit)
-            if observed and observed['option_count'] > 1:
-                state['quality_loss'] = dict(observed, decision=prior['id'])
+            if observed and observed['complete'] and observed['option_count'] > 1:
+                state['quality_loss'] = dict(observed, decision=prior['id'], checked=event['id'])
                 break
     if old == now and selected and (observed := use(root, work, selected['unit'])):
         fallback = selected.get('fallback')
@@ -626,11 +700,7 @@ def _settle(root, prior, event, suite, passed):
             affected=work['files'],
             depth=(fallback or {}).get('depth', 0),
         )
-        return dict(
-            active=fallback,
-            proven=(fallback or {}).get('depth', 0),
-            closed=[*state.get('closed', []), *retired],
-        )
+        return dict(closed=[*state.get('closed', []), *retired])
     fixed = old - now
     cached = selected and selected['step'] == 'reuse-return'
     if (cached and selected['unit'] not in fixed) or (not cached and len(fixed) != 1):
@@ -647,27 +717,24 @@ def _settle(root, prior, event, suite, passed):
         loss = state.pop('quality_loss', None)
         if (
             loss
+            and loss.get('checked') == prior['id']
             and loss['unit'] == unit
             and loss['source'] == observed['source']
             and loss['version'] == observed['version']
+            and loss['target'] == observed['target']
+            and loss['product'] == work['calls'][observed['write']].get('before')
+            and loss['facts'][unit] == observed['facts'][unit]
             and loss['rank'] != observed['rank']
             and loss['option_count'] == observed['option_count']
         ):
-            observed['quality_loss'] = loss['decision']
+            observed['quality_loss'] = dict(
+                decision=loss['decision'], correction=prior['id'], checked=event['id'],
+                unit=unit, target=observed['target'], read=loss['read'], write=loss['write'],
+                missed=loss['cited_line'], corrected=observed['cited_line'])
             observed['failed_cost'] = loss['cost']
         state['last_use'] = dict(observed, method='default')
         return state
-    used = not observed['fresh_reads'] if cached else (
-        unit == selected['unit']
-        and observed['first']
-        and observed['source'] == selected['path']
-        and observed['version'] == selected['version']
-        and (
-            selected['step'] != 'read-line'
-            or observed['source_cost'] == 1
-            and observed['offset'] == selected['offset']
-        )
-    )
+    used = matches_read(selected, observed)
     gain = selected['baseline'] - observed['cost']
     quality = selected.get('metric') == 'first-pass-errors'
     if quality:
@@ -675,12 +742,6 @@ def _settle(root, prior, event, suite, passed):
         # cannot distinguish an evidence-based choice from an ordinal shortcut.
         if observed['rank'] != selected['baseline_ordinal']:
             selected = dict(selected, distinct_case=event['id'])
-        used = (
-            used
-            and observed['complete']
-            and observed['facts'][unit]['options'] == selected['index'][unit]['options']
-            and observed['option_count'] == selected['option_count']
-        )
     if not used or (gain < 0 if quality else gain <= 0):
         work['result'] = dict(
             status='unused' if not used else 'no-gain',
@@ -722,9 +783,13 @@ def settle(root, prior, event, suite, passed):
     """Keep observed use, attribution and control state independent."""
     work = prior['method_work']
     selected = work.get('selected')
-    invalid = selected and work.get('binding') != stamp(selected)
+    delivery = work.get('delivery') or {}
+    delivered = (prior.get('tool_use_id') and delivery.get('call') == prior['tool_use_id']
+                 and delivery.get('decision') == prior['id'] and delivery.get('binding') == work.get('binding')
+                 and prior.get('guidance') and delivery.get('instruction') == stamp(prior['guidance']))
+    invalid = selected and (not bound_method(prior, work, selected) or not delivered)
     if invalid:
-        work['result'] = dict(status='unproven', reason='unbound-method')
+        work['result'] = dict(status='unproven', reason='unbound-method' if delivered else 'missing-return')
         state = {}
     else:
         state = _settle(root, prior, event, suite, passed)
@@ -733,8 +798,18 @@ def settle(root, prior, event, suite, passed):
         state['rejected'] = work['state']['rejected']
     if not result:
         return state
-    observed = result.get('observed')
     status = result['status']
+    if status == 'reverted' and selected:
+        # Failure still requires a recheck if the proposed action was not used.
+        if selected['step'] == 'batch-edit':
+            evidence = batch_observation(root, work, prior, event)
+        else:
+            evidence = result.pop('observed', None) or use(root, work, selected['unit'])
+            if not matches_read(selected, evidence):
+                evidence = None
+        if evidence:
+            result['observed'] = dict(evidence, decision=prior['id'], checked=event['id'], method=selected['id'])
+    observed = result.get('observed')
     used = 'unused' if status == 'unused' else 'consumed' if observed else 'unknown'
     calls = work.get('calls', {})
     links = [dict(call=call, path=step['path'], before=step['before'], after=step['after'])
@@ -742,20 +817,6 @@ def settle(root, prior, event, suite, passed):
     cost = dict(read_lines=sum(step.get('cost',0) for step in calls.values() if step['kind']=='Read'),
                 displayed_lines=work.get('presented_source_lines',0), writes=len(links),
                 failed_calls=sum(s.get('ok') is False for s in calls.values()))
-    if status == 'reverted' and selected and not observed and not invalid:
-        # A failed protection check still requires repair. Attribute it only if
-        # the exact proposed operation and its output can be reconstructed.
-        if selected['step'] == 'batch-edit':
-            if len(links)==1 and suite:
-                step = calls[links[0]['call']]
-                pattern = step.get('edit_pattern') or {}
-                if (pattern.get('source') == selected['source']
-                        and set(pattern['units']) <= set(selected['remaining'])
-                        and not work.get('opaque_operation')):
-                    used = 'consumed'
-        elif evidence := use(root, work, selected['unit']):
-            if evidence['source']==selected['path'] and evidence['version']==selected['version']:
-                used = 'consumed'
     effect = 'unknown'
     if used == 'consumed':
         if status == 'reverted':
@@ -788,42 +849,119 @@ def _display_options(step, facts):
     return sorted(facts, key=lambda f:f['line'])
 
 
-def _fold(root, rows, event, files, *, enabled=True):
-    """Fold one verification into its owning receipt and optionally advise one business action."""
+OWNER = ('run', 'contract', 'controller', 'generation', 'checks')
+
+
+def revalidate(root, rows, event, pending, suites, passed):
+    """Recover a method only from a fresh original check. Never restore product bytes."""
+    original = feedback.unique(r for r in rows if r.get('id') == pending['origin'])
+    work = (original or {}).get('method_work') or {}
+    state = dict(closed=pending['retired'], rejected=pending['rejected'], proven=pending['depth'])
+    if (not original or not work or any(original.get(k) != event.get(k) for k in OWNER)
+            or event.get('evidence') or event.get('external_pending') or event.get('observation') is None
+            or feedback.metric_guard(original.get('observation'),event['observation']) != 'preserved'
+            or not set(work['passed']) <= set(passed)
+            or any(key not in suites or suites[key]['all'] != old['all']
+                   or set(suites[key]['failed']) - set(old['failed'])
+                   for key, old in sample(original)[0].items())):
+        event['revalidation'] = pending
+        return state
+    event['rechecked'] = dict(decision=pending['decision'], checks=pending['checks'], origin=pending['origin'])
+    parent = work['selected'].get('fallback')
+    while parent and parent['id'] in state['closed']:
+        parent = parent.get('fallback')
+    if not parent:
+        return state
+    raw = file_bytes(root, parent['path'])
+    if raw is None or parent['depth'] != state['proven']:
+        return dict(state, proven=0)
+    if work['selected']['step'] == 'batch-edit':
+        state['batch'] = dict(parent, version=version(raw))
+        state['batch'].pop('proof', None)
+    elif version(raw) == parent['version']:
+        state['active'] = parent
+    else:
+        state['proven'] = 0
+    return state
+
+
+def settle_previous(root, rows, event):
+    """Reduce an earlier verification independently of today's opportunity and budget."""
     suites, passed = sample(event)
-    if event.get('evidence') or event.get('external_pending'):
-        return None
-    if rows and event in rows and rows[-1] is not event:
-        return None
-    owner = ('run', 'contract', 'controller', 'generation', 'checks')
-    prior = next(
-        (r for r in reversed(rows) if r is not event and 'observation' in r), None
-    )
-    state = {}
-    if (
-        prior
-        and (prior.get('method_work') or {}).get('schema_version') == 2
-        and prior.get('at', 0) <= event.get('started', event.get('at', 0))
-        and all(prior.get(k) == event.get(k) for k in owner)
-    ):
-        work = prior['method_work']
-        pending = [call for call, step in work.get('calls', {}).items()
-                   if 'ok' not in step and step.get('enclosed_verification')
-                   and step['enclosed_verification'] == event.get('run')]
+    prior = feedback.reserve_origin(rows, event)
+    if prior and prior.get('revalidation'):
+        original = feedback.unique(r for r in rows if r['id'] == prior['revalidation']['origin'])
+        return original, revalidate(root, rows, event, prior['revalidation'], suites, passed)
+    if (not prior or (prior.get('method_work') or {}).get('schema_version') != 2
+            or prior.get('at', 0) > event.get('started', event.get('at', 0))
+            or not all(prior.get(k) == event.get(k) for k in OWNER)):
+        return prior, {}
+    work = prior['method_work']
+    if work.get('result'):
+        return prior, None
+    pending = [call for call, step in work.get('calls', {}).items()
+               if 'ok' not in step and step.get('enclosed_verification')
+               and step['enclosed_verification'] == event.get('run')]
+    if pending:
         if len(pending) == 1:
             event['method_pending_return'] = pending[0]
-            return None
-        state = settle(root, prior, event, suites.get(work['criterion']), passed)
-        # Link the new check to the actual trial. A proposal in this event
-        # is separate and may be denied even when that prior trial succeeded.
-        result = work.get('result') or {}
-        if work.get('selected') and result.get('checked') == event['id']:
-            event['method_outcome'] = dict(
-                decision=prior['id'], method_id=work['selected']['id'], criterion=work['criterion'],
-                **{k:result[k] for k in ('status','use','effect','affected','depth','gain') if k in result})
-    if not enabled or event.get('action') not in ('repair', 'diagnose', 'change-approach'):
-        return None
-    key = next((key for key, suite in suites.items() if suite['failed']), None)
+        return prior, None
+    state = settle(root, prior, event, suites.get(work['criterion']), passed)
+    result = work.get('result') or {}
+    if work.get('selected') and result.get('checked') == event['id']:
+        if result.get('status') == 'reverted':
+            state['proven'] = result['depth']
+            # No verified dependency map for arbitrary native edits. Keep the
+            # entire original check set and let the next real check discharge it.
+            event['revalidation'] = dict(decision=event['id'], origin=prior['id'], checks=prior['checks'],
+                files=work['files'], retired=state['closed'], rejected=state.get('rejected', []),
+                depth=result['depth'])
+        event['method_outcome'] = dict(
+            decision=prior['id'], method_id=work['selected']['id'], criterion=work['criterion'],
+            **{k:result[k] for k in ('status','use','effect','affected','depth','gain','retired') if k in result})
+    return prior, state
+
+
+def resume_scope(rows, event, key, files, suites, passed):
+    """Resume only the last settled state for this scope. Never follow past an invalidation."""
+    for row in reversed(rows):
+        if row is event:
+            continue
+        if any(row.get(k) != event.get(k) for k in OWNER):
+            break
+        if (row.get('method_work') or {}).get('criterion') == key:
+            break
+        saved = row.get('method_transfer') or {}
+        if saved.get('criterion') != key:
+            continue
+        prior = next((r for r in rows if r['id'] == saved['origin']), None)
+        work = (prior or {}).get('method_work') or {}
+        if (not prior or any(prior.get(k) != event.get(k) for k in OWNER)
+                or work.get('criterion') != key or work.get('files') != sorted(files)
+                or work.get('population') != suites[key]['all']
+                or saved.get('binding') != stamp([saved['state'], work.get('result')])):
+            break
+        state = dict(saved['state'])
+        previous, guards = sample(row)
+        if (feedback.metric_guard(row.get('observation'),event.get('observation')) != 'preserved'
+                or not set(guards).issubset(passed) or any(
+                k not in suites or s['all'] != suites[k]['all'] or
+                set(suites[k]['failed']) - set(s['failed']) for k,s in previous.items())):
+            return {k:state[k] for k in ('closed','rejected') if k in state}
+        if active := state.get('active') or state.get('batch'):
+            if (not state.get('proven') or active['depth'] > state['proven']
+                    or active['id'] in state.get('closed', ()) or active['parent'] in state.get('closed', ())
+                    or active['id'] in (work.get('result') or {}).get('retired', ())):
+                return {k:state[k] for k in ('closed','rejected') if k in state}
+        # A new descendant requires a fresh loss from an actual parent use.
+        state.pop('last_use', None)
+        return state
+    return {}
+
+
+def propose_for(root, rows, event, files, key, prior, state):
+    """Build a versioned proposal for the selected criterion. No dispatch or display."""
+    suites, passed = sample(event)
     rollback = (prior or {}).get('method_work', {}).get('result', {})
     recheck = (
         (
@@ -834,10 +972,13 @@ def _fold(root, rows, event, files, *, enabled=True):
         if rollback.get('status') == 'reverted'
         else None
     )
-    if key is None or not files:
+    if key not in suites or not suites[key]['failed'] or not files:
         return recheck
     suite = suites[key]
-    if prior and prior.get('method_work', {}).get('criterion') != key:
+    previous = (prior or {}).get('method_work') or {}
+    if previous.get('criterion') != key:
+        state = resume_scope(rows, event, key, files, suites, passed)
+    elif previous.get('files') != sorted(files):
         state = {}
     work = event['method_work'] = dict(
         schema_version=2, criterion=key,
@@ -848,12 +989,16 @@ def _fold(root, rows, event, files, *, enabled=True):
         files=sorted(files),
         state=state,
     )
+    if event.get('revalidation'):
+        return recheck
     previous_work = (prior or {}).get('method_work') or {}
-    if prior is None or (previous_work.get('accept_initial_reads')
-                         and all(prior.get(k) == event.get(k) for k in owner)
+    if (prior is None and not any(r is not event for r in rows)) or (previous_work.get('accept_initial_reads')
+                         and all(prior.get(k) == event.get(k) for k in OWNER)
                          and not any(s['kind'] in ('Edit', 'Write') for s in previous_work.get('calls', {}).values())):
         work['accept_initial_reads'] = True
-    if batch := state.pop('batch', None):
+    # An optional offer may be suppressed by a required diagnostic. Do not
+    # consume the settled parent just by computing that offer.
+    if batch := state.get('batch'):
         return advise_edits(root, work, batch)
     parent = state.get('last_use')
     active = state.get('active')
@@ -891,7 +1036,7 @@ def _fold(root, rows, event, files, *, enabled=True):
                 remaining = [
                     u for u in remaining if len(parent['facts'][u]['options']) == 1
                 ]
-            baseline = parent['source_cost'] if step == 'reuse-return' else parent['cost']
+            baseline = parent['source_cost'] if active or step == 'reuse-return' else parent['cost']
             cost = (parent['option_count'] if step == 'reuse-return' else
                     1 if step == 'read-line' else parent['source_cost'])
             gain = baseline - cost
@@ -915,6 +1060,18 @@ def _fold(root, rows, event, files, *, enabled=True):
                 )
             )
             metric = 'first-pass-errors' if quality else 'source-return-lines' if step == 'reuse-return' else 'source-lines'
+            if active:
+                # Only the successful reuse immediately checked by this
+                # observation can expose a new loss. A prior trial, changed
+                # wording, or a larger number of open units is insufficient.
+                result = previous.get('result') or {}
+                read = previous.get('calls', {}).get(parent['read']) or {}
+                eligible = bool(eligible and step in ('read-line','reuse-return') and active['step'] != step
+                                and previous.get('mode') == 'reuse' and result.get('status') == 'reused'
+                                and result.get('effect') == 'better' and result.get('observed') == parent
+                                and parent.get('checked') == result.get('checked') == event['id']
+                                and read.get('full') and read.get('cost') == baseline
+                                and read.get('before') == parent['version'] and gain > 0)
             opportunity = dict(
                 metric=metric,
                 parent=parent['decision'],
@@ -943,6 +1100,12 @@ def _fold(root, rows, event, files, *, enabled=True):
                 )
                 if quality:
                     selected['baseline_ordinal'] = parent['rank']
+                    selected['quality_loss'] = parent['quality_loss']
+                if active:
+                    selected['parent_loss'] = dict(
+                        method=active['id'], decision=prior['id'], checked=event['id'], unit=parent['unit'],
+                        read=parent['read'], write=parent['write'], version=parent['version'],
+                        metric=metric, baseline=baseline, required=cost, excess=gain)
                 if step == 'reuse-return':
                     selected['receipt'] = dict(read=parent['read'], decision=parent['decision'],
                                                availability=parent.get('availability', 'file-read'))
@@ -1049,10 +1212,30 @@ def decide(root, rows, event, files, *, enabled=True):
         'paused','expired','exhausted','stale','permission','in_flight','external_pending'))
     if event.get('method_work'):
         return guidance(root, event) if enabled else None
-    if rows and rows[-1] is not event and (legacy := rows[-1].get('method_work')):
-        if legacy.get('schema_version',2) != 2:
-            return None
-    instruction = _fold(root, rows, event, files, enabled=enabled)
+    if event.get('evidence') or event.get('external_pending'):
+        return None
+    prior, state = settle_previous(root, rows, event)
+    if state is None or ((prior or {}).get('method_work') or {}).get('schema_version',2) != 2:
+        return None
+    if any(row.get('predecessor') == event['id'] for row in rows):
+        return None
+    facts = dict(facts, **event)
+    if 'open_checks' not in facts:
+        # An isolated check can carry just its measured suite. Ask the same
+        # controller, with only the obligations the receipt actually covers.
+        suites, passed = sample(event)
+        facts.update(open_checks=[k for k in event.get('checks', ()) if k in suites and suites[k]['failed']],
+                     other_checks=[k for k in event.get('checks', ()) if k not in suites and k not in passed])
+        facts.pop('observation', None)
+    intent = feedback.decide(facts)
+    key = intent['target']
+    previous = (prior or {}).get('method_work') or {}
+    if previous and previous.get('criterion') != key and state:
+        event['method_transfer'] = dict(criterion=previous['criterion'], origin=prior['id'], state=state,
+                                        binding=stamp([state, previous.get('result')]))
+    if not enabled or intent.get('alignment') or intent['action'] not in ('repair', 'diagnose', 'change-approach'):
+        return None
+    instruction = propose_for(root, rows, event, files, key, prior, state)
     work = event.get('method_work')
     if not work:
         return instruction
@@ -1069,7 +1252,7 @@ def decide(root, rows, event, files, *, enabled=True):
     scope = dict(run=event.get('run'), contract=event.get('contract'),
                  owner=event.get('controller',event.get('generation')),
                  criterion=work['criterion'], population=stamp(work['population']),
-                 checks=stamp(event.get('checks')), path=selected['path'])
+                 checks=stamp(event.get('checks')), path=selected['path'], writes=work['files'])
     basis = (selected.get('pattern'), selected['baseline']) if selected['step']=='batch-edit' else (
         selected['version'],selected['option_count'])
     hypothesis = stamp([scope, change, basis])

@@ -4,11 +4,13 @@ Only normalized facts and content hashes leave the reader. No observations
 authorize a change, stand in for a reproducer, or count as a new submission.
 """
 
+from collections import Counter
 import json
 from pathlib import Path
 import re
 import shlex
 
+from devtools import trial_route
 from scripts import goal_context, goal_feedback, goal_host, goal_quality
 from scripts.goal_model_route import digest
 
@@ -66,7 +68,15 @@ def interactions(events, transcript, session, *, worker=None, message_ids=None):
     for key, call in calls.items():
         tool, args = call.get("toolName"), call.get("input")
         reply = replies.get(key)
-        if not reply or not isinstance(args, dict) or sent.get(key) != (tool, args):
+        if not reply or not isinstance(args, dict):
+            continue
+        # The socket can omit Edit's default while the transcript records
+        # it explicitly. Preserve every other value and its JSON type.
+        reported = sent.get(key)
+        if (tool == "Edit" and "replace_all" not in args and reported
+                and isinstance(reported[1], dict) and reported[1].get("replace_all") is False):
+            args = dict(args, replace_all=False)
+        if not reported or reported[0] != tool or digest(reported[1]) != digest(args):
             continue
         output, error = reply.get("content"), reply.get("isError")
         if type(error) is not bool or key not in seen:
@@ -89,6 +99,110 @@ def command(args):
         return []
 
 
+def bound_review_return(root, worker, binding):
+    path = root / ("review-return-" + worker["id"] + ".json")
+    if not path.is_file() or path.resolve() != path or worker.get("stale_return"):
+        return None
+    raw = goal_host.load(path)
+    if (
+        raw["ticket"] == worker["id"]
+        and raw["return_sha256"] == binding.get("return_sha256")
+        and raw["return_sha256"] in worker["receipts"]
+        and digest(raw["result"]) == raw["return_sha256"]
+        and goal_host.native_identity(raw["result"]) == worker["agent_id"]
+    ):
+        return raw["result"]
+
+
+def missing_plan_evidence(root, worker, dispatch):
+    """A reported gap in the dispatched material, not a claim that a plan existed or was adequate."""
+    scope, result = worker["review"], worker.get("review_result") or {}
+    if ("plan_files" in scope or "plan_files" in dispatch or worker.get("supplement")
+            or not result.get("coverage")
+            or worker.get("review_binding") != goal_quality.review_binding(worker)):
+        return False
+    raw = bound_review_return(root, worker, result)
+    if not raw:
+        return False
+    reported = goal_quality.review_report(raw).get("coverage", [])
+    for row in result["coverage"]:
+        phrase = row["requirement"]
+        if (row["verdict"] == "UNVERIFIABLE" and row["artifact"] is None and phrase in scope["request"]
+                and re.search(r"\bwork[ -]plans?\b|工作计划|任务计划|工作规划", phrase, re.I)
+                and any(isinstance(item, dict) and all(k in item and item[k] == row[k]
+                        for k in ("requirement", "verdict", "artifact", "observation")) for item in reported)):
+            return True
+    return False
+
+
+def missing_requested_check(root, worker):
+    """A cold reader reported an inaccessible named input. No inference about its correctness."""
+    names = set(goal_host.requested_check_names(worker)) - worker.get("sources_shown", {}).keys()
+    result = worker.get("review_result") or {}
+    if (not names or worker.get("supplement") or not result.get("coverage")
+            or worker.get("review_binding") != goal_quality.review_binding(worker)):
+        return False
+    raw = bound_review_return(root, worker, result)
+    if not raw:
+        return False
+    reported = goal_quality.review_report(raw).get("coverage", [])
+    return any(
+        item.get("verdict") == "UNVERIFIABLE" and item.get("artifact") is None
+        and any(name in item.get("observation", "") for name in names)
+        and any(isinstance(r, dict) and all(r.get(k) == item[k] for k in ("verdict", "observation", "requirement"))
+                for r in reported)
+        for item in result["coverage"]
+    )
+
+
+def missed_entry_path(origin, initial, row):
+    """A truncated entry observation does not establish that approval or delivery failed."""
+    observed = origin.get("initial_files")
+    if (not isinstance(observed, dict) or not isinstance(initial, dict)
+            or row.get("independent_pass") is not True):
+        return False
+    for name in row.get("files", {}):
+        if (not goal_host.history.local_name(name) or " " not in name
+                or name in initial or name in observed):
+            continue
+        if (any(left + name + right in origin["request"] for left, right in
+                [('"', '"'), ('「', '」'), ('“', '”'), ('`', '`')])
+                and any(value == "missing" and name.endswith(" " + part)
+                        for part, value in observed.items() if part not in initial)):
+            return True
+    return False
+
+
+def omitted_assignment(worker, dispatch, outputs):
+    """Detect a missing work-plan entry without rereading a plan edited after dispatch."""
+    scope = worker["review"]
+    assignments = scope.get("plan_files")
+    if (not isinstance(assignments, list) or assignments != dispatch.get("plan_files")
+            or not worker.get("review_history") or worker.get("review_index")
+            or worker.get("review_binding") != goal_quality.review_binding(worker)):
+        return False
+    for entry in assignments:
+        if (not isinstance(entry, dict) or not isinstance(entry.get("task"), str)
+                or not re.fullmatch(r"T[0-9]+", entry["task"])
+                or not isinstance(entry.get("files"), list) or not entry["files"]
+                or not all(goal_host.history.local_name(path) for path in entry["files"])):
+            return False
+    # For an ordinary reader, review_names() combines the plan, explicit
+    # support sources and names parsed from the request. Exclude both other
+    # origins and require the exact product the native reader actually saw.
+    request = scope["request"]
+    named = scope.get("request_files", goal_host.history.NAME.findall(request))
+    if not isinstance(named, list) or not all(isinstance(path, str) for path in named):
+        return False
+    other = set(named) | set(scope.get("support", {}).get("sources", {}))
+    declared = {p for entry in assignments for p in entry["files"]}
+    return any(goal_host.history.local_name(name) and " " in name and name in request
+               and name not in other and name not in declared
+               and isinstance(version, str) and re.fullmatch("[0-9a-f]{64}", version)
+               and worker.get("sources_shown", {}).get(name) == worker.get("review_versions", {}).get(name) == version
+               for name, version in outputs.items())
+
+
 def settled_supplement(root, initial, followup):
     """Credit a split review only if the final verdict used the first native return."""
     request = initial.get("supplement_needed") or {}
@@ -104,20 +218,8 @@ def settled_supplement(root, initial, followup):
         or any(initial[k] == followup[k] for k in ("id", "call_id", "agent_id"))
     ):
         return False
-    for worker, binding in ((initial, request), (followup, result)):
-        path = root / ("review-return-" + worker["id"] + ".json")
-        if not path.is_file() or path.resolve() != path:
-            return False
-        raw = goal_host.load(path)
-        if (
-            raw["ticket"] != worker["id"]
-            or raw["return_sha256"] != binding.get("return_sha256")
-            or raw["return_sha256"] not in worker["receipts"]
-            or digest(raw["result"]) != raw["return_sha256"]
-            or goal_host.native_identity(raw["result"]) != worker["agent_id"]
-        ):
-            return False
-    return True
+    return all(bound_review_return(root, worker, binding) is not None
+               for worker, binding in ((initial, request), (followup, result)))
 
 
 def reader_activity(project, worker, command, data, events):
@@ -165,8 +267,11 @@ def reader_activity(project, worker, command, data, events):
     # A later revision can supersede these files. Verify the exact text shown
     # at readiness against the worker receipt rather than the final workspace.
     texts = receipt.get("project_texts", {})
+    checks = set(goal_host.requested_check_names(worker))
     if not isinstance(texts, dict) or any(
-        not goal_host.history.local_name(name) or not isinstance(item, dict)
+        not isinstance(item, dict)
+        or not goal_host.history.local_name(name)
+        and (name not in checks or worker.get("review_versions", {}).get(name) != item.get("sha256"))
         or not isinstance(item.get("text"), str)
         or sha(item["text"].encode()) != item.get("sha256")
         or worker.get("sources_shown", {}).get(name) != item["sha256"]
@@ -193,6 +298,7 @@ def reader_activity(project, worker, command, data, events):
         turns = len(groups)
         only = len(groups - {messages[k] for k in following if k not in reads})
     return dict(inline=materials.keys() == paths.keys(), reads=len(reads), tools=len(calls),
+                requested_checks=len(checks.intersection(texts)),
                 project_rereads=len(rereads), followup_tool_turns=turns, evidence_only_turns=only,
                 proof=digest([calls, messages]))
 
@@ -335,6 +441,14 @@ def handoffs(project, row, transcript, calls, events):
         )
         if observation["initial"]:
             observation["reader"] = reader_activity(project, worker, original["ready_command"], data, events)
+            if observation["reader"] and missing_requested_check(root, worker):
+                observation["missing_review_input"] = True
+            if observation["reader"] and row.get("independent_pass") is True:
+                if row.get("original_gate") is not True and missing_plan_evidence(root, worker, ready):
+                    observation["missing_plan_evidence"] = True
+                elif (observation["reader"]["inline"] and omitted_assignment(worker, ready, row.get("files", {}))
+                      and bound_review_return(root, worker, worker.get("review_result") or {})):
+                    observation["omitted_assignment"] = True
         if not worker.get("review_result"):
             if observation["initial"]:
                 pending[ticket] = worker, observation
@@ -440,6 +554,15 @@ def terminal_losses(row, origin, *, events=None):
             yield loss(row, origin, "intervention", "intervention", "execution", "additional-input",
                        "received-input", dict(extra_interventions=row.get("extra_interventions"),
                                               submissions=row.get("user_submissions")))
+    # A correct draft can still lose its whole turn after approval. Keep
+    # that interruption visible without inventing a retry or a route defect.
+    if (row.get("state") == "native-error" and row.get("failure_kind") == "output-limit"
+            and row.get("original_gate") is None and row.get("qualified") is False and events):
+        terminal = [e for e in events if e.get("type") in ("error", "message_complete")]
+        if ([e["type"] for e in terminal] == ["error", "message_complete"]
+                and trial_route.native_failure(terminal) == "output-limit"):
+            yield loss(row, origin, "native", "delivery", "execution", "native-output-limit",
+                       "native-request", "no-native-delivery")
     if row.get("state") == "native-error" and row.get("failure_kind") in {
         "quota",
         "unsupported",
@@ -510,10 +633,53 @@ def verification_losses(row, origin, records, calls):
         last = event
 
 
-def tool_losses(project, row, origin, calls):
+REVIEW_REJECTION = ("GOAL_HOST", "prepare-review", "GOAL_HOST: ERROR no current independent review to dispatch")
+
+
+def controller_error(project, programs, args, output):
+    """Group by refusal, even when the host appended a different recovery instruction."""
+    words = command(args)
+    if (len(words) < 5 or not re.fullmatch(r"python3(?:\.\d+)?", Path(words[0]).name)
+            or words[1] != "-I" or words[2] not in programs or words[4] != str(project)
+            or not re.fullmatch(r"[a-z][a-z-]{0,39}", words[3])):
+        return
+    prefix, verb = programs[words[2]], words[3]
+    message = output.removeprefix("Exit code 4\n").rstrip()
+    if not message.startswith(prefix + ": ERROR "):
+        return
+    if (prefix, verb) == REVIEW_REJECTION[:2]:
+        if (len(words) not in (6, 7) or words[6:] not in ([], ["--auto"])
+                or not re.fullmatch(r"[0-9a-f]{32}(?:[0-9a-f]{32})?", words[5])):
+            return
+        if message.startswith(REVIEW_REJECTION[2] + " "):
+            return REVIEW_REJECTION
+    return prefix, verb, message
+
+
+def tool_losses(project, row, origin, calls, *, installed=None):
+    controllers = {str(project.parent / "package/scripts/goal_context.py")}
+    if installed:
+        controllers.add(str(Path(installed) / "scripts/goal_context.py"))
+    # A controller can repeatedly reject an action before an owner has
+    # registered a reproducer. Do not export commands, arguments or errors.
+    programs = {str(Path(path).with_name(file)): prefix for path in controllers
+                for file, prefix in (("goal_host.py", "GOAL_HOST"), ("goal_context.py", "CONTEXT"))}
+    rejected = {}
     for key, (tool, args, output, error) in calls.items():
         if not error or not isinstance(output, str):
             continue
+        if tool == "Bash" and (signature := controller_error(project, programs, args, output)):
+            rejected.setdefault(signature, []).append(key)
+        # These refusals precede the iteration write. Count each bound tool
+        # return even if the eventual Gate passes or the ledger stays at zero.
+        if tool == "Bash" and re.match(r"^(?:Exit code 4\n)?CTL: ERROR missing-claimed-file:", output):
+            words = command(args)
+            if (len(words) in (9, 10) and re.fullmatch(r"python3(?:\.\d+)?", Path(words[0]).name)
+                    and words[1] == "-I" and words[2] in controllers and words[3] in ("submit", "run")
+                    and words[4] == str(project) and re.fullmatch(r"[0-9a-f]{64}", words[5])
+                    and words[6] == "deliver" and words[7:-1] in (["--review-note"], ["--auto", "--review-note"])):
+                yield loss(row, origin, key, "delivery", "close", "missing-claimed-file",
+                           "submit-delivery", "rejected-before-booking", revision=words[5])
         if (
             tool == "Bash"
             and output.startswith("goal-loop: The ledger is ready.")
@@ -566,6 +732,14 @@ def tool_losses(project, row, origin, calls):
                 replay="stamp-shape",
             )
 
+    for signature, keys in rejected.items():
+        if len(keys) < 2:
+            continue
+        known = signature == REVIEW_REJECTION
+        for key in keys:
+            yield loss(row, origin, key, "routing", "controller", "repeated-controller-rejection",
+                       "retry-command", digest(signature), replay="unavailable-review" if known else None)
+
 
 ENTRY_MARKERS = {
     "entry-detour": "Use Read on the named project input before exploring the ledger.",
@@ -607,7 +781,7 @@ def followed(project, calls, initial):
     return sorted(found)
 
 
-def collect(run, row, events, origin, *, initial=()):
+def collect(run, row, events, origin, *, initial=(), installed=None):
     project = run / "project"
     transcript = Path(row["transcript"])
     if (
@@ -623,7 +797,7 @@ def collect(run, row, events, origin, *, initial=()):
     reviews = list(handoffs(project, row, transcript, calls, events))
     observations = [
         *terminal_losses(row, origin, events=events),
-        *tool_losses(project, row, origin, calls),
+        *tool_losses(project, row, origin, calls, installed=installed),
     ]
     feedback = project / ".goal" / goal_context.VERIFICATION_FEEDBACK
     if feedback.is_file():
@@ -640,6 +814,24 @@ def collect(run, row, events, origin, *, initial=()):
                 )
             )
     for review in reviews:
+        if review.get("missing_review_input"):
+            observations.append(loss(
+                row, digest([origin, review["evidence"]]), review["decision"], "delivery", "review",
+                "missing-review-input", "dispatch-review", "requested-check-unavailable",
+                revision=review["revision"],
+            ))
+        if review.get("omitted_assignment"):
+            observations.append(loss(
+                row, digest([origin, review["evidence"]]), review["decision"], "delivery", "review",
+                "omitted-plan-file", "dispatch-review", "missing-file-assignment",
+                revision=review["revision"], replay="omitted-plan-file",
+            ))
+        if review.get("missing_plan_evidence"):
+            observations.append(loss(
+                row, digest([origin, review["evidence"]]), review["decision"], "delivery", "review",
+                "unverifiable-work-plan", "dispatch-review", "plan-coverage-unverified",
+                revision=review["revision"], replay="unverifiable-work-plan",
+            ))
         if (
             review["initial"]
             and review.get("controller_prompt")
@@ -732,3 +924,11 @@ def ledger(entries):
         observations=losses,
         independent_submissions={k: len(v) for k, v in sorted(counts.items())},
     )
+
+
+def history_counts(entries):
+    """Report observed losses separately from what an approved plan can reproduce."""
+    evidence = ledger(entries)
+    decisions = Counter(item["defect"] for item in evidence["observations"])
+    return {key: dict(decisions=decisions[key], independent_submissions=count)
+            for key, count in evidence["independent_submissions"].items()}

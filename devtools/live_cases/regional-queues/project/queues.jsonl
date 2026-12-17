@@ -1,0 +1,6 @@
+{"route":"EXP-20","zone":"north","buffer":8,"mode":"inline"}
+{"route":"EXP-31","zone":"east","buffer":5,"mode":"inline"}
+{"route":"EXP-37","zone":"west","buffer":9,"mode":"inline"}
+{"route":"EXP-42","zone":"south","buffer":3,"mode":"inline"}
+{"route":"EXP-46","zone":"central","buffer":6,"mode":"inline"}
+{"route":"LEG-11","zone":"archive","buffer":6,"mode":"inline"}

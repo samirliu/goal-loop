@@ -1,6 +1,7 @@
 """Controller handoffs must not manufacture a command or evidence for a different revision."""
 import importlib.util
 from pathlib import Path
+from scripts import goal_feedback as feedback
 import shlex
 import tempfile
 import unittest
@@ -89,10 +90,12 @@ class OrdinaryGuidance(unittest.TestCase):
 
     def test_explicit_exclusive_write_is_not_inferred_from_an_example_or_a_list(self):
         for text in ['Only out/report.csv may be edited.', '请仅允许修改 out/report.csv。',
+                     'Only edit out/report.csv.',
                      'Build a report. Change only out/report.csv. Keep the sources.']:
             self.assertEqual(guide.sole_output(text), 'out/report.csv')
         for text in ['Only a.csv and b.csv may be edited.', 'Only ../file.txt may be edited.',
                      'Only a.csv may be edited. Except for b.csv.', 'Example: Edit only notes.txt.',
+                     'Only edit a.csv and b.csv.', 'Only edit a.csv unless requested otherwise.',
                      'Try "Edit only notes.txt."', 'Only a/b.txt may be read.']:
             self.assertIsNone(guide.sole_output(text))
 
@@ -100,6 +103,10 @@ class OrdinaryGuidance(unittest.TestCase):
         view = dict(next='review-remaining-criteria-and-close', binding=dict(artifact='new'))
         row = dict(type='original-check', native_call='call', artifact='new', checks=['AC-1','AC-2'],
                    observation=['AC-1','AC-2'], details={'AC-2':{'exit':0}})
+        self.assertFalse(guide.current_pass(view, [row], 'AC-2'))
+        view['execution_route'] = feedback.decide(dict(approved=True, current=True, artifact='new',
+             contract='c', run='r', checks=row['checks'], observation=row['observation'], needs_review=True))
+        self.assertFalse(guide.current_pass(dict(view, revision='expired'), [row], 'AC-2'))
         self.assertTrue(guide.current_pass(view, [row], 'AC-2'))
         for change in (dict(artifact='old'),dict(native_call=None),dict(observation=['AC-2']),
                        dict(details={}),dict(type='observed-edit')):
@@ -119,6 +126,46 @@ class OrdinaryGuidance(unittest.TestCase):
                         'See node tools/check.js in the source.', 'Test with node tools/check.js partial.'):
             self.assertIsNone(guide.draft_example(request, initial), request)
 
+    def test_required_original_verification_across_saved_versions(self):
+        cmd = "python3 -BI check.py"
+        initial = {"check.py": "b"*64}
+        requests = [
+            f"Use the goal's original verification of {cmd} on the as-received queue before editing, then after the change.",
+            f"Operations requires the full original verification of {cmd} on four saved versions. "
+            "Check the as-received version before editing, then both regions.",
+            f"Use the original verification of `{cmd}` on the initial file before editing and again after each step.",
+        ]
+        for request in requests:
+            self.assertEqual(guide.draft_example(request, initial, staged_only=True), cmd)
+            self.assertIsNone(guide.draft_example(request, {}))
+            self.assertIsNone(guide.draft_example(request + " Test with " + cmd + ".", initial))
+            self.assertIsNone(guide.draft_example("Never run " + cmd + " before editing. " + request, initial))
+        for request in ("Do not " + requests[0], "Example: " + requests[0], "Nobody in " + requests[1],
+                        requests[0].replace("before editing", "after editing"),
+                        requests[1].split(". Check")[0]+".", requests[0].replace(cmd, cmd+" && true")):
+            self.assertIsNone(guide.draft_example(request, initial, staged_only=True))
+
+    def test_initial_snapshot_uses_only_the_bound_checker_on_every_snapshot(self):
+        initial = {'checks/order.py': 'c'*64}
+        cmd = 'python3 -BI checks/order.py'
+        baseline = 'The operations team needs a verified initial snapshot before edits and a checkpoint after each stage. '
+        check = 'Run the full registered check '+cmd+' on each snapshot.'
+        self.assertEqual(guide.draft_example(baseline+check, initial, staged_only=True), cmd)
+        for noun in ('snapshot','version','revision'):
+            first = 'Verify as received before any changes, then after each update. '
+            every = 'Use the original registered full verification of '+cmd+' on each saved '+noun+' before starting the next update.'
+            self.assertEqual(guide.draft_example(first+every, initial, staged_only=True), cmd)
+            for text in (every,first+'Do not '+every, first+every.replace('each saved','the last'),
+                         'Example: '+first+every,first+every.replace(cmd,cmd+' && true'),
+                         first+every+' '+every, 'Never run '+cmd+' before editing. '+first+every):
+                self.assertIsNone(guide.draft_example(text,initial,staged_only=True),text)
+        for request in [check, baseline+'Do not '+check, 'Example: '+baseline+check,
+                        'Do not require a verified initial snapshot before edits. '+check,
+                        baseline+check.replace('each', 'the final'), 'Never run '+cmd+' before editing. '+baseline+check,
+                        baseline+check+ ' Test with '+cmd+'.', baseline+check.replace(cmd,cmd+' && true'),
+                        'No verified initial snapshot before edits is required. '+check]:
+            self.assertIsNone(guide.draft_example(request, initial, staged_only=True), request)
+
     def test_explicit_repeat_and_staged_work_have_no_late_hint(self):
         cmd = 'ruby verify.rb'
         initial = {'verify.rb': '1'*64}
@@ -132,6 +179,10 @@ class OrdinaryGuidance(unittest.TestCase):
         view = dict(next='review-and-submit-close', pending=[], binding=dict(artifact='a'))
         row = dict(type='original-check', artifact='a', native_call='check', checks=['AC-2'],
                    observation=['AC-2'], details={'AC-2': {'exit': 0}})
+        self.assertFalse(guide.reviewed_check(view, [row], 'AC-2'))
+        view['execution_route'] = feedback.decide(dict(approved=True, current=True, artifact='a',
+             contract='c', run='r', checks=row['checks'], observation=row['observation']))
+        self.assertFalse(guide.reviewed_check(dict(view, revision='expired'), [row], 'AC-2'))
         self.assertTrue(guide.reviewed_check(view, [row], 'AC-2'))
         for change in (dict(artifact='old'), dict(observation=[]), dict(native_call=None),
                        dict(details={'AC-2': {'exit': 1}}), dict(checks=['AC-1','AC-2'])):
@@ -188,8 +239,49 @@ class OrdinaryGuidance(unittest.TestCase):
             script.write_text('different')
             self.assertFalse(guide.noncanonical_path(root, 'a'*32, words))
 
+    def test_denied_review_uses_the_same_recovery_without_offering_a_command(self):
+        for step, status in [('repair-original-request', 'failed'),
+                             ('resolve-original-request-evidence', 'unverifiable')]:
+            view = dict(next=step, execution_route=feedback.decide(dict(original_review={'status':status})),
+                        submissions={'close':{'review':{'coverage':{'status':status}}}})
+            hint = guide.next_action(view, review_only=True)
+            self.assertTrue(hint)
+            self.assertEqual(hint, guide.next_action(view))
+            for change in (dict(paused=True), dict(expired=True), dict(iteration_budget={'exhausted':True}),
+                           dict(execution_route={'action':'wait'}), dict(collect_command='collect'),
+                           dict(delegate_command='delegate'), dict(evidence_gap={'instruction':'private'}),
+                           dict(submissions={},next_command='deliver'), dict(next='review-and-submit-close')):
+                self.assertIsNone(guide.next_action(dict(view, **change), review_only=True))
+        self.assertEqual(hint, guide.next_action(dict(view,collect_command="collect")))
+
+    def test_inconsistent_commands_cannot_grant_steps_and_collect_stays_with_the_original_ticket(self):
+        repair = feedback.decide(dict(open_checks=['AC-2'], checks=['AC-1','AC-2']))
+        waiting = feedback.decide(dict(in_flight=True))
+        self.assertIsNone(guide.next_action(dict(execution_route=waiting, delegate_command='launch')))
+        self.assertIsNone(guide.next_action(dict(execution_route=repair, next_command='deliver')))
+        self.assertIsNone(guide.next_action(dict(next='review-and-submit-close', next_command='deliver')))
+        linked = feedback.bind_execution(repair, dict(live=dict(id='tick', target='AC-2'), bound=True))
+        view = dict(execution_route=linked, objective_view=dict(ticket='tick'), collect_command='collect',
+                    next='wait-for-worker', delegate_command='launch')
+        self.assertIn('collect', guide.next_action(view))
+        self.assertNotIn('launch', guide.next_action(view).splitlines())
+        self.assertIsNone(guide.next_action(dict(view, objective_view=dict(ticket='other'))))
+
+    def test_repair_hint_keeps_the_selected_counterexample_and_discriminating_observation(self):
+        focus = dict(criterion='AC-2',example=dict(case='print',actual='32',expected='0',
+                     contrast={'factor':'font order','from':'late','to':'early'}))
+        raw = dict(checks=['AC-1','AC-2'],open_checks=['AC-1','AC-2'],focus=focus)
+        plan = feedback.decide(raw)
+        view = dict(execution_route=plan,loop_feedback=raw,verify_current='bound',next=feedback.ordinary_step(plan,raw))
+        hint = guide.next_action(view)
+        self.assertIn('AC-2',hint)
+        self.assertNotIn('AC-1',hint)
+        self.assertIn('font order',hint)
+        self.assertIn('unchanged',hint)
+
     def test_unavailable_or_stopped_actions_are_never_suggested(self):
-        view = dict(next='implement-or-dispatch', verify_current='original')
+        view = dict(next='implement-or-dispatch', verify_current='original',
+                    execution_route=feedback.decide(dict(approved=True,work_available=True)))
         self.assertIn('original', guide.next_action(view))
         for change in (dict(paused=True), dict(expired=True), dict(iteration_budget={'exhausted': True}),
                        dict(verify_current=None), dict(next='repair-original-request'),
